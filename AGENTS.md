@@ -1,0 +1,62 @@
+# AGENTS.md — SkripsiML
+
+> Dibaca otomatis OpenCode setiap sesi.
+> JANGAN duplikasi info di sini — semua detail ada di Obsidian vault.
+
+---
+
+## Entry Point
+
+**Baca ini dulu setiap sesi:**
+`C:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md`
+
+File itu berisi: status milestone, next action, codebase state, keputusan locked, aturan coding, cara run, dan pointer ke semua referensi detail.
+
+---
+
+## Project Singkat
+
+**SkripsiML** — No-Code ML Desktop App.
+User upload CSV → AI generate Python ML script step-by-step → user approve/skip.
+Target: mahasiswa/peneliti non-programmer.
+
+**Stack:** Tauri v2 + Rust | React + TypeScript + Tailwind v4 | FastAPI sidecar port 47821 | SQLite | Zustand | 9Router (primary AI)
+
+---
+
+## Paths
+
+| Item | Path |
+|------|------|
+| Project code | `C:\ProjectCoding\Ai-Dekstop-ML\` |
+| Obsidian vault | `C:\Obsidian\Project1\SkripsiML\` |
+| Entry point AI | `C:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` |
+
+---
+
+## Cara Run
+
+```bash
+# Terminal 1
+cd C:\ProjectCoding\Ai-Dekstop-ML\python-engine && python main.py
+
+# Terminal 2
+cd C:\ProjectCoding\Ai-Dekstop-ML && npm run tauri dev
+```
+
+## Verify Setelah Edit
+
+```bash
+cd C:\ProjectCoding\Ai-Dekstop-ML\src-tauri && cargo check
+cd C:\ProjectCoding\Ai-Dekstop-ML && npx tsc --noEmit
+```
+
+---
+
+## Aturan Wajib (Ringkas)
+
+- Rust: `Result<T, String>`, tidak panic. Command baru → daftarkan di `lib.rs`.
+- TS: Zustand saja untuk state. Import Tauri dari `@tauri-apps/api/core`.
+- Python: AST validate sebelum exec. Forbidden: `os, sys, subprocess, socket, requests, urllib, pickle`.
+- Jangan install package tanpa konfirmasi user.
+- Setiap sesi selesai → update `AI-CONTEXT.md` + append `10-Progress-Log.md`.

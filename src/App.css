@@ -1,0 +1,157 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+
+/* ─── Light Mode Tokens ─── */
+:root {
+  --color-ground: #FFFFFF;
+  --color-surface: #F7F7F8;
+  --color-surface-raised: #EFEFEF;
+  --color-border: #E2E2E4;
+  --color-border-subtle: #EBEBED;
+
+  --color-text-primary: #111211;
+  --color-text-secondary: #4A4D4B;
+  --color-text-tertiary: #8A8D8B;
+  --color-text-inverse: #FFFFFF;
+
+  --color-primary: #3D7A5F;
+  --color-primary-hover: #336650;
+  --color-primary-subtle: #EBF5F0;
+  --color-primary-text: #2A5441;
+
+  --color-accent: #C17D3C;
+  --color-accent-hover: #A36830;
+  --color-accent-subtle: #FDF3E7;
+
+  --color-success: #2E7D52;
+  --color-success-subtle: #E8F5EE;
+  --color-warning: #B45309;
+  --color-warning-subtle: #FEF3C7;
+  --color-error: #C0392B;
+  --color-error-subtle: #FDECEA;
+  --color-info: #1D6FA3;
+  --color-info-subtle: #E8F2FA;
+}
+
+/* ─── Dark Mode Tokens ─── */
+.dark {
+  --color-ground: #111211;
+  --color-surface: #1A1D1B;
+  --color-surface-raised: #232623;
+  --color-border: #2E322F;
+  --color-border-subtle: #262A27;
+
+  --color-text-primary: #F0F2F1;
+  --color-text-secondary: #A8ADA9;
+  --color-text-tertiary: #6B706C;
+  --color-text-inverse: #111211;
+
+  --color-primary: #52A47E;
+  --color-primary-hover: #60B58C;
+  --color-primary-subtle: #1A2E25;
+  --color-primary-text: #A8D4BC;
+
+  --color-accent: #D4944A;
+  --color-accent-hover: #E0A55A;
+  --color-accent-subtle: #2E2015;
+
+  --color-success: #4CAF82;
+  --color-success-subtle: #1A2E22;
+  --color-warning: #F59E0B;
+  --color-warning-subtle: #2E2408;
+  --color-error: #E05C4B;
+  --color-error-subtle: #2E1512;
+  --color-info: #4BA8D4;
+  --color-info-subtle: #0F2030;
+}
+
+/* ─── Base ─── */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Geist Variable', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-text-primary);
+  background-color: var(--color-ground);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* ─── Tailwind v4 Theme Mapping ─── */
+@theme {
+  --color-ground: var(--color-ground);
+  --color-surface: var(--color-surface);
+  --color-surface-raised: var(--color-surface-raised);
+  --color-border: var(--color-border);
+  --color-border-subtle: var(--color-border-subtle);
+
+  --color-text-primary: var(--color-text-primary);
+  --color-text-secondary: var(--color-text-secondary);
+  --color-text-tertiary: var(--color-text-tertiary);
+  --color-text-inverse: var(--color-text-inverse);
+
+  --color-primary: var(--color-primary);
+  --color-primary-hover: var(--color-primary-subtle);
+  --color-primary-subtle: var(--color-primary-subtle);
+  --color-primary-text: var(--color-primary-text);
+
+  --color-accent: var(--color-accent);
+  --color-accent-hover: var(--color-accent-hover);
+  --color-accent-subtle: var(--color-accent-subtle);
+
+  --color-success: var(--color-success);
+  --color-success-subtle: var(--color-success-subtle);
+  --color-warning: var(--color-warning);
+  --color-warning-subtle: var(--color-warning-subtle);
+  --color-error: var(--color-error);
+  --color-error-subtle: var(--color-error-subtle);
+  --color-info: var(--color-info);
+  --color-info-subtle: var(--color-info-subtle);
+
+  --font-sans: 'Geist Variable', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'GeistMono Variable', 'Fira Code', 'Cascadia Code', ui-monospace, monospace;
+}
+
+/* ─── Scrollbar ─── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-tertiary);
+}
+
+/* ─── Text Selection ─── */
+::selection {
+  background: var(--color-primary-subtle);
+  color: var(--color-primary-text);
+}
+
+/* ─── Focus Ring ─── */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}

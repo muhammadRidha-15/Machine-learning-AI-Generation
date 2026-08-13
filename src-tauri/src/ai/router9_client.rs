@@ -1,0 +1,105 @@
+use reqwest::Client;
+use serde_json::json;
+use std::time::Duration;
+
+/// Client untuk 9Router — OpenAI-compatible, self-hosted di localhost:20128
+#[derive(Clone)]
+pub struct NineRouterClient {
+    pub api_key: String,
+    pub base_url: String,
+    pub model: String,
+    client: Client,
+}
+
+impl NineRouterClient {
+    pub fn new(api_key: String) -> Self {
+        let client = Client::builder()
+            .timeout(Duration::from_secs(120))
+            .build()
+            .expect("Failed to build HTTP client");
+        NineRouterClient {
+            api_key,
+            base_url: "http://localhost:20128/v1".to_string(),
+            model: "cc/claude-sonnet-4-6".to_string(),
+            client,
+        }
+    }
+
+    pub fn with_model(mut self, model: String) -> Self {
+        if !model.trim().is_empty() {
+            self.model = model;
+        }
+        self
+    }
+
+    pub async fn fetch_models(&self) -> anyhow::Result<Vec<String>> {
+        let url = format!("{}/models", self.base_url);
+        let response = self.client
+            .get(&url)
+            .bearer_auth(&self.api_key)
+            .send()
+            .await?;
+
+        let status = response.status();
+        let raw = response.text().await.unwrap_or_default();
+
+        if !status.is_success() {
+            return Err(anyhow::anyhow!("Fetch 9Router models failed ({}): {}", status, raw));
+        }
+
+        let body: serde_json::Value = serde_json::from_str(&raw)
+            .map_err(|e| anyhow::anyhow!("Models JSON parse error: {} | raw: {}", e, &raw[..raw.len().min(300)]))?;
+
+        let mut model_ids = vec![];
+        if let Some(data) = body["data"].as_array() {
+            for item in data {
+                if let Some(id) = item["id"].as_str() {
+                    model_ids.push(id.to_string());
+                }
+            }
+        }
+
+        Ok(model_ids)
+    }
+
+    pub async fn complete(&self, prompt: &str, system: &str) -> anyhow::Result<String> {
+        let mut messages = vec![];
+
+        if !system.is_empty() {
+            messages.push(json!({ "role": "system", "content": system }));
+        }
+        messages.push(json!({ "role": "user", "content": prompt }));
+
+        let url = format!("{}/chat/completions", self.base_url);
+
+        let response = self.client
+            .post(&url)
+            .bearer_auth(&self.api_key)
+            .json(&json!({
+                "model": self.model,
+                "messages": messages,
+                "temperature": 0.2,
+                "max_tokens": 4096,
+                "stream": false
+            }))
+            .send()
+            .await?;
+
+        let status = response.status();
+        let raw = response.text().await.unwrap_or_default();
+
+        if !status.is_success() {
+            return Err(anyhow::anyhow!("9Router error ({}): {}", status, raw));
+        }
+
+        let body: serde_json::Value = serde_json::from_str(&raw)
+            .map_err(|e| anyhow::anyhow!("9Router JSON parse error: {} | raw: {}", e, &raw[..raw.len().min(300)]))?;
+
+        let content = body["choices"][0]["message"]["content"]
+            .as_str()
+            .ok_or(anyhow::anyhow!("No content in 9Router response. raw: {}", &raw[..raw.len().min(300)]))?
+            .to_string();
+
+        Ok(content)
+    }
+}
