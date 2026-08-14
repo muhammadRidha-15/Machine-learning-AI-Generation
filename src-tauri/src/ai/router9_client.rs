@@ -20,7 +20,7 @@ impl NineRouterClient {
         NineRouterClient {
             api_key,
             base_url: "http://localhost:20128/v1".to_string(),
-            model: "cc/claude-sonnet-4-6".to_string(),
+            model: "ag/claude-sonnet-4-6".to_string(),
             client,
         }
     }
@@ -102,4 +102,22 @@ impl NineRouterClient {
 
         Ok(content)
     }
+}
+
+const MODEL_RANKING: &[&str] = &[
+    "ag/claude-sonnet-4-6",
+    "ag/claude-opus-4-6-thinking",
+    "ag/gemini-pro-agent",
+    "ag/gemini-3.6-flash-high",
+    "ag/gemini-3.6-flash-medium",
+    "ag/gemini-3.6-flash-low",
+];
+
+pub fn pick_best_model(available: &[String]) -> String {
+    for ranked in MODEL_RANKING {
+        if available.iter().any(|m| m == ranked) {
+            return ranked.to_string();
+        }
+    }
+    available.first().cloned().unwrap_or_else(|| "ag/claude-sonnet-4-6".to_string())
 }

@@ -3,6 +3,48 @@ use crate::state::AppState;
 use crate::ai::gemini::GeminiClient;
 use crate::ai::router9_client::NineRouterClient;
 
+/// Auto-select best model from gateway ranking, or restore stored selection.
+/// Call after NineRouterClient is set in router.
+pub async fn auto_select_model(state: &crate::state::AppState) -> Result<(), String> {
+    use crate::ai::router9_client::pick_best_model;
+
+    // Prefer stored model (user previously chose manually)
+    let stored = {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        db.get_selected_model("9router").unwrap_or_default()
+    };
+
+    if !stored.is_empty() {
+        let mut router = state.ai_router.lock().map_err(|e| e.to_string())?;
+        if let Some(ref mut nr) = router.nine_router {
+            nr.model = stored;
+        }
+        return Ok(());
+    }
+
+    // No stored model — fetch from gateway and pick by ranking
+    let client_clone = {
+        let router = state.ai_router.lock().map_err(|e| e.to_string())?;
+        router.nine_router.clone()
+    };
+
+    if let Some(client) = client_clone {
+        let models = client.fetch_models().await.unwrap_or_default();
+        if !models.is_empty() {
+            let best = pick_best_model(&models);
+            {
+                let mut router = state.ai_router.lock().map_err(|e| e.to_string())?;
+                if let Some(ref mut nr) = router.nine_router {
+                    nr.model = best.clone();
+                }
+            }
+            let db = state.db.lock().map_err(|e| e.to_string())?;
+            let _ = db.save_selected_model("9router", &best);
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn cmd_set_9router_key(
     api_key: String,
@@ -28,13 +70,24 @@ pub async fn cmd_set_9router_key(
     }
 
     let mut client = NineRouterClient::new(api_key);
-    if let Some(m) = model {
-        client = client.with_model(m);
+    if let Some(ref m) = model {
+        client = client.with_model(m.clone());
     }
 
-    let mut router = state.ai_router.lock().map_err(|e| e.to_string())?;
-    router.nine_router = Some(client);
+    {
+        let mut router = state.ai_router.lock().map_err(|e| e.to_string())?;
+        router.nine_router = Some(client);
+    }
 
+    if model.is_none() {
+        let _ = auto_select_model(&state).await;
+    } else {
+        // persist the explicitly chosen model
+        if let Some(ref m) = model {
+            let db = state.db.lock().map_err(|e| e.to_string())?;
+            let _ = db.save_selected_model("9router", m);
+        }
+    }
     Ok(())
 }
 
@@ -67,7 +120,10 @@ pub async fn cmd_set_9router_model(
 ) -> Result<(), String> {
     let mut router = state.ai_router.lock().map_err(|e| e.to_string())?;
     if let Some(ref mut nr) = router.nine_router {
-        nr.model = model;
+        nr.model = model.clone();
+        drop(router); // must drop before locking db
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let _ = db.save_selected_model("9router", &model);
         Ok(())
     } else {
         Err("9Router client belum diinisialisasi dengan API Key".to_string())

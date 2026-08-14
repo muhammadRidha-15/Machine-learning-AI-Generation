@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { usePipelineStore } from './store/pipeline'
 import { CSVUploader } from './components/CSVUploader'
 import { DatasetProfile } from './components/DatasetProfile'
-import { StepCard } from './components/StepCard'
+import { PipelinePanel } from './components/PipelinePanel'
 import { ChatPanel } from './components/ChatPanel'
 import { SettingsModal } from './components/SettingsModal'
 import './App.css'
@@ -25,9 +25,15 @@ export default function App() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const targetColumn = usePipelineStore((s) => s.targetColumn)
   const setTargetColumn = usePipelineStore((s) => s.setTargetColumn)
+  const targetColumns = usePipelineStore((s) => s.targetColumns)
+  const goalMode = usePipelineStore((s) => s.goalMode)
+  const objectiveExplanation = usePipelineStore((s) => s.objectiveExplanation)
+  const isInterpretingObjective = usePipelineStore((s) => s.isInterpretingObjective)
+  const interpretObjective = usePipelineStore((s) => s.interpretObjective)
 
   const [aiStatus, setAiStatus] = useState<'checking' | 'connected' | 'disconnected' | 'reconnecting'>('checking')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [objectiveInput, setObjectiveInput] = useState('')
 
   // Resizable panels — null = pakai CSS 30%, px setelah drag pertama
   const [leftW, setLeftW] = useState<number | null>(null)
@@ -357,13 +363,14 @@ export default function App() {
                   borderRadius: '12px',
                   padding: '14px 18px',
                   display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: '16px',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
+                  flexDirection: 'column',
+                  gap: '12px',
+                  minWidth: 0,
+                  overflow: 'hidden',
                 }}>
+                  {/* Row 1: Tipe masalah */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>Tipe masalah:</span>
+                    <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)', flexShrink: 0 }}>Tipe masalah:</span>
                     <span style={{
                       fontSize: '12px',
                       fontWeight: 500,
@@ -375,40 +382,128 @@ export default function App() {
                       {datasetProfile.problem_type ?? 'Unknown'}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <label style={{ fontSize: '13px', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
-                      Kolom target:
-                    </label>
-                    <select
-                      value={targetColumn ?? ''}
-                      onChange={e => setTargetColumn(e.target.value)}
-                      style={{
-                        fontSize: '13px',
-                        padding: '5px 10px',
-                        borderRadius: '8px',
-                        border: '1px solid var(--color-border)',
-                        backgroundColor: 'var(--color-ground)',
-                        color: 'var(--color-text-primary)',
-                        fontFamily: 'inherit',
-                        cursor: 'pointer',
-                        outline: 'none',
-                      }}
-                    >
-                      <option value="">-- Pilih kolom --</option>
-                      {datasetProfile.columns.map(col => (
-                        <option key={col} value={col}>{col}</option>
-                      ))}
-                    </select>
+
+                  {/* Row 2: Objective input */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 }}>
+                    <label style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>Tujuan analisis:</label>
+                    <div style={{ display: 'flex', gap: '6px', minWidth: 0 }}>
+                      <input
+                        type="text"
+                        value={objectiveInput}
+                        onChange={e => setObjectiveInput(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter' && objectiveInput.trim()) interpretObjective(objectiveInput.trim()) }}
+                        placeholder="cth: prediksi churn pelanggan, clustering pelanggan..."
+                        disabled={isInterpretingObjective}
+                        style={{
+                          flex: '1 1 auto',
+                          minWidth: 0,
+                          fontSize: '13px',
+                          padding: '5px 10px',
+                          borderRadius: '8px',
+                          border: '1px solid var(--color-border)',
+                          backgroundColor: 'var(--color-ground)',
+                          color: 'var(--color-text-primary)',
+                          fontFamily: 'inherit',
+                          outline: 'none',
+                        }}
+                      />
+                      <button
+                        onClick={() => { if (objectiveInput.trim()) interpretObjective(objectiveInput.trim()) }}
+                        disabled={isInterpretingObjective || !objectiveInput.trim()}
+                        style={{
+                          flexShrink: 0,
+                          padding: '5px 12px',
+                          borderRadius: '8px',
+                          border: 'none',
+                          backgroundColor: 'var(--color-primary)',
+                          color: '#fff',
+                          fontSize: '13px',
+                          cursor: 'pointer',
+                          opacity: (isInterpretingObjective || !objectiveInput.trim()) ? 0.5 : 1,
+                        }}
+                      >
+                        {isInterpretingObjective ? '...' : '➤'}
+                      </button>
+                    </div>
+                    {/* Explanation bubble */}
+                    {objectiveExplanation && (
+                      <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: 0, fontStyle: 'italic' }}>
+                        {objectiveExplanation}
+                      </p>
+                    )}
                   </div>
+
+                  {/* Row 3: Target column — conditional on goalMode */}
+                  {(!goalMode || goalMode === 'specific') && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: '1 1 auto' }}>
+                      <label style={{ fontSize: '13px', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                        Kolom target:
+                      </label>
+                      <div style={{ minWidth: 0, flex: '1 1 auto' }}>
+                        <select
+                          value={targetColumn ?? ''}
+                          onChange={e => setTargetColumn(e.target.value)}
+                          style={{
+                            fontSize: '13px',
+                            padding: '5px 10px',
+                            borderRadius: '8px',
+                            border: '1px solid var(--color-border)',
+                            backgroundColor: 'var(--color-ground)',
+                            color: 'var(--color-text-primary)',
+                            fontFamily: 'inherit',
+                            cursor: 'pointer',
+                            outline: 'none',
+                            minWidth: 0,
+                            maxWidth: '100%',
+                            width: '100%',
+                          }}
+                        >
+                          <option value="">-- Pilih kolom --</option>
+                          {datasetProfile.columns.map(col => (
+                            <option key={col} value={col}>{col}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
+                  {goalMode === 'whole_data' && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span style={{
+                        fontSize: '12px',
+                        fontWeight: 500,
+                        color: 'var(--color-primary-text)',
+                        backgroundColor: 'var(--color-primary-subtle)',
+                        padding: '3px 10px',
+                        borderRadius: '9999px',
+                      }}>
+                        Mode: Analisis seluruh data
+                      </span>
+                    </div>
+                  )}
+                  {goalMode === 'multi' && targetColumns.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                      <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)', flexShrink: 0 }}>Target:</span>
+                      {targetColumns.map(col => (
+                        <span key={col} style={{
+                          fontSize: '12px',
+                          fontWeight: 500,
+                          color: 'var(--color-primary-text)',
+                          backgroundColor: 'var(--color-primary-subtle)',
+                          padding: '3px 10px',
+                          borderRadius: '9999px',
+                        }}>
+                          {col}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </section>
 
               {/* Pipeline Steps */}
               <section>
                 <h2 style={LABEL_STYLE}>Pipeline Steps</h2>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <StepCard stepType="missing_values" stepName="Handle Missing Values" />
-                </div>
+                <PipelinePanel />
               </section>
             </>
           )}

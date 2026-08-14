@@ -7,9 +7,9 @@ mod sidecar;
 use state::AppState;
 use db::Database;
 use tauri::Manager;
-use commands::pipeline::{cmd_upload_csv, cmd_run_step, cmd_approve_step, cmd_skip_step};
+use commands::pipeline::{cmd_upload_csv, cmd_plan_pipeline, cmd_run_step, cmd_approve_step, cmd_skip_step, cmd_interpret_objective, cmd_export_file};
 use commands::settings::{cmd_set_9router_key, cmd_fetch_9router_models, cmd_set_9router_model, cmd_get_9router_key_hint, cmd_set_gemini_key, cmd_get_gemini_key_hint, cmd_test_connection, cmd_set_active_provider, cmd_has_9router_key, cmd_get_active_model};
-use commands::ai::{cmd_send_chat, cmd_check_ai_status};
+use commands::ai::{cmd_send_chat, cmd_check_ai_status, cmd_apply_chat_action};
 
 #[tauri::command]
 fn greet(name: &str) -> String {
@@ -57,6 +57,13 @@ pub fn run() {
             }
 
             app.manage(app_state);
+
+            let app_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let s = app_handle.state::<AppState>();
+                let _ = crate::commands::settings::auto_select_model(&s).await;
+            });
+
             Ok(())
         })
         .plugin(tauri_plugin_opener::init())
@@ -65,6 +72,8 @@ pub fn run() {
             greet,
             cmd_ping_sidecar,
             cmd_upload_csv,
+            cmd_interpret_objective,
+            cmd_plan_pipeline,
             cmd_run_step,
             cmd_approve_step,
             cmd_skip_step,
@@ -77,9 +86,11 @@ pub fn run() {
             cmd_test_connection,
             cmd_set_active_provider,
             cmd_send_chat,
+            cmd_apply_chat_action,
             cmd_check_ai_status,
             cmd_has_9router_key,
             cmd_get_active_model,
+            cmd_export_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

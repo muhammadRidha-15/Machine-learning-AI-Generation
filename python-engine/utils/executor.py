@@ -2,6 +2,7 @@ import subprocess
 import tempfile
 import time
 import os
+import uuid
 
 
 class ExecutionResult:
@@ -16,7 +17,9 @@ class ExecutionResult:
 
 def run_in_sandbox(script: str, csv_path: str, timeout: int = 30) -> ExecutionResult:
     """Jalankan script Python dalam subprocess terisolasi dengan timeout."""
-    output_csv = csv_path + ".output.csv"
+    temp_dir = tempfile.gettempdir()
+    out_id = uuid.uuid4().hex[:8]
+    output_csv = os.path.join(temp_dir, f"skripsiml_out_{out_id}.csv")
 
     wrapped = f"""import pandas as pd
 import numpy as np

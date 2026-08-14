@@ -60,3 +60,21 @@ cd C:\ProjectCoding\Ai-Dekstop-ML && npx tsc --noEmit
 - Python: AST validate sebelum exec. Forbidden: `os, sys, subprocess, socket, requests, urllib, pickle`.
 - Jangan install package tanpa konfirmasi user.
 - Setiap sesi selesai → update `AI-CONTEXT.md` + append `10-Progress-Log.md`.
+
+---
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub (`muhammadRidha-15/Machine-learning-AI-Generation`) — skills use the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+Prasyarat: `gh` terinstall di `C:\Program Files\GitHub CLI\gh.exe` + sudah `gh auth login` ke akun `muhammadRidha-15`. Jika `gh` tidak ditemukan di PATH, panggil dengan path penuh atau tambah ke PATH dulu.
+
+### Triage labels
+
+Default canonical labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context — one `CONTEXT.md` at repo root + `docs/adr/` for ADRs. See `docs/agents/domain.md`.

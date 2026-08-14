@@ -1,6 +1,7 @@
 use rusqlite::{Connection, Result, params};
 use std::path::Path;
 use crate::db::schema::CREATE_TABLES;
+use crate::commands::pipeline::PlannedStep;
 
 pub struct Database {
     conn: Connection,
@@ -11,6 +12,7 @@ impl Database {
         let conn = Connection::open(path)?;
         conn.execute_batch(CREATE_TABLES)?;
         let _ = conn.execute("ALTER TABLE ai_config ADD COLUMN api_key TEXT", []);
+        let _ = conn.execute("ALTER TABLE ai_config ADD COLUMN selected_model TEXT", []);
         Ok(Database { conn })
     }
 
@@ -22,10 +24,38 @@ impl Database {
         Ok(())
     }
 
+    pub fn create_pipeline_steps(&self, session_id: &str, steps: &[PlannedStep]) -> Result<()> {
+        for step in steps {
+            self.conn.execute(
+                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 'pending')",
+                params![step.id, session_id, step.step_order, step.step_type, step.step_name],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn update_step_status(&self, step_id: &str, status: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE pipeline_steps SET status = ?1 WHERE id = ?2",
+            params![status, step_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn save_step_script(&self, step_id: &str, script: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE pipeline_steps SET generated_script = ?1, status = 'running' WHERE id = ?2",
+            params![script, step_id],
+        )?;
+        Ok(())
+    }
+
     pub fn update_step_decision(&self, step_id: &str, decision: &str) -> Result<()> {
+        let dec_val = if decision.is_empty() { None } else { Some(decision) };
         self.conn.execute(
             "UPDATE pipeline_steps SET user_decision = ?1, decided_at = CURRENT_TIMESTAMP WHERE id = ?2",
-            params![decision, step_id],
+            params![dec_val, step_id],
         )?;
         Ok(())
     }
@@ -98,5 +128,21 @@ impl Database {
         let failures: i64 = self.conn
             .query_row("SELECT COUNT(*) FROM failure_memory", [], |r| r.get(0))?;
         Ok((procedural, episodic, failures))
+    }
+
+    pub fn save_selected_model(&self, provider: &str, model: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE ai_config SET selected_model = ?1 WHERE provider = ?2",
+            params![model, provider],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_selected_model(&self, provider: &str) -> Result<String> {
+        self.conn.query_row(
+            "SELECT COALESCE(selected_model, '') FROM ai_config WHERE provider = ?1",
+            params![provider],
+            |r| r.get(0),
+        )
     }
 }
