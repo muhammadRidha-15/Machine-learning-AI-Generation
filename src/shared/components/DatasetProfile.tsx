@@ -1,4 +1,4 @@
-import { usePipelineStore } from '../store/pipeline'
+import { usePipelineStore } from '../../stores/pipeline'
 
 function MissingBar({ ratio }: { ratio: number }) {
   const pct = Math.round(ratio * 100)

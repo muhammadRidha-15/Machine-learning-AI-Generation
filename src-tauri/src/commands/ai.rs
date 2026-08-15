@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use crate::state::AppState;
 use crate::ai::router::TaskType;
 use crate::ai::skill::read_skill;
+use crate::utils::json::extract_json;
+use crate::utils::lock::LockExt;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StepContext {
@@ -44,7 +46,7 @@ pub async fn cmd_send_chat(
     }
 
     let dataset_info = {
-        let profile_guard = state.dataset_profile.lock().map_err(|e| e.to_string())?;
+        let profile_guard = state.dataset_profile.lock_safe()?;
         if let Some(ref prof) = *profile_guard {
             format!(
                 "Dataset aktif: {} baris, {} kolom. Kolom: {:?}. Tipe masalah: {:?}.",
@@ -94,25 +96,14 @@ pub async fn cmd_send_chat(
         dataset_info, target_cols_str, goal_mode, steps_str
     );
 
-    let router = {
-        let r = state.ai_router.lock().map_err(|e| e.to_string())?;
-        r.clone()
-    };
+    let router = state.ai_router.lock_safe()?.clone();
 
     let response = router
         .route(TaskType::ChatQA, &message, &system_prompt)
         .await
-        .map_err(|e| format!("AI error: {}", e))?;
+        .map_err(|e| format!("AI routing error: {}", e))?;
 
-    let content = response.content.trim();
-    let json_str = if let (Some(start), Some(end)) = (content.find('{'), content.rfind('}')) {
-        &content[start..=end]
-    } else {
-        content
-    };
-
-    let chat_result: ChatResult = serde_json::from_str(json_str)
-        .map_err(|e| format!("Gagal parse chat result: {}. Content: {}", e, content))?;
+    let chat_result: ChatResult = extract_json(&response.content)?;
 
     Ok(chat_result)
 }

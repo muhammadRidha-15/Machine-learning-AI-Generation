@@ -12,6 +12,11 @@
 
 File itu berisi: status milestone, next action, codebase state, keputusan locked, aturan coding, cara run, dan pointer ke semua referensi detail.
 
+**Baca ini sebelum generate/edit code apapun:**
+`C:\Obsidian\Project1\SkripsiML\File_Structure.md`
+
+File itu berisi: aturan struktur folder, line limits per file type, naming conventions, kapan buat file baru, import/export rules, dan checklist fitur baru.
+
 ---
 
 ## Project Singkat
@@ -36,6 +41,8 @@ Target: mahasiswa/peneliti non-programmer.
 
 ## Cara Run
 
+
+### Jalankan Project (Anda jangan menjalankan project, ketika sudah menyelesaikan coding, katakan saja pada saya untuk ngecek nya, jangan anda yang menjalankan project, ataupun ketika butuh menjalankan terminal yang proccessnya lama, katakan saja pada saya)
 ```bash
 # Terminal 1
 cd C:\ProjectCoding\Ai-Dekstop-ML\python-engine && python main.py

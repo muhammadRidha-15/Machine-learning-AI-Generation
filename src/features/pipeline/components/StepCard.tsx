@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@tauri-apps/api/core'
 import { save } from '@tauri-apps/plugin-dialog'
-import { usePipelineStore } from '../store/pipeline'
-import type { PlannedStep, StepResult, RegenerateResult } from '../types'
-import { STEP_TECHNIQUES } from '../types'
+import { usePipelineStore } from '../../../stores/pipeline'
+import type { PlannedStep, StepResult, RegenerateResult } from '../../../types'
+import { STEP_TECHNIQUES } from '../../../types'
 
 interface StepCardProps {
   step: PlannedStep
@@ -22,8 +22,8 @@ export function StepCard({ step, locked = false }: StepCardProps) {
   const [decided, setDecided] = useState(Boolean(step.user_decision))
   const [running, setRunning] = useState(step.status === 'running')
 
-  const techniques = STEP_TECHNIQUES[step.step_type] ?? []
-  const [selectedTechnique, setSelectedTechnique] = useState(techniques[0] ?? '')
+  const techniques = STEP_TECHNIQUES[step.step_type as keyof typeof STEP_TECHNIQUES] ?? []
+  const [selectedTechnique, setSelectedTechnique] = useState<string>(techniques[0] ?? '')
   const [pendingTechnique, setPendingTechnique] = useState<string | null>(null)
 
   const { approveStep, skipStep, runStep, isLoading, regenerateStep } = usePipelineStore()
@@ -207,7 +207,7 @@ export function StepCard({ step, locked = false }: StepCardProps) {
                 maxWidth: '200px',
               }}
             >
-              {techniques.map((t) => (
+              {techniques.map((t: string) => (
                 <option key={t} value={t}>{t}</option>
               ))}
             </select>

@@ -1,4 +1,4 @@
-import { usePipelineStore } from '../store/pipeline'
+import { usePipelineStore } from '../../../stores/pipeline'
 import { StepCard } from './StepCard'
 
 export function PipelinePanel() {

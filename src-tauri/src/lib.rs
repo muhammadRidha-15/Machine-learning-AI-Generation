@@ -3,6 +3,7 @@ mod commands;
 mod ai;
 mod db;
 mod sidecar;
+mod utils;
 
 use state::AppState;
 use db::Database;

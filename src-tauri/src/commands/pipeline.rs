@@ -2,6 +2,8 @@ use tauri::{State, Emitter, AppHandle};
 use crate::state::{AppState, DatasetProfile};
 use crate::ai::router::TaskType;
 use crate::ai::skill::read_skill;
+use crate::utils::json::extract_json;
+use crate::utils::lock::LockExt;
 use uuid::Uuid;
 use serde::{Deserialize, Serialize};
 
@@ -69,8 +71,8 @@ pub async fn cmd_upload_csv(
         .map_err(|e| format!("Parse profil gagal: {}", e))?;
 
     // Simpan ke state
-    *state.current_csv.lock().map_err(|e| e.to_string())? = Some(path.clone());
-    *state.dataset_profile.lock().map_err(|e| e.to_string())? = Some(profile.clone());
+    *state.current_csv.lock_safe()? = Some(path.clone());
+    *state.dataset_profile.lock_safe()? = Some(profile.clone());
 
     // Buat session baru di SQLite
     let session_id = Uuid::new_v4().to_string();
@@ -81,12 +83,12 @@ pub async fn cmd_upload_csv(
         .to_string();
 
     {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db.lock_safe()?;
         db.create_session(&session_id, &dataset_name)
             .map_err(|e| format!("Gagal buat session: {}", e))?;
     }
 
-    *state.current_session.lock().map_err(|e| e.to_string())? = Some(
+    *state.current_session.lock_safe()? = Some(
         crate::state::SessionInfo { id: session_id, dataset_name }
     );
 
@@ -116,24 +118,13 @@ pub async fn cmd_interpret_objective(
         profile_json, objective
     );
 
-    let router = {
-        let r = state.ai_router.lock().map_err(|e| e.to_string())?;
-        r.clone()
-    };
+    let router = state.ai_router.lock_safe()?.clone();
 
     let ai_response = router.route(TaskType::DataAnalysis, &user_prompt, &system_prompt)
         .await
         .map_err(|e| format!("AI error: {}", e))?;
 
-    let content = ai_response.content.trim();
-    let json_str = if let (Some(start), Some(end)) = (content.find('{'), content.rfind('}')) {
-        &content[start..=end]
-    } else {
-        content
-    };
-
-    let result: ObjectiveResult = serde_json::from_str(json_str)
-        .map_err(|e| format!("Gagal parse objective result: {}. Content: {}", e, content))?;
+    let result: ObjectiveResult = extract_json(&ai_response.content)?;
 
     Ok(result)
 }
@@ -164,24 +155,13 @@ pub async fn cmd_plan_pipeline(
         if target_columns.is_empty() { "none (whole data analysis)".to_string() } else { target_columns.join(", ") }
     );
 
-    let router = {
-        let r = state.ai_router.lock().map_err(|e| e.to_string())?;
-        r.clone()
-    };
+    let router = state.ai_router.lock_safe()?.clone();
 
     let ai_response = router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt)
         .await
         .map_err(|e| format!("AI error: {}", e))?;
 
-    let content = ai_response.content.trim();
-    let json_str = if let (Some(start), Some(end)) = (content.find('['), content.rfind(']')) {
-        &content[start..=end]
-    } else {
-        content
-    };
-
-    let raw_steps: Vec<RawPlannedStep> = serde_json::from_str(json_str)
-        .map_err(|e| format!("Gagal parse JSON plan: {}. Content: {}", e, content))?;
+    let raw_steps: Vec<RawPlannedStep> = extract_json(&ai_response.content)?;
 
     let planned_steps: Vec<PlannedStep> = raw_steps.into_iter().enumerate().map(|(idx, step)| {
         PlannedStep {
@@ -193,8 +173,8 @@ pub async fn cmd_plan_pipeline(
         }
     }).collect();
 
-    if let Some(session) = state.current_session.lock().map_err(|e| e.to_string())?.clone() {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+    if let Some(session) = state.current_session.lock_safe()?.clone() {
+        let db = state.db.lock_safe()?;
         db.create_pipeline_steps(&session.id, &planned_steps)
             .map_err(|e| format!("Gagal simpan pipeline steps ke DB: {}", e))?;
     }
@@ -210,18 +190,16 @@ pub async fn cmd_run_step(
     state: State<'_, AppState>,
 ) -> Result<StepResult, String> {
     {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db.lock_safe()?;
         db.update_step_status(&step_id, "running")
             .map_err(|e| format!("Gagal update step status running: {}", e))?;
     }
 
-    let profile = state.dataset_profile.lock()
-        .map_err(|e| e.to_string())?
+    let profile = state.dataset_profile.lock_safe()?
         .clone()
-        .ok_or("Belum ada dataset yang diupload".to_string())?;
+        .ok_or("Belum ada dataset yang diload".to_string())?;
 
-    let csv_path = state.current_csv.lock()
-        .map_err(|e| e.to_string())?
+    let csv_path = state.current_csv.lock_safe()?
         .clone()
         .ok_or("Belum ada CSV yang diload".to_string())?;
 
@@ -240,15 +218,12 @@ pub async fn cmd_run_step(
         profile_json, step_type
     );
 
-    let router = {
-        let r = state.ai_router.lock().map_err(|e| e.to_string())?;
-        r.clone()
-    };
+    let router = state.ai_router.lock_safe()?.clone();
 
     let ai_response = match router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt).await {
         Ok(res) => res,
         Err(e) => {
-            let db = state.db.lock().map_err(|err| err.to_string())?;
+            let db = state.db.lock_safe()?;
             let _ = db.update_step_status(&step_id, "failed");
             return Err(format!("AI error: {}", e));
         }
@@ -270,7 +245,7 @@ pub async fn cmd_run_step(
     };
 
     {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db.lock_safe()?;
         db.save_step_script(&step_id, &script)
             .map_err(|e| format!("Gagal simpan step script: {}", e))?;
     }
@@ -285,7 +260,7 @@ pub async fn cmd_run_step(
     let exec_raw = match exec_res {
         Ok(raw) => raw,
         Err(e) => {
-            let db = state.db.lock().map_err(|err| err.to_string())?;
+            let db = state.db.lock_safe()?;
             let _ = db.update_step_status(&step_id, "failed");
             return Err(format!("Execution error: {}", e));
         }
@@ -298,7 +273,7 @@ pub async fn cmd_run_step(
     let execution_time_ms = exec_raw["execution_time_ms"].as_i64().unwrap_or(0);
 
     {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db.lock_safe()?;
         let status = if success { "success" } else { "failed" };
         db.update_step_status(&step_id, status)
             .map_err(|e| format!("Gagal update step final status: {}", e))?;
@@ -312,9 +287,9 @@ pub async fn cmd_run_step(
     };
 
     if let Some(ref new_prof) = new_profile {
-        *state.dataset_profile.lock().map_err(|e| e.to_string())? = Some(new_prof.clone());
+        *state.dataset_profile.lock_safe()? = Some(new_prof.clone());
         if let Some(ref out_csv) = output_csv_path {
-            *state.current_csv.lock().map_err(|e| e.to_string())? = Some(out_csv.clone());
+            *state.current_csv.lock_safe()? = Some(out_csv.clone());
         }
     }
 

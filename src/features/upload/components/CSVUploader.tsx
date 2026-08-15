@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
-import { usePipelineStore } from '../store/pipeline'
+import { usePipelineStore } from '../../../stores/pipeline'
 
 export function CSVUploader() {
   const [dragging, setDragging] = useState(false)

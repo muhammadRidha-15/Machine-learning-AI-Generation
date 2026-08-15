@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { usePipelineStore } from '../store/pipeline'
+import { usePipelineStore } from '../../../stores/pipeline'
 
 export function ChatPanel() {
   const [input, setInput] = useState('')

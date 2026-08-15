@@ -1,25 +1,14 @@
-import { useEffect, useState, useRef, useCallback } from 'react'
-import { invoke } from '@tauri-apps/api/core'
-import { usePipelineStore } from './store/pipeline'
-import { CSVUploader } from './components/CSVUploader'
-import { DatasetProfile } from './components/DatasetProfile'
-import { PipelinePanel } from './components/PipelinePanel'
-import { ChatPanel } from './components/ChatPanel'
-import { SettingsModal } from './components/SettingsModal'
+import { useState } from 'react'
+import { usePipelineStore } from './stores/pipeline'
+import { CSVUploader } from './features/upload/components/CSVUploader'
+import { DatasetProfile } from './shared/components/DatasetProfile'
+import { PipelinePanel } from './features/pipeline/components/PipelinePanel'
+import { ChatPanel } from './features/chat/components/ChatPanel'
+import { SettingsModal } from './features/settings/components/SettingsModal'
+import { useAIStatus, useResizablePanel } from './shared/hooks'
+import { LABEL_STYLE, AI_STATUS_LABELS } from './shared/constants'
+import { appStyles } from './App.styles'
 import './App.css'
-
-const LABEL_STYLE: React.CSSProperties = {
-  fontSize: '11px',
-  fontWeight: 600,
-  color: 'var(--color-text-tertiary)',
-  letterSpacing: '0.07em',
-  textTransform: 'uppercase',
-  margin: '0 0 10px',
-}
-
-const MIN_W = 180
-const MAX_W = 600
-const DEFAULT_RATIO = 0.30
 
 export default function App() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
@@ -31,197 +20,44 @@ export default function App() {
   const isInterpretingObjective = usePipelineStore((s) => s.isInterpretingObjective)
   const interpretObjective = usePipelineStore((s) => s.interpretObjective)
 
-  const [aiStatus, setAiStatus] = useState<'checking' | 'connected' | 'disconnected' | 'reconnecting'>('checking')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [objectiveInput, setObjectiveInput] = useState('')
 
-  // Resizable panels — null = pakai CSS 30%, px setelah drag pertama
-  const [leftW, setLeftW] = useState<number | null>(null)
-  const [rightW, setRightW] = useState<number | null>(null)
-  const dragging = useRef<null | 'left' | 'right'>(null)
-  const dragStart = useRef({ x: 0, width: 0 })
-  const containerRef = useRef<HTMLDivElement>(null)
+  // Custom hooks
+  const { status: aiStatus, reconnect: handleReconnect, refresh: initConnectionStatus } = useAIStatus()
+  const { leftW, rightW, isDragging, containerRef, onDividerMouseDown } = useResizablePanel()
 
-  // ── Connectivity ──────────────────────────────────────────────
-  useEffect(() => {
-    initConnectionStatus()
-  }, [])
-
-  async function initConnectionStatus() {
-    try {
-      const hasKey = await invoke<boolean>('cmd_has_9router_key')
-      setAiStatus(hasKey ? 'connected' : 'disconnected')
-      window.dispatchEvent(new Event('ai-settings-updated'))
-    } catch {
-      setAiStatus('disconnected')
-    }
-  }
-
-  async function handleReconnect() {
-    if (aiStatus === 'reconnecting') return
-    setAiStatus('reconnecting')
-    try {
-      const ok = await invoke<boolean>('cmd_check_ai_status')
-      setAiStatus(ok ? 'connected' : 'disconnected')
-    } catch {
-      setAiStatus('disconnected')
-    }
-  }
-
-  // ── Resizable panels ─────────────────────────────────────────
-  const onDividerMouseDown = useCallback((side: 'left' | 'right') => (e: React.MouseEvent) => {
-    e.preventDefault()
-    const container = containerRef.current
-    if (!container) return
-    const totalW = container.getBoundingClientRect().width
-    const currentLeft = leftW ?? Math.round(totalW * DEFAULT_RATIO)
-    const currentRight = rightW ?? Math.round(totalW * DEFAULT_RATIO)
-    if (leftW === null) setLeftW(currentLeft)
-    if (rightW === null) setRightW(currentRight)
-    dragging.current = side
-    dragStart.current = {
-      x: e.clientX,
-      width: side === 'left' ? currentLeft : currentRight,
-    }
-  }, [leftW, rightW])
-
-  useEffect(() => {
-    function onMouseMove(e: MouseEvent) {
-      if (!dragging.current) return
-      const delta = e.clientX - dragStart.current.x
-      if (dragging.current === 'left') {
-        const next = Math.min(MAX_W, Math.max(MIN_W, dragStart.current.width + delta))
-        setLeftW(next)
-      } else {
-        const next = Math.min(MAX_W, Math.max(MIN_W, dragStart.current.width - delta))
-        setRightW(next)
-      }
-    }
-    function onMouseUp() {
-      if (!dragging.current) return
-      dragging.current = null
-    }
-    window.addEventListener('mousemove', onMouseMove)
-    window.addEventListener('mouseup', onMouseUp)
-    return () => {
-      window.removeEventListener('mousemove', onMouseMove)
-      window.removeEventListener('mouseup', onMouseUp)
-    }
-  }, [leftW, rightW])
-
-  // ── Status indicator helpers ──────────────────────────────────
-  const statusColor = {
-    connected: 'var(--color-success)',
-    disconnected: 'var(--color-error)',
-    reconnecting: 'var(--color-warning)',
-    checking: 'var(--color-warning)',
-  }[aiStatus]
-
-  const statusBg = {
-    connected: 'var(--color-success-subtle)',
-    disconnected: 'var(--color-error-subtle)',
-    reconnecting: 'var(--color-surface-raised)',
-    checking: 'var(--color-surface-raised)',
-  }[aiStatus]
-
-  const statusBorder = {
-    connected: 'var(--color-success)',
-    disconnected: 'var(--color-error)',
-    reconnecting: 'var(--color-border)',
-    checking: 'var(--color-border)',
-  }[aiStatus]
-
-  const statusLabel = {
-    connected: '9Router Online',
-    disconnected: 'Offline — Klik Reconnect',
-    reconnecting: 'Menghubungkan...',
-    checking: 'Checking...',
-  }[aiStatus]
-
-  const dividerStyle: React.CSSProperties = {
-    width: '4px',
-    flexShrink: 0,
-    backgroundColor: 'transparent',
-    cursor: 'col-resize',
-    transition: 'background-color 150ms ease',
-    zIndex: 10,
-  }
+  const statusLabel = AI_STATUS_LABELS[aiStatus]
 
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', backgroundColor: 'var(--color-ground)', color: 'var(--color-text-primary)' }}>
 
       {/* ── HEADER ── */}
-      <header style={{
-        height: '56px',
-        flexShrink: 0,
-        borderBottom: '1px solid var(--color-border)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0 20px',
-        backgroundColor: 'var(--color-surface)',
-        zIndex: 40,
-      }}>
+      <header style={appStyles.header}>
         {/* Left — logo */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div style={{
-            width: '28px',
-            height: '28px',
-            borderRadius: '8px',
-            backgroundColor: 'var(--color-primary)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}>
+        <div style={appStyles.logo.container}>
+          <div style={appStyles.logo.icon}>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
               <rect x="1" y="3" width="12" height="2" rx="1" fill="white" opacity="0.9"/>
               <rect x="1" y="6.5" width="9" height="2" rx="1" fill="white" opacity="0.7"/>
               <rect x="1" y="10" width="6" height="2" rx="1" fill="white" opacity="0.5"/>
             </svg>
           </div>
-          <span style={{ fontSize: '15px', fontWeight: 600, letterSpacing: '-0.02em' }}>SkripsiML</span>
-          <span style={{
-            fontSize: '11px',
-            backgroundColor: 'var(--color-primary-subtle)',
-            color: 'var(--color-primary-text)',
-            padding: '2px 8px',
-            borderRadius: '9999px',
-            fontWeight: 500,
-            letterSpacing: '0.02em',
-          }}>M1</span>
+          <span style={appStyles.logo.title}>SkripsiML</span>
+          <span style={appStyles.logo.badge}>M1</span>
         </div>
 
         {/* Right — status + settings */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={appStyles.logo.container}>
           {/* Status / Reconnect button */}
           <button
             onClick={handleReconnect}
             title={aiStatus === 'connected' ? 'Klik untuk cek ulang koneksi' : 'Klik untuk reconnect'}
             disabled={aiStatus === 'reconnecting' || aiStatus === 'checking'}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '12px',
-              padding: '5px 12px',
-              borderRadius: '9999px',
-              backgroundColor: statusBg,
-              border: `1px solid ${statusBorder}`,
-              cursor: (aiStatus === 'reconnecting' || aiStatus === 'checking') ? 'not-allowed' : 'pointer',
-              fontFamily: 'inherit',
-              transition: 'all 150ms ease-out',
-            }}
+            style={appStyles.statusButton(aiStatus)}
           >
-            <span style={{
-              width: '6px',
-              height: '6px',
-              borderRadius: '50%',
-              backgroundColor: statusColor,
-              flexShrink: 0,
-              // pulse animation saat reconnecting/checking
-              animation: (aiStatus === 'reconnecting' || aiStatus === 'checking') ? 'pulse 1s infinite' : 'none',
-            }} />
-            <span style={{ fontWeight: 500, color: statusColor }}>
+            <span style={appStyles.statusDot(aiStatus)} />
+            <span style={appStyles.statusLabel(aiStatus)}>
               {statusLabel}
             </span>
           </button>
@@ -269,8 +105,7 @@ export default function App() {
           flexDirection: 'row',
           overflow: 'hidden',
           minHeight: 0,
-          // Disable text selection while dragging
-          userSelect: dragging.current ? 'none' : 'auto',
+          userSelect: isDragging ? 'none' : 'auto',
         }}
       >
 
@@ -300,7 +135,7 @@ export default function App() {
 
         {/* ── DIVIDER LEFT ── */}
         <div
-          style={{ ...dividerStyle, borderRight: '1px solid var(--color-border)' }}
+          style={{ ...appStyles.divider.base, ...appStyles.divider.left }}
           onMouseDown={onDividerMouseDown('left')}
           onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--color-primary) 40%, transparent)' }}
           onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent' }}
@@ -511,7 +346,7 @@ export default function App() {
 
         {/* ── DIVIDER RIGHT ── */}
         <div
-          style={{ ...dividerStyle, borderLeft: '1px solid var(--color-border)' }}
+          style={{ ...appStyles.divider.base, ...appStyles.divider.right }}
           onMouseDown={onDividerMouseDown('right')}
           onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--color-primary) 40%, transparent)' }}
           onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent' }}

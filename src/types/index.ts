@@ -1,3 +1,8 @@
+// ─── Utility Types ────────────────────────────────────────────────────────
+
+import type { ValueOf } from './utils'
+export type { ValueOf, ReadonlyDeep, NonEmptyArray, ConstValues } from './utils'
+
 // ─── Dataset & Profiling ───────────────────────────────────────────────────
 
 export interface DatasetProfile {
@@ -108,6 +113,10 @@ export interface MemoryStats {
 
 export type AppView = 'home' | 'pipeline' | 'settings' | 'history'
 
+// ─── AI Status ────────────────────────────────────────────────────────────
+
+export type AIStatus = 'checking' | 'connected' | 'disconnected' | 'reconnecting'
+
 // ─── M2.5 Objective ───────────────────────────────────────────────────────
 
 export type GoalMode = 'specific' | 'whole_data' | 'multi'
@@ -153,8 +162,13 @@ export interface RegenerateResult {
   provider_used: string
 }
 
-// Techniques available per step_type for the selector UI
-export const STEP_TECHNIQUES: Record<string, string[]> = {
+// ─── Step Techniques ──────────────────────────────────────────────────────
+
+/**
+ * Techniques available per step_type for the selector UI
+ * Uses const assertion + satisfies for maximum type safety
+ */
+export const STEP_TECHNIQUES = {
   missing_values: ['median imputation', 'mean imputation', 'KNN imputer', 'drop rows', 'forward fill'],
   missing_numeric: ['median imputation', 'mean imputation', 'KNN imputer', 'drop rows'],
   missing_categorical: ['mode imputation', 'constant fill', 'drop rows'],
@@ -164,4 +178,10 @@ export const STEP_TECHNIQUES: Record<string, string[]> = {
   outlier: ['IQR method', 'Z-score', 'Isolation Forest', 'LOF'],
   feature_selection: ['SelectKBest', 'RFE', 'variance threshold', 'correlation filter'],
   class_balancing: ['SMOTE', 'RandomOverSampler', 'RandomUnderSampler', 'ADASYN'],
-}
+} as const satisfies Record<string, readonly string[]>
+
+/** Step types that have technique selectors */
+export type StepTypeWithTechniques = keyof typeof STEP_TECHNIQUES
+
+/** All available technique names (union type) */
+export type StepTechnique = ValueOf<typeof STEP_TECHNIQUES>[number]
