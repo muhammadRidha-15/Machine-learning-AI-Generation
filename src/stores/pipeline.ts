@@ -76,6 +76,8 @@ interface PipelineStore {
   sendChat: (message: string) => Promise<void>
   setPendingProposal: (proposal: ChatProposal | null) => void
   regenerateStep: (stepId: string, stepType: string, technique: string) => Promise<RegenerateResult | null>
+  rerunStepAndCascade: (stepId: string) => Promise<void>
+  resetPipeline: () => Promise<void>
   loadMemoryStats: () => Promise<void>
 }
 
@@ -311,6 +313,78 @@ export const usePipelineStore = create<PipelineStore>((set, get) => ({
       set({ error: String(e) })
       return null
     }
+  },
+
+  rerunStepAndCascade: async (stepId: string) => {
+    const { plannedSteps, runStep } = get()
+    const stepIndex = plannedSteps.findIndex(s => s.id === stepId)
+    if (stepIndex === -1) return
+
+    set({ isLoading: true, error: null })
+
+    try {
+      // Re-run current step
+      const result = await runStep(stepId, plannedSteps[stepIndex].step_type)
+      if (!result?.success) {
+        set({ 
+          error: `Step ${plannedSteps[stepIndex].step_name} failed. Cascade stopped.`,
+          isLoading: false,
+        })
+        return
+      }
+
+      // Cascade to next steps
+      for (let i = stepIndex + 1; i < plannedSteps.length; i++) {
+        const nextStep = plannedSteps[i]
+        
+        // Skip if step was never executed
+        if (!nextStep.execution_result) continue
+        
+        // Skip if user explicitly skipped this step
+        if (nextStep.user_decision === 'skipped') continue
+
+        // Re-run next step
+        const nextResult = await runStep(nextStep.id, nextStep.step_type)
+        if (!nextResult?.success) {
+          set({ 
+            error: `Cascade stopped at ${nextStep.step_name}`,
+            isLoading: false,
+          })
+          break
+        }
+      }
+      
+      set({ isLoading: false })
+    } catch (e) {
+      set({ error: String(e), isLoading: false })
+    }
+  },
+
+  resetPipeline: async () => {
+    try {
+      await invoke('cmd_end_python_session')
+    } catch {
+      // ignore
+    }
+    set({
+      csvPath: null,
+      datasetProfile: null,
+      targetColumn: null,
+      targetColumns: [],
+      objective: '',
+      goalMode: null,
+      objectiveExplanation: null,
+      isInterpretingObjective: false,
+      currentSession: null,
+      algorithm: null,
+      algorithmMode: null,
+      steps: [],
+      plannedSteps: [],
+      activeStepId: null,
+      chatHistory: [],
+      pendingProposal: null,
+      error: null,
+    })
   },
 
   loadMemoryStats: async () => {

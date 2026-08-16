@@ -70,7 +70,7 @@ pub async fn cmd_send_chat(
     let target_cols_str = target_columns.join(", ");
 
     let system_prompt = format!(
-        "You are an intelligent ML assistant for SkripsiML.\n\n\
+        "You are an intelligent ML assistant for MLFlow Studio.\n\n\
         PIPELINE CONTEXT:\n\
         Dataset: {}\n\
         Target: {} (mode: {})\n\

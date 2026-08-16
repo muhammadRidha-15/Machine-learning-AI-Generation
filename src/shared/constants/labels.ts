@@ -3,11 +3,11 @@
  */
 
 export const STATUS_LABELS = {
-  success: '✅ Berhasil',
-  failed: '❌ Gagal',
-  running: '⏳ Berjalan...',
-  pending: '⏳ Menunggu',
-  skipped: '⏭ Skips',
+  success: 'Berhasil',
+  failed: 'Gagal',
+  running: 'Berjalan...',
+  pending: 'Menunggu',
+  skipped: 'Dilewati',
 } as const
 
 export const AI_STATUS_LABELS = {
@@ -17,4 +17,4 @@ export const AI_STATUS_LABELS = {
   checking: 'Checking...',
 } as const
 
-export const LOCK_LABEL = '🔒 Menunggu step sebelumnya' as const
+export const LOCK_LABEL = 'Menunggu step sebelumnya' as const

@@ -1,0 +1,276 @@
+import { useState, useEffect } from 'react'
+import { listen } from '@tauri-apps/api/event'
+import { invoke } from '@tauri-apps/api/core'
+import { save } from '@tauri-apps/plugin-dialog'
+import { usePipelineStore } from '../../../../stores/pipeline'
+import type { PlannedStep, StepResult, RegenerateResult } from '../../../../types'
+import { STEP_TECHNIQUES } from '../../../../types'
+import { stripTryExceptWrapper } from './formatters'
+import { StepCardHeader } from './StepCardHeader'
+import { StepTechniqueSelector } from './StepTechniqueSelector'
+import { StepExplanation } from './StepExplanation'
+import { StepScriptSection } from './StepScriptSection'
+import { StepResultSection } from './StepResultSection'
+import { StepDataPreview } from './StepDataPreview'
+import { StepActionBar } from './StepActionBar'
+import { StepCascadeDialog } from './StepCascadeDialog'
+
+interface StepCardProps {
+  step: PlannedStep
+  locked?: boolean
+}
+
+export function StepCard({ step, locked = false }: StepCardProps) {
+  const [script, setScript] = useState<string | null>(step.generated_script ?? null)
+  const [result, setResult] = useState<StepResult | null>(step.execution_result ?? null)
+  const [scriptVisible, setScriptVisible] = useState(false)
+  const [previewVisible, setPreviewVisible] = useState(false)
+  const [explanationVisible, setExplanationVisible] = useState(true)
+  const [editMode, setEditMode] = useState(false)
+  const [editedScript, setEditedScript] = useState('')
+  const [decided, setDecided] = useState(Boolean(step.user_decision))
+  const [running, setRunning] = useState(step.status === 'running')
+  const [showCascadeDialog, setShowCascadeDialog] = useState(false)
+
+  const techniques = STEP_TECHNIQUES[step.step_type as keyof typeof STEP_TECHNIQUES] ?? []
+  const [selectedTechnique, setSelectedTechnique] = useState<string>(techniques[0] ?? '')
+  const [pendingTechnique, setPendingTechnique] = useState<string | null>(null)
+
+  const { approveStep, skipStep, runStep, isLoading, regenerateStep, rerunStepAndCascade } = usePipelineStore()
+
+  useEffect(() => {
+    setScript(step.generated_script ?? null)
+    setResult(step.execution_result ?? null)
+    setDecided(Boolean(step.user_decision))
+    setRunning(step.status === 'running')
+  }, [step])
+
+  useEffect(() => {
+    const unlisten = listen<string>('step:script_ready', (event) => {
+      setScript(event.payload)
+      setScriptVisible(true)
+    })
+    return () => { unlisten.then(f => f()) }
+  }, [])
+
+  useEffect(() => {
+    const unlisten = listen<RegenerateResult>('step:regenerated', (event) => {
+      if (event.payload.step_id === step.id) {
+        setScript(event.payload.script)
+        setScriptVisible(true)
+        setResult(null)
+        setDecided(false)
+      }
+    })
+    return () => { unlisten.then(f => f()) }
+  }, [step.id])
+
+  async function handleRun() {
+    if (locked) return
+    setRunning(true)
+    const r = await runStep(step.id, step.step_type)
+    if (r) {
+      setResult(r)
+      if (r.generated_script) {
+        setScript(r.generated_script)
+        setScriptVisible(true)
+      }
+    }
+    setRunning(false)
+  }
+
+  async function handleApprove() {
+    if (locked) return
+    setDecided(true)
+    await approveStep(step.id)
+  }
+
+  async function handleSkip() {
+    if (locked) return
+    setDecided(true)
+    await skipStep(step.id)
+  }
+
+  async function handleApply() {
+    // Save edited script
+    const clean = stripTryExceptWrapper(editedScript)
+    setScript(clean)
+    setEditedScript(clean)
+    setEditMode(false)
+  }
+
+  async function handleRerun() {
+    if (locked) return
+    setRunning(true)
+    const r = await runStep(step.id, step.step_type)
+    if (r) {
+      setResult(r)
+      if (r.generated_script) {
+        setScript(r.generated_script)
+        setScriptVisible(true)
+      }
+    }
+    setRunning(false)
+  }
+
+  async function handleDownloadDataset() {
+    try {
+      const dest = await save({
+        defaultPath: `dataset_${step.step_type}.csv`,
+        filters: [{ name: 'CSV File', extensions: ['csv'] }]
+      })
+      if (!dest) return
+
+      if (result?.output_csv_path) {
+        await invoke('cmd_export_file', { destPath: dest, sourcePath: result.output_csv_path, content: null })
+      } else {
+        await invoke('cmd_export_dataset_from_session', { destPath: dest })
+      }
+    } catch (e) {
+      console.error('Failed to export dataset:', e)
+    }
+  }
+
+  async function handleDownloadScript() {
+    if (!script) return
+    try {
+      const dest = await save({
+        defaultPath: `script_${step.step_type}.py`,
+        filters: [{ name: 'Python Script', extensions: ['py'] }]
+      })
+      if (dest) {
+        await invoke('cmd_export_file', { destPath: dest, sourcePath: null, content: script })
+      }
+    } catch (e) {
+      console.error('Failed to export script:', e)
+    }
+  }
+
+  const currentStatus = step.status === 'running' || running
+    ? 'running'
+    : result
+    ? result.success ? 'success' : 'failed'
+    : step.status
+
+  const statusColor = {
+    success: 'var(--color-success)',
+    failed: 'var(--color-error)',
+    running: 'var(--color-warning)',
+    pending: 'var(--color-text-tertiary)',
+    skipped: 'var(--color-text-tertiary)',
+  }[currentStatus] || 'var(--color-text-tertiary)'
+
+  const statusLabel = locked
+    ? null  // Locked shows icon only
+    : {
+        success: 'Berhasil',
+        failed: 'Gagal',
+        running: 'Berjalan...',
+        pending: 'Menunggu',
+        skipped: 'Dilewati',
+      }[currentStatus] || 'Menunggu'
+
+  const sampleData = result?.new_profile?.sample ?? []
+  const explanationText = result?.explanation || step.reason || null
+
+  return (
+    <div style={{
+      backgroundColor: 'var(--color-surface)',
+      border: result?.success === false ? '2px solid var(--color-error)' : `1px solid ${result?.success ? 'var(--color-primary)' : 'var(--color-border)'}`,
+      borderRadius: '12px',
+      overflow: 'hidden',
+      opacity: locked ? 0.5 : 1,
+      cursor: locked ? 'not-allowed' : 'default',
+    }}>
+      <StepCardHeader
+        step={step}
+        locked={locked}
+        statusColor={statusColor}
+        statusLabel={statusLabel}
+        isSuccess={result?.success === true}
+      />
+
+      {!locked && (
+        <StepTechniqueSelector
+          techniques={techniques}
+          selectedTechnique={selectedTechnique}
+          pendingTechnique={pendingTechnique}
+          onSelectTechnique={setSelectedTechnique}
+          onRequestChange={() => setPendingTechnique(selectedTechnique)}
+          onConfirmChange={async () => {
+            if (!pendingTechnique) return
+            await regenerateStep(step.id, step.step_type, pendingTechnique)
+            setPendingTechnique(null)
+          }}
+          onCancelChange={() => setPendingTechnique(null)}
+        />
+      )}
+
+      {!locked && (
+        <StepExplanation
+          explanationText={explanationText}
+          visible={explanationVisible}
+          onToggle={() => setExplanationVisible(v => !v)}
+        />
+      )}
+
+      {!locked && (
+        <StepScriptSection
+          script={script}
+          stepName={step.step_name}
+          scriptVisible={scriptVisible}
+          editMode={editMode}
+          editedScript={editedScript}
+          running={running}
+          onToggleScript={() => !editMode && setScriptVisible(v => !v)}
+          onStartEdit={() => {
+            const clean = stripTryExceptWrapper(script ?? '')
+            setEditedScript(clean)
+            setEditMode(true)
+            setScriptVisible(true)
+          }}
+          onApplyEdit={handleApply}
+          onCancelEdit={() => { setEditMode(false); setEditedScript(script ?? '') }}
+          onScriptChange={setEditedScript}
+          onRerun={handleRerun}
+        />
+      )}
+
+      {!locked && <StepResultSection result={result} />}
+
+      {!locked && (
+        <StepDataPreview
+          sampleData={sampleData}
+          visible={previewVisible}
+          onToggle={() => setPreviewVisible(v => !v)}
+        />
+      )}
+
+      {!locked && (
+        <StepActionBar
+          script={script}
+          result={result}
+          decided={decided}
+          running={running}
+          isLoading={isLoading}
+          onDownloadScript={handleDownloadScript}
+          onDownloadDataset={handleDownloadDataset}
+          onRequestCascade={() => setShowCascadeDialog(true)}
+          onRunStep={handleRun}
+          onSkipStep={handleSkip}
+          onApproveStep={handleApprove}
+        />
+      )}
+
+      <StepCascadeDialog
+        stepName={step.step_name}
+        open={showCascadeDialog}
+        onClose={() => setShowCascadeDialog(false)}
+        onConfirm={async () => {
+          setShowCascadeDialog(false)
+          await rerunStepAndCascade(step.id)
+        }}
+      />
+    </div>
+  )
+}

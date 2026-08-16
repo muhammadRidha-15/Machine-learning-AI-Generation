@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { invoke } from '@tauri-apps/api/core'
+import { Settings, X, Check, AlertCircle, RefreshCw } from 'lucide-react'
 
 interface SettingsModalProps {
   isOpen: boolean
@@ -141,7 +142,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ fontSize: '20px' }}>⚙️</span>
+            <Settings size={20} color="var(--color-primary)" />
             <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
               Pengaturan 9Router AI
             </h2>
@@ -155,9 +156,12 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
               cursor: 'pointer',
               fontSize: '18px',
               lineHeight: 1,
+              padding: '4px',
+              display: 'flex',
+              alignItems: 'center',
             }}
           >
-            ✕
+            <X size={20} />
           </button>
         </div>
 
@@ -247,13 +251,17 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: 'var(--color-primary)',
+                  color: fetchingModels ? 'var(--color-text-tertiary)' : 'var(--color-primary)',
                   fontSize: '12px',
-                  cursor: 'pointer',
-                  padding: 0,
+                  cursor: fetchingModels ? 'not-allowed' : 'pointer',
+                  padding: '4px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
                 }}
               >
-                {fetchingModels ? 'Loading...' : '🔄 Refresh List'}
+                <RefreshCw size={14} className={fetchingModels ? 'animate-spin' : ''} />
+                {fetchingModels ? 'Loading...' : 'Refresh List'}
               </button>
             </div>
 
@@ -312,24 +320,32 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
                 border: '1px solid var(--color-error)',
                 color: 'var(--color-error)',
                 fontSize: '12px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
               }}
             >
+              <AlertCircle size={16} />
               {errorMsg}
             </div>
           )}
 
           {status === 'success' && (
             <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: '8px',
-                backgroundColor: 'var(--color-success-subtle)',
-                border: '1px solid var(--color-success)',
-                color: 'var(--color-success)',
-                fontSize: '12px',
-              }}
+            style={{
+              padding: '10px 12px',
+              borderRadius: '8px',
+              backgroundColor: 'var(--color-success-subtle)',
+              border: '1px solid var(--color-success)',
+              color: 'var(--color-success)',
+              fontSize: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+            }}
             >
-              ✅ Terhubung ke 9Router!
+              <Check size={16} />
+              Terhubung ke 9Router!
             </div>
           )}
         </div>

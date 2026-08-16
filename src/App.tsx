@@ -43,7 +43,7 @@ export default function App() {
               <rect x="1" y="10" width="6" height="2" rx="1" fill="white" opacity="0.5"/>
             </svg>
           </div>
-          <span style={appStyles.logo.title}>SkripsiML</span>
+          <span style={appStyles.logo.title}>MLFlow Studio</span>
           <span style={appStyles.logo.badge}>M1</span>
         </div>
 

@@ -1,5 +1,6 @@
 import { usePipelineStore } from '../../../stores/pipeline'
-import { StepCard } from './StepCard'
+import { StepCard } from './step-card/StepCard'
+import { Play, Loader2 } from 'lucide-react'
 
 export function PipelinePanel() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
@@ -55,8 +56,8 @@ export function PipelinePanel() {
           onClick={() => { if (canStart) void planPipeline(effectiveTargets, objective) }}
           disabled={!canStart || isLoading}
           style={{
-            padding: '10px 24px',
-            borderRadius: '8px',
+            padding: '12px 28px',
+            borderRadius: '10px',
             border: 'none',
             backgroundColor: canStart ? 'var(--color-primary)' : 'var(--color-border)',
             color: canStart ? 'white' : 'var(--color-text-tertiary)',
@@ -66,9 +67,25 @@ export function PipelinePanel() {
             fontFamily: 'inherit',
             transition: 'all 150ms ease-out',
             opacity: isLoading ? 0.7 : 1,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            minWidth: '140px',
           }}
         >
-          {isLoading ? '⏳ Menyiapkan Pipeline...' : '▶ Mulai Pipeline'}
+          {isLoading ? (
+            <>
+              <Loader2 size={20} className="animate-spin" />
+              <span>Menyiapkan Pipeline...</span>
+            </>
+          ) : (
+            <>
+              <Play size={20} />
+              <span>Mulai Pipeline</span>
+            </>
+          )}
         </button>
         {!canStart && (
           <span style={{ fontSize: '12px', color: 'var(--color-warning)', marginTop: '8px' }}>

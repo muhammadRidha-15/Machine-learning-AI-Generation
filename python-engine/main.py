@@ -1,10 +1,11 @@
 from fastapi import FastAPI
-from routers import profiler, executor
+from routers import profiler, executor, session
 
-app = FastAPI(title="SkripsiML Python Engine", version="0.1.0")
+app = FastAPI(title="MLFlow Studio Python Engine", version="0.1.0")
 
 app.include_router(profiler.router, prefix="/profile")
 app.include_router(executor.router, prefix="/execute")
+app.include_router(session.router, prefix="/session")
 
 print('Program Berjalan')
 @app.get("/health")

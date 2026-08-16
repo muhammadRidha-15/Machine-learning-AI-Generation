@@ -21,7 +21,7 @@ pub struct Router9 {
 impl Router9 {
     pub async fn route(
         &self,
-        task: TaskType,
+        _task: TaskType,
         prompt: &str,
         system: &str,
     ) -> anyhow::Result<RouterResponse> {
@@ -53,6 +53,7 @@ impl Router9 {
     }
 
     // kept for backward compat
+    #[allow(dead_code)]
     pub async fn test_gemini(&self) -> anyhow::Result<()> {
         self.test_connection().await
     }

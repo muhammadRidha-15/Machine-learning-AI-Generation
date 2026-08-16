@@ -36,6 +36,7 @@ Target: mahasiswa/peneliti non-programmer.
 | Project code | `C:\ProjectCoding\Ai-Dekstop-ML\` |
 | Obsidian vault | `C:\Obsidian\Project1\SkripsiML\` |
 | Entry point AI | `C:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` |
+| Bug & feature tracker | `C:\Obsidian\Project1\SkripsiML\11-Bug-Feature-Tracker.md` |
 
 ---
 
@@ -67,6 +68,80 @@ cd C:\ProjectCoding\Ai-Dekstop-ML && npx tsc --noEmit
 - Python: AST validate sebelum exec. Forbidden: `os, sys, subprocess, socket, requests, urllib, pickle`.
 - Jangan install package tanpa konfirmasi user.
 - Setiap sesi selesai → update `AI-CONTEXT.md` + append `10-Progress-Log.md`.
+- **Bug ditemukan → update `11-Bug-Feature-Tracker.md` (Active Bugs table).**
+- **Fitur ad-hoc diminta → update `11-Bug-Feature-Tracker.md` (Ad-Hoc Features table).**
+
+---
+
+## OpenCode Skills Tersedia
+
+Skill = workflow guidance untuk AI agent. Format: `/skill-name` atau sebut dalam request.
+
+### 🎯 Code Quality & Architecture (Priority Tinggi)
+
+**Rust:**
+- **`rust-best-practices`** - Apollo Rust idioms: borrowing, Result<T,E>, clippy lints, error handling
+- **`rust-async-patterns`** - Tokio async: tasks, channels, streams, select!, error handling, cancellation
+
+**TypeScript:**
+- **`typescript-advanced-types`** - Advanced types: generics, conditional, mapped, template literal, utility types
+
+**Code Review & Testing:**
+- **`code-review`** - Two-axis: Standards (repo conventions + code smells) || Spec (matches requirements)
+- **`tdd`** - Test-driven development: red→green loop, test at seams, vertical slices
+- **`simplify`** - Code simplification: preserve behavior exactly, improve readability, follow project style
+
+**Debugging & Quality:**
+- **`diagnosing-bugs`** - Bug diagnosis: Phase 1 build feedback loop → reproduce → minimize → hypothesize → instrument → fix
+- **`verification-planning`** - Build evidence path before implementing non-trivial changes
+
+**Architecture:**
+- **`codebase-design`** - Module boundaries, interface design, seams & depth decisions
+- **`improve-codebase-architecture`** - Refactor architecture based on pain points & coupling
+- **`resolving-merge-conflicts`** - Structured merge conflict resolution
+
+### 🎨 Frontend & UI
+
+- **`impeccable`** - UI/UX design & polish: run context.mjs → load playbook → craft-floor.md before editing
+- **`frontend-design`** - Frontend component design patterns & implementation
+
+### 🔧 Development Workflow
+
+**Planning & Strategy:**
+- **`deepwork`** - Large/high-risk multi-phase work ONLY (architectural changes, migrations, cross-cutting refactors)
+- **`reflect`** - Review workflow patterns, suggest reusable skills: `/reflect` or `/reflect --sessions`
+
+**Implementation:**
+- **`implement`** - General implementation workflow & best practices
+- **`prototype`** - Rapid prototyping for exploratory work
+- **`clonedeps`** - Clone dependency source to `.slim/clonedeps/repos/` for inspecting library internals
+- **`worktrees`** - Git worktrees for isolated coding lanes: `.slim/worktrees/<slug>/`
+- **`loop-engineering`** - Loop runtime: Grill interview → execute agent → verify agent → monitor callbacks
+
+**Research & Modeling:**
+- **`research`** - Background research against primary sources (delegates to @librarian, writes findings)
+- **`domain-modeling`** - Domain modeling, bounded contexts, entity relationships
+- **`handoff`** - Document task handoff between agents or to humans
+
+### 💬 Planning & Communication
+
+- **`brainstorming`** - Structured brainstorming sessions with facilitation
+- **`grilling`** - Interview/clarification workflow to extract detailed requirements
+- **`to-spec`** - Convert ideas/discussions into formal specifications
+- **`to-tickets`** - Break down work into actionable tickets/tasks
+- **`triage`** - Issue triage workflow with prioritization
+
+### 🌐 Chrome DevTools (Optional - untuk debug browser UI)
+
+- **`chrome-devtools`** - Browser automation & debugging: navigate → wait → snapshot → interact (element `uid`)
+- **`troubleshooting`** - Chrome DevTools MCP connection/target troubleshooting
+- **`memory-leak-debugging`** - Memory leak diagnosis: heap snapshots, compare, retainers, dominators
+- **`a11y-debugging`** - Accessibility auditing: Lighthouse, semantic HTML, ARIA, keyboard nav, color contrast
+- **`debug-optimize-lcp`** - LCP performance optimization & Core Web Vitals
+
+### 📂 Repository Management
+
+- **`codemap`** - Generate/maintain codebase structure documentation (`codemap.md`)
 
 ---
 

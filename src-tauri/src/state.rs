@@ -30,6 +30,7 @@ pub struct AppState {
     pub python_client: Arc<PythonSidecarClient>,
     pub ai_router: Arc<Mutex<Router9>>,
     pub current_csv: Mutex<Option<String>>,
+    pub python_session_id: Mutex<Option<String>>,
     pub dataset_profile: Mutex<Option<DatasetProfile>>,
     pub current_session: Mutex<Option<SessionInfo>>,
 }
@@ -41,6 +42,7 @@ impl AppState {
             python_client: Arc::new(PythonSidecarClient::new("http://127.0.0.1:47821")),
             ai_router: Arc::new(Mutex::new(Router9::default())),
             current_csv: Mutex::new(None),
+            python_session_id: Mutex::new(None),
             dataset_profile: Mutex::new(None),
             current_session: Mutex::new(None),
         }

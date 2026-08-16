@@ -61,17 +61,28 @@ pub async fn cmd_upload_csv(
         return Err("File terlalu besar (maksimal 50MB)".to_string());
     }
 
-    // Panggil Python sidecar untuk profiling
-    let raw = state.python_client
-        .profile_dataset(&path)
-        .await
-        .map_err(|e| format!("Profiling gagal: {}", e))?;
-
-    let profile: DatasetProfile = serde_json::from_value(raw)
-        .map_err(|e| format!("Parse profil gagal: {}", e))?;
+    // 1. Buat Python session dan ambil profil langsung dari memori kernel
+    let (python_sid, profile) = match state.python_client.create_session(&path).await {
+        Ok((sid, raw)) => {
+            let prof: DatasetProfile = serde_json::from_value(raw)
+                .map_err(|e| format!("Parse profil gagal: {}", e))?;
+            (Some(sid), prof)
+        }
+        Err(_) => {
+            // Fallback ke profiling standar jika endpoint session belum siap
+            let raw = state.python_client
+                .profile_dataset(&path)
+                .await
+                .map_err(|e| format!("Profiling gagal: {}", e))?;
+            let prof: DatasetProfile = serde_json::from_value(raw)
+                .map_err(|e| format!("Parse profil gagal: {}", e))?;
+            (None, prof)
+        }
+    };
 
     // Simpan ke state
     *state.current_csv.lock_safe()? = Some(path.clone());
+    *state.python_session_id.lock_safe()? = python_sid;
     *state.dataset_profile.lock_safe()? = Some(profile.clone());
 
     // Buat session baru di SQLite
@@ -143,7 +154,23 @@ pub async fn cmd_plan_pipeline(
     let skill_content = read_skill("engineering");
 
     let system_prompt = format!(
-"{}\n\n---\nYou are planning ML pipeline steps. Given the dataset profile and target column, return a JSON array of relevant preprocessing steps to perform. Only include steps that are actually needed based on the data profile.\n\nRules:\n- Return ONLY valid JSON array, no explanation, no markdown\n- Each step: {{\"step_type\": \"...\", \"step_name\": \"...\", \"reason\": \"...\"}}\n- Available step types: missing_values, encoding, scaling, outlier_removal, feature_selection, class_balancing\n- Skip steps not needed (e.g., no encoding if no categorical columns)\n- step_name in bahasa Indonesia (simple, user-friendly)\n- reason in bahasa Indonesia (1 sentence why this step is needed)",
+"{}\n\n---\nYou are planning ML pipeline steps. Given the dataset profile and target column, return a JSON array of relevant preprocessing steps.
+
+OUTPUT FORMAT (STRICT):
+[
+  {{\"step_type\": \"missing_values\", \"step_name\": \"Penanganan Data Kosong\", \"reason\": \"...\"}},
+  {{\"step_type\": \"encoding\", \"step_name\": \"Konversi Data Kategorikal\", \"reason\": \"...\"}}
+]
+
+RULES:
+- MUST start with [ and end with ]
+- MUST be valid JSON array (use array syntax, not comma-separated objects)
+- NO markdown code blocks (no ```json)
+- NO explanatory text before or after JSON
+- Each object: {{\"step_type\": \"...\", \"step_name\": \"...\", \"reason\": \"...\"}}
+- Available step_types: missing_values, encoding, scaling, outlier_removal, feature_selection, class_balancing
+- step_name dan reason dalam bahasa Indonesia
+- Only include steps actually needed based on data profile",
         skill_content
     );
 
@@ -253,9 +280,13 @@ pub async fn cmd_run_step(
     app.emit("step:script_ready", &script)
         .map_err(|e| e.to_string())?;
 
-    let exec_res = state.python_client
-        .execute_step(&script, &csv_path, &step_type)
-        .await;
+    let session_id_opt = state.python_session_id.lock_safe()?.clone();
+
+    let exec_res = if let Some(ref sid) = session_id_opt {
+        state.python_client.execute_in_session(sid, &script).await
+    } else {
+        state.python_client.execute_step(&script, &csv_path, &step_type).await
+    };
 
     let exec_raw = match exec_res {
         Ok(raw) => raw,
@@ -342,6 +373,37 @@ pub async fn cmd_export_file(
             .map_err(|e| format!("Gagal menyimpan file kode: {}", e))?;
     } else {
         return Err("Tidak ada konten atau file sumber untuk diekspor".to_string());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cmd_export_dataset_from_session(
+    dest_path: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let session_id_opt = state.python_session_id.lock_safe()?.clone();
+    let sid = session_id_opt.ok_or_else(|| "Tidak ada sesi Python aktif".to_string())?;
+
+    let temp_csv = state.python_client
+        .export_session_csv(&sid)
+        .await
+        .map_err(|e| format!("Gagal mengekspor dataset: {}", e))?;
+
+    std::fs::copy(&temp_csv, &dest_path)
+        .map_err(|e| format!("Gagal menyimpan dataset ke tujuan: {}", e))?;
+
+    let _ = std::fs::remove_file(temp_csv);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cmd_end_python_session(
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let session_id_opt = state.python_session_id.lock_safe()?.take();
+    if let Some(sid) = session_id_opt {
+        let _ = state.python_client.end_session(&sid).await;
     }
     Ok(())
 }

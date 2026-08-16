@@ -1,9 +1,13 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { usePipelineStore } from '../../../stores/pipeline'
+import { ChatMessageItem } from './chat/ChatMessageItem'
+import { ChatTypingIndicator } from './chat/ChatTypingIndicator'
+import { ChatProposalCard } from './chat/ChatProposalCard'
+import { ChatScrollButton } from './chat/ChatScrollButton'
+import { ChatInputArea } from './chat/ChatInputArea'
 
 export function ChatPanel() {
-  const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [activeModel, setActiveModel] = useState('...')
   const [showScrollBtn, setShowScrollBtn] = useState(false)
@@ -92,10 +96,8 @@ export function ChatPanel() {
   }
 
   // ── Send ───────────────────────────────────────────────────
-  async function handleSend() {
-    if (!input.trim() || sending) return
-    const msg = input
-    setInput('')
+  async function handleSend(msg: string) {
+    if (sending) return
     setSending(true)
     // Scroll ke bawah saat kirim
     isAtBottomRef.current = true
@@ -106,13 +108,6 @@ export function ChatPanel() {
       await sendChat(msg)
     } finally {
       setSending(false)
-    }
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      handleSend()
     }
   }
 
@@ -202,249 +197,38 @@ export function ChatPanel() {
             </p>
           </div>
         ) : (
-          chatHistory.map((msg) => {
-            const isUser = msg.role === 'user'
-            return (
-              <div
-                key={msg.id}
-                style={{
-                  alignSelf: isUser ? 'flex-end' : 'flex-start',
-                  maxWidth: '88%',
-                }}
-              >
-                {!isUser && (
-                  <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginBottom: '3px', paddingLeft: '2px' }}>
-                    AI Assistant
-                  </div>
-                )}
-                <div style={{
-                  padding: '9px 13px',
-                  borderRadius: isUser ? '12px 12px 2px 12px' : '2px 12px 12px 12px',
-                  backgroundColor: isUser ? 'var(--color-primary)' : 'var(--color-ground)',
-                  color: isUser ? 'white' : 'var(--color-text-primary)',
-                  border: isUser ? 'none' : '1px solid var(--color-border)',
-                  fontSize: '13px',
-                  lineHeight: '1.55',
-                  whiteSpace: 'pre-wrap',
-                }}>
-                  {msg.content}
-                </div>
-              </div>
-            )
-          })
+          chatHistory.map((msg) => (
+            <ChatMessageItem key={msg.id} message={msg} />
+          ))
         )}
 
-        {sending && (
-          <div style={{ alignSelf: 'flex-start', maxWidth: '88%' }}>
-            <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginBottom: '3px', paddingLeft: '2px' }}>
-              AI Assistant
-            </div>
-            <div style={{
-              padding: '9px 13px',
-              borderRadius: '2px 12px 12px 12px',
-              backgroundColor: 'var(--color-ground)',
-              border: '1px solid var(--color-border)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '5px',
-            }}>
-              {[0, 1, 2].map(i => (
-                <div key={i} style={{
-                  width: '6px',
-                  height: '6px',
-                  borderRadius: '50%',
-                  backgroundColor: 'var(--color-primary)',
-                  opacity: 0.4,
-                  animation: `bounce 1.2s ${i * 0.2}s infinite ease-in-out`,
-                }} />
-              ))}
-            </div>
-          </div>
-        )}
+        {sending && <ChatTypingIndicator />}
 
         {/* Proposal box — shown after last AI message if pendingProposal exists */}
         {pendingProposal && (
-          <div style={{
-            alignSelf: 'flex-start',
-            maxWidth: '92%',
-            border: '1px solid var(--color-primary)',
-            borderRadius: '12px',
-            backgroundColor: 'var(--color-primary-subtle)',
-            padding: '12px 14px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '10px',
-          }}>
-            <span style={{ fontSize: '13px', color: 'var(--color-text-primary)', lineHeight: 1.5 }}>
-              {pendingProposal.proposed_action}
-            </span>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                onClick={async () => {
-                  if (pendingProposal.intent === 'regenerate_step' && pendingProposal.step_id && pendingProposal.step_type && pendingProposal.technique) {
-                    await regenerateStep(pendingProposal.step_id, pendingProposal.step_type, pendingProposal.technique)
-                  }
-                  setPendingProposal(null)
-                }}
-                style={{
-                  padding: '6px 16px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  backgroundColor: 'var(--color-primary)',
-                  color: 'white',
-                  fontSize: '13px',
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  fontFamily: 'inherit',
-                }}
-              >
-                ✓ Lanjutkan
-              </button>
-              <button
-                onClick={() => setPendingProposal(null)}
-                style={{
-                  padding: '6px 16px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--color-border)',
-                  backgroundColor: 'transparent',
-                  color: 'var(--color-text-secondary)',
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                  fontFamily: 'inherit',
-                }}
-              >
-                ✗ Batal
-              </button>
-            </div>
-          </div>
+          <ChatProposalCard
+            proposal={pendingProposal}
+            onApprove={async () => {
+              if (pendingProposal.intent === 'regenerate_step' && pendingProposal.step_id && pendingProposal.step_type && pendingProposal.technique) {
+                await regenerateStep(pendingProposal.step_id, pendingProposal.step_type, pendingProposal.technique)
+              }
+              setPendingProposal(null)
+            }}
+            onDismiss={() => setPendingProposal(null)}
+          />
         )}
 
         <div ref={messagesEndRef} />
       </div>
 
       {/* Scroll-to-bottom button — di luar scroll container agar tidak ikut scroll */}
-      <div style={{ position: 'relative', flexShrink: 0, height: 0 }}>
-        <button
-          onClick={scrollToBottom}
-          title="Scroll ke bawah"
-          style={{
-            position: 'absolute',
-            bottom: '12px',
-            right: '16px',
-            width: '32px',
-            height: '32px',
-            borderRadius: '50%',
-            border: '1px solid var(--color-border)',
-            backgroundColor: 'var(--color-surface)',
-            color: 'var(--color-text-primary)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-            zIndex: 20,
-            opacity: showScrollBtn ? 1 : 0,
-            pointerEvents: showScrollBtn ? 'auto' : 'none',
-            transition: 'opacity 200ms ease',
-          }}
-        >
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-            <path d="M6 9L1 4h10L6 9z" fill="currentColor"/>
-          </svg>
-          {/* Badge counter */}
-          {unreadCount > 0 && (
-            <div style={{
-              position: 'absolute',
-              top: '-6px',
-              right: '-6px',
-              minWidth: '16px',
-              height: '16px',
-              borderRadius: '8px',
-              backgroundColor: 'var(--color-primary)',
-              color: 'white',
-              fontSize: '10px',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '0 4px',
-              lineHeight: 1,
-            }}>
-              {unreadCount > 9 ? '9+' : unreadCount}
-            </div>
-          )}
-        </button>
-      </div>
+      <ChatScrollButton
+        show={showScrollBtn}
+        unreadCount={unreadCount}
+        onClick={scrollToBottom}
+      />
 
-      {/* Input */}
-      <div style={{
-        padding: '12px 16px',
-        borderTop: '1px solid var(--color-border)',
-        backgroundColor: 'var(--color-surface)',
-        flexShrink: 0,
-      }}>
-        <div style={{
-          display: 'flex',
-          gap: '8px',
-          alignItems: 'flex-end',
-          backgroundColor: 'var(--color-ground)',
-          border: '1px solid var(--color-border)',
-          borderRadius: '10px',
-          padding: '8px 8px 8px 12px',
-        }}>
-          <textarea
-            rows={1}
-            value={input}
-            onChange={(e) => {
-              setInput(e.target.value)
-              e.target.style.height = 'auto'
-              e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder="Tanyakan sesuatu..."
-            style={{
-              flex: 1,
-              fontSize: '13px',
-              backgroundColor: 'transparent',
-              color: 'var(--color-text-primary)',
-              fontFamily: 'inherit',
-              resize: 'none',
-              outline: 'none',
-              border: 'none',
-              lineHeight: '1.5',
-              minHeight: '20px',
-              maxHeight: '120px',
-              overflowY: 'auto',
-              padding: 0,
-            }}
-          />
-          <button
-            onClick={handleSend}
-            disabled={!input.trim() || sending}
-            style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: '8px',
-              border: 'none',
-              backgroundColor: input.trim() && !sending ? 'var(--color-primary)' : 'var(--color-border)',
-              color: input.trim() && !sending ? 'white' : 'var(--color-text-tertiary)',
-              cursor: input.trim() && !sending ? 'pointer' : 'not-allowed',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              transition: 'background-color 150ms ease-out',
-            }}
-          >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M13 7L1 1l3 6-3 6 12-6z" fill="currentColor"/>
-            </svg>
-          </button>
-        </div>
-        <p style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', margin: '6px 0 0', textAlign: 'center' }}>
-          Enter kirim · Shift+Enter baris baru
-        </p>
-      </div>
+      <ChatInputArea sending={sending} onSend={handleSend} />
 
       <style>{`
         @keyframes bounce {

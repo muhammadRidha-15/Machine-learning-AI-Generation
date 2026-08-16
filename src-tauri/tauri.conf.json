@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ai-dekstop-ml",
+  "productName": "MLFlow Studio",
   "version": "0.1.0",
-  "identifier": "com.administrator.ai-dekstop-ml",
+  "identifier": "com.mlflowstudio.app",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:51420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "ai-dekstop-ml",
+        "title": "MLFlow Studio",
         "width": 800,
         "height": 600
       }

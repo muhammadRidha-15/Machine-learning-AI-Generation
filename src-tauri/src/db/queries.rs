@@ -60,6 +60,8 @@ impl Database {
         Ok(())
     }
 
+    // Memory methods for M4 milestone
+    #[allow(dead_code)]
     pub fn save_procedural_memory(
         &self,
         step_type: &str,
@@ -120,6 +122,7 @@ impl Database {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub fn get_memory_stats(&self) -> Result<(i64, i64, i64)> {
         let procedural: i64 = self.conn
             .query_row("SELECT COUNT(*) FROM procedural_memory", [], |r| r.get(0))?;

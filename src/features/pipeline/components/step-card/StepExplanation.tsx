@@ -1,0 +1,60 @@
+import { Sparkles, ChevronDown, ChevronUp } from 'lucide-react'
+
+interface StepExplanationProps {
+  explanationText: string | null
+  visible: boolean
+  onToggle: () => void
+}
+
+export function StepExplanation({
+  explanationText,
+  visible,
+  onToggle,
+}: StepExplanationProps) {
+  if (!explanationText) return null
+
+  return (
+    <div style={{
+      padding: '12px 20px',
+      borderBottom: '1px solid var(--color-border)',
+      backgroundColor: 'var(--color-surface-raised)',
+    }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          cursor: 'pointer',
+          marginBottom: visible ? '6px' : 0,
+        }}
+        onClick={onToggle}
+      >
+        <span style={{
+          fontSize: '13px',
+          fontWeight: 600,
+          color: 'var(--color-primary-text)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '6px',
+        }}>
+          <Sparkles size={16} />
+          Penjelasan AI & Detail Olah Data
+        </span>
+        <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)' }}>
+          {visible ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        </span>
+      </div>
+      {visible && (
+        <p style={{
+          fontSize: '12px',
+          color: 'var(--color-text-secondary)',
+          margin: 0,
+          lineHeight: 1.55,
+          whiteSpace: 'pre-wrap',
+        }}>
+          {explanationText}
+        </p>
+      )}
+    </div>
+  )
+}
