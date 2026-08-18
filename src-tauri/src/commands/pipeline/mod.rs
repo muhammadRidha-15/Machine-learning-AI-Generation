@@ -1,0 +1,10 @@
+// filepath: src/commands/pipeline/mod.rs
+
+pub mod algorithm;
+pub mod decisions;
+pub mod execution;
+pub mod export;
+pub mod objective;
+pub mod planning;
+pub mod step_mutation;
+pub mod upload;

@@ -8,14 +8,13 @@ import { SettingsModal } from './features/settings/components/SettingsModal'
 import { useAIStatus, useResizablePanel } from './shared/hooks'
 import { LABEL_STYLE, AI_STATUS_LABELS } from './shared/constants'
 import { appStyles } from './App.styles'
+import { PlanModeSelector } from './features/pipeline/components/PlanModeSelector'
 import './App.css'
 
 export default function App() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const targetColumn = usePipelineStore((s) => s.targetColumn)
-  const setTargetColumn = usePipelineStore((s) => s.setTargetColumn)
   const targetColumns = usePipelineStore((s) => s.targetColumns)
-  const goalMode = usePipelineStore((s) => s.goalMode)
   const objectiveExplanation = usePipelineStore((s) => s.objectiveExplanation)
   const isInterpretingObjective = usePipelineStore((s) => s.isInterpretingObjective)
   const interpretObjective = usePipelineStore((s) => s.interpretObjective)
@@ -196,44 +195,52 @@ export default function App() {
                   backgroundColor: 'var(--color-surface)',
                   border: '1px solid var(--color-border)',
                   borderRadius: '12px',
-                  padding: '14px 18px',
+                  padding: '16px',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '12px',
+                  gap: '14px',
                   minWidth: 0,
                   overflow: 'hidden',
                 }}>
-                  {/* Row 1: Tipe masalah */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)', flexShrink: 0 }}>Tipe masalah:</span>
-                    <span style={{
+                  {/* Banner Petunjuk */}
+                  <div style={{
+                    backgroundColor: 'var(--color-ground)',
+                    border: '1px solid var(--color-border)',
+                    borderRadius: '8px',
+                    padding: '10px 12px',
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '10px',
+                  }}>
+                    <span style={{ fontSize: '16px', marginTop: '1px' }}>💡</span>
+                    <p style={{
+                      margin: 0,
                       fontSize: '12px',
-                      fontWeight: 500,
-                      color: 'var(--color-primary-text)',
-                      backgroundColor: 'var(--color-primary-subtle)',
-                      padding: '3px 10px',
-                      borderRadius: '9999px',
+                      color: 'var(--color-text-secondary)',
+                      lineHeight: 1.55,
                     }}>
-                      {datasetProfile.problem_type ?? 'Unknown'}
-                    </span>
+                      <strong>Petunjuk:</strong> Jelaskan kondisi dataset atau tujuan yang ingin Anda capai (contoh: <em>"Prediksi pelanggan yang akan churn"</em> atau <em>"Kelompokkan pembeli berdasarkan pola transaksi"</em>). AI akan otomatis menganalisis tujuan, menentukan kolom target, dan merekomendasikan model.
+                    </p>
                   </div>
 
-                  {/* Row 2: Objective input */}
+                  {/* Input Chat Field Tujuan Analisis */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 }}>
-                    <label style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>Tujuan analisis:</label>
+                    <label style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                      Tujuan & Kondisi Dataset
+                    </label>
                     <div style={{ display: 'flex', gap: '6px', minWidth: 0 }}>
                       <input
                         type="text"
                         value={objectiveInput}
                         onChange={e => setObjectiveInput(e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter' && objectiveInput.trim()) interpretObjective(objectiveInput.trim()) }}
-                        placeholder="cth: prediksi churn pelanggan, clustering pelanggan..."
+                        placeholder="Ketik tujuan analisis atau kondisi dataset di sini..."
                         disabled={isInterpretingObjective}
                         style={{
                           flex: '1 1 auto',
                           minWidth: 0,
                           fontSize: '13px',
-                          padding: '5px 10px',
+                          padding: '8px 12px',
                           borderRadius: '8px',
                           border: '1px solid var(--color-border)',
                           backgroundColor: 'var(--color-ground)',
@@ -247,91 +254,67 @@ export default function App() {
                         disabled={isInterpretingObjective || !objectiveInput.trim()}
                         style={{
                           flexShrink: 0,
-                          padding: '5px 12px',
+                          padding: '8px 16px',
                           borderRadius: '8px',
                           border: 'none',
                           backgroundColor: 'var(--color-primary)',
                           color: '#fff',
                           fontSize: '13px',
-                          cursor: 'pointer',
-                          opacity: (isInterpretingObjective || !objectiveInput.trim()) ? 0.5 : 1,
+                          fontWeight: 500,
+                          cursor: (isInterpretingObjective || !objectiveInput.trim()) ? 'not-allowed' : 'pointer',
+                          opacity: (isInterpretingObjective || !objectiveInput.trim()) ? 0.6 : 1,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
                         }}
                       >
-                        {isInterpretingObjective ? '...' : '➤'}
+                        {isInterpretingObjective ? 'Proses...' : 'Kirim'}
                       </button>
                     </div>
-                    {/* Explanation bubble */}
+
+                    {/* Explanation & Info Metadata */}
                     {objectiveExplanation && (
-                      <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: 0, fontStyle: 'italic' }}>
-                        {objectiveExplanation}
+                      <p style={{ fontSize: '12px', color: 'var(--color-primary-text)', margin: '4px 0 0', fontStyle: 'italic', lineHeight: 1.4 }}>
+                        ✨ {objectiveExplanation}
                       </p>
                     )}
                   </div>
 
-                  {/* Row 3: Target column — conditional on goalMode */}
-                  {(!goalMode || goalMode === 'specific') && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: '1 1 auto' }}>
-                      <label style={{ fontSize: '13px', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                        Kolom target:
-                      </label>
-                      <div style={{ minWidth: 0, flex: '1 1 auto' }}>
-                        <select
-                          value={targetColumn ?? ''}
-                          onChange={e => setTargetColumn(e.target.value)}
-                          style={{
-                            fontSize: '13px',
-                            padding: '5px 10px',
-                            borderRadius: '8px',
-                            border: '1px solid var(--color-border)',
-                            backgroundColor: 'var(--color-ground)',
-                            color: 'var(--color-text-primary)',
-                            fontFamily: 'inherit',
-                            cursor: 'pointer',
-                            outline: 'none',
-                            minWidth: 0,
-                            maxWidth: '100%',
-                            width: '100%',
-                          }}
-                        >
-                          <option value="">-- Pilih kolom --</option>
-                          {datasetProfile.columns.map(col => (
-                            <option key={col} value={col}>{col}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  )}
-                  {goalMode === 'whole_data' && (
+                  {/* Status AI Detection Badges */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', paddingTop: '4px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>Tipe Masalah:</span>
                       <span style={{
-                        fontSize: '12px',
-                        fontWeight: 500,
+                        fontSize: '11px',
+                        fontWeight: 600,
                         color: 'var(--color-primary-text)',
                         backgroundColor: 'var(--color-primary-subtle)',
-                        padding: '3px 10px',
+                        padding: '2px 8px',
                         borderRadius: '9999px',
                       }}>
-                        Mode: Analisis seluruh data
+                        {datasetProfile.problem_type ?? 'Otomatis'}
                       </span>
                     </div>
-                  )}
-                  {goalMode === 'multi' && targetColumns.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-                      <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)', flexShrink: 0 }}>Target:</span>
-                      {targetColumns.map(col => (
-                        <span key={col} style={{
-                          fontSize: '12px',
-                          fontWeight: 500,
-                          color: 'var(--color-primary-text)',
-                          backgroundColor: 'var(--color-primary-subtle)',
-                          padding: '3px 10px',
+
+                    {(targetColumns.length > 0 || targetColumn) && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>Target AI:</span>
+                        <span style={{
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          color: 'var(--color-success)',
+                          backgroundColor: 'var(--color-success-subtle)',
+                          padding: '2px 8px',
                           borderRadius: '9999px',
                         }}>
-                          {col}
+                          {targetColumns.length > 0 ? targetColumns.join(', ') : targetColumn}
                         </span>
-                      ))}
-                    </div>
-                  )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Plan Mode / Algorithm Selection */}
+                  <PlanModeSelector />
                 </div>
               </section>
 

@@ -28,14 +28,21 @@ export type StepType =
   | 'missing_categorical'
   | 'drop_high_missing'
   | 'encoding'
+  | 'categorical_encoding'
   | 'scaling'
+  | 'scaling_normalization'
   | 'outlier'
   | 'outlier_removal'
+  | 'feature_engineering'
   | 'feature_selection'
+  | 'dimensionality_reduction'
   | 'class_balancing'
+  | 'data_splitting_leakage'
+  | 'datetime_text'
   | 'train_test_split'
   | 'training'
   | 'evaluation'
+  | 'custom'
 
 export type StepStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped'
 
@@ -70,10 +77,31 @@ export interface PlannedStep {
   step_name: string
   step_order: number
   reason: string
+  recommended_technique?: string | null
+  technique_reason?: string | null
   status: StepStatus
   generated_script?: string
   execution_result?: StepResult
   user_decision?: UserDecision
+}
+
+export interface CustomStepAnalysisResult {
+  has_recommendation: boolean
+  detected_technique: string
+  explanation: string
+  original_code: string
+  recommended_code: string
+  improvements: string[]
+}
+
+// ─── Plan Mode & Algorithm Selection ──────────────────────────────────────
+
+export type PlanMode = 'not_selected' | 'auto' | 'manual'
+
+export interface RecommendedAlgorithm {
+  algorithm: string
+  confidence: 'Tinggi' | 'Sedang' | 'Rendah'
+  explanation: string
 }
 
 // ─── Session ──────────────────────────────────────────────────────────────
@@ -140,12 +168,14 @@ export interface StepContext {
 }
 
 export interface ChatResult {
-  intent: 'chat' | 'regenerate_step' | 'objective_change'
+  intent: 'chat' | 'regenerate_step' | 'objective_change' | 'add_step' | 'delete_step'
   message: string
   proposed_action: string | null
   step_id: string | null
   step_type: string | null
   technique: string | null
+  step_name?: string | null
+  target_position?: number | null
 }
 
 export interface ChatProposal {
@@ -153,7 +183,9 @@ export interface ChatProposal {
   step_id: string | null
   step_type: string | null
   technique: string | null
-  intent: 'regenerate_step' | 'objective_change'
+  step_name?: string | null
+  target_position?: number | null
+  intent: 'regenerate_step' | 'objective_change' | 'add_step' | 'delete_step'
 }
 
 export interface RegenerateResult {
@@ -169,16 +201,24 @@ export interface RegenerateResult {
  * Uses const assertion + satisfies for maximum type safety
  */
 export const STEP_TECHNIQUES = {
+  drop_irrelevant: ['drop ID columns', 'drop constant columns', 'drop duplicate columns', 'drop leakage columns'],
   missing_values: ['median imputation', 'mean imputation', 'KNN imputer', 'drop rows', 'forward fill'],
   missing_numeric: ['median imputation', 'mean imputation', 'KNN imputer', 'drop rows'],
   missing_categorical: ['mode imputation', 'constant fill', 'drop rows'],
+  drop_high_missing: ['drop columns', 'drop rows', 'missing indicator'],
   encoding: ['one-hot encoding', 'label encoding', 'target encoding', 'ordinal encoding'],
+  categorical_encoding: ['one-hot encoding', 'ordinal encoding', 'frequency encoding', 'rare category grouping'],
   scaling: ['StandardScaler', 'MinMaxScaler', 'RobustScaler', 'Normalizer'],
+  scaling_normalization: ['StandardScaler', 'MinMaxScaler', 'RobustScaler', 'Normalizer'],
   outlier_removal: ['IQR method', 'Z-score', 'Isolation Forest', 'LOF'],
   outlier: ['IQR method', 'Z-score', 'Isolation Forest', 'LOF'],
+  feature_engineering: ['datetime features', 'ratio features', 'binning', 'log transform', 'interaction features'],
   feature_selection: ['SelectKBest', 'RFE', 'variance threshold', 'correlation filter'],
-  class_balancing: ['SMOTE', 'RandomOverSampler', 'RandomUnderSampler', 'ADASYN'],
-} as const satisfies Record<string, readonly string[]>
+  dimensionality_reduction: ['PCA', 'TruncatedSVD', 'IncrementalPCA'],
+  class_balancing: ['class_weight balanced', 'SMOTE', 'RandomOverSampler', 'RandomUnderSampler', 'ADASYN'],
+  data_splitting_leakage: ['train/test split', 'stratified split', 'chronological split', 'fit train only'],
+  datetime_text: ['datetime parts', 'elapsed time', 'TF-IDF', 'text length features', 'drop raw IDs'],
+} as const satisfies Partial<Record<StepType, readonly string[]>>
 
 /** Step types that have technique selectors */
 export type StepTypeWithTechniques = keyof typeof STEP_TECHNIQUES

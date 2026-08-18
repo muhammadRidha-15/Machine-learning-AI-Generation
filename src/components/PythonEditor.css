@@ -39,16 +39,16 @@
 .python-editor-container.cm-focused .cm-selectionBackground,
 .python-editor-container ::selection,
 .python-editor-container .cm-content ::selection {
-  background-color: rgba(97, 175, 239, 0.45) !important;
+  background-color: #264f78 !important;
   color: #ffffff !important;
 }
 
 .python-editor-container.preview-mode .cm-selectionBackground {
-  background-color: rgba(97, 175, 239, 0.45) !important;
+  background-color: #264f78 !important;
 }
 
 .python-editor-container .cm-selectionMatch {
-  background-color: rgba(97, 175, 239, 0.25) !important;
+  background-color: rgba(38, 79, 120, 0.6) !important;
 }
 
 .python-editor-container.preview-mode .cm-cursor {

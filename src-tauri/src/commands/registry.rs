@@ -1,0 +1,42 @@
+// filepath: src/commands/registry.rs
+
+use tauri::ipc::Invoke;
+
+pub fn generate_handler() -> impl Fn(Invoke) -> bool {
+    tauri::generate_handler![
+        crate::greet,
+        crate::cmd_ping_sidecar,
+        // Pipeline commands
+        crate::commands::pipeline::upload::cmd_upload_csv,
+        crate::commands::pipeline::objective::cmd_interpret_objective,
+        crate::commands::pipeline::planning::cmd_plan_pipeline,
+        crate::commands::pipeline::execution::cmd_run_step,
+        crate::commands::pipeline::decisions::cmd_approve_step,
+        crate::commands::pipeline::decisions::cmd_skip_step,
+        crate::commands::pipeline::algorithm::cmd_recommend_algorithm,
+        crate::commands::pipeline::algorithm::cmd_validate_algorithm,
+        crate::commands::pipeline::step_mutation::cmd_insert_step,
+        crate::commands::pipeline::step_mutation::cmd_delete_step,
+        crate::commands::pipeline::step_mutation::cmd_generate_custom_step_script,
+        crate::commands::pipeline::step_mutation::cmd_analyze_custom_step,
+        crate::commands::pipeline::step_mutation::cmd_save_custom_step_script,
+        crate::commands::pipeline::export::cmd_export_file,
+        crate::commands::pipeline::export::cmd_export_dataset_from_session,
+        crate::commands::pipeline::export::cmd_end_python_session,
+        // Chat commands
+        crate::commands::chat::send::cmd_send_chat,
+        crate::commands::chat::actions::cmd_apply_chat_action,
+        crate::commands::chat::actions::cmd_check_ai_status,
+        // Settings commands
+        crate::commands::settings::cmd_set_9router_key,
+        crate::commands::settings::cmd_fetch_9router_models,
+        crate::commands::settings::cmd_set_9router_model,
+        crate::commands::settings::cmd_get_9router_key_hint,
+        crate::commands::settings::cmd_set_gemini_key,
+        crate::commands::settings::cmd_get_gemini_key_hint,
+        crate::commands::settings::cmd_test_connection,
+        crate::commands::settings::cmd_set_active_provider,
+        crate::commands::settings::cmd_has_9router_key,
+        crate::commands::settings::cmd_get_active_model,
+    ]
+}

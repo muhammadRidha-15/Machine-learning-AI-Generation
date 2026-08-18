@@ -140,8 +140,13 @@ body {
 
 /* ─── Text Selection ─── */
 ::selection {
-  background: var(--color-primary-subtle);
-  color: var(--color-primary-text);
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.dark ::selection {
+  background: #1d4ed8;
+  color: #ffffff;
 }
 
 /* ─── Focus Ring ─── */

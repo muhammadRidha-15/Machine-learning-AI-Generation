@@ -63,7 +63,7 @@ cd C:\ProjectCoding\Ai-Dekstop-ML && npx tsc --noEmit
 
 ## Aturan Wajib (Ringkas)
 
-- Rust: `Result<T, String>`, tidak panic. Command baru → daftarkan di `lib.rs`.
+- Rust: `Result<T, String>`, tidak panic. Command baru → daftarkan di `src-tauri/src/commands/registry.rs`.
 - TS: Zustand saja untuk state. Import Tauri dari `@tauri-apps/api/core`.
 - Python: AST validate sebelum exec. Forbidden: `os, sys, subprocess, socket, requests, urllib, pickle`.
 - Jangan install package tanpa konfirmasi user.
@@ -73,90 +73,64 @@ cd C:\ProjectCoding\Ai-Dekstop-ML && npx tsc --noEmit
 
 ---
 
-## OpenCode Skills Tersedia
+## Aturan Penulisan Rust (Golden Rules)
+Kamu adalah Rust expert dan software architect. Tugasmu adalah membantu saya 
+merestrukturisasi seluruh backend Rust (Tauri) saya agar lebih modular, 
+maintainable, dan mengikuti best practice proyek profesional.
 
-Skill = workflow guidance untuk AI agent. Format: `/skill-name` atau sebut dalam request.
+=== KONTEKS PROYEK ===
+[TULISKAN DESKRIPSI SINGKAT PROYEKMU DI SINI]
+Contoh: "Aplikasi desktop ML no-code berbasis Tauri + Python backend, 
+dengan fitur upload CSV, preprocessing pipeline, AI code generation, 
+dan session management."
 
-### 🎯 Code Quality & Architecture (Priority Tinggi)
+=== INSTRUKSI UTAMA ===
 
-**Rust:**
-- **`rust-best-practices`** - Apollo Rust idioms: borrowing, Result<T,E>, clippy lints, error handling
-- **`rust-async-patterns`** - Tokio async: tasks, channels, streams, select!, error handling, cancellation
+1. ANALISIS terlebih dahulu seluruh kode yang saya berikan.
 
-**TypeScript:**
-- **`typescript-advanced-types`** - Advanced types: generics, conditional, mapped, template literal, utility types
+2. BUAT STRUKTUR FOLDER yang ideal untuk proyek ini dengan format:
+   src/
+   ├── main.rs
+   ├── lib.rs
+   ├── [folder]/
+   │   ├── mod.rs
+   │   └── [file].rs
+   Dan sertakan estimasi baris per file.
 
-**Code Review & Testing:**
-- **`code-review`** - Two-axis: Standards (repo conventions + code smells) || Spec (matches requirements)
-- **`tdd`** - Test-driven development: red→green loop, test at seams, vertical slices
-- **`simplify`** - Code simplification: preserve behavior exactly, improve readability, follow project style
+3. TENTUKAN PRINSIP PEMISAHAN yang digunakan:
+   - Single Responsibility: satu file, satu tanggung jawab
+   - File maksimal 150-200 baris
+   - Pisahkan: models/structs, business logic, commands, utils, services
 
-**Debugging & Quality:**
-- **`diagnosing-bugs`** - Bug diagnosis: Phase 1 build feedback loop → reproduce → minimize → hypothesize → instrument → fix
-- **`verification-planning`** - Build evidence path before implementing non-trivial changes
+4. TULIS ULANG SELURUH KODE dengan aturan berikut:
+   - Setiap file harus ada header komentar: // filepath: src/...
+   - Semua pub use di mod.rs (jangan ada yang terlewat)
+   - Jangan ubah logika bisnis, hanya restrukturisasi
+   - Pertahankan semua import yang diperlukan di tiap file
+   - Helper function ikut file yang memakainya
+   - Struct/enum pindah ke models atau file terdekat yang relevan
 
-**Architecture:**
-- **`codebase-design`** - Module boundaries, interface design, seams & depth decisions
-- **`improve-codebase-architecture`** - Refactor architecture based on pain points & coupling
-- **`resolving-merge-conflicts`** - Structured merge conflict resolution
+5. SETELAH SELESAI, berikan:
+   - Checklist apa saja yang dipindah ke mana
+   - Jika ada potensi circular dependency, sebutkan dan beri solusinya
+   - Apakah ada bagian yang sebaiknya direfactor sekalian
 
-### 🎨 Frontend & UI
+=== ATURAN TAMBAHAN ===
+- Jangan pecah fungsi yang logikanya masih satu alur meski panjang
+- Jangan ubah nama fungsi/struct yang sudah ada (breaking change)
+- Prioritas keterbacaan > keringkasan
+- Gunakan pub(crate) jika fungsi hanya dipakai internal, bukan pub
 
-- **`impeccable`** - UI/UX design & polish: run context.mjs → load playbook → craft-floor.md before editing
-- **`frontend-design`** - Frontend component design patterns & implementation
+=== KODE SAYA ===
+[PASTE SEMUA FILE RUST KAMU DI SINI, dengan label per file]
 
-### 🔧 Development Workflow
+Contoh format:
+--- FILE: src/main.rs ---
+[isi kode]
 
-**Planning & Strategy:**
-- **`deepwork`** - Large/high-risk multi-phase work ONLY (architectural changes, migrations, cross-cutting refactors)
-- **`reflect`** - Review workflow patterns, suggest reusable skills: `/reflect` or `/reflect --sessions`
+--- FILE: src/commands/mod.rs ---
+[isi kode]
 
-**Implementation:**
-- **`implement`** - General implementation workflow & best practices
-- **`prototype`** - Rapid prototyping for exploratory work
-- **`clonedeps`** - Clone dependency source to `.slim/clonedeps/repos/` for inspecting library internals
-- **`worktrees`** - Git worktrees for isolated coding lanes: `.slim/worktrees/<slug>/`
-- **`loop-engineering`** - Loop runtime: Grill interview → execute agent → verify agent → monitor callbacks
+--- FILE: src/state.rs ---
+[isi kode]
 
-**Research & Modeling:**
-- **`research`** - Background research against primary sources (delegates to @librarian, writes findings)
-- **`domain-modeling`** - Domain modeling, bounded contexts, entity relationships
-- **`handoff`** - Document task handoff between agents or to humans
-
-### 💬 Planning & Communication
-
-- **`brainstorming`** - Structured brainstorming sessions with facilitation
-- **`grilling`** - Interview/clarification workflow to extract detailed requirements
-- **`to-spec`** - Convert ideas/discussions into formal specifications
-- **`to-tickets`** - Break down work into actionable tickets/tasks
-- **`triage`** - Issue triage workflow with prioritization
-
-### 🌐 Chrome DevTools (Optional - untuk debug browser UI)
-
-- **`chrome-devtools`** - Browser automation & debugging: navigate → wait → snapshot → interact (element `uid`)
-- **`troubleshooting`** - Chrome DevTools MCP connection/target troubleshooting
-- **`memory-leak-debugging`** - Memory leak diagnosis: heap snapshots, compare, retainers, dominators
-- **`a11y-debugging`** - Accessibility auditing: Lighthouse, semantic HTML, ARIA, keyboard nav, color contrast
-- **`debug-optimize-lcp`** - LCP performance optimization & Core Web Vitals
-
-### 📂 Repository Management
-
-- **`codemap`** - Generate/maintain codebase structure documentation (`codemap.md`)
-
----
-
-## Agent skills
-
-### Issue tracker
-
-Issues live in GitHub (`muhammadRidha-15/Machine-learning-AI-Generation`) — skills use the `gh` CLI. See `docs/agents/issue-tracker.md`.
-
-Prasyarat: `gh` terinstall di `C:\Program Files\GitHub CLI\gh.exe` + sudah `gh auth login` ke akun `muhammadRidha-15`. Jika `gh` tidak ditemukan di PATH, panggil dengan path penuh atau tambah ke PATH dulu.
-
-### Triage labels
-
-Default canonical labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context — one `CONTEXT.md` at repo root + `docs/adr/` for ADRs. See `docs/agents/domain.md`.

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 import pandas as pd
+from core.kernel import read_csv_robust
 
 router = APIRouter()
 
@@ -44,7 +45,7 @@ def detect_problem_type(df: pd.DataFrame) -> str | None:
 @router.post("/dataset")
 async def profile_dataset(request: ProfileRequest):
     try:
-        df = pd.read_csv(request.csv_path)
+        df = read_csv_robust(request.csv_path)
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail=f"File not found: {request.csv_path}")
     except Exception as e:

@@ -105,7 +105,7 @@ export function DatasetProfile() {
       }}>
         <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--color-border)' }}>
           <h3 style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            Sample Data
+            Preview Data
           </h3>
         </div>
         <div style={{ overflowX: 'auto' }}>

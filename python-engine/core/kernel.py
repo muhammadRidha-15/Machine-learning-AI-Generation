@@ -12,22 +12,84 @@ import warnings
 warnings.filterwarnings('ignore')
 
 
+def read_csv_robust(csv_path: str) -> pd.DataFrame:
+    """
+    Read CSV robustly supporting multiple encodings and auto-detecting semicolon delimiters.
+    """
+    encodings = ['utf-8', 'utf-8-sig', 'latin-1', 'cp1252']
+    df = None
+    last_err = None
+
+    for enc in encodings:
+        try:
+            df = pd.read_csv(csv_path, encoding=enc)
+            break
+        except Exception as e:
+            last_err = e
+
+    if df is None:
+        raise last_err or ValueError(f"Gagal membaca file CSV: {csv_path}")
+
+    # Auto-detect semicolon separator if single column and ';' in columns
+    if len(df.columns) == 1 and ';' in str(df.columns[0]):
+        for enc in encodings:
+            try:
+                df = pd.read_csv(csv_path, encoding=enc, sep=';')
+                break
+            except Exception:
+                pass
+
+    return df
+
+
+def suggest_target_columns(df: pd.DataFrame) -> list[str]:
+    candidates = []
+    target_keywords = ["target", "label", "class", "output", "y", "survived",
+                       "price", "result", "outcome", "churn", "fraud"]
+    cols_lower = {str(col).lower(): str(col) for col in df.columns}
+
+    for keyword in target_keywords:
+        for col_lower, col_orig in cols_lower.items():
+            if keyword in col_lower and col_orig not in candidates:
+                candidates.append(col_orig)
+
+    if not candidates and len(df.columns) > 0:
+        last_col = str(df.columns[-1])
+        candidates.append(last_col)
+
+    return candidates
+
+
+def detect_problem_type(df: pd.DataFrame) -> str | None:
+    target_candidates = suggest_target_columns(df)
+    if not target_candidates:
+        return None
+    target_col = target_candidates[0]
+    n_unique = len(df[target_col].unique())
+    n_rows = len(df)
+    if n_rows == 0:
+        return None
+    if n_unique <= 20 or (n_unique / n_rows) < 0.05:
+        return "classification"
+    return "regression"
+
+
 class PythonKernel:
     """
     Persistent Python execution kernel for single session.
     Maintains DataFrame state across multiple step executions.
-    
+
     Features:
     - In-memory DataFrame persistence (no CSV I/O between steps)
     - Transaction rollback on execution error
     - Metadata extraction without disk writes
     - Execution history tracking
     """
-    
+
     def __init__(self, session_id: str, csv_path: str):
         """
         Initialize kernel and load initial CSV.
-        
+
         Args:
             session_id: Unique session identifier
             csv_path: Path to initial CSV file
@@ -42,9 +104,9 @@ class PythonKernel:
         self.code_history: List[str] = []
         self.last_activity = datetime.now()
         self._df_checkpoint: Optional[pd.DataFrame] = None
-        
+
         # Load initial CSV into memory
-        self.globals_dict['df'] = pd.read_csv(csv_path)
+        self.globals_dict['df'] = read_csv_robust(csv_path)
     
     def checkpoint_df(self) -> None:
         """Save current DataFrame state before execution (transaction begin)."""
@@ -158,8 +220,8 @@ class PythonKernel:
             'categorical_cols': [str(c) for c in df.select_dtypes(include='object').columns],
             'unique_counts': unique_counts,
             'sample': df.head(5).fillna('').astype(str).to_dict(orient='records'),
-            'problem_type': None,
-            'target_candidates': [],
+            'problem_type': detect_problem_type(df),
+            'target_candidates': suggest_target_columns(df),
         }
     
     def export_csv(self, output_path: str) -> str:

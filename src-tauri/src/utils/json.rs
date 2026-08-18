@@ -29,26 +29,51 @@ use serde::de::DeserializeOwned;
 /// ```
 pub fn extract_json<T: DeserializeOwned>(content: &str) -> Result<T, String> {
     let trimmed = content.trim();
-    
-    // Prioritize array boundaries first (for pipeline steps)
-    let json_str = if let (Some(start), Some(end)) = (trimmed.find('['), trimmed.rfind(']')) {
-        &trimmed[start..=end]
-    } else if let (Some(start), Some(end)) = (trimmed.find('{'), trimmed.rfind('}')) {
-        let candidate = &trimmed[start..=end];
-        
-        // Safety net: detect comma-separated objects pattern
-        if candidate.contains("}, {") {
-            // Auto-wrap with array brackets
-            let wrapped = format!("[{}]", candidate);
-            return serde_json::from_str(&wrapped)
-                .map_err(|e| format!("JSON parse error (auto-wrapped): {}. Original: {}", e, candidate));
+
+    let first_brace = trimmed.find('{');
+    let first_bracket = trimmed.find('[');
+
+    let json_str = match (first_brace, first_bracket) {
+        (Some(brace_idx), Some(bracket_idx)) => {
+            if brace_idx < bracket_idx {
+                // Object muncul duluan: misal { "target_columns": ["col"] }
+                if let Some(end) = trimmed.rfind('}') {
+                    &trimmed[brace_idx..=end]
+                } else {
+                    trimmed
+                }
+            } else {
+                // Array muncul duluan: misal [ { "step_type": "drop" } ]
+                if let Some(end) = trimmed.rfind(']') {
+                    &trimmed[bracket_idx..=end]
+                } else {
+                    trimmed
+                }
+            }
         }
-        
-        candidate
-    } else {
-        trimmed
+        (Some(brace_idx), None) => {
+            if let Some(end) = trimmed.rfind('}') {
+                let candidate = &trimmed[brace_idx..=end];
+                if candidate.contains("}, {") {
+                    let wrapped = format!("[{}]", candidate);
+                    return serde_json::from_str(&wrapped)
+                        .map_err(|e| format!("JSON parse error (auto-wrapped): {}. Original: {}", e, candidate));
+                }
+                candidate
+            } else {
+                trimmed
+            }
+        }
+        (None, Some(bracket_idx)) => {
+            if let Some(end) = trimmed.rfind(']') {
+                &trimmed[bracket_idx..=end]
+            } else {
+                trimmed
+            }
+        }
+        (None, None) => trimmed,
     };
-    
+
     serde_json::from_str(json_str)
         .map_err(|e| format!("JSON parse error: {}. Content: {}", e, json_str))
 }

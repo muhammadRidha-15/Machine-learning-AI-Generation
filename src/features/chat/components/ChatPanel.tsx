@@ -211,6 +211,15 @@ export function ChatPanel() {
             onApprove={async () => {
               if (pendingProposal.intent === 'regenerate_step' && pendingProposal.step_id && pendingProposal.step_type && pendingProposal.technique) {
                 await regenerateStep(pendingProposal.step_id, pendingProposal.step_type, pendingProposal.technique)
+              } else if (pendingProposal.intent === 'add_step') {
+                const steps = usePipelineStore.getState().steps
+                await usePipelineStore.getState().insertStep({
+                  step_type: pendingProposal.step_type || 'custom',
+                  step_name: pendingProposal.step_name || 'Step Baru',
+                  target_position: pendingProposal.target_position ?? steps.length,
+                })
+              } else if (pendingProposal.intent === 'delete_step' && pendingProposal.step_id) {
+                await usePipelineStore.getState().deleteStep(pendingProposal.step_id)
               }
               setPendingProposal(null)
             }}

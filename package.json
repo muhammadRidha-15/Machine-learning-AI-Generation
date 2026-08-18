@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:all": "node scripts/dev-runner.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri"

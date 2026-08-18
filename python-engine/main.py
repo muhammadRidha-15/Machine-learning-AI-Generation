@@ -1,5 +1,9 @@
 from fastapi import FastAPI
 from routers import profiler, executor, session
+import os
+import sys
+import subprocess
+import urllib.request
 
 app = FastAPI(title="MLFlow Studio Python Engine", version="0.1.0")
 
@@ -7,13 +11,38 @@ app.include_router(profiler.router, prefix="/profile")
 app.include_router(executor.router, prefix="/execute")
 app.include_router(session.router, prefix="/session")
 
-print('Program Berjalan')
 @app.get("/health")
 async def health():
     return {"status": "ok", "version": "0.1.0"}
 
 
+def free_port_if_occupied(port: int = 47821):
+    """Bebaskan port 47821 jika ditempati zombie process yang tidak merespon /health."""
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/health")
+        with urllib.request.urlopen(req, timeout=0.5) as resp:
+            if resp.status == 200:
+                return  # Port aktif dan sehat
+    except Exception:
+        pass  # Port tidak merespon health check
+
+    if sys.platform == "win32":
+        try:
+            cmd = f'netstat -ano | findstr :{port}'
+            output = subprocess.check_output(cmd, shell=True, text=True)
+            for line in output.strip().splitlines():
+                parts = line.split()
+                if len(parts) >= 5 and "LISTENING" in line:
+                    pid = parts[-1]
+                    if pid and pid != str(os.getpid()):
+                        subprocess.call(f"taskkill /F /PID {pid}", shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+
+
 if __name__ == "__main__":
+    free_port_if_occupied(47821)
+    print('MLFlow Studio Python Engine Berjalan (Port 47821)...')
     import uvicorn
     uvicorn.run(app, host="127.0.0.1", port=47821, log_level="warning", reload=False, workers=1)
 

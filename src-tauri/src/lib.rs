@@ -1,4 +1,5 @@
 mod state;
+mod models;
 mod commands;
 mod ai;
 mod db;
@@ -8,12 +9,6 @@ mod utils;
 use state::AppState;
 use db::Database;
 use tauri::Manager;
-use commands::pipeline::{
-    cmd_upload_csv, cmd_plan_pipeline, cmd_run_step, cmd_approve_step, cmd_skip_step,
-    cmd_interpret_objective, cmd_export_file, cmd_export_dataset_from_session, cmd_end_python_session
-};
-use commands::settings::{cmd_set_9router_key, cmd_fetch_9router_models, cmd_set_9router_model, cmd_get_9router_key_hint, cmd_set_gemini_key, cmd_get_gemini_key_hint, cmd_test_connection, cmd_set_active_provider, cmd_has_9router_key, cmd_get_active_model};
-use commands::ai::{cmd_send_chat, cmd_check_ai_status, cmd_apply_chat_action};
 
 #[tauri::command]
 fn greet(name: &str) -> String {
@@ -72,32 +67,7 @@ pub fn run() {
         })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![
-            greet,
-            cmd_ping_sidecar,
-            cmd_upload_csv,
-            cmd_interpret_objective,
-            cmd_plan_pipeline,
-            cmd_run_step,
-            cmd_approve_step,
-            cmd_skip_step,
-            cmd_set_9router_key,
-            cmd_fetch_9router_models,
-            cmd_set_9router_model,
-            cmd_get_9router_key_hint,
-            cmd_set_gemini_key,
-            cmd_get_gemini_key_hint,
-            cmd_test_connection,
-            cmd_set_active_provider,
-            cmd_send_chat,
-            cmd_apply_chat_action,
-            cmd_check_ai_status,
-            cmd_has_9router_key,
-            cmd_get_active_model,
-            cmd_export_file,
-            cmd_export_dataset_from_session,
-            cmd_end_python_session,
-        ])
+        .invoke_handler(commands::registry::generate_handler())
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

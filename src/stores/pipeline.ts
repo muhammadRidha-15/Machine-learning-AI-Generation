@@ -18,6 +18,10 @@ import type {
   ChatResult,
   ChatProposal,
   RegenerateResult,
+  PlanMode,
+  RecommendedAlgorithm,
+  StepType,
+  CustomStepAnalysisResult,
 } from '../types'
 
 interface PipelineStore {
@@ -40,7 +44,20 @@ interface PipelineStore {
   // ─── Session ──────────────────────────────────────────────────────────
   currentSession: Session | null
   algorithm: string | null
-  algorithmMode: 'auto' | 'manual' | null
+
+  // ─── Plan Mode ────────────────────────────────────────────────────────
+  planMode: PlanMode
+  algorithmRecommendation: RecommendedAlgorithm | null
+  algorithmValidationResult: string | null
+  isValidatingAlgorithm: boolean
+  isRecommendingAlgorithm: boolean
+  userOverrodeWarning: boolean
+
+  setPlanMode: (mode: PlanMode) => void
+  setSelectedAlgorithm: (algo: string | null) => void
+  recommendAlgorithm: () => Promise<void>
+  validateAlgorithm: (algo: string) => Promise<boolean>
+  overrideWarning: () => void
 
   // ─── Pipeline Steps ───────────────────────────────────────────────────
   steps: Step[]
@@ -77,6 +94,13 @@ interface PipelineStore {
   setPendingProposal: (proposal: ChatProposal | null) => void
   regenerateStep: (stepId: string, stepType: string, technique: string) => Promise<RegenerateResult | null>
   rerunStepAndCascade: (stepId: string) => Promise<void>
+  insertStep: (stepData: { step_type: string; step_name: string; target_position: number; generated_script?: string }) => Promise<PlannedStep | null>
+  deleteStep: (stepId: string) => Promise<void>
+  addCustomStep: (name: string, mode: 'custom' | 'ai_generate', instruction?: string) => Promise<void>
+  customStepReview: { stepId: string; stepName: string; result: CustomStepAnalysisResult } | null
+  analyzeCustomStep: (stepId: string, stepName: string, script: string, instruction?: string) => Promise<CustomStepAnalysisResult | null>
+  saveCustomStepScript: (stepId: string, script: string) => Promise<void>
+  clearCustomStepReview: () => void
   resetPipeline: () => Promise<void>
   loadMemoryStats: () => Promise<void>
 }
@@ -101,7 +125,65 @@ export const usePipelineStore = create<PipelineStore>((set, get) => ({
   // ─── Session ──────────────────────────────────────────────────────────
   currentSession: null,
   algorithm: null,
-  algorithmMode: null,
+
+  // ─── Plan Mode ────────────────────────────────────────────────────────
+  planMode: 'not_selected',
+  algorithmRecommendation: null,
+  algorithmValidationResult: null,
+  isValidatingAlgorithm: false,
+  isRecommendingAlgorithm: false,
+  userOverrodeWarning: false,
+
+  setPlanMode: (mode) => set({ planMode: mode }),
+  setSelectedAlgorithm: (algo) => set({ algorithm: algo }),
+
+  recommendAlgorithm: async () => {
+    const { objective, targetColumn, datasetProfile, algorithmRecommendation } = get()
+    const objectiveText = objective || (targetColumn ? `Prediksi kolom ${targetColumn}` : 'Analisis dataset')
+
+    // Jika belum ada rekomendasi sama sekali, pasang fallback instan dulu
+    if (!algorithmRecommendation && datasetProfile) {
+      const fallbackAlgo = datasetProfile.problem_type === 'classification'
+        ? 'Random Forest'
+        : datasetProfile.problem_type === 'regression'
+        ? 'Linear Regression'
+        : 'Random Forest'
+
+      set({
+        algorithmRecommendation: {
+          algorithm: fallbackAlgo,
+          confidence: 'Tinggi',
+          explanation: `Rekomendasi instan untuk tugas ${datasetProfile.problem_type ?? 'machine learning'}.`
+        },
+        algorithm: fallbackAlgo,
+      })
+    }
+
+    set({ isRecommendingAlgorithm: true })
+    try {
+      const rec = await invoke<RecommendedAlgorithm>('cmd_recommend_algorithm', { objective: objectiveText })
+      set({ algorithmRecommendation: rec, algorithm: rec.algorithm, isRecommendingAlgorithm: false })
+    } catch (e) {
+      console.warn('Silent AI recommendation fallback:', e)
+      set({ isRecommendingAlgorithm: false })
+    }
+  },
+
+  validateAlgorithm: async (algo: string) => {
+    set({ isValidatingAlgorithm: true, algorithmValidationResult: null })
+    try {
+      const result = await invoke<string>('cmd_validate_algorithm', { algorithm: algo })
+      const isOk = result.trim().toUpperCase() === 'OK'
+      set({ algorithmValidationResult: result, isValidatingAlgorithm: false })
+      return isOk
+    } catch (e) {
+      set({ isValidatingAlgorithm: false })
+      console.error('validateAlgorithm error:', e)
+      return false
+    }
+  },
+
+  overrideWarning: () => set({ userOverrodeWarning: true }),
 
   // ─── Pipeline Steps ───────────────────────────────────────────────────
   steps: [],
@@ -130,7 +212,42 @@ export const usePipelineStore = create<PipelineStore>((set, get) => ({
     set({ isLoading: true, error: null })
     try {
       const profile = await invoke<DatasetProfile>('cmd_upload_csv', { path })
-      set({ csvPath: path, datasetProfile: profile })
+      const initialTarget = profile.target_candidates && profile.target_candidates.length > 0 ? profile.target_candidates[0] : null
+      const initialTargets = initialTarget ? [initialTarget] : []
+
+      const defaultAlgo = profile.problem_type === 'classification'
+        ? 'Random Forest'
+        : profile.problem_type === 'regression'
+        ? 'Linear Regression'
+        : 'Random Forest'
+
+      const defaultRecommendation: RecommendedAlgorithm = {
+        algorithm: defaultAlgo,
+        confidence: 'Tinggi',
+        explanation: `Rekomendasi instan untuk tugas ${profile.problem_type ?? 'machine learning'} berdasarkan profil dataset.`
+      }
+
+      set({
+        csvPath: path,
+        datasetProfile: profile,
+        targetColumn: initialTarget,
+        targetColumns: initialTargets,
+        objective: '',
+        goalMode: null,
+        objectiveExplanation: null,
+        isInterpretingObjective: false,
+        algorithm: defaultAlgo,
+        planMode: 'auto',
+        algorithmRecommendation: defaultRecommendation,
+        algorithmValidationResult: null,
+        isRecommendingAlgorithm: false,
+        userOverrodeWarning: false,
+        plannedSteps: [],
+        steps: [],
+        activeStepId: null,
+        chatHistory: [],
+        pendingProposal: null,
+      })
     } catch (e) {
       set({ error: String(e) })
     } finally {
@@ -141,7 +258,13 @@ export const usePipelineStore = create<PipelineStore>((set, get) => ({
   planPipeline: async (targetColumns, objective) => {
     set({ isLoading: true, error: null, plannedSteps: [] })
     try {
-      const steps = await invoke<PlannedStep[]>('cmd_plan_pipeline', { targetColumns, objective })
+      const { algorithm, userOverrodeWarning } = get()
+      const steps = await invoke<PlannedStep[]>('cmd_plan_pipeline', {
+        targetColumns,
+        objective,
+        algorithm: algorithm || 'Tidak Spesifik',
+        userOverrodeWarning
+      })
       const withStatus = steps.map((s) => ({ ...s, status: 'pending' as StepStatus }))
       set({ plannedSteps: withStatus, targetColumns, targetColumn: targetColumns[0] ?? null })
     } catch (e) {
@@ -162,6 +285,8 @@ export const usePipelineStore = create<PipelineStore>((set, get) => ({
         objective,
         objectiveExplanation: result.explanation,
       })
+      // Trigger update rekomendasi algoritma berdasarkan objective baru
+      get().recommendAlgorithm()
     } catch (e) {
       set({ error: String(e) })
     } finally {
@@ -202,7 +327,12 @@ export const usePipelineStore = create<PipelineStore>((set, get) => ({
       set((state) => ({
         plannedSteps: state.plannedSteps.map((s) =>
           s.id === stepId
-            ? { ...s, status: result.success ? 'success' : 'failed', execution_result: result }
+            ? {
+                ...s,
+                status: result.success ? 'success' : 'failed',
+                generated_script: result.generated_script || s.generated_script,
+                execution_result: result,
+              }
             : s
         ),
       }))
@@ -284,7 +414,9 @@ export const usePipelineStore = create<PipelineStore>((set, get) => ({
             step_id: result.step_id,
             step_type: result.step_type,
             technique: result.technique,
-            intent: result.intent as 'regenerate_step' | 'objective_change',
+            step_name: result.step_name,
+            target_position: result.target_position,
+            intent: result.intent as 'regenerate_step' | 'objective_change' | 'add_step' | 'delete_step',
           }
         })
       }
@@ -360,6 +492,164 @@ export const usePipelineStore = create<PipelineStore>((set, get) => ({
     }
   },
 
+  insertStep: async (stepData) => {
+    try {
+      const newStep = await invoke<PlannedStep>('cmd_insert_step', {
+        stepType: stepData.step_type,
+        stepName: stepData.step_name,
+        targetPosition: stepData.target_position,
+      })
+
+      const { plannedSteps, steps } = get()
+      const pos = Math.max(0, Math.min(stepData.target_position, plannedSteps.length))
+
+      const newPlannedStep: PlannedStep = {
+        id: newStep.id,
+        step_type: newStep.step_type,
+        step_name: newStep.step_name,
+        step_order: pos,
+        reason: newStep.reason || 'Step tambahan user',
+        generated_script: stepData.generated_script ?? newStep.generated_script,
+        status: 'pending',
+      }
+
+      const updatedPlanned = [...plannedSteps]
+      updatedPlanned.splice(pos, 0, newPlannedStep)
+      updatedPlanned.forEach((s, idx) => {
+        s.step_order = idx
+      })
+
+      const updatedSteps = [...steps]
+      updatedSteps.splice(pos, 0, {
+        id: newStep.id,
+        step_type: newStep.step_type as StepType,
+        step_name: newStep.step_name,
+        step_order: pos,
+        status: 'pending',
+      })
+      updatedSteps.forEach((s, idx) => {
+        s.step_order = idx
+      })
+
+      set({ plannedSteps: updatedPlanned, steps: updatedSteps })
+      return newPlannedStep
+    } catch (e) {
+      set({ error: String(e) })
+      return null
+    }
+  },
+
+  deleteStep: async (stepId) => {
+    try {
+      await invoke('cmd_delete_step', { stepId })
+
+      const { plannedSteps, steps } = get()
+      const updatedPlanned = plannedSteps
+        .filter((s) => s.id !== stepId)
+        .map((s, idx) => ({ ...s, step_order: idx }))
+
+      const updatedSteps = steps
+        .filter((s) => s.id !== stepId)
+        .map((s, idx) => ({ ...s, step_order: idx }))
+
+      set({ plannedSteps: updatedPlanned, steps: updatedSteps })
+    } catch (e) {
+      set({ error: String(e) })
+    }
+  },
+
+  addCustomStep: async (name, mode, instruction) => {
+    const { plannedSteps } = get()
+    const defaultTemplate = `# Custom Step: ${name}\n# Variabel 'df' (pandas.DataFrame) telah dimuat dari step sebelumnya\n\n# Tulis kode transformasi Anda di sini:\n# contoh: df['new_feature'] = 1\n`
+
+    if (mode === 'custom') {
+      await get().insertStep({
+        step_type: 'custom',
+        step_name: name,
+        target_position: plannedSteps.length,
+        generated_script: defaultTemplate,
+      })
+      return
+    }
+
+    set({ isLoading: true })
+    try {
+      const inserted = await get().insertStep({
+        step_type: 'custom',
+        step_name: name,
+        target_position: plannedSteps.length,
+        generated_script: defaultTemplate,
+      })
+
+      if (!inserted) return
+
+      const generated = await invoke<PlannedStep>('cmd_generate_custom_step_script', {
+        stepId: inserted.id,
+        stepName: name,
+        instruction: instruction || name,
+      })
+
+      const { plannedSteps: currentPlanned } = get()
+      const updated = currentPlanned.map((s) =>
+        s.id === inserted.id
+          ? {
+              ...s,
+              generated_script: generated.generated_script,
+              reason: generated.reason,
+            }
+          : s
+      )
+      set({ plannedSteps: updated })
+    } catch (e) {
+      set({ error: String(e) })
+    } finally {
+      set({ isLoading: false })
+    }
+  },
+
+  customStepReview: null,
+
+  analyzeCustomStep: async (stepId: string, stepName: string, script: string, instruction?: string) => {
+    set({ isLoading: true, error: null })
+    try {
+      const result = await invoke<CustomStepAnalysisResult>('cmd_analyze_custom_step', {
+        stepId,
+        stepName,
+        script,
+        instruction: instruction || null,
+      })
+      set({ customStepReview: { stepId, stepName, result } })
+      return result
+    } catch (e) {
+      set({ error: String(e) })
+      return null
+    } finally {
+      set({ isLoading: false })
+    }
+  },
+
+  saveCustomStepScript: async (stepId: string, script: string) => {
+    try {
+      await invoke('cmd_save_custom_step_script', { stepId, script })
+      const { plannedSteps: currentPlanned } = get()
+      const updated = currentPlanned.map((s) =>
+        s.id === stepId
+          ? {
+              ...s,
+              generated_script: script,
+            }
+          : s
+      )
+      set({ plannedSteps: updated })
+    } catch (e) {
+      set({ error: String(e) })
+    }
+  },
+
+  clearCustomStepReview: () => {
+    set({ customStepReview: null })
+  },
+
   resetPipeline: async () => {
     try {
       await invoke('cmd_end_python_session')
@@ -377,12 +667,17 @@ export const usePipelineStore = create<PipelineStore>((set, get) => ({
       isInterpretingObjective: false,
       currentSession: null,
       algorithm: null,
-      algorithmMode: null,
+      planMode: 'not_selected',
+      algorithmRecommendation: null,
+      algorithmValidationResult: null,
+      isRecommendingAlgorithm: false,
+      userOverrodeWarning: false,
       steps: [],
       plannedSteps: [],
       activeStepId: null,
       chatHistory: [],
       pendingProposal: null,
+      customStepReview: null,
       error: null,
     })
   },

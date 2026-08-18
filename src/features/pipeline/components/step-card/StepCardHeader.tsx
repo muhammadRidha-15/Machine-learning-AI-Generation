@@ -1,5 +1,6 @@
 import { Lock } from 'lucide-react'
 import type { PlannedStep } from '../../../../types'
+import { DeleteStepButton } from '../step-manipulation/DeleteStepButton'
 
 interface StepCardHeaderProps {
   step: PlannedStep
@@ -40,13 +41,16 @@ export function StepCardHeader({
           </div>
         )}
       </div>
-      <span style={{ fontSize: '12px', fontWeight: 500, color: statusColor, display: 'flex', alignItems: 'center', gap: '4px' }}>
-        {locked ? (
-          <span title="Menunggu step sebelumnya diselesaikan" style={{ display: 'flex', alignItems: 'center', cursor: 'help' }}>
-            <Lock size={20} color="var(--color-error)" />
-          </span>
-        ) : statusLabel}
-      </span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <DeleteStepButton stepId={step.id} status={step.status} />
+        <span style={{ fontSize: '12px', fontWeight: 500, color: statusColor, display: 'flex', alignItems: 'center', gap: '4px' }}>
+          {locked ? (
+            <span title="Menunggu step sebelumnya diselesaikan" style={{ display: 'flex', alignItems: 'center', cursor: 'help' }}>
+              <Lock size={20} color="var(--color-error)" />
+            </span>
+          ) : statusLabel}
+        </span>
+      </div>
     </div>
   )
 }

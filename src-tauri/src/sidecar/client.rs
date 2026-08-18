@@ -5,6 +5,7 @@ use std::time::Duration;
 pub struct PythonSidecarClient {
     base_url: String,
     client: Client,
+    ping_client: Client,
 }
 
 impl PythonSidecarClient {
@@ -13,15 +14,22 @@ impl PythonSidecarClient {
             .timeout(Duration::from_secs(35))
             .build()
             .expect("Failed to build HTTP client");
+
+        let ping_client = Client::builder()
+            .timeout(Duration::from_millis(500))
+            .build()
+            .expect("Failed to build Ping HTTP client");
+
         PythonSidecarClient {
             base_url: base_url.to_string(),
             client,
+            ping_client,
         }
     }
 
     pub async fn ping(&self) -> anyhow::Result<()> {
         let url = format!("{}/health", self.base_url);
-        let resp = self.client.get(&url).send().await?;
+        let resp = self.ping_client.get(&url).send().await?;
         if resp.status().is_success() {
             Ok(())
         } else {
@@ -29,20 +37,82 @@ impl PythonSidecarClient {
         }
     }
 
-    pub async fn profile_dataset(&self, csv_path: &str) -> anyhow::Result<Value> {
-        let url = format!("{}/profile/dataset", self.base_url);
-        let resp = self.client
-            .post(&url)
-            .json(&serde_json::json!({ "csv_path": csv_path }))
-            .send()
-            .await?;
-        if !resp.status().is_success() {
-            let status = resp.status();
-            let body = resp.text().await.unwrap_or_default();
-            return Err(anyhow::anyhow!("Profiling failed ({}): {}", status, body));
+    pub async fn ensure_alive(&self) -> anyhow::Result<()> {
+        // 1. Pengecekan cepat: Jika sidecar sudah siap dan sehat, langsung return Ok dalam <2ms
+        if self.ping().await.is_ok() {
+            return Ok(());
         }
-        let body: Value = resp.json().await?;
-        Ok(body)
+
+        // Coba retry kilat 3x 200ms untuk mengantisipasi sidecar baru menyala
+        for _ in 0..3 {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            if self.ping().await.is_ok() {
+                return Ok(());
+            }
+        }
+
+        // 2. Jika sidecar belum aktif sama sekali, auto-spawn python-engine
+        let python_dir = std::env::current_dir()
+            .unwrap_or_default()
+            .join("python-engine");
+
+        let py_cmd = if cfg!(windows) { "python" } else { "python3" };
+
+        let spawned = std::process::Command::new(py_cmd)
+            .arg("main.py")
+            .current_dir(&python_dir)
+            .spawn();
+
+        if spawned.is_ok() {
+            // Tunggu hingga server merespon ping
+            for _ in 0..20 {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                if self.ping().await.is_ok() {
+                    return Ok(());
+                }
+            }
+        }
+
+        Err(anyhow::anyhow!(
+            "Sidecar Python (port 47821) tidak merespons.\nPastikan Python terinstall dan dependensi di folder python-engine sudah siap."
+        ))
+    }
+
+    pub async fn profile_dataset(&self, csv_path: &str) -> anyhow::Result<Value> {
+        self.ensure_alive().await?;
+
+        let url = format!("{}/profile/dataset", self.base_url);
+        let mut last_err = None;
+
+        for attempt in 1..=3 {
+            match self.client
+                .post(&url)
+                .json(&serde_json::json!({ "csv_path": csv_path }))
+                .send()
+                .await
+            {
+                Ok(resp) => {
+                    if !resp.status().is_success() {
+                        let status = resp.status();
+                        let body = resp.text().await.unwrap_or_default();
+                        return Err(anyhow::anyhow!("Profiling failed ({}): {}", status, body));
+                    }
+                    let body: Value = resp.json().await?;
+                    return Ok(body);
+                }
+                Err(err) => {
+                    last_err = Some(err);
+                    if attempt < 3 {
+                        tokio::time::sleep(Duration::from_millis(500)).await;
+                    }
+                }
+            }
+        }
+
+        Err(anyhow::anyhow!(
+            "Gagal menghubungkan ke sidecar profiling: {}",
+            last_err.map(|e| e.to_string()).unwrap_or_default()
+        ))
     }
 
     pub async fn execute_step(
@@ -72,28 +142,51 @@ impl PythonSidecarClient {
 
     /// Create new Python kernel session
     pub async fn create_session(&self, csv_path: &str) -> anyhow::Result<(String, Value)> {
+        self.ensure_alive().await?;
+
         let url = format!("{}/session/create", self.base_url);
-        let resp = self.client
-            .post(&url)
-            .json(&serde_json::json!({ "csv_path": csv_path }))
-            .send()
-            .await?;
-        if !resp.status().is_success() {
-            let status = resp.status();
-            let body = resp.text().await.unwrap_or_default();
-            return Err(anyhow::anyhow!("Create session failed ({}): {}", status, body));
+        let mut last_err = None;
+
+        for attempt in 1..=3 {
+            match self.client
+                .post(&url)
+                .json(&serde_json::json!({ "csv_path": csv_path }))
+                .send()
+                .await
+            {
+                Ok(resp) => {
+                    if !resp.status().is_success() {
+                        let status = resp.status();
+                        let body = resp.text().await.unwrap_or_default();
+                        return Err(anyhow::anyhow!("Create session failed ({}): {}", status, body));
+                    }
+                    let body: Value = resp.json().await?;
+                    let session_id = body["session_id"]
+                        .as_str()
+                        .ok_or_else(|| anyhow::anyhow!("No session_id in response"))?
+                        .to_string();
+                    let profile = body["profile"].clone();
+                    return Ok((session_id, profile));
+                }
+                Err(err) => {
+                    last_err = Some(err);
+                    if attempt < 3 {
+                        tokio::time::sleep(Duration::from_millis(500)).await;
+                    }
+                }
+            }
         }
-        let body: Value = resp.json().await?;
-        let session_id = body["session_id"]
-            .as_str()
-            .ok_or_else(|| anyhow::anyhow!("No session_id in response"))?
-            .to_string();
-        let profile = body["profile"].clone();
-        Ok((session_id, profile))
+
+        Err(anyhow::anyhow!(
+            "Gagal menghubungkan ke sidecar session: {}",
+            last_err.map(|e| e.to_string()).unwrap_or_default()
+        ))
     }
 
     /// Execute code in persistent kernel session
     pub async fn execute_in_session(&self, session_id: &str, code: &str) -> anyhow::Result<Value> {
+        self.ensure_alive().await?;
+
         let url = format!("{}/session/{}/execute", self.base_url, session_id);
         let resp = self.client
             .post(&url)

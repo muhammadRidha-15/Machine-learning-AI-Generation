@@ -1,0 +1,92 @@
+// filepath: src/models/pipeline.rs
+
+use serde::{Deserialize, Serialize};
+
+use crate::models::DatasetProfile;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlannedStep {
+    pub id: String,
+    pub step_type: String,
+    pub step_name: String,
+    pub step_order: i32,
+    pub reason: String,
+    pub recommended_technique: Option<String>,
+    pub technique_reason: Option<String>,
+    pub generated_script: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RawPlannedStep {
+    pub step_type: String,
+    pub step_name: String,
+    pub reason: String,
+    pub recommended_technique: Option<String>,
+    pub technique_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StepResult {
+    pub success: bool,
+    pub stdout: String,
+    pub stderr: String,
+    pub output_csv_path: Option<String>,
+    pub new_profile: Option<DatasetProfile>,
+    pub execution_time_ms: i64,
+    pub generated_script: String,
+    pub provider_used: String,
+    pub explanation: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ObjectiveResult {
+    #[serde(deserialize_with = "deserialize_string_or_vec")]
+    pub target_columns: Vec<String>,
+    pub problem_type: String,
+    pub goal_mode: String,
+    pub explanation: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecommendedAlgorithm {
+    pub algorithm: String,
+    pub confidence: String,
+    pub explanation: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CustomStepAnalysisResult {
+    pub has_recommendation: bool,
+    pub detected_technique: String,
+    pub explanation: String,
+    pub original_code: String,
+    pub recommended_code: String,
+    pub improvements: Vec<String>,
+}
+
+fn deserialize_string_or_vec<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum StringOrVec {
+        String(String),
+        Vec(Vec<String>),
+    }
+
+    match StringOrVec::deserialize(deserializer)? {
+        StringOrVec::String(s) => {
+            if s.trim().is_empty() {
+                Ok(vec![])
+            } else {
+                Ok(s
+                    .split(',')
+                    .map(|item| item.trim().to_string())
+                    .filter(|item| !item.is_empty())
+                    .collect())
+            }
+        }
+        StringOrVec::Vec(v) => Ok(v),
+    }
+}

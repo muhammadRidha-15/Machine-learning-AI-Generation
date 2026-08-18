@@ -1,6 +1,10 @@
+import { useState } from 'react'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { StepCard } from './step-card/StepCard'
 import { Play, Loader2 } from 'lucide-react'
+import { AlgorithmWarningModal } from './AlgorithmWarningModal'
+import { AddCustomStepButton } from './step-manipulation/AddCustomStepButton'
+import { CustomStepReviewModal } from './CustomStepReviewModal'
 
 export function PipelinePanel() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
@@ -11,11 +15,54 @@ export function PipelinePanel() {
   const planPipeline = usePipelineStore((s) => s.planPipeline)
   const isLoading = usePipelineStore((s) => s.isLoading)
 
+  // Plan Mode stores
+  const planMode = usePipelineStore(s => s.planMode)
+  const algorithm = usePipelineStore(s => s.algorithm)
+  const validateAlgorithm = usePipelineStore(s => s.validateAlgorithm)
+  const isValidatingAlgorithm = usePipelineStore(s => s.isValidatingAlgorithm)
+  const overrideWarning = usePipelineStore(s => s.overrideWarning)
+  const recommendation = usePipelineStore(s => s.algorithmRecommendation)
+  const setSelectedAlgorithm = usePipelineStore(s => s.setSelectedAlgorithm)
+
+  const [isWarningModalOpen, setIsWarningModalOpen] = useState(false)
+
   if (plannedSteps.length === 0) {
     if (!datasetProfile) return null
 
-    const effectiveTargets = targetColumns.length > 0 ? targetColumns : (targetColumn ? [targetColumn] : [])
-    const canStart = effectiveTargets.length > 0 || Boolean(objective)
+    const effectiveTargets = targetColumns.length > 0
+      ? targetColumns
+      : (targetColumn ? [targetColumn] : (datasetProfile.target_candidates ?? []))
+
+    const hasAlgorithm = planMode === 'auto' ? Boolean(recommendation) : Boolean(algorithm)
+    const canStart = hasAlgorithm
+
+    const handleStart = async () => {
+      if (!canStart) return
+
+      if (planMode === 'manual' && algorithm) {
+        const isValid = await validateAlgorithm(algorithm)
+        if (!isValid) {
+          setIsWarningModalOpen(true)
+          return
+        }
+      }
+      
+      void planPipeline(effectiveTargets, objective)
+    }
+
+    const handleKeepChoice = () => {
+      overrideWarning()
+      setIsWarningModalOpen(false)
+      void planPipeline(effectiveTargets, objective)
+    }
+
+    const handleSwitchToRecommended = () => {
+      if (recommendation) {
+        setSelectedAlgorithm(recommendation.algorithm)
+      }
+      setIsWarningModalOpen(false)
+      void planPipeline(effectiveTargets, objective)
+    }
 
     return (
       <div style={{
@@ -53,8 +100,8 @@ export function PipelinePanel() {
           AI akan menganalisis dataset dan menyusun langkah preprocessing yang relevan
         </p>
         <button
-          onClick={() => { if (canStart) void planPipeline(effectiveTargets, objective) }}
-          disabled={!canStart || isLoading}
+          onClick={handleStart}
+          disabled={!canStart || isLoading || isValidatingAlgorithm}
           style={{
             padding: '12px 28px',
             borderRadius: '10px',
@@ -63,10 +110,10 @@ export function PipelinePanel() {
             color: canStart ? 'white' : 'var(--color-text-tertiary)',
             fontSize: '14px',
             fontWeight: 500,
-            cursor: canStart && !isLoading ? 'pointer' : 'not-allowed',
+            cursor: canStart && !isLoading && !isValidatingAlgorithm ? 'pointer' : 'not-allowed',
             fontFamily: 'inherit',
             transition: 'all 150ms ease-out',
-            opacity: isLoading ? 0.7 : 1,
+            opacity: isLoading || isValidatingAlgorithm ? 0.7 : 1,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -75,10 +122,10 @@ export function PipelinePanel() {
             minWidth: '140px',
           }}
         >
-          {isLoading ? (
+          {isLoading || isValidatingAlgorithm ? (
             <>
               <Loader2 size={20} className="animate-spin" />
-              <span>Menyiapkan Pipeline...</span>
+              <span>{isValidatingAlgorithm ? 'Memvalidasi Algoritma...' : 'Menyiapkan Pipeline...'}</span>
             </>
           ) : (
             <>
@@ -89,9 +136,16 @@ export function PipelinePanel() {
         </button>
         {!canStart && (
           <span style={{ fontSize: '12px', color: 'var(--color-warning)', marginTop: '8px' }}>
-            Pilih kolom target dulu
+            Pilih algoritma model terlebih dahulu
           </span>
         )}
+
+        <AlgorithmWarningModal 
+          isOpen={isWarningModalOpen}
+          onClose={() => setIsWarningModalOpen(false)}
+          onKeepChoice={handleKeepChoice}
+          onSwitchToRecommended={handleSwitchToRecommended}
+        />
       </div>
     )
   }
@@ -102,6 +156,8 @@ export function PipelinePanel() {
         const isLocked = index > 0 && !plannedSteps[index - 1].user_decision
         return <StepCard key={step.id} step={step} locked={isLocked} />
       })}
+      <AddCustomStepButton />
+      <CustomStepReviewModal />
     </div>
   )
 }

@@ -33,25 +33,40 @@ export function StepCard({ step, locked = false }: StepCardProps) {
   const [showCascadeDialog, setShowCascadeDialog] = useState(false)
 
   const techniques = STEP_TECHNIQUES[step.step_type as keyof typeof STEP_TECHNIQUES] ?? []
-  const [selectedTechnique, setSelectedTechnique] = useState<string>(techniques[0] ?? '')
+  const initialTech = techniques.find(
+    (t) => t.toLowerCase() === (step.recommended_technique ?? '').toLowerCase()
+  ) ?? techniques[0] ?? ''
+
+  const [selectedTechnique, setSelectedTechnique] = useState<string>(initialTech)
   const [pendingTechnique, setPendingTechnique] = useState<string | null>(null)
 
-  const { approveStep, skipStep, runStep, isLoading, regenerateStep, rerunStepAndCascade } = usePipelineStore()
+  const { approveStep, skipStep, runStep, isLoading, regenerateStep, rerunStepAndCascade, analyzeCustomStep } = usePipelineStore()
 
   useEffect(() => {
     setScript(step.generated_script ?? null)
     setResult(step.execution_result ?? null)
     setDecided(Boolean(step.user_decision))
     setRunning(step.status === 'running')
-  }, [step])
+
+    if (step.recommended_technique) {
+      const matched = techniques.find(
+        (t) => t.toLowerCase() === step.recommended_technique?.toLowerCase()
+      )
+      if (matched) {
+        setSelectedTechnique(matched)
+      }
+    }
+  }, [step, techniques])
 
   useEffect(() => {
-    const unlisten = listen<string>('step:script_ready', (event) => {
-      setScript(event.payload)
-      setScriptVisible(true)
+    const unlisten = listen<{ step_id: string; script: string }>('step:script_ready', (event) => {
+      if (event.payload.step_id === step.id) {
+        setScript(event.payload.script)
+        setScriptVisible(true)
+      }
     })
     return () => { unlisten.then(f => f()) }
-  }, [])
+  }, [step.id])
 
   useEffect(() => {
     const unlisten = listen<RegenerateResult>('step:regenerated', (event) => {
@@ -67,6 +82,10 @@ export function StepCard({ step, locked = false }: StepCardProps) {
 
   async function handleRun() {
     if (locked) return
+    if (step.step_type === 'custom') {
+      await analyzeCustomStep(step.id, step.step_name, script || editedScript || '', step.reason)
+      return
+    }
     setRunning(true)
     const r = await runStep(step.id, step.step_type)
     if (r) {
@@ -195,6 +214,8 @@ export function StepCard({ step, locked = false }: StepCardProps) {
           techniques={techniques}
           selectedTechnique={selectedTechnique}
           pendingTechnique={pendingTechnique}
+          recommendedTechnique={step.recommended_technique}
+          techniqueReason={step.technique_reason}
           onSelectTechnique={setSelectedTechnique}
           onRequestChange={() => setPendingTechnique(selectedTechnique)}
           onConfirmChange={async () => {

@@ -1,9 +1,11 @@
-import { Check, X } from 'lucide-react'
+import { Check, X, Sparkles } from 'lucide-react'
 
 interface StepTechniqueSelectorProps {
   techniques: readonly string[]
   selectedTechnique: string
   pendingTechnique: string | null
+  recommendedTechnique?: string | null
+  techniqueReason?: string | null
   onSelectTechnique: (tech: string) => void
   onRequestChange: () => void
   onConfirmChange: () => void
@@ -14,6 +16,8 @@ export function StepTechniqueSelector({
   techniques,
   selectedTechnique,
   pendingTechnique,
+  recommendedTechnique,
+  techniqueReason,
   onSelectTechnique,
   onRequestChange,
   onConfirmChange,
@@ -22,6 +26,7 @@ export function StepTechniqueSelector({
   if (techniques.length === 0) return null
 
   const isDefaultOrPending = !!pendingTechnique || selectedTechnique === techniques[0]
+  const isRecommended = recommendedTechnique && selectedTechnique.toLowerCase() === recommendedTechnique.toLowerCase()
 
   return (
     <div style={{
@@ -31,7 +36,7 @@ export function StepTechniqueSelector({
       flexDirection: 'column',
       gap: '8px',
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
         <label style={{ fontSize: '13px', color: 'var(--color-text-secondary)', flexShrink: 0 }}>
           Teknik:
         </label>
@@ -54,9 +59,28 @@ export function StepTechniqueSelector({
           }}
         >
           {techniques.map((t) => (
-            <option key={t} value={t}>{t}</option>
+            <option key={t} value={t}>
+              {t}{recommendedTechnique && t.toLowerCase() === recommendedTechnique.toLowerCase() ? ' (Rekomendasi AI)' : ''}
+            </option>
           ))}
         </select>
+
+        {isRecommended && (
+          <span style={{
+            fontSize: '11px',
+            fontWeight: 500,
+            color: 'var(--color-primary)',
+            backgroundColor: 'var(--color-primary-subtle)',
+            padding: '2px 8px',
+            borderRadius: '12px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+          }}>
+            <Sparkles size={12} /> Rekomendasi AI
+          </span>
+        )}
+
         <button
           onClick={onRequestChange}
           disabled={isDefaultOrPending}
@@ -70,11 +94,24 @@ export function StepTechniqueSelector({
             cursor: isDefaultOrPending ? 'not-allowed' : 'pointer',
             fontFamily: 'inherit',
             opacity: isDefaultOrPending ? 0.5 : 1,
+            marginLeft: 'auto',
           }}
         >
           Ganti Teknik
         </button>
       </div>
+
+      {techniqueReason && isRecommended && (
+        <div style={{
+          fontSize: '12px',
+          color: 'var(--color-text-secondary)',
+          fontStyle: 'italic',
+          lineHeight: 1.4,
+          paddingLeft: '4px',
+        }}>
+          {techniqueReason}
+        </div>
+      )}
 
       {/* Inline confirm box */}
       {pendingTechnique && (

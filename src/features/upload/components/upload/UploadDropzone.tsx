@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 
 interface UploadDropzoneProps {
   isLoading: boolean
@@ -17,6 +18,42 @@ export function UploadDropzone({
   onClearError,
 }: UploadDropzoneProps) {
   const [dragging, setDragging] = useState(false)
+
+  // Native Tauri drag & drop listener untuk mendeteksi file drop dengan absolute path OS
+  useEffect(() => {
+    let unlistenFn: (() => void) | undefined
+
+    const setupListener = async () => {
+      try {
+        const appWindow = getCurrentWindow()
+        const unlisten = await appWindow.onDragDropEvent((event) => {
+          if (event.payload.type === 'over') {
+            setDragging(true)
+          } else if (event.payload.type === 'leave') {
+            setDragging(false)
+          } else if (event.payload.type === 'drop') {
+            setDragging(false)
+            const paths = event.payload.paths
+            if (paths && paths.length > 0) {
+              const filePath = paths[0]
+              if (filePath.toLowerCase().endsWith('.csv')) {
+                onSelectPath(filePath)
+              }
+            }
+          }
+        })
+        unlistenFn = unlisten
+      } catch (err) {
+        console.warn('Native drag drop listener failed:', err)
+      }
+    }
+
+    setupListener()
+
+    return () => {
+      if (unlistenFn) unlistenFn()
+    }
+  }, [onSelectPath])
 
   function getPath(file: File): string {
     return (file as unknown as { path?: string }).path || file.name
@@ -41,7 +78,10 @@ export function UploadDropzone({
     const file = e.target.files?.[0]
     if (file) {
       const path = getPath(file)
-      if (path) {
+      // Jika path hanya nama file (misal HTML input sandbox), sarankan klik Browse
+      if (path && !path.includes('/') && !path.includes('\\')) {
+        handleBrowse()
+      } else if (path) {
         onSelectPath(path)
       }
     }
@@ -62,8 +102,11 @@ export function UploadDropzone({
     const file = e.dataTransfer.files[0]
     if (file && file.name.endsWith('.csv')) {
       const path = getPath(file)
-      if (path) {
+      if (path && (path.includes('/') || path.includes('\\'))) {
         await onSelectPath(path)
+      } else {
+        // Fallback ke native dialog jika drop HTML biasa tidak memberikan full path
+        await handleBrowse()
       }
     }
   }

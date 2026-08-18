@@ -1,4 +1,5 @@
+pub mod registry;
 pub mod pipeline;
-pub mod ai;
+pub mod chat;
 pub mod settings;
 pub mod memory;

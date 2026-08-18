@@ -1,4 +1,10 @@
-pub mod schema;
-pub mod queries;
+// filepath: src/db/mod.rs
 
-pub use queries::Database;
+pub mod connection;
+pub mod schema;
+pub mod sessions;
+pub mod pipeline_steps;
+pub mod ai_config;
+pub mod memory;
+
+pub use connection::Database;
