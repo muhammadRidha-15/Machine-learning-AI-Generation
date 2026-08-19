@@ -2,7 +2,7 @@
 
 use tauri::{AppHandle, Emitter, State};
 use crate::state::AppState;
-use crate::models::{DatasetProfile, StepResult};
+use crate::models::{DatasetProfile, StepParameter, StepResult};
 use crate::ai::preprocessing::read_preprocessing_guide;
 use crate::ai::prompts::render_prompt;
 use crate::ai::router::TaskType;
@@ -35,8 +35,8 @@ pub async fn cmd_run_step(
         db.get_step_script(&step_id).ok().flatten()
     };
 
-    let (script, explanation, provider_used) = if step_type == "custom" && db_script.as_ref().map(|s| !s.trim().is_empty()).unwrap_or(false) {
-        (db_script.unwrap(), Some("Eksekusi script custom step pilihan user.".to_string()), "user".to_string())
+    let (script, explanation, provider_used, step_params) = if db_script.as_ref().map(|s| !s.trim().is_empty()).unwrap_or(false) {
+        (db_script.unwrap(), Some("Eksekusi script pilihan user.".to_string()), "user".to_string(), None)
     } else {
         let skill_content = read_skill(&step_type);
         let preprocessing_guide = read_preprocessing_guide(&step_type);
@@ -54,6 +54,7 @@ pub async fn cmd_run_step(
             &[
                 ("profile_json", profile_json),
                 ("step_type", step_type.clone()),
+                ("technique", step_type.clone()),
             ],
         )?;
 
@@ -78,24 +79,33 @@ pub async fn cmd_run_step(
             content
         };
 
-        let (code, exp) = if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(json_str) {
+        let (code, exp, params) = if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(json_str) {
             let code = parsed["code"].as_str().unwrap_or(content).to_string();
             let exp = parsed["explanation"].as_str().map(|s| s.to_string());
-            (code, exp)
+            let params: Option<Vec<StepParameter>> = parsed.get("parameters")
+                .and_then(|p| serde_json::from_value(p.clone()).ok());
+            (code, exp, params)
         } else {
-            (content.to_string(), Some("Kode ditransformasikan sesuai kebutuhan step ini.".to_string()))
+            (content.to_string(), Some("Kode ditransformasikan sesuai kebutuhan step ini.".to_string()), None)
         };
-        (code, exp, ai_response.provider)
+        (code, exp, ai_response.provider, params)
     };
 
     {
         let db = state.db.lock_safe()?;
         db.save_step_script(&step_id, &script)
             .map_err(|e| format!("Gagal simpan step script: {}", e))?;
+
+        if let Some(ref params) = step_params {
+            let _ = db.save_step_parameters(&step_id, params);
+        }
     }
 
-    app.emit("step:script_ready", &serde_json::json!({ "step_id": step_id, "script": script }))
-        .map_err(|e| e.to_string())?;
+    app.emit("step:script_ready", &serde_json::json!({
+        "step_id": step_id,
+        "script": script,
+        "parameters": step_params
+    })).map_err(|e| e.to_string())?;
 
     let session_id_opt = state.python_session_id.lock_safe()?.clone();
 
@@ -151,5 +161,6 @@ pub async fn cmd_run_step(
         generated_script: script,
         provider_used,
         explanation,
+        parameters: step_params,
     })
 }

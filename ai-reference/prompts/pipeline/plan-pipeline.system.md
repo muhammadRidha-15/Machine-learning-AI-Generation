@@ -23,6 +23,10 @@ OUTPUT FORMAT:
   }
 ]
 
+IMPORTANT FOR recommended_technique:
+- Return ONLY the clean technique name (e.g., "train/test split", "median imputation", "RobustScaler", "PCA", "one-hot encoding", "IQR method").
+- NEVER include parameter settings, code details, or extra explanation in "recommended_technique" (e.g. do NOT write "train/test split (test_size=0.2)" or "median imputation with KNN"). Use "technique_reason" or "parameters" for extra details.
+
 SUPPORTED step_type:
 - drop_irrelevant
 - missing_values

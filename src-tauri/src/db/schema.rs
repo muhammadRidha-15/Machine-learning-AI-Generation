@@ -28,6 +28,22 @@ CREATE TABLE IF NOT EXISTS pipeline_steps (
     memory_used      TEXT
 );
 
+CREATE TABLE IF NOT EXISTS step_parameters (
+    step_id           TEXT NOT NULL REFERENCES pipeline_steps(id) ON DELETE CASCADE,
+    param_key         TEXT NOT NULL,
+    param_label       TEXT NOT NULL,
+    param_description TEXT NOT NULL,
+    param_type        TEXT NOT NULL,
+    value             TEXT NOT NULL,
+    default_value     TEXT NOT NULL,
+    options           TEXT,
+    min_value         REAL,
+    max_value         REAL,
+    step_value        REAL,
+    unit              TEXT,
+    PRIMARY KEY (step_id, param_key)
+);
+
 CREATE TABLE IF NOT EXISTS episodic_memory (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,

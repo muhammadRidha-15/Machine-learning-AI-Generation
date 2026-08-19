@@ -1,5 +1,6 @@
 import { usePipelineStore } from '../../../stores/pipeline'
 import { Bot, Settings2, Sparkles, CheckCircle2 } from 'lucide-react'
+import { getAlgorithmsByCategory } from '../../../types/algorithms'
 
 export function PlanModeSelector() {
   const planMode = usePipelineStore(s => s.planMode)
@@ -25,12 +26,20 @@ export function PlanModeSelector() {
 
   // Hardcode options for manual selection based on problem type
   const isClassification = datasetProfile.problem_type === 'classification' || goalMode === 'specific'
-  const manualOptions = isClassification
-      ? ['Random Forest', 'Naive Bayes', 'Logistic Regression', 'XGBoost', 'SVM', 'K-Nearest Neighbors', 'Decision Tree']
-      : ['Linear Regression', 'Random Forest Regressor', 'XGBoost Regressor', 'SVR']
+  const isRegression = datasetProfile.problem_type === 'regression'
 
-  if (goalMode === 'whole_data') {
-      manualOptions.push('K-Means Clustering', 'DBSCAN', 'Isolation Forest')
+  const manualOptions = isClassification
+    ? getAlgorithmsByCategory('classification').map(a => a.name)
+    : isRegression
+    ? getAlgorithmsByCategory('regression').map(a => a.name)
+    : [
+        ...getAlgorithmsByCategory('clustering').map(a => a.name),
+        ...getAlgorithmsByCategory('anomaly_detection').map(a => a.name),
+      ]
+
+  if (goalMode === 'whole_data' && (isClassification || isRegression)) {
+    const clusteringNames = getAlgorithmsByCategory('clustering').map(a => a.name)
+    manualOptions.push(...clusteringNames)
   }
 
   const confidenceColor = recommendation?.confidence === 'Tinggi'

@@ -5,64 +5,104 @@ import { save } from '@tauri-apps/plugin-dialog'
 import { usePipelineStore } from '../../../../stores/pipeline'
 import type { PlannedStep, StepResult, RegenerateResult } from '../../../../types'
 import { STEP_TECHNIQUES } from '../../../../types'
-import { stripTryExceptWrapper } from './formatters'
+import { cleanTechniqueName, stripTryExceptWrapper } from './formatters'
 import { StepCardHeader } from './StepCardHeader'
 import { StepTechniqueSelector } from './StepTechniqueSelector'
+import { StepParameterPanel } from './StepParameterPanel'
 import { StepExplanation } from './StepExplanation'
 import { StepScriptSection } from './StepScriptSection'
 import { StepResultSection } from './StepResultSection'
 import { StepDataPreview } from './StepDataPreview'
 import { StepActionBar } from './StepActionBar'
 import { StepCascadeDialog } from './StepCascadeDialog'
+import { StepCardSkeleton } from './StepCardSkeleton'
 
 interface StepCardProps {
   step: PlannedStep
   locked?: boolean
+  fullEditMode?: boolean
+  fullEditScript?: string
+  onFullEditScriptChange?: (stepId: string, script: string) => void
 }
 
-export function StepCard({ step, locked = false }: StepCardProps) {
+export function StepCard({
+  step,
+  locked = false,
+  fullEditMode = false,
+  fullEditScript = '',
+  onFullEditScriptChange,
+}: StepCardProps) {
   const [script, setScript] = useState<string | null>(step.generated_script ?? null)
   const [result, setResult] = useState<StepResult | null>(step.execution_result ?? null)
   const [scriptVisible, setScriptVisible] = useState(false)
   const [previewVisible, setPreviewVisible] = useState(false)
   const [explanationVisible, setExplanationVisible] = useState(true)
-  const [editMode, setEditMode] = useState(false)
-  const [editedScript, setEditedScript] = useState('')
+  const editedScript = fullEditScript
   const [decided, setDecided] = useState(Boolean(step.user_decision))
   const [running, setRunning] = useState(step.status === 'running')
   const [showCascadeDialog, setShowCascadeDialog] = useState(false)
 
-  const techniques = STEP_TECHNIQUES[step.step_type as keyof typeof STEP_TECHNIQUES] ?? []
-  const initialTech = techniques.find(
-    (t) => t.toLowerCase() === (step.recommended_technique ?? '').toLowerCase()
-  ) ?? techniques[0] ?? ''
+  const baseTechniques = (STEP_TECHNIQUES[step.step_type as keyof typeof STEP_TECHNIQUES] as readonly string[]) ?? []
+  const rawRecommended = step.recommended_technique ? cleanTechniqueName(step.recommended_technique) : ''
 
+  const techniques = (() => {
+    const list = baseTechniques.map((t) => cleanTechniqueName(t))
+    if (rawRecommended) {
+      const exists = list.some((t) => t.toLowerCase() === rawRecommended.toLowerCase())
+      if (!exists) {
+        return [rawRecommended, ...list]
+      }
+    }
+    return list.length > 0 ? list : (rawRecommended ? [rawRecommended] : [])
+  })()
+
+  const initialTech = (() => {
+    if (rawRecommended) {
+      const matched = techniques.find((t) => t.toLowerCase() === rawRecommended.toLowerCase())
+      return matched ?? rawRecommended
+    }
+    return techniques[0] ?? ''
+  })()
+
+  const [appliedTechnique, setAppliedTechnique] = useState<string>(initialTech)
   const [selectedTechnique, setSelectedTechnique] = useState<string>(initialTech)
   const [pendingTechnique, setPendingTechnique] = useState<string | null>(null)
+  const [isRegenerating, setIsRegenerating] = useState(false)
+  const [parameters, setParameters] = useState(step.parameters ?? result?.parameters ?? [])
+  const [isSingleEditing, setIsSingleEditing] = useState(false)
+  const [singleScript, setSingleScript] = useState('')
 
-  const { approveStep, skipStep, runStep, isLoading, regenerateStep, rerunStepAndCascade, analyzeCustomStep } = usePipelineStore()
+  const { approveStep, skipStep, runStep, isLoading, regenerateStep, saveStepScript, rerunStepAndCascade, analyzeCustomStep } = usePipelineStore()
 
   useEffect(() => {
     setScript(step.generated_script ?? null)
     setResult(step.execution_result ?? null)
     setDecided(Boolean(step.user_decision))
     setRunning(step.status === 'running')
-
-    if (step.recommended_technique) {
-      const matched = techniques.find(
-        (t) => t.toLowerCase() === step.recommended_technique?.toLowerCase()
-      )
-      if (matched) {
-        setSelectedTechnique(matched)
-      }
+    if (fullEditMode) {
+      setScriptVisible(true)
     }
-  }, [step, techniques])
+
+    if (step.parameters && step.parameters.length > 0) {
+      setParameters(step.parameters)
+    } else if (step.execution_result?.parameters && step.execution_result.parameters.length > 0) {
+      setParameters(step.execution_result.parameters)
+    }
+  }, [step.id, step.generated_script, step.execution_result, step.user_decision, step.status, step.parameters, fullEditMode])
 
   useEffect(() => {
-    const unlisten = listen<{ step_id: string; script: string }>('step:script_ready', (event) => {
+    setAppliedTechnique(initialTech)
+    setSelectedTechnique(initialTech)
+  }, [step.id])
+
+  useEffect(() => {
+    const unlisten = listen<{ step_id: string; script: string; parameters?: any }>('step:script_ready', (event) => {
       if (event.payload.step_id === step.id) {
         setScript(event.payload.script)
         setScriptVisible(true)
+        if (event.payload.parameters) {
+          setParameters(event.payload.parameters)
+        }
       }
     })
     return () => { unlisten.then(f => f()) }
@@ -75,6 +115,9 @@ export function StepCard({ step, locked = false }: StepCardProps) {
         setScriptVisible(true)
         setResult(null)
         setDecided(false)
+        if (event.payload.parameters) {
+          setParameters(event.payload.parameters)
+        }
       }
     })
     return () => { unlisten.then(f => f()) }
@@ -110,13 +153,6 @@ export function StepCard({ step, locked = false }: StepCardProps) {
     await skipStep(step.id)
   }
 
-  async function handleApply() {
-    // Save edited script
-    const clean = stripTryExceptWrapper(editedScript)
-    setScript(clean)
-    setEditedScript(clean)
-    setEditMode(false)
-  }
 
   async function handleRerun() {
     if (locked) return
@@ -150,21 +186,6 @@ export function StepCard({ step, locked = false }: StepCardProps) {
     }
   }
 
-  async function handleDownloadScript() {
-    if (!script) return
-    try {
-      const dest = await save({
-        defaultPath: `script_${step.step_type}.py`,
-        filters: [{ name: 'Python Script', extensions: ['py'] }]
-      })
-      if (dest) {
-        await invoke('cmd_export_file', { destPath: dest, sourcePath: null, content: script })
-      }
-    } catch (e) {
-      console.error('Failed to export script:', e)
-    }
-  }
-
   const currentStatus = step.status === 'running' || running
     ? 'running'
     : result
@@ -192,6 +213,10 @@ export function StepCard({ step, locked = false }: StepCardProps) {
   const sampleData = result?.new_profile?.sample ?? []
   const explanationText = result?.explanation || step.reason || null
 
+  if (isRegenerating) {
+    return <StepCardSkeleton stepName={step.step_name} techniqueName={pendingTechnique || selectedTechnique} />
+  }
+
   return (
     <div style={{
       backgroundColor: 'var(--color-surface)',
@@ -213,17 +238,50 @@ export function StepCard({ step, locked = false }: StepCardProps) {
         <StepTechniqueSelector
           techniques={techniques}
           selectedTechnique={selectedTechnique}
+          appliedTechnique={appliedTechnique}
           pendingTechnique={pendingTechnique}
           recommendedTechnique={step.recommended_technique}
           techniqueReason={step.technique_reason}
+          isRegenerating={isRegenerating}
           onSelectTechnique={setSelectedTechnique}
           onRequestChange={() => setPendingTechnique(selectedTechnique)}
           onConfirmChange={async () => {
-            if (!pendingTechnique) return
-            await regenerateStep(step.id, step.step_type, pendingTechnique)
-            setPendingTechnique(null)
+            if (!pendingTechnique || isRegenerating) return
+            setIsRegenerating(true)
+            try {
+              const regResult = await regenerateStep(step.id, step.step_type, pendingTechnique)
+              if (regResult?.parameters) {
+                setParameters(regResult.parameters)
+              }
+              setAppliedTechnique(pendingTechnique)
+              setSelectedTechnique(pendingTechnique)
+              setPendingTechnique(null)
+            } finally {
+              setIsRegenerating(false)
+            }
           }}
           onCancelChange={() => setPendingTechnique(null)}
+        />
+      )}
+
+      {!locked && parameters.length > 0 && (
+        <StepParameterPanel
+          parameters={parameters}
+          onApplyParameters={async (updatedParams) => {
+            const regResult = await regenerateStep(step.id, step.step_type, appliedTechnique || selectedTechnique, updatedParams)
+            if (regResult?.parameters && regResult.parameters.length > 0) {
+              setParameters(regResult.parameters)
+            } else {
+              setParameters((prevParams) =>
+                prevParams.map((p) =>
+                  updatedParams[p.key] !== undefined
+                    ? { ...p, value: updatedParams[p.key] as string | number | boolean }
+                    : p
+                )
+              )
+            }
+          }}
+          disabled={running || isLoading}
         />
       )}
 
@@ -240,19 +298,31 @@ export function StepCard({ step, locked = false }: StepCardProps) {
           script={script}
           stepName={step.step_name}
           scriptVisible={scriptVisible}
-          editMode={editMode}
-          editedScript={editedScript}
+          editMode={fullEditMode || isSingleEditing}
+          isSingleEditing={isSingleEditing}
+          editedScript={fullEditMode ? fullEditScript : singleScript}
           running={running}
-          onToggleScript={() => !editMode && setScriptVisible(v => !v)}
-          onStartEdit={() => {
-            const clean = stripTryExceptWrapper(script ?? '')
-            setEditedScript(clean)
-            setEditMode(true)
+          onToggleScript={() => setScriptVisible(v => !v)}
+          onStartSingleEdit={() => {
+            setIsSingleEditing(true)
             setScriptVisible(true)
+            setSingleScript(stripTryExceptWrapper(script ?? ''))
           }}
-          onApplyEdit={handleApply}
-          onCancelEdit={() => { setEditMode(false); setEditedScript(script ?? '') }}
-          onScriptChange={setEditedScript}
+          onApplySingleEdit={async () => {
+            await saveStepScript(step.id, singleScript)
+            setScript(singleScript)
+            setIsSingleEditing(false)
+          }}
+          onCancelSingleEdit={() => {
+            setIsSingleEditing(false)
+          }}
+          onScriptChange={(newCode) => {
+            if (fullEditMode) {
+              onFullEditScriptChange?.(step.id, newCode)
+            } else {
+              setSingleScript(newCode)
+            }
+          }}
           onRerun={handleRerun}
         />
       )}
@@ -274,9 +344,9 @@ export function StepCard({ step, locked = false }: StepCardProps) {
           decided={decided}
           running={running}
           isLoading={isLoading}
-          onDownloadScript={handleDownloadScript}
           onDownloadDataset={handleDownloadDataset}
           onRequestCascade={() => setShowCascadeDialog(true)}
+          fullEditMode={fullEditMode}
           onRunStep={handleRun}
           onSkipStep={handleSkip}
           onApproveStep={handleApprove}

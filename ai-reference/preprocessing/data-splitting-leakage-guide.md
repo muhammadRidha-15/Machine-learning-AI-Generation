@@ -1,3 +1,10 @@
+---
+id: preprocessing.data-splitting-leakage
+version: 1
+owner: system
+self_learning: true
+---
+
 # Data Splitting & Leakage Guide
 
 ## Objective

@@ -1,10 +1,13 @@
 import { useState } from 'react'
+import { save } from '@tauri-apps/plugin-dialog'
+import { invoke } from '@tauri-apps/api/core'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { StepCard } from './step-card/StepCard'
-import { Play, Loader2 } from 'lucide-react'
+import { Play, Loader2, Edit3, Download } from 'lucide-react'
 import { AlgorithmWarningModal } from './AlgorithmWarningModal'
 import { AddCustomStepButton } from './step-manipulation/AddCustomStepButton'
 import { CustomStepReviewModal } from './CustomStepReviewModal'
+import { FullEditorView } from './full-edit/FullEditorView'
 
 export function PipelinePanel() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
@@ -15,23 +18,53 @@ export function PipelinePanel() {
   const planPipeline = usePipelineStore((s) => s.planPipeline)
   const isLoading = usePipelineStore((s) => s.isLoading)
 
+  const [isFullEditMode, setIsFullEditMode] = useState(false)
+
   // Plan Mode stores
-  const planMode = usePipelineStore(s => s.planMode)
-  const algorithm = usePipelineStore(s => s.algorithm)
-  const validateAlgorithm = usePipelineStore(s => s.validateAlgorithm)
-  const isValidatingAlgorithm = usePipelineStore(s => s.isValidatingAlgorithm)
-  const overrideWarning = usePipelineStore(s => s.overrideWarning)
-  const recommendation = usePipelineStore(s => s.algorithmRecommendation)
-  const setSelectedAlgorithm = usePipelineStore(s => s.setSelectedAlgorithm)
+  const planMode = usePipelineStore((s) => s.planMode)
+  const algorithm = usePipelineStore((s) => s.algorithm)
+  const validateAlgorithm = usePipelineStore((s) => s.validateAlgorithm)
+  const isValidatingAlgorithm = usePipelineStore((s) => s.isValidatingAlgorithm)
+  const overrideWarning = usePipelineStore((s) => s.overrideWarning)
+  const recommendation = usePipelineStore((s) => s.algorithmRecommendation)
+  const setSelectedAlgorithm = usePipelineStore((s) => s.setSelectedAlgorithm)
 
   const [isWarningModalOpen, setIsWarningModalOpen] = useState(false)
+
+  const handleDownloadFullScript = async () => {
+    const fullCode = plannedSteps
+      .map((step) => {
+        const header = `# ==========================================\n# STEP: ${step.step_name}\n# ==========================================`
+        const script = (step.generated_script ?? '').trim()
+        return `${header}\n${script}`
+      })
+      .filter((s) => s.trim().length > 0)
+      .join('\n\n')
+
+    if (!fullCode) return
+
+    try {
+      const dest = await save({
+        defaultPath: 'full_pipeline.py',
+        filters: [{ name: 'Python Script', extensions: ['py'] }],
+      })
+      if (dest) {
+        await invoke('cmd_export_file', { destPath: dest, sourcePath: null, content: fullCode })
+      }
+    } catch (e) {
+      console.error('Failed to export full pipeline script:', e)
+    }
+  }
 
   if (plannedSteps.length === 0) {
     if (!datasetProfile) return null
 
-    const effectiveTargets = targetColumns.length > 0
-      ? targetColumns
-      : (targetColumn ? [targetColumn] : (datasetProfile.target_candidates ?? []))
+    const effectiveTargets =
+      targetColumns.length > 0
+        ? targetColumns
+        : targetColumn
+        ? [targetColumn]
+        : datasetProfile.target_candidates ?? []
 
     const hasAlgorithm = planMode === 'auto' ? Boolean(recommendation) : Boolean(algorithm)
     const canStart = hasAlgorithm
@@ -46,7 +79,7 @@ export function PipelinePanel() {
           return
         }
       }
-      
+
       void planPipeline(effectiveTargets, objective)
     }
 
@@ -65,38 +98,62 @@ export function PipelinePanel() {
     }
 
     return (
-      <div style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '40px 24px',
-        backgroundColor: 'var(--color-surface)',
-        border: '1px solid var(--color-border)',
-        borderRadius: '12px',
-        textAlign: 'center',
-      }}>
-        <div style={{
-          width: '48px',
-          height: '48px',
-          borderRadius: '12px',
-          backgroundColor: 'var(--color-primary-subtle)',
+      <div
+        style={{
           display: 'flex',
+          flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          marginBottom: '16px',
-        }}>
+          padding: '40px 24px',
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+          borderRadius: '12px',
+          textAlign: 'center',
+        }}
+      >
+        <div
+          style={{
+            width: '48px',
+            height: '48px',
+            borderRadius: '12px',
+            backgroundColor: 'var(--color-primary-subtle)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: '16px',
+          }}
+        >
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <path d="M4 6h16M4 12h16M4 18h16" stroke="var(--color-primary)" strokeWidth="2" strokeLinecap="round"/>
-            <circle cx="8" cy="6" r="2" fill="var(--color-primary)"/>
-            <circle cx="16" cy="12" r="2" fill="var(--color-primary)"/>
-            <circle cx="10" cy="18" r="2" fill="var(--color-primary)"/>
+            <path
+              d="M4 6h16M4 12h16M4 18h16"
+              stroke="var(--color-primary)"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+            <circle cx="8" cy="6" r="2" fill="var(--color-primary)" />
+            <circle cx="16" cy="12" r="2" fill="var(--color-primary)" />
+            <circle cx="10" cy="18" r="2" fill="var(--color-primary)" />
           </svg>
         </div>
-        <h3 style={{ fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 6px' }}>
+        <h3
+          style={{
+            fontSize: '16px',
+            fontWeight: 600,
+            color: 'var(--color-text-primary)',
+            margin: '0 0 6px',
+          }}
+        >
           Pipeline siap dimulai
         </h3>
-        <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 20px', maxWidth: '400px', lineHeight: 1.5 }}>
+        <p
+          style={{
+            fontSize: '13px',
+            color: 'var(--color-text-secondary)',
+            margin: '0 0 20px',
+            maxWidth: '400px',
+            lineHeight: 1.5,
+          }}
+        >
           AI akan menganalisis dataset dan menyusun langkah preprocessing yang relevan
         </p>
         <button
@@ -125,7 +182,9 @@ export function PipelinePanel() {
           {isLoading || isValidatingAlgorithm ? (
             <>
               <Loader2 size={20} className="animate-spin" />
-              <span>{isValidatingAlgorithm ? 'Memvalidasi Algoritma...' : 'Menyiapkan Pipeline...'}</span>
+              <span>
+                {isValidatingAlgorithm ? 'Memvalidasi Algoritma...' : 'Menyiapkan Pipeline...'}
+              </span>
             </>
           ) : (
             <>
@@ -140,7 +199,7 @@ export function PipelinePanel() {
           </span>
         )}
 
-        <AlgorithmWarningModal 
+        <AlgorithmWarningModal
           isOpen={isWarningModalOpen}
           onClose={() => setIsWarningModalOpen(false)}
           onKeepChoice={handleKeepChoice}
@@ -150,11 +209,94 @@ export function PipelinePanel() {
     )
   }
 
+  // If Full Edit Mode is active, replace step cards view with FullEditorView
+  if (isFullEditMode) {
+    return (
+      <FullEditorView
+        plannedSteps={plannedSteps}
+        onClose={() => setIsFullEditMode(false)}
+      />
+    )
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '12px 16px',
+          border: '1px solid var(--color-border)',
+          borderRadius: '12px',
+          backgroundColor: 'var(--color-surface)',
+        }}
+      >
+        <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+          Pipeline Steps ({plannedSteps.length})
+        </div>
+
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          {plannedSteps.some((s) => Boolean(s.generated_script)) && (
+            <button
+              onClick={handleDownloadFullScript}
+              title="Download seluruh kode Python pipeline (.py)"
+              style={{
+                fontSize: '12px',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: '1px solid var(--color-border)',
+                backgroundColor: 'var(--color-ground)',
+                color: 'var(--color-text-secondary)',
+                cursor: 'pointer',
+                fontFamily: 'inherit',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                transition: 'all 150ms ease-out',
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
+              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-ground)')}
+            >
+              <Download size={14} />
+              <span>Download Kode (.py)</span>
+            </button>
+          )}
+
+          <button
+            onClick={() => setIsFullEditMode(true)}
+            style={{
+              fontSize: '12px',
+              padding: '6px 12px',
+              borderRadius: '8px',
+              border: '1px solid var(--color-border)',
+              backgroundColor: 'var(--color-ground)',
+              color: 'var(--color-accent, #C17D3C)',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              transition: 'all 150ms ease-out',
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
+            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-ground)')}
+          >
+            <Edit3 size={14} />
+            Full Edit Pipeline
+          </button>
+        </div>
+      </div>
+
       {plannedSteps.map((step, index) => {
         const isLocked = index > 0 && !plannedSteps[index - 1].user_decision
-        return <StepCard key={step.id} step={step} locked={isLocked} />
+        return (
+          <StepCard
+            key={step.id}
+            step={step}
+            locked={isLocked}
+          />
+        )
       })}
       <AddCustomStepButton />
       <CustomStepReviewModal />

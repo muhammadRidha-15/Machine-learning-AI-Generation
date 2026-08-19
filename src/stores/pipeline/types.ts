@@ -80,6 +80,7 @@ export interface StepSlice {
   deleteStep: (stepId: string) => Promise<void>
   addCustomStep: (name: string, mode: 'custom' | 'ai_generate', instruction?: string) => Promise<void>
   analyzeCustomStep: (stepId: string, stepName: string, script: string, instruction?: string) => Promise<CustomStepAnalysisResult | null>
+  saveStepScript: (stepId: string, script: string) => Promise<void>
   saveCustomStepScript: (stepId: string, script: string) => Promise<void>
   clearCustomStepReview: () => void
 }
@@ -89,7 +90,7 @@ export interface ChatSlice {
   pendingProposal: ChatProposal | null
   sendChat: (message: string) => Promise<void>
   setPendingProposal: (proposal: ChatProposal | null) => void
-  regenerateStep: (stepId: string, stepType: string, technique: string) => Promise<RegenerateResult | null>
+  regenerateStep: (stepId: string, stepType: string, technique: string, parameters?: Record<string, unknown>) => Promise<RegenerateResult | null>
 }
 
 export interface ProviderSlice {

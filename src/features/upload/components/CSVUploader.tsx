@@ -7,25 +7,46 @@ export function CSVUploader() {
   const [pendingPath, setPendingPath] = useState<string | null>(null)
   const [showConfirmModal, setShowConfirmModal] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const isProcessingRef = useRef(false)
 
-  const { uploadCSV, datasetProfile, resetPipeline, isLoading, error, clearError } = usePipelineStore()
+  const { uploadCSV, datasetProfile, csvPath, resetPipeline, isLoading, error, clearError } = usePipelineStore()
 
   const handleSelectedPath = async (path: string) => {
-    if (datasetProfile) {
-      setPendingPath(path)
-      setShowConfirmModal(true)
-    } else {
-      await uploadCSV(path)
+    if (isProcessingRef.current) return
+    isProcessingRef.current = true
+
+    try {
+      if (datasetProfile) {
+        if (path === csvPath) {
+          // Dataset yang sama disembunyikan/diabaikan
+          return
+        }
+        setPendingPath(path)
+        setShowConfirmModal(true)
+      } else {
+        await uploadCSV(path)
+      }
+    } finally {
+      isProcessingRef.current = false
     }
   }
 
   const handleConfirmResetAndUpload = async () => {
-    if (!pendingPath) return
+    if (!pendingPath || isProcessingRef.current) return
+    isProcessingRef.current = true
     const path = pendingPath
-    setShowConfirmModal(false)
-    setPendingPath(null)
-    await resetPipeline()
-    await uploadCSV(path)
+
+    try {
+      setShowConfirmModal(false)
+      setPendingPath(null)
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
+      await resetPipeline()
+      await uploadCSV(path)
+    } finally {
+      isProcessingRef.current = false
+    }
   }
 
   const handleCancelReset = () => {

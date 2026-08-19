@@ -1,7 +1,7 @@
 // filepath: src/db/pipeline_steps.rs
 
 use rusqlite::{params, Result};
-use crate::models::PlannedStep;
+use crate::models::{PlannedStep, StepParameter};
 use super::connection::Database;
 
 impl Database {
@@ -105,17 +105,20 @@ impl Database {
 
     pub fn get_session_steps(&self, session_id: &str) -> Result<Vec<PlannedStep>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, step_type, step_name, step_order, generated_script, user_decision, status 
-             FROM pipeline_steps 
-             WHERE session_id = ?1 
+            "SELECT id, step_type, step_name, step_order, generated_script, user_decision, status
+             FROM pipeline_steps
+             WHERE session_id = ?1
              ORDER BY step_order ASC",
         )?;
 
         let rows = stmt.query_map(params![session_id], |row| {
+            let step_id: String = row.get(0)?;
             let script: Option<String> = row.get(4)?;
             let status: String = row.get(6)?;
+            let params = self.get_step_parameters(&step_id).ok().filter(|p| !p.is_empty());
+
             Ok(PlannedStep {
-                id: row.get(0)?,
+                id: step_id,
                 step_type: row.get(1)?,
                 step_name: row.get(2)?,
                 step_order: row.get(3)?,
@@ -123,6 +126,7 @@ impl Database {
                 recommended_technique: None,
                 technique_reason: None,
                 generated_script: script,
+                parameters: params,
             })
         })?;
 
@@ -131,5 +135,71 @@ impl Database {
             steps.push(r?);
         }
         Ok(steps)
+    }
+
+    pub fn save_step_parameters(&self, step_id: &str, params_list: &[StepParameter]) -> Result<()> {
+        self.conn.execute("DELETE FROM step_parameters WHERE step_id = ?1", params![step_id])?;
+        for p in params_list {
+            let options_str = p.options.as_ref().map(|opts| serde_json::to_string(opts).unwrap_or_default());
+            let val_str = serde_json::to_string(&p.value).unwrap_or_default();
+            let def_str = serde_json::to_string(&p.default).unwrap_or_default();
+            self.conn.execute(
+                "INSERT INTO step_parameters (step_id, param_key, param_label, param_description, param_type, value, default_value, options, min_value, max_value, step_value, unit)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                params![
+                    step_id,
+                    p.key,
+                    p.label,
+                    p.description,
+                    p.param_type,
+                    val_str,
+                    def_str,
+                    options_str,
+                    p.min,
+                    p.max,
+                    p.step,
+                    p.unit
+                ],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn get_step_parameters(&self, step_id: &str) -> Result<Vec<StepParameter>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT param_key, param_label, param_description, param_type, value, default_value, options, min_value, max_value, step_value, unit
+             FROM step_parameters
+             WHERE step_id = ?1",
+        )?;
+
+        let rows = stmt.query_map(params![step_id], |row| {
+            let val_str: String = row.get(4)?;
+            let def_str: String = row.get(5)?;
+            let options_str: Option<String> = row.get(6)?;
+
+            let val: serde_json::Value = serde_json::from_str(&val_str).unwrap_or(serde_json::Value::Null);
+            let def: serde_json::Value = serde_json::from_str(&def_str).unwrap_or(serde_json::Value::Null);
+            let options: Option<Vec<String>> = options_str.and_then(|s| serde_json::from_str(&s).ok());
+
+            Ok(StepParameter {
+                key: row.get(0)?,
+                label: row.get(1)?,
+                description: row.get(2)?,
+                param_type: row.get(3)?,
+                value: val,
+                default: def,
+                options,
+                min: row.get(7)?,
+                max: row.get(8)?,
+                step: row.get(9)?,
+                unit: row.get(10)?,
+            })
+        })?;
+
+        let mut list = Vec::new();
+        for r in rows {
+            list.push(r?);
+        }
+        Ok(list)
     }
 }

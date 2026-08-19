@@ -65,15 +65,22 @@ export const createChatSlice: StateCreator<
 
   setPendingProposal: (proposal) => set({ pendingProposal: proposal }),
 
-  regenerateStep: async (stepId, stepType, technique) => {
+  regenerateStep: async (stepId, stepType, technique, parameters) => {
     try {
       const result = await invoke<RegenerateResult>('cmd_apply_chat_action', {
-        stepId, stepType, technique,
+        stepId, stepType, technique, parameters,
       })
       set((state) => ({
         plannedSteps: state.plannedSteps.map((s) =>
           s.id === stepId
-            ? { ...s, status: 'pending' as StepStatus, generated_script: result.script, execution_result: undefined, user_decision: undefined }
+            ? {
+                ...s,
+                status: 'pending' as StepStatus,
+                generated_script: result.script,
+                execution_result: undefined,
+                user_decision: undefined,
+                parameters: result.parameters ?? s.parameters,
+              }
             : s
         ),
         pendingProposal: null,

@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { Upload, FileSpreadsheet, Loader2, AlertCircle } from 'lucide-react'
 
 interface UploadDropzoneProps {
   isLoading: boolean
@@ -18,6 +19,11 @@ export function UploadDropzone({
   onClearError,
 }: UploadDropzoneProps) {
   const [dragging, setDragging] = useState(false)
+  const onSelectPathRef = useRef(onSelectPath)
+
+  useEffect(() => {
+    onSelectPathRef.current = onSelectPath
+  })
 
   // Native Tauri drag & drop listener untuk mendeteksi file drop dengan absolute path OS
   useEffect(() => {
@@ -37,7 +43,7 @@ export function UploadDropzone({
             if (paths && paths.length > 0) {
               const filePath = paths[0]
               if (filePath.toLowerCase().endsWith('.csv')) {
-                onSelectPath(filePath)
+                onSelectPathRef.current(filePath)
               }
             }
           }
@@ -53,7 +59,7 @@ export function UploadDropzone({
     return () => {
       if (unlistenFn) unlistenFn()
     }
-  }, [onSelectPath])
+  }, [])
 
   function getPath(file: File): string {
     return (file as unknown as { path?: string }).path || file.name
@@ -66,7 +72,10 @@ export function UploadDropzone({
         multiple: false,
       })
       if (selected && typeof selected === 'string') {
-        await onSelectPath(selected)
+        if (fileInputRef.current) {
+          fileInputRef.current.value = ''
+        }
+        await onSelectPathRef.current(selected)
         return
       }
     } catch {
@@ -78,11 +87,13 @@ export function UploadDropzone({
     const file = e.target.files?.[0]
     if (file) {
       const path = getPath(file)
-      // Jika path hanya nama file (misal HTML input sandbox), sarankan klik Browse
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
       if (path && !path.includes('/') && !path.includes('\\')) {
         handleBrowse()
       } else if (path) {
-        onSelectPath(path)
+        onSelectPathRef.current(path)
       }
     }
   }
@@ -96,19 +107,9 @@ export function UploadDropzone({
     setDragging(false)
   }
 
-  async function handleDrop(e: React.DragEvent) {
+  function handleDrop(e: React.DragEvent) {
     e.preventDefault()
     setDragging(false)
-    const file = e.dataTransfer.files[0]
-    if (file && file.name.endsWith('.csv')) {
-      const path = getPath(file)
-      if (path && (path.includes('/') || path.includes('\\'))) {
-        await onSelectPath(path)
-      } else {
-        // Fallback ke native dialog jika drop HTML biasa tidak memberikan full path
-        await handleBrowse()
-      }
-    }
   }
 
   return (
@@ -126,132 +127,101 @@ export function UploadDropzone({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        style={{
-          border: `2px dashed ${dragging ? 'var(--color-primary)' : 'var(--color-border)'}`,
-          borderRadius: '12px',
-          backgroundColor: dragging ? 'var(--color-primary-subtle)' : 'var(--color-surface)',
-          padding: '48px 32px',
-          textAlign: 'center',
-          transition: 'all 150ms ease-out',
-          cursor: 'pointer',
-        }}
         onClick={handleBrowse}
+        style={{
+          border: dragging
+            ? '2px dashed var(--color-primary)'
+            : '2px dashed var(--color-border)',
+          borderRadius: '12px',
+          padding: '32px 20px',
+          textAlign: 'center',
+          cursor: isLoading ? 'not-allowed' : 'pointer',
+          backgroundColor: dragging
+            ? 'var(--color-primary-subtle)'
+            : 'var(--color-surface)',
+          transition: 'all 150ms ease-out',
+          position: 'relative',
+        }}
       >
         {isLoading ? (
-          <div style={{ color: 'var(--color-text-secondary)' }}>
-            <div style={{
-              width: '32px',
-              height: '32px',
-              border: '3px solid var(--color-border)',
-              borderTopColor: 'var(--color-primary)',
-              borderRadius: '50%',
-              animation: 'spin 0.8s linear infinite',
-              margin: '0 auto 16px',
-            }} />
-            <p style={{ fontSize: '14px', margin: 0 }}>Memproses dataset...</p>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
+            <Loader2 size={32} className="animate-spin" style={{ color: 'var(--color-primary)' }} />
+            <span style={{ fontSize: '14px', fontWeight: 500, color: 'var(--color-text-primary)' }}>
+              Memproses & Profiling CSV...
+            </span>
           </div>
         ) : (
-          <>
-            {/* Icon */}
-            <svg
-              width="48"
-              height="48"
-              viewBox="0 0 48 48"
-              fill="none"
-              style={{ margin: '0 auto 16px', display: 'block' }}
-            >
-              <rect width="48" height="48" rx="10" fill="var(--color-primary-subtle)" />
-              <path
-                d="M24 14v14M17 21l7-7 7 7"
-                stroke="var(--color-primary)"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M14 34h20"
-                stroke="var(--color-primary)"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-            </svg>
-
-            <p style={{
-              fontSize: '16px',
-              fontWeight: 500,
-              color: 'var(--color-text-primary)',
-              margin: '0 0 8px',
-            }}>
-              {dragging ? 'Lepaskan file di sini' : 'Upload Dataset CSV'}
-            </p>
-            <p style={{
-              fontSize: '13px',
-              color: 'var(--color-text-tertiary)',
-              margin: '0 0 20px',
-            }}>
-              Drag & drop file CSV, atau klik untuk browse
-            </p>
-            <button
-              onClick={(e) => { e.stopPropagation(); handleBrowse() }}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+            <div
               style={{
-                backgroundColor: 'var(--color-primary)',
-                color: 'white',
-                border: 'none',
-                borderRadius: '8px',
-                padding: '10px 24px',
-                fontSize: '14px',
-                fontWeight: 500,
-                cursor: 'pointer',
-                fontFamily: 'inherit',
-                transition: 'background-color 150ms ease-out',
+                width: '48px',
+                height: '48px',
+                borderRadius: '12px',
+                backgroundColor: 'var(--color-primary-subtle)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
               }}
-              onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--color-primary-hover)')}
-              onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'var(--color-primary)')}
             >
-              Browse File
-            </button>
-            <p style={{
-              fontSize: '12px',
-              color: 'var(--color-text-tertiary)',
-              margin: '16px 0 0',
-            }}>
-              Maksimal 50MB · Format .csv
-            </p>
-          </>
+              {dragging ? (
+                <FileSpreadsheet size={24} style={{ color: 'var(--color-primary)' }} />
+              ) : (
+                <Upload size={24} style={{ color: 'var(--color-primary)' }} />
+              )}
+            </div>
+            <div>
+              <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                Klik untuk buka file CSV
+              </span>
+              <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)', display: 'block', marginTop: '2px' }}>
+                atau seret & lepaskan file CSV ke sini
+              </span>
+            </div>
+            <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
+              Mendukung file .csv hingga 50MB
+            </span>
+          </div>
         )}
       </div>
 
-      {/* Error */}
+      {/* Error alert */}
       {error && (
-        <div style={{
-          marginTop: '12px',
-          padding: '12px 16px',
-          backgroundColor: 'var(--color-error-subtle)',
-          border: '1px solid var(--color-error)',
-          borderRadius: '8px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}>
-          <span style={{ fontSize: '13px', color: 'var(--color-error)' }}>{error}</span>
+        <div
+          style={{
+            marginTop: '12px',
+            padding: '10px 14px',
+            borderRadius: '8px',
+            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+            border: '1px solid var(--color-error, #ef4444)',
+            color: 'var(--color-error, #ef4444)',
+            fontSize: '13px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <AlertCircle size={16} />
+            <span>{error}</span>
+          </div>
           <button
-            onClick={onClearError}
+            onClick={(e) => {
+              e.stopPropagation()
+              onClearError()
+            }}
             style={{
               background: 'none',
               border: 'none',
-              color: 'var(--color-error)',
+              color: 'inherit',
               cursor: 'pointer',
-              fontSize: '16px',
-              lineHeight: 1,
-              padding: '0 4px',
+              fontSize: '12px',
+              textDecoration: 'underline',
             }}
-          >×</button>
+          >
+            Tutup
+          </button>
         </div>
       )}
-
-      <style>{`
-        @keyframes spin { to { transform: rotate(360deg); } }
-      `}</style>
     </>
   )
 }

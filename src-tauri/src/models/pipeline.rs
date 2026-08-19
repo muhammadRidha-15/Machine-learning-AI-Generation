@@ -5,6 +5,21 @@ use serde::{Deserialize, Serialize};
 use crate::models::DatasetProfile;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StepParameter {
+    pub key: String,
+    pub label: String,
+    pub description: String,
+    pub param_type: String,
+    pub value: serde_json::Value,
+    pub default: serde_json::Value,
+    pub options: Option<Vec<String>>,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub step: Option<f64>,
+    pub unit: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlannedStep {
     pub id: String,
     pub step_type: String,
@@ -14,6 +29,7 @@ pub struct PlannedStep {
     pub recommended_technique: Option<String>,
     pub technique_reason: Option<String>,
     pub generated_script: Option<String>,
+    pub parameters: Option<Vec<StepParameter>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -36,6 +52,7 @@ pub struct StepResult {
     pub generated_script: String,
     pub provider_used: String,
     pub explanation: Option<String>,
+    pub parameters: Option<Vec<StepParameter>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -86,6 +86,10 @@ export function PythonEditor({ code, isEditing, onChange }: PythonEditorProps) {
         editableCompartmentRef.current.reconfigure(EditorView.editable.of(isEditing)),
       ],
     })
+
+    if (isEditing) {
+      view.focus()
+    }
   }, [isEditing])
 
   useEffect(() => {

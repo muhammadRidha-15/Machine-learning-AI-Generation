@@ -14,4 +14,10 @@ Task: Generate Python preprocessing code for step type:
 Required technique:
 {{technique}}
 
+{{#if parameters}}
+User-specified parameters:
+{{parameters}}
+Use these exact parameter values in your generated code.
+{{/if}}
+
 Generate the safest realistic transformation code for this exact dataset.

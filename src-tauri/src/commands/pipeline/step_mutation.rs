@@ -2,7 +2,7 @@
 
 use tauri::State;
 use crate::state::AppState;
-use crate::models::{PlannedStep, SessionInfo, CustomStepAnalysisResult};
+use crate::models::{PlannedStep, SessionInfo, CustomStepAnalysisResult, StepParameter};
 use crate::ai::preprocessing::read_preprocessing_guide;
 use crate::ai::prompts::render_prompt;
 use crate::ai::router::TaskType;
@@ -58,6 +58,7 @@ pub async fn cmd_insert_step(
         recommended_technique: None,
         technique_reason: None,
         generated_script: None,
+        parameters: None,
     };
 
     let db = state.db.lock_safe()?;
@@ -118,6 +119,7 @@ pub async fn cmd_generate_custom_step_script(
         recommended_technique: None,
         technique_reason: None,
         generated_script: Some(script),
+        parameters: None,
     })
 }
 
@@ -215,13 +217,49 @@ pub async fn cmd_analyze_custom_step(
 }
 
 #[tauri::command]
-pub async fn cmd_save_custom_step_script(
+pub async fn cmd_save_step_script(
     step_id: String,
     script: String,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<Option<Vec<StepParameter>>, String> {
     let db = state.db.lock_safe()?;
     db.save_pending_step_script(&step_id, &script)
         .map_err(|e| format!("Gagal menyimpan script step: {}", e))?;
-    Ok(())
+
+    let mut parameters = db.get_step_parameters(&step_id).unwrap_or_default();
+    if !parameters.is_empty() {
+        for p in parameters.iter_mut() {
+            let pattern = format!(r#"\b{}\s*=\s*(['"]?[^,\n\)\s]+['"]?)"#, regex::escape(&p.key));
+            if let Ok(re) = regex::Regex::new(&pattern) {
+                if let Some(caps) = re.captures(&script) {
+                    if let Some(m) = caps.get(1) {
+                        let raw_val = m.as_str().trim();
+                        match p.param_type.as_str() {
+                            "number" => {
+                                if let Ok(num) = raw_val.parse::<f64>() {
+                                    p.value = serde_json::json!(num);
+                                }
+                            }
+                            "boolean" => {
+                                if raw_val.eq_ignore_ascii_case("true") {
+                                    p.value = serde_json::json!(true);
+                                } else if raw_val.eq_ignore_ascii_case("false") {
+                                    p.value = serde_json::json!(false);
+                                }
+                            }
+                            "select" | "string" => {
+                                let unquoted = raw_val.trim_matches('\'').trim_matches('"');
+                                p.value = serde_json::json!(unquoted);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        let _ = db.save_step_parameters(&step_id, &parameters);
+        Ok(Some(parameters))
+    } else {
+        Ok(None)
+    }
 }

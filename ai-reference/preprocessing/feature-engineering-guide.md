@@ -1,3 +1,10 @@
+---
+id: preprocessing.feature-engineering
+version: 1
+owner: system
+self_learning: true
+---
+
 # Feature Engineering Guide
 
 ## Objective

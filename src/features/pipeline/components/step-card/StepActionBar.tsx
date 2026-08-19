@@ -7,7 +7,7 @@ interface StepActionBarProps {
   decided: boolean
   running: boolean
   isLoading: boolean
-  onDownloadScript: () => void
+  fullEditMode?: boolean
   onDownloadDataset: () => void
   onRequestCascade: () => void
   onRunStep: () => void
@@ -21,7 +21,7 @@ export function StepActionBar({
   decided,
   running,
   isLoading,
-  onDownloadScript,
+  fullEditMode = false,
   onDownloadDataset,
   onRequestCascade,
   onRunStep,
@@ -40,34 +40,7 @@ export function StepActionBar({
       gap: '10px',
     }}>
       {/* Download & Cascade buttons */}
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-        {script && (
-          <button
-            onClick={onDownloadScript}
-            title="Download kode Python (.py)"
-            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--color-surface)'}
-            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'var(--color-ground)'}
-            style={{
-              fontSize: '12px',
-              padding: '6px 12px',
-              borderRadius: '6px',
-              border: '1px solid var(--color-border)',
-              backgroundColor: 'var(--color-ground)',
-              color: 'var(--color-text-secondary)',
-              cursor: 'pointer',
-              fontFamily: 'inherit',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-              transition: 'all 150ms ease-out',
-            }}
-          >
-            <Download size={14} />
-            <span>Download Kode (.py)</span>
-          </button>
-        )}
+      {!fullEditMode && <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
         {result?.success && (
           <button
             onClick={onDownloadDataset}
@@ -125,10 +98,10 @@ export function StepActionBar({
             <span>Re-run & Cascade</span>
           </button>
         )}
-      </div>
+      </div>}
 
       {/* Action buttons — Run / Decision */}
-      <div style={{ display: 'flex', gap: '8px', marginLeft: 'auto', alignItems: 'center', flexShrink: 0 }}>
+      {!fullEditMode && <div style={{ display: 'flex', gap: '8px', marginLeft: 'auto', alignItems: 'center', flexShrink: 0 }}>
         {!result && !decided && (
           <button
             onClick={onRunStep}
@@ -224,7 +197,7 @@ export function StepActionBar({
             Keputusan dicatat
           </span>
         )}
-      </div>
+      </div>}
     </div>
   )
 }

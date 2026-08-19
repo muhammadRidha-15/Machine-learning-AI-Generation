@@ -1,3 +1,31 @@
+---
+id: preprocessing.outlier-handling
+version: 1
+owner: system
+self_learning: true
+---
+
+---
+id: preprocessing.outlier-handling
+version: 1
+owner: system
+self_learning: true
+---
+
+---
+id: preprocessing.outlier-handling
+version: 1
+owner: system
+self_learning: true
+---
+
+---
+id: preprocessing.outlier-handling
+version: 1
+owner: system
+self_learning: true
+---
+
 # Outlier Handling Guide
 
 ## Objective

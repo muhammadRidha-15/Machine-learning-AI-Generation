@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::models::StepParameter;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StepContext {
     pub step_id: String,
@@ -30,4 +32,5 @@ pub struct RegenerateResult {
     pub step_id: String,
     pub script: String,
     pub provider_used: String,
+    pub parameters: Option<Vec<StepParameter>>,
 }

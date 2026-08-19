@@ -1,3 +1,24 @@
+---
+id: preprocessing.preprocessing-index
+version: 1
+owner: system
+self_learning: true
+---
+
+---
+id: preprocessing.preprocessing-index
+version: 1
+owner: system
+self_learning: true
+---
+
+---
+id: preprocessing.guide-index
+version: 1
+owner: system
+self_learning: true
+---
+
 # Preprocessing Knowledge Base
 
 Primary best-practice preprocessing index for the AI agent. This file serves as a reference when the agent plans or executes a step-by-step preprocessing pipeline based on the dataset profile provided by the user.

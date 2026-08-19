@@ -1,11 +1,14 @@
 import { Check, X, Sparkles } from 'lucide-react'
+import { cleanTechniqueName } from './formatters'
 
 interface StepTechniqueSelectorProps {
   techniques: readonly string[]
   selectedTechnique: string
+  appliedTechnique?: string
   pendingTechnique: string | null
   recommendedTechnique?: string | null
   techniqueReason?: string | null
+  isRegenerating?: boolean
   onSelectTechnique: (tech: string) => void
   onRequestChange: () => void
   onConfirmChange: () => void
@@ -15,9 +18,11 @@ interface StepTechniqueSelectorProps {
 export function StepTechniqueSelector({
   techniques,
   selectedTechnique,
+  appliedTechnique,
   pendingTechnique,
   recommendedTechnique,
   techniqueReason,
+  isRegenerating = false,
   onSelectTechnique,
   onRequestChange,
   onConfirmChange,
@@ -25,8 +30,18 @@ export function StepTechniqueSelector({
 }: StepTechniqueSelectorProps) {
   if (techniques.length === 0) return null
 
-  const isDefaultOrPending = !!pendingTechnique || selectedTechnique === techniques[0]
-  const isRecommended = recommendedTechnique && selectedTechnique.toLowerCase() === recommendedTechnique.toLowerCase()
+  const cleanSelected = cleanTechniqueName(selectedTechnique)
+  const cleanRec = cleanTechniqueName(recommendedTechnique)
+  const cleanApplied = cleanTechniqueName(appliedTechnique || recommendedTechnique || techniques[0] || '')
+
+  const isSameAsApplied = cleanSelected.toLowerCase() === cleanApplied.toLowerCase()
+  const isDisableButton = !!pendingTechnique || isSameAsApplied || isRegenerating
+
+  const isRecommended = !!cleanRec && (
+    cleanSelected.toLowerCase() === cleanRec.toLowerCase() ||
+    cleanRec.toLowerCase().includes(cleanSelected.toLowerCase()) ||
+    cleanSelected.toLowerCase().includes(cleanRec.toLowerCase())
+  )
 
   return (
     <div style={{
@@ -60,7 +75,7 @@ export function StepTechniqueSelector({
         >
           {techniques.map((t) => (
             <option key={t} value={t}>
-              {t}{recommendedTechnique && t.toLowerCase() === recommendedTechnique.toLowerCase() ? ' (Rekomendasi AI)' : ''}
+              {t}
             </option>
           ))}
         </select>
@@ -83,7 +98,7 @@ export function StepTechniqueSelector({
 
         <button
           onClick={onRequestChange}
-          disabled={isDefaultOrPending}
+          disabled={isDisableButton}
           style={{
             fontSize: '12px',
             padding: '4px 10px',
@@ -91,9 +106,9 @@ export function StepTechniqueSelector({
             border: '1px solid var(--color-border)',
             backgroundColor: 'transparent',
             color: 'var(--color-accent, var(--color-primary))',
-            cursor: isDefaultOrPending ? 'not-allowed' : 'pointer',
+            cursor: isDisableButton ? 'not-allowed' : 'pointer',
             fontFamily: 'inherit',
-            opacity: isDefaultOrPending ? 0.5 : 1,
+            opacity: isDisableButton ? 0.5 : 1,
             marginLeft: 'auto',
           }}
         >
@@ -131,6 +146,7 @@ export function StepTechniqueSelector({
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
               onClick={onConfirmChange}
+              disabled={isRegenerating}
               style={{
                 padding: '5px 14px',
                 borderRadius: '6px',
@@ -139,7 +155,8 @@ export function StepTechniqueSelector({
                 color: 'white',
                 fontSize: '13px',
                 fontWeight: 500,
-                cursor: 'pointer',
+                cursor: isRegenerating ? 'not-allowed' : 'pointer',
+                opacity: isRegenerating ? 0.6 : 1,
                 fontFamily: 'inherit',
                 display: 'flex',
                 alignItems: 'center',
@@ -147,10 +164,11 @@ export function StepTechniqueSelector({
               }}
             >
               <Check size={14} />
-              Lanjutkan
+              {isRegenerating ? 'Memproses...' : 'Lanjutkan'}
             </button>
             <button
               onClick={onCancelChange}
+              disabled={isRegenerating}
               style={{
                 padding: '5px 14px',
                 borderRadius: '6px',
@@ -158,7 +176,8 @@ export function StepTechniqueSelector({
                 backgroundColor: 'transparent',
                 color: 'var(--color-text-secondary)',
                 fontSize: '13px',
-                cursor: 'pointer',
+                cursor: isRegenerating ? 'not-allowed' : 'pointer',
+                opacity: isRegenerating ? 0.6 : 1,
                 fontFamily: 'inherit',
                 display: 'flex',
                 alignItems: 'center',

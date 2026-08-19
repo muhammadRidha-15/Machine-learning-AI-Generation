@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import type { StateCreator } from 'zustand'
-import type { CustomStepAnalysisResult, PlannedStep, StepResult, StepStatus, StepType } from '../../types'
+import type { CustomStepAnalysisResult, PlannedStep, StepParameter, StepResult, StepStatus, StepType } from '../../types'
 import type { PipelineStore, StepSlice } from './types'
 
 export const createStepSlice: StateCreator<
@@ -290,15 +290,16 @@ export const createStepSlice: StateCreator<
     }
   },
 
-  saveCustomStepScript: async (stepId: string, script: string) => {
+  saveStepScript: async (stepId: string, script: string) => {
     try {
-      await invoke('cmd_save_custom_step_script', { stepId, script })
+      const updatedParams = await invoke<StepParameter[] | null>('cmd_save_step_script', { stepId, script })
       const { plannedSteps: currentPlanned } = get()
       const updated = currentPlanned.map((s) =>
         s.id === stepId
           ? {
               ...s,
               generated_script: script,
+              parameters: updatedParams ?? s.parameters,
             }
           : s
       )
@@ -306,6 +307,10 @@ export const createStepSlice: StateCreator<
     } catch (e) {
       set({ error: String(e) })
     }
+  },
+
+  saveCustomStepScript: async (stepId: string, script: string) => {
+    await get().saveStepScript(stepId, script)
   },
 
   clearCustomStepReview: () => {

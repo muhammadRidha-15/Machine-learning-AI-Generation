@@ -1,4 +1,4 @@
-import { FileCode, Edit3, Check, X, Play, ChevronDown, ChevronUp } from 'lucide-react'
+import { FileCode, Edit3, Play, ChevronDown, ChevronUp, Check, X } from 'lucide-react'
 import { PythonEditor } from '../../../../components/PythonEditor'
 import { stripTryExceptWrapper } from './formatters'
 
@@ -7,33 +7,41 @@ interface StepScriptSectionProps {
   stepName: string
   scriptVisible: boolean
   editMode: boolean
+  isSingleEditing: boolean
   editedScript: string
   running: boolean
   onToggleScript: () => void
-  onStartEdit: () => void
-  onApplyEdit: () => void
-  onCancelEdit: () => void
+  onStartSingleEdit: () => void
+  onApplySingleEdit: () => void
+  onCancelSingleEdit: () => void
   onScriptChange: (newCode: string) => void
   onRerun: () => void
 }
 
 export function StepScriptSection({
   script,
+  stepName,
   scriptVisible,
   editMode,
+  isSingleEditing,
   editedScript,
   running,
   onToggleScript,
-  onStartEdit,
-  onApplyEdit,
-  onCancelEdit,
+  onStartSingleEdit,
+  onApplySingleEdit,
+  onCancelSingleEdit,
   onScriptChange,
   onRerun,
 }: StepScriptSectionProps) {
   if (!script) return null
 
   return (
-    <div style={{ borderBottom: '1px solid var(--color-border)' }}>
+    <div
+      style={{
+        borderBottom: '1px solid var(--color-border)',
+        transition: 'all 150ms ease-out',
+      }}
+    >
       <div
         style={{
           padding: '10px 20px',
@@ -41,43 +49,54 @@ export function StepScriptSection({
           justifyContent: 'space-between',
           alignItems: 'center',
           cursor: editMode ? 'default' : 'pointer',
+          backgroundColor: editMode ? 'rgba(193, 125, 60, 0.05)' : 'transparent',
         }}
         onClick={() => !editMode && onToggleScript()}
       >
-        <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <FileCode size={16} />
-          Generated Script
-        </span>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }} onClick={(e) => e.stopPropagation()}>
-          {editMode ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <span
+            style={{
+              fontSize: '13px',
+              color: 'var(--color-text-secondary)',
+              fontWeight: 500,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+            }}
+          >
+            <FileCode size={16} />
+            Generated Script
+          </span>
+
+          {editMode && (
+            <span
+              style={{
+                fontSize: '11px',
+                fontWeight: 600,
+                padding: '2px 8px',
+                borderRadius: '4px',
+                backgroundColor: 'rgba(193, 125, 60, 0.15)',
+                color: 'var(--color-accent, #C17D3C)',
+                border: '1px solid rgba(193, 125, 60, 0.3)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+            >
+              <Edit3 size={11} />
+              {isSingleEditing ? 'Edit Mode' : 'Full Edit'}
+            </span>
+          )}
+        </div>
+
+        <div
+          style={{ display: 'flex', gap: '8px', alignItems: 'center' }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {isSingleEditing ? (
             <>
-              {/* Apply Button */}
               <button
-                onClick={onApplyEdit}
-                style={{
-                  fontSize: '12px',
-                  padding: '4px 10px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  backgroundColor: 'var(--color-success)',
-                  color: 'white',
-                  cursor: 'pointer',
-                  fontFamily: 'inherit',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  transition: 'all 150ms ease-out',
-                }}
-                onMouseEnter={(e) => e.currentTarget.style.opacity = '0.9'}
-                onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
-              >
-                <Check size={14} />
-                Apply
-              </button>
-              
-              {/* Cancel Button */}
-              <button
-                onClick={onCancelEdit}
+                onClick={onCancelSingleEdit}
                 style={{
                   fontSize: '12px',
                   padding: '4px 10px',
@@ -90,27 +109,49 @@ export function StepScriptSection({
                   display: 'flex',
                   alignItems: 'center',
                   gap: '4px',
-                  transition: 'all 150ms ease-out',
                 }}
-                onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--color-surface)'}
-                onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
               >
                 <X size={14} />
-                Cancel
+                Batal
+              </button>
+              <button
+                onClick={onApplySingleEdit}
+                style={{
+                  fontSize: '12px',
+                  padding: '4px 12px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  backgroundColor: 'var(--color-success, #22c55e)',
+                  color: 'white',
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  fontWeight: 500,
+                }}
+              >
+                <Check size={14} />
+                Simpan
               </button>
             </>
+          ) : editMode ? (
+            <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
+              {stepName}
+            </span>
           ) : (
             <>
-              {/* Edit Button */}
+              {/* Tombol Edit Per-Step */}
               <button
-                onClick={onStartEdit}
+                onClick={onStartSingleEdit}
+                title="Edit script untuk step ini"
                 style={{
                   fontSize: '12px',
                   padding: '4px 10px',
                   borderRadius: '6px',
                   border: '1px solid var(--color-border)',
                   backgroundColor: 'transparent',
-                  color: 'var(--color-accent)',
+                  color: 'var(--color-accent, #C17D3C)',
                   cursor: 'pointer',
                   fontFamily: 'inherit',
                   display: 'flex',
@@ -118,14 +159,13 @@ export function StepScriptSection({
                   gap: '4px',
                   transition: 'all 150ms ease-out',
                 }}
-                onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--color-surface)'}
-                onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
+                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
                 <Edit3 size={14} />
                 Edit
               </button>
-              
-              {/* Run Button */}
+
               {!running && (
                 <button
                   onClick={onRerun}
@@ -143,15 +183,14 @@ export function StepScriptSection({
                     gap: '4px',
                     transition: 'all 150ms ease-out',
                   }}
-                  onMouseEnter={(e) => e.currentTarget.style.opacity = '0.9'}
-                  onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
+                  onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.9')}
+                  onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
                 >
                   <Play size={14} />
                   Run
                 </button>
               )}
-              
-              {/* Collapse Icon */}
+
               <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)' }}>
                 {scriptVisible ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
               </span>
@@ -161,7 +200,12 @@ export function StepScriptSection({
       </div>
 
       {scriptVisible && (
-        <div style={{ padding: '12px 20px' }}>
+        <div
+          style={{
+            padding: '12px 20px',
+            borderTop: editMode ? '1px solid rgba(193, 125, 60, 0.3)' : 'none',
+          }}
+        >
           <PythonEditor
             code={editMode ? editedScript : stripTryExceptWrapper(script)}
             isEditing={editMode}

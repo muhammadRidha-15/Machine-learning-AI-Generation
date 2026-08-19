@@ -10,5 +10,12 @@ Dataset profile:
 
 Task: Generate Python preprocessing code for step type:
 {{step_type}}
+Technique: {{technique}}
 
-Use the dataset profile to choose exact columns and a realistic implementation. Return JSON with explanation and code only.
+{{#if parameters}}
+User-configured parameters:
+{{parameters}}
+Use these exact parameter values in your generated code.
+{{/if}}
+
+Use the dataset profile to choose exact columns and a realistic implementation. Return JSON with explanation, code, and parameters array.

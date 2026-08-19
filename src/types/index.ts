@@ -2,6 +2,7 @@
 
 import type { ValueOf } from './utils'
 export type { ValueOf, ReadonlyDeep, NonEmptyArray, ConstValues } from './utils'
+export * from './algorithms'
 
 // ─── Dataset & Profiling ───────────────────────────────────────────────────
 
@@ -58,6 +59,7 @@ export interface StepResult {
   generated_script: string
   provider_used: string
   explanation?: string
+  parameters?: StepParameter[]
 }
 
 export interface Step {
@@ -69,6 +71,20 @@ export interface Step {
   generated_script?: string
   execution_result?: StepResult
   user_decision?: UserDecision
+}
+
+export interface StepParameter {
+  key: string
+  label: string
+  description: string
+  param_type: 'number' | 'string' | 'boolean' | 'select'
+  value: string | number | boolean
+  default: string | number | boolean
+  options?: string[]
+  min?: number
+  max?: number
+  step?: number
+  unit?: string
 }
 
 export interface PlannedStep {
@@ -83,6 +99,7 @@ export interface PlannedStep {
   generated_script?: string
   execution_result?: StepResult
   user_decision?: UserDecision
+  parameters?: StepParameter[]
 }
 
 export interface CustomStepAnalysisResult {
@@ -200,6 +217,7 @@ export interface RegenerateResult {
   step_id: string
   script: string
   provider_used: string
+  parameters?: StepParameter[]
 }
 
 // ─── Step Techniques ──────────────────────────────────────────────────────

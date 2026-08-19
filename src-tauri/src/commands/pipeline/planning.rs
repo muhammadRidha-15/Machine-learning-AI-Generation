@@ -20,16 +20,16 @@ fn ensure_recommended_technique(step_type: &str, ai_value: Option<String>) -> Op
         "missing_values" => Some("median imputation".to_string()),
         "missing_numeric" => Some("median imputation".to_string()),
         "missing_categorical" => Some("mode imputation".to_string()),
-        "drop_irrelevant" => Some("drop ID/constant/leakage columns".to_string()),
+        "drop_irrelevant" => Some("drop ID columns".to_string()),
         "encoding" | "categorical_encoding" => Some("one-hot encoding".to_string()),
         "scaling" | "scaling_normalization" => Some("RobustScaler".to_string()),
         "outlier_removal" | "outlier" => Some("IQR method".to_string()),
-        "feature_engineering" => Some("datetime/ratio/log-transform features".to_string()),
+        "feature_engineering" => Some("datetime features".to_string()),
         "feature_selection" => Some("SelectKBest".to_string()),
         "dimensionality_reduction" => Some("PCA".to_string()),
         "class_balancing" => Some("class_weight balanced".to_string()),
-        "data_splitting_leakage" | "train_test_split" => Some("train/test split with train-only fitting".to_string()),
-        "datetime_text" => Some("datetime parts and TF-IDF/text length features".to_string()),
+        "data_splitting_leakage" | "train_test_split" => Some("train/test split".to_string()),
+        "datetime_text" => Some("datetime parts".to_string()),
         _ => None,
     }
 }
@@ -117,6 +117,7 @@ pub async fn cmd_plan_pipeline(
             recommended_technique: rec_tech,
             technique_reason: rec_reason,
             generated_script: None,
+            parameters: None,
         }
     }).collect();
 

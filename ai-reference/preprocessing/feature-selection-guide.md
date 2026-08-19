@@ -1,3 +1,10 @@
+---
+id: preprocessing.feature-selection
+version: 1
+owner: system
+self_learning: true
+---
+
 # Feature Selection Guide
 
 ## Objective
