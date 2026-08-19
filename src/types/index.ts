@@ -145,6 +145,13 @@ export type AppView = 'home' | 'pipeline' | 'settings' | 'history'
 
 export type AIStatus = 'checking' | 'connected' | 'disconnected' | 'reconnecting'
 
+export interface TokenUsage {
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  estimated_cost_usd: number
+}
+
 // ─── M2.5 Objective ───────────────────────────────────────────────────────
 
 export type GoalMode = 'specific' | 'whole_data' | 'multi'
@@ -165,6 +172,7 @@ export interface StepContext {
   status: string
   technique: string | null
   user_decision: string | null
+  generated_script?: string | null
 }
 
 export interface ChatResult {

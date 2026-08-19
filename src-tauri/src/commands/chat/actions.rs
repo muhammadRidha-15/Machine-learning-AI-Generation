@@ -46,6 +46,8 @@ pub async fn cmd_apply_chat_action(
         .await
         .map_err(|e| format!("AI error: {}", e))?;
 
+    state.track_usage_and_emit(&app, ai_response.prompt_tokens, ai_response.completion_tokens);
+
     let script = ai_response.content.clone();
 
     {

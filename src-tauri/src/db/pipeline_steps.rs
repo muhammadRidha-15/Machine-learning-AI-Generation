@@ -91,14 +91,45 @@ impl Database {
         )?;
 
         self.conn.execute(
-            "DELETE FROM pipeline_steps WHERE id = ?1",
-            params![step_id],
+            "DELETE FROM pipeline_steps WHERE id = ?1 AND session_id = ?2",
+            params![step_id, session_id],
         )?;
 
         self.conn.execute(
             "UPDATE pipeline_steps SET step_order = step_order - 1 WHERE session_id = ?1 AND step_order > ?2",
             params![session_id, step_order],
         )?;
+
         Ok(())
+    }
+
+    pub fn get_session_steps(&self, session_id: &str) -> Result<Vec<PlannedStep>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, step_type, step_name, step_order, generated_script, user_decision, status 
+             FROM pipeline_steps 
+             WHERE session_id = ?1 
+             ORDER BY step_order ASC",
+        )?;
+
+        let rows = stmt.query_map(params![session_id], |row| {
+            let script: Option<String> = row.get(4)?;
+            let status: String = row.get(6)?;
+            Ok(PlannedStep {
+                id: row.get(0)?,
+                step_type: row.get(1)?,
+                step_name: row.get(2)?,
+                step_order: row.get(3)?,
+                reason: format!("Status: {}, User decision: {:?}", status, row.get::<_, Option<String>>(5)?.unwrap_or_default()),
+                recommended_technique: None,
+                technique_reason: None,
+                generated_script: script,
+            })
+        })?;
+
+        let mut steps = Vec::new();
+        for r in rows {
+            steps.push(r?);
+        }
+        Ok(steps)
     }
 }

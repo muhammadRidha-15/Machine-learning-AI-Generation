@@ -1,6 +1,5 @@
 import { usePipelineStore } from '../../../stores/pipeline'
 import { Bot, Settings2, Sparkles, CheckCircle2 } from 'lucide-react'
-import { useEffect } from 'react'
 
 export function PlanModeSelector() {
   const planMode = usePipelineStore(s => s.planMode)
@@ -9,30 +8,23 @@ export function PlanModeSelector() {
   const recommendAlgorithm = usePipelineStore(s => s.recommendAlgorithm)
   const isRecommendingAlgorithm = usePipelineStore(s => s.isRecommendingAlgorithm)
   const goalMode = usePipelineStore(s => s.goalMode)
-  const targetColumn = usePipelineStore(s => s.targetColumn)
   const algorithm = usePipelineStore(s => s.algorithm)
   const setSelectedAlgorithm = usePipelineStore(s => s.setSelectedAlgorithm)
   const datasetProfile = usePipelineStore(s => s.datasetProfile)
 
   const handleAutoMode = () => {
     setPlanMode('auto')
-    if (!recommendation && !isRecommendingAlgorithm) {
+    if (goalMode && !recommendation && !isRecommendingAlgorithm) {
       recommendAlgorithm()
     }
   }
 
-  // Trigger auto analysis when target column or objective is set
-  useEffect(() => {
-    if ((goalMode || targetColumn) && !recommendation && planMode === 'not_selected' && !isRecommendingAlgorithm) {
-      recommendAlgorithm()
-      setPlanMode('auto')
-    }
-  }, [goalMode, targetColumn, recommendation, planMode, isRecommendingAlgorithm, recommendAlgorithm, setPlanMode])
-
   if (!datasetProfile) return null
 
+  const isWaitingForObjective = !goalMode
+
   // Hardcode options for manual selection based on problem type
-  const isClassification = datasetProfile.problem_type === 'classification' || goalMode === 'specific' || !goalMode
+  const isClassification = datasetProfile.problem_type === 'classification' || goalMode === 'specific'
   const manualOptions = isClassification
       ? ['Random Forest', 'Naive Bayes', 'Logistic Regression', 'XGBoost', 'SVM', 'K-Nearest Neighbors', 'Decision Tree']
       : ['Linear Regression', 'Random Forest Regressor', 'XGBoost Regressor', 'SVR']
@@ -80,57 +72,80 @@ export function PlanModeSelector() {
         </h3>
 
         {/* Segmented Control */}
-        <div style={{ 
-          display: 'flex', 
-          backgroundColor: 'var(--color-ground)', 
-          borderRadius: '8px', 
-          padding: '4px',
-          flexShrink: 0,
-          minWidth: 'fit-content'
-        }}>
-          <button
-            onClick={handleAutoMode}
-            style={{
-              display: 'flex', alignItems: 'center', gap: '6px',
-              padding: '6px 12px',
-              borderRadius: '6px',
-              border: 'none',
-              backgroundColor: planMode === 'auto' ? 'var(--color-surface)' : 'transparent',
-              color: planMode === 'auto' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-              boxShadow: planMode === 'auto' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-              fontSize: '13px',
-              fontWeight: 500,
-              cursor: 'pointer',
-              transition: 'all 0.2s',
-              whiteSpace: 'nowrap'
-            }}
-          >
-            <Sparkles size={16} /> Otomatis AI
-          </button>
-          <button
-            onClick={() => setPlanMode('manual')}
-            style={{
-              display: 'flex', alignItems: 'center', gap: '6px',
-              padding: '6px 12px',
-              borderRadius: '6px',
-              border: 'none',
-              backgroundColor: planMode === 'manual' ? 'var(--color-surface)' : 'transparent',
-              color: planMode === 'manual' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-              boxShadow: planMode === 'manual' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-              fontSize: '13px',
-              fontWeight: 500,
-              cursor: 'pointer',
-              transition: 'all 0.2s',
-              whiteSpace: 'nowrap'
-            }}
-          >
-            <Settings2 size={16} /> Pilih Manual
-          </button>
-        </div>
+        {!isWaitingForObjective && (
+          <div style={{
+            display: 'flex',
+            backgroundColor: 'var(--color-ground)',
+            borderRadius: '8px',
+            padding: '4px',
+            flexShrink: 0,
+            minWidth: 'fit-content'
+          }}>
+            <button
+              onClick={handleAutoMode}
+              style={{
+                display: 'flex', alignItems: 'center', gap: '6px',
+                padding: '6px 12px',
+                borderRadius: '6px',
+                border: 'none',
+                backgroundColor: planMode === 'auto' ? 'var(--color-surface)' : 'transparent',
+                color: planMode === 'auto' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                boxShadow: planMode === 'auto' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                fontSize: '13px',
+                fontWeight: 500,
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              <Sparkles size={16} /> Otomatis AI
+            </button>
+            <button
+              onClick={() => setPlanMode('manual')}
+              style={{
+                display: 'flex', alignItems: 'center', gap: '6px',
+                padding: '6px 12px',
+                borderRadius: '6px',
+                border: 'none',
+                backgroundColor: planMode === 'manual' ? 'var(--color-surface)' : 'transparent',
+                color: planMode === 'manual' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                boxShadow: planMode === 'manual' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                fontSize: '13px',
+                fontWeight: 500,
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              <Settings2 size={16} /> Pilih Manual
+            </button>
+          </div>
+        )}
+
       </div>
 
+      {/* Waiting for Objective State */}
+      {isWaitingForObjective && (
+        <div style={{
+          backgroundColor: 'var(--color-ground)',
+          border: '1px dashed var(--color-border)',
+          borderRadius: '8px',
+          padding: '14px 16px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px'
+        }}>
+          <Bot size={20} color="var(--color-text-secondary)" style={{ flexShrink: 0 }} />
+          <div style={{ flex: 1 }}>
+            <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
+              Masukkan tujuan analisis / prediksi di atas terlebih dahulu agar AI dapat merekomendasikan algoritma paling sesuai.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Auto Mode View */}
-      {planMode === 'auto' && (
+      {!isWaitingForObjective && planMode === 'auto' && (
         <div style={{ 
           backgroundColor: 'rgba(56, 189, 248, 0.05)', 
           border: '1px solid rgba(56, 189, 248, 0.2)',
@@ -176,7 +191,7 @@ export function PlanModeSelector() {
       )}
 
       {/* Manual Mode View */}
-      {planMode === 'manual' && (
+      {!isWaitingForObjective && planMode === 'manual' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>
           <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-text-secondary)', lineHeight: 1.5, wordBreak: 'break-word' }}>
             Pilih algoritma secara spesifik. Jika algoritma kurang cocok dengan dataset, AI akan memberikan peringatan keamanan.

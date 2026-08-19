@@ -10,6 +10,7 @@ use crate::utils::lock::LockExt;
 
 #[tauri::command]
 pub async fn cmd_send_chat(
+    app: tauri::AppHandle,
     message: String,
     steps_context: Vec<StepContext>,
     target_columns: Vec<String>,
@@ -38,8 +39,15 @@ pub async fn cmd_send_chat(
     let steps_str = steps_context.iter().enumerate().map(|(i, s)| {
         let decision = s.user_decision.as_deref().unwrap_or("-");
         let technique = s.technique.as_deref().unwrap_or("default");
-        format!("  {}. [{}] {} ({}) — teknik: {}, keputusan: {}", 
-            i+1, s.status, s.step_name, s.step_type, technique, decision)
+        let script_snippet = match &s.generated_script {
+            Some(sc) if !sc.trim().is_empty() => {
+                let first_line = sc.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+                format!(" | script: `{}`", first_line)
+            }
+            _ => String::new(),
+        };
+        format!("  {}. [{}] {} ({}) — teknik: {}, keputusan: {}{}",
+            i+1, s.status, s.step_name, s.step_type, technique, decision, script_snippet)
     }).collect::<Vec<_>>().join("\n");
 
     let target_cols_str = target_columns.join(", ");
@@ -64,6 +72,8 @@ pub async fn cmd_send_chat(
         .route(TaskType::ChatQA, &user_prompt, &system_prompt)
         .await
         .map_err(|e| format!("AI routing error: {}", e))?;
+
+    state.track_usage_and_emit(&app, response.prompt_tokens, response.completion_tokens);
 
     let chat_result: ChatResult = extract_json(&response.content)?;
 

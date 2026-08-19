@@ -10,6 +10,10 @@ pub enum TaskType {
 pub struct RouterResponse {
     pub provider: String,
     pub content: String,
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    #[allow(dead_code)]
+    pub total_tokens: u64,
 }
 
 #[derive(Clone, Default)]
@@ -27,14 +31,28 @@ impl Router9 {
     ) -> anyhow::Result<RouterResponse> {
         // 9Router prioritas utama untuk semua task
         if let Some(nr) = &self.nine_router {
-            let r = nr.complete(prompt, system).await?;
-            return Ok(RouterResponse { provider: "9router".into(), content: r });
+            let (content, prompt_tokens, completion_tokens) = nr.complete(prompt, system).await?;
+            let total_tokens = prompt_tokens + completion_tokens;
+            return Ok(RouterResponse {
+                provider: "9router".into(),
+                content,
+                prompt_tokens,
+                completion_tokens,
+                total_tokens,
+            });
         }
 
         // Fallback ke Gemini jika 9Router tidak dikonfigurasi
         if let Some(gm) = &self.gemini {
-            let r = gm.complete(prompt, system).await?;
-            return Ok(RouterResponse { provider: "gemini".into(), content: r });
+            let (content, prompt_tokens, completion_tokens) = gm.complete(prompt, system).await?;
+            let total_tokens = prompt_tokens + completion_tokens;
+            return Ok(RouterResponse {
+                provider: "gemini".into(),
+                content,
+                prompt_tokens,
+                completion_tokens,
+                total_tokens,
+            });
         }
 
         Err(anyhow::anyhow!(

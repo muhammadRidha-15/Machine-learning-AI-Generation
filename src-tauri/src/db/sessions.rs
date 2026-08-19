@@ -2,6 +2,7 @@
 
 use rusqlite::{params, Result};
 use super::connection::Database;
+use crate::models::SessionInfo;
 
 impl Database {
     pub fn create_session(&self, id: &str, dataset_name: &str) -> Result<()> {
@@ -19,4 +20,39 @@ impl Database {
         )?;
         Ok(())
     }
+
+    pub fn list_sessions(&self) -> Result<Vec<SessionInfo>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, dataset_name FROM sessions ORDER BY created_at DESC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(SessionInfo {
+                id: row.get(0)?,
+                dataset_name: row.get(1)?,
+            })
+        })?;
+
+        let mut list = Vec::new();
+        for r in rows {
+            list.push(r?);
+        }
+        Ok(list)
+    }
+
+    pub fn get_session_info(&self, session_id: &str) -> Result<Option<(String, Option<String>, Option<String>)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT dataset_name, dataset_path, algorithm FROM sessions WHERE id = ?1",
+        )?;
+        let mut rows = stmt.query(params![session_id])?;
+
+        if let Some(row) = rows.next()? {
+            let name: String = row.get(0)?;
+            let path: Option<String> = row.get(1)?;
+            let algo: Option<String> = row.get(2)?;
+            Ok(Some((name, path, algo)))
+        } else {
+            Ok(None)
+        }
+    }
 }
+

@@ -23,6 +23,8 @@ pub fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::pipeline::export::cmd_export_file,
         crate::commands::pipeline::export::cmd_export_dataset_from_session,
         crate::commands::pipeline::export::cmd_end_python_session,
+        crate::commands::pipeline::session::cmd_list_sessions,
+        crate::commands::pipeline::session::cmd_load_session,
         // Chat commands
         crate::commands::chat::send::cmd_send_chat,
         crate::commands::chat::actions::cmd_apply_chat_action,
@@ -38,5 +40,8 @@ pub fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::settings::cmd_set_active_provider,
         crate::commands::settings::cmd_has_9router_key,
         crate::commands::settings::cmd_get_active_model,
+        // Token usage commands
+        crate::commands::token::cmd_get_token_usage,
+        crate::commands::token::cmd_reset_token_usage,
     ]
 }

@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { usePipelineStore } from './stores/pipeline'
 import { CSVUploader } from './features/upload/components/CSVUploader'
 import { DatasetProfile } from './shared/components/DatasetProfile'
 import { PipelinePanel } from './features/pipeline/components/PipelinePanel'
 import { ChatPanel } from './features/chat/components/ChatPanel'
 import { SettingsModal } from './features/settings/components/SettingsModal'
-import { useAIStatus, useResizablePanel } from './shared/hooks'
+import { useAIStatus, useResizablePanel, useTokenUsage } from './shared/hooks'
+import { TokenBadge } from './shared/components/TokenBadge'
 import { LABEL_STYLE, AI_STATUS_LABELS } from './shared/constants'
 import { appStyles } from './App.styles'
 import { PlanModeSelector } from './features/pipeline/components/PlanModeSelector'
@@ -22,9 +23,24 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [objectiveInput, setObjectiveInput] = useState('')
 
+  // Disable accidental reload via Ctrl+R / F5 / Cmd+R to prevent white screen data loss
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === 'F5' ||
+        ((e.ctrlKey || e.metaKey) && (e.key === 'r' || e.key === 'R'))
+      ) {
+        e.preventDefault()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
   // Custom hooks
   const { status: aiStatus, reconnect: handleReconnect, refresh: initConnectionStatus } = useAIStatus()
   const { leftW, rightW, isDragging, containerRef, onDividerMouseDown } = useResizablePanel()
+  const { tokenUsage, resetUsage } = useTokenUsage()
 
   const statusLabel = AI_STATUS_LABELS[aiStatus]
 
@@ -48,6 +64,9 @@ export default function App() {
 
         {/* Right — status + settings */}
         <div style={appStyles.logo.container}>
+          {/* Token Usage Badge */}
+          <TokenBadge usage={tokenUsage} onReset={resetUsage} />
+
           {/* Status / Reconnect button */}
           <button
             onClick={handleReconnect}

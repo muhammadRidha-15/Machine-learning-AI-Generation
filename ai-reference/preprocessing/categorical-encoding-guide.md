@@ -1,38 +1,118 @@
 # Categorical Encoding Guide
 
-## Tujuan
-Mengubah fitur kategorikal menjadi representasi numerik yang bisa dipakai algoritma ML.
+## Objective
+Convert categorical columns into valid numerical representations for ML algorithms.
 
-## Kapan digunakan
-- Ada kolom `object`, `string`, atau `category` pada fitur.
-- Setelah missing value kategorikal ditangani.
+## When to Use
+- Columns with `object`, `string`, or `category` dtype exist.
+- Executed after missing values are handled, before scaling and model training.
 
-## Teknik rekomendasi
-- **One-hot encoding**: nominal low-cardinality tanpa urutan alami.
-- **Ordinal encoding**: hanya jika kategori punya urutan nyata, seperti rendah/sedang/tinggi.
-- **Frequency/count encoding**: high-cardinality, agar tidak meledakkan jumlah kolom.
-- **Rare category grouping**: gabungkan kategori sangat jarang menjadi `Other`.
-- **Target encoding**: hanya dengan cross-validation/fit train-only karena leakage risk tinggi.
+## Decision Logic
 
-## Aturan keputusan
-- Unique rendah (sekitar <= 10-20) dan nominal -> one-hot.
-- Ada urutan domain jelas -> ordinal.
-- Unique sangat tinggi -> jangan langsung one-hot; pakai grouping/frequency.
-- Untuk produksi/prediksi, encoder harus aman terhadap kategori baru (`handle_unknown="ignore"`).
+| Condition | Technique |
+|---|---|
+| Nominal, low cardinality (≤ 10–20 unique categories) | One-hot encoding |
+| Ordinal with clear domain order | Ordinal encoding with explicit mapping |
+| High cardinality (> 20–50 unique), nominal | Frequency encoding or rare grouping |
+| Very rare categories present (frequency < 1–5%) | Group rare categories into `"Other"` first |
+| Supervised, high-cardinality, using CV | Target encoding (fit on train fold only) |
 
-## Urutan eksekusi
-Setelah missing values, sebelum model training. Scaling biasanya tidak perlu untuk kolom one-hot pada tree model.
+**One-hot is not an option for high cardinality** — it can create hundreds of new columns.
+**Label encoding for nominal creates false order** — poor for linear models, SVM, KNN.
 
-## Risiko/pantangan
-- Label encoding nominal dapat menciptakan urutan palsu, buruk untuk linear/SVM/KNN.
-- One-hot pada high-cardinality bisa membuat dataset sangat besar.
-- Target encoding tanpa train-only/CV adalah leakage.
+## Techniques and Code Examples
 
-## Relevansi JSON step
+### One-Hot Encoding (Nominal, Low-Cardinality)
+Create separate binary columns for each category. Use `drop="first"` to avoid multicollinearity in linear models.
+
+```python
+import pandas as pd
+
+cat_cols = df.select_dtypes(include=["object", "category"]).columns.tolist()
+cat_cols = [c for c in cat_cols if c != target_col]
+
+# Filter low-cardinality only
+low_card_cols = [c for c in cat_cols if df[c].nunique() <= 20]
+
+df = pd.get_dummies(df, columns=low_card_cols, drop_first=False, dtype=int)
+```
+
+For sklearn pipelines (safe when predicting on unseen categories):
+
+```python
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.compose import ColumnTransformer
+
+encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
+ct = ColumnTransformer(
+    transformers=[("ohe", encoder, low_card_cols)],
+    remainder="passthrough"
+)
+X_encoded = ct.fit_transform(X_train)
+```
+
+### Ordinal Encoding (Ordinal with Clear Order)
+Only if real domain order exists. Mapping must be explicit, not automatic.
+
+```python
+from sklearn.preprocessing import OrdinalEncoder
+
+# Example: "education_level" column with clear order
+ordinal_mapping = [["Elementary", "Junior High", "High School", "Diploma", "Bachelor", "Master", "Doctorate"]]
+encoder = OrdinalEncoder(categories=ordinal_mapping, handle_unknown="use_encoded_value", unknown_value=-1)
+
+df[["education_level"]] = encoder.fit_transform(df[["education_level"]])
+```
+
+### Frequency Encoding (High-Cardinality)
+Replace category values with their occurrence frequency in the dataset. Does not add new columns.
+
+```python
+high_card_cols = [c for c in cat_cols if df[c].nunique() > 20]
+
+for col in high_card_cols:
+    freq_map = df[col].value_counts(normalize=True)
+    df[col] = df[col].map(freq_map).fillna(0)
+```
+
+### Rare Category Grouping
+Group categories with frequency < threshold into `"Other"` label before encoding.
+
+```python
+rare_threshold = 0.01  # categories with proportion < 1% considered rare
+
+for col in cat_cols:
+    freq = df[col].value_counts(normalize=True)
+    rare_categories = freq[freq < rare_threshold].index
+    df[col] = df[col].replace(rare_categories, "Other")
+```
+
+### Target Encoding (Supervised, High-Cardinality)
+Replace categories with the target mean per category. **Fit on train set only** — high leakage risk.
+
+```python
+# Run only after split. Do not fit on full dataset.
+target_means = X_train[col].map(y_train.groupby(X_train[col]).mean())
+X_train[col] = target_means
+X_test[col] = X_test[col].map(y_train.groupby(X_train[col]).mean()).fillna(y_train.mean())
+```
+
+For production, use `category_encoders.TargetEncoder` with cross-validation.
+
+## Execution Order
+After missing values are cleared. Before scaling (for newly generated numerical features) and model training.
+
+## Risks and Pitfalls
+- **Label encoding nominal**: imposes false order, bad for linear/SVM/KNN models.
+- **One-hot on high-cardinality**: can inflate dataset to hundreds/thousands of columns — use frequency encoding instead.
+- **Target encoding without split**: leakage — model observes target information during training.
+- **Unseen categories during predict**: encoder must have `handle_unknown="ignore"` for production.
+
+## JSON Step Relevance
 ```json
 {
   "step_type": "encoding",
   "recommended_technique": "one-hot encoding",
-  "technique_reason": "Kolom kategorikal nominal memiliki jumlah kategori rendah."
+  "technique_reason": "Nominal categorical column with low cardinality. One-hot yields a representation without imposing false order."
 }
 ```

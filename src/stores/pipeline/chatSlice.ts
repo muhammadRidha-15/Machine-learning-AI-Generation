@@ -1,0 +1,87 @@
+import { invoke } from '@tauri-apps/api/core'
+import type { StateCreator } from 'zustand'
+import type { ChatMessage, ChatResult, RegenerateResult, StepContext, StepStatus } from '../../types'
+import type { ChatSlice, PipelineStore } from './types'
+
+export const createChatSlice: StateCreator<
+  PipelineStore,
+  [],
+  [],
+  ChatSlice
+> = (set, get) => ({
+  chatHistory: [],
+  pendingProposal: null,
+
+  sendChat: async (message) => {
+    const { plannedSteps, targetColumns, goalMode } = get()
+    const userMsg: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: 'user',
+      content: message,
+      timestamp: new Date(),
+    }
+    set((state) => ({ chatHistory: [...state.chatHistory, userMsg] }))
+    try {
+      const stepsContext: StepContext[] = plannedSteps.map((s) => ({
+        step_id: s.id,
+        step_type: s.step_type,
+        step_name: s.step_name,
+        status: s.status,
+        technique: s.recommended_technique ?? null,
+        user_decision: s.user_decision ?? null,
+        generated_script: s.generated_script ?? null,
+      }))
+      const result = await invoke<ChatResult>('cmd_send_chat', {
+        message,
+        stepsContext,
+        targetColumns,
+        goalMode: goalMode ?? 'specific',
+      })
+      const assistantMsg: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: 'assistant',
+        content: result.message,
+        timestamp: new Date(),
+      }
+      set((state) => ({ chatHistory: [...state.chatHistory, assistantMsg] }))
+
+      if (result.intent !== 'chat' && result.proposed_action) {
+        set({
+          pendingProposal: {
+            proposed_action: result.proposed_action,
+            step_id: result.step_id,
+            step_type: result.step_type,
+            technique: result.technique,
+            step_name: result.step_name,
+            target_position: result.target_position,
+            intent: result.intent as 'regenerate_step' | 'objective_change' | 'add_step' | 'delete_step',
+          }
+        })
+      }
+    } catch (e) {
+      set({ error: String(e) })
+    }
+  },
+
+  setPendingProposal: (proposal) => set({ pendingProposal: proposal }),
+
+  regenerateStep: async (stepId, stepType, technique) => {
+    try {
+      const result = await invoke<RegenerateResult>('cmd_apply_chat_action', {
+        stepId, stepType, technique,
+      })
+      set((state) => ({
+        plannedSteps: state.plannedSteps.map((s) =>
+          s.id === stepId
+            ? { ...s, status: 'pending' as StepStatus, generated_script: result.script, execution_result: undefined, user_decision: undefined }
+            : s
+        ),
+        pendingProposal: null,
+      }))
+      return result
+    } catch (e) {
+      set({ error: String(e) })
+      return null
+    }
+  },
+})

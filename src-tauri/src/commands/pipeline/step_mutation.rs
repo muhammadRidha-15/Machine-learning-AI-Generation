@@ -68,6 +68,7 @@ pub async fn cmd_insert_step(
 
 #[tauri::command]
 pub async fn cmd_generate_custom_step_script(
+    app: tauri::AppHandle,
     step_id: String,
     step_name: String,
     instruction: String,
@@ -97,6 +98,8 @@ pub async fn cmd_generate_custom_step_script(
         .route(TaskType::CodeGeneration, &user_prompt, &system_prompt)
         .await
         .map_err(|e| format!("AI error: {}", e))?;
+
+    state.track_usage_and_emit(&app, response.prompt_tokens, response.completion_tokens);
 
     let parsed: serde_json::Value = extract_json(&response.content)?;
     let script = parsed["code"].as_str().unwrap_or(response.content.trim()).to_string();
@@ -140,6 +143,7 @@ pub async fn cmd_delete_step(
 
 #[tauri::command]
 pub async fn cmd_analyze_custom_step(
+    app: tauri::AppHandle,
     _step_id: String,
     step_name: String,
     script: String,
@@ -177,6 +181,8 @@ pub async fn cmd_analyze_custom_step(
         .route(TaskType::CodeGeneration, &user_prompt, &system_prompt)
         .await
         .map_err(|e| format!("AI error: {}", e))?;
+
+    state.track_usage_and_emit(&app, response.prompt_tokens, response.completion_tokens);
 
     if let Ok(parsed) = extract_json::<serde_json::Value>(&response.content) {
         let has_recommendation = parsed["has_recommendation"].as_bool().unwrap_or(false);

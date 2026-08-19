@@ -1,0 +1,63 @@
+// filepath: src/commands/pipeline/session.rs
+
+use tauri::State;
+use serde::{Deserialize, Serialize};
+use crate::state::AppState;
+use crate::models::{DatasetProfile, PlannedStep, SessionInfo};
+use crate::utils::lock::LockExt;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionRestorePayload {
+    pub session_id: String,
+    pub dataset_name: String,
+    pub dataset_path: Option<String>,
+    pub algorithm: Option<String>,
+    pub dataset_profile: Option<DatasetProfile>,
+    pub planned_steps: Vec<PlannedStep>,
+}
+
+#[tauri::command]
+pub async fn cmd_list_sessions(
+    state: State<'_, AppState>,
+) -> Result<Vec<SessionInfo>, String> {
+    let db = state.db.lock_safe()?;
+    db.list_sessions().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn cmd_load_session(
+    session_id: String,
+    state: State<'_, AppState>,
+) -> Result<SessionRestorePayload, String> {
+    let (dataset_name, dataset_path, algorithm, planned_steps) = {
+        let db = state.db.lock_safe()?;
+        
+        let (dataset_name, dataset_path, algorithm) = match db.get_session_info(&session_id).map_err(|e| e.to_string())? {
+            Some(info) => info,
+            None => return Err(format!("Session {} tidak ditemukan", session_id)),
+        };
+
+        let planned_steps = db.get_session_steps(&session_id).unwrap_or_default();
+        (dataset_name, dataset_path, algorithm, planned_steps)
+    };
+    
+    let dataset_profile = match dataset_path {
+        Some(ref path) if std::path::Path::new(path).exists() => {
+            state.python_client
+                .profile_dataset(path)
+                .await
+                .ok()
+                .and_then(|raw| serde_json::from_value::<DatasetProfile>(raw).ok())
+        }
+        _ => None,
+    };
+
+    Ok(SessionRestorePayload {
+        session_id,
+        dataset_name,
+        dataset_path,
+        algorithm,
+        dataset_profile,
+        planned_steps,
+    })
+}

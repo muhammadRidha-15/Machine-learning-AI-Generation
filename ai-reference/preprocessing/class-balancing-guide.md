@@ -1,37 +1,125 @@
 # Class Balancing Guide
 
-## Tujuan
-Mengatasi target klasifikasi tidak seimbang agar model tidak hanya memprediksi kelas mayoritas.
+## Objective
+Prevent models from predicting only the majority class due to skewed target distribution in classification problems.
 
-## Kapan digunakan
-- Problem type adalah classification.
-- Distribusi kelas target timpang, misalnya minoritas jauh lebih kecil dari mayoritas.
+## When to Use
+- Problem type is **classification**.
+- Class distribution is imbalanced — minority/majority ratio < 1:3 or more extreme.
+- **Do not use for**: regression, clustering, or time-series forecasting.
+- **Must not be applied to test or validation sets.**
 
-## Teknik rekomendasi
-- **class_weight="balanced"**: pilihan awal aman untuk banyak model klasifikasi.
-- **Random undersampling**: dataset besar dan mayoritas terlalu dominan.
-- **Random oversampling**: baseline sederhana untuk minoritas kecil.
-- **SMOTE**: hanya pada train set dan fitur sudah numerik-ready.
-- **Evaluation metrics**: gunakan F1, recall, precision, ROC-AUC/PR-AUC sesuai kasus.
+## Decision Logic
 
-## Aturan keputusan
-- Tidak digunakan untuk regression, clustering, atau time-series forecasting biasa.
-- Balancing tidak boleh diterapkan pada test set.
-- SMOTE setelah split, setelah encoding, dan biasanya setelah imputation.
+| Condition | Technique |
+|---|---|
+| Model supports `class_weight` parameter | `class_weight="balanced"` — safest initial choice |
+| Dataset large, majority heavily dominant | Random undersampling |
+| Minority very sparse, small-to-medium dataset | Random oversampling |
+| Features already numerical-ready, use post-split | SMOTE |
+| Model evaluation on imbalanced data | F1, Recall, Precision, ROC-AUC, PR-AUC — not Accuracy |
 
-## Urutan eksekusi
-Setelah split dan fitur train siap. Sebelum fit model pada train set.
+**SMOTE only on train set, post-split, post-encoding.**
+**Oversampling prior to split leaks duplicates into the test set.**
+**Accuracy is misleading on imbalanced datasets — do not use as primary metric.**
 
-## Risiko/pantangan
-- SMOTE pada fitur kategorikal mentah tidak valid.
-- Oversampling sebelum split membuat duplikat bocor ke test set.
-- Accuracy bisa menipu pada dataset imbalance.
+## Techniques and Code Examples
 
-## Relevansi JSON step
+### class_weight="balanced" (First Choice)
+Model calculates class weights automatically based on proportion. Does not alter data, no leakage risk.
+
+```python
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.svm import SVC
+
+# Logistic Regression
+model = LogisticRegression(class_weight="balanced", max_iter=1000)
+
+# Random Forest
+model = RandomForestClassifier(class_weight="balanced", n_estimators=100, random_state=42)
+
+# SVM
+model = SVC(class_weight="balanced", kernel="rbf")
+
+model.fit(X_train, y_train)
+```
+
+For XGBoost:
+```python
+from xgboost import XGBClassifier
+
+neg_count = (y_train == 0).sum()
+pos_count = (y_train == 1).sum()
+scale = neg_count / pos_count  # majority/minority ratio
+
+model = XGBClassifier(scale_pos_weight=scale, random_state=42)
+model.fit(X_train, y_train)
+```
+
+### SMOTE (Synthetic Minority Oversampling)
+Generates synthetic samples for the minority class based on k-nearest neighbors. Valid only on numerical features.
+
+```python
+from imblearn.over_sampling import SMOTE
+import numpy as np
+
+# Ensure: post-split, post-encoding, features are numerical
+smote = SMOTE(random_state=42, k_neighbors=5)
+X_train_resampled, y_train_resampled = smote.fit_resample(X_train, y_train)
+
+print(f"Before SMOTE: {dict(zip(*np.unique(y_train, return_counts=True)))}")
+print(f"After SMOTE:  {dict(zip(*np.unique(y_train_resampled, return_counts=True)))}")
+```
+
+### Random Oversampling (Simple Baseline)
+Randomly duplicates minority samples. Simpler than SMOTE, risks overfitting on small datasets.
+
+```python
+from imblearn.over_sampling import RandomOverSampler
+
+ros = RandomOverSampler(random_state=42)
+X_train_resampled, y_train_resampled = ros.fit_resample(X_train, y_train)
+```
+
+### Random Undersampling (Large Dataset)
+Randomly reduces majority samples. Suitable when dataset is very large and majority dominates heavily.
+
+```python
+from imblearn.under_sampling import RandomUnderSampler
+
+rus = RandomUnderSampler(random_state=42)
+X_train_resampled, y_train_resampled = rus.fit_resample(X_train, y_train)
+```
+
+### Proper Evaluation for Imbalanced Datasets
+Do not use Accuracy as the primary metric.
+
+```python
+from sklearn.metrics import classification_report, roc_auc_score, average_precision_score
+
+y_pred = model.predict(X_test)
+y_proba = model.predict_proba(X_test)[:, 1]
+
+print(classification_report(y_test, y_pred))
+print(f"ROC-AUC:  {roc_auc_score(y_test, y_proba):.4f}")
+print(f"PR-AUC:   {average_precision_score(y_test, y_proba):.4f}")
+```
+
+## Execution Order
+After train/test split. After encoding complete (SMOTE requires numerical features). Before fitting model on train set.
+
+## Risks and Pitfalls
+- **SMOTE on raw categorical features**: invalid — SMOTE requires numerical features.
+- **Oversampling/SMOTE before split**: minority duplicates leak into test set → false metrics.
+- **Balancing test/validation set**: test set must reflect real-world distribution.
+- **Accuracy as primary metric**: can score 95%+ even if model never predicts minority class.
+
+## JSON Step Relevance
 ```json
 {
   "step_type": "class_balancing",
   "recommended_technique": "class_weight balanced",
-  "technique_reason": "Target klasifikasi tidak seimbang dan class_weight lebih aman sebagai langkah awal."
+  "technique_reason": "Target classification is imbalanced. class_weight='balanced' is the safest step without altering train data distribution."
 }
 ```

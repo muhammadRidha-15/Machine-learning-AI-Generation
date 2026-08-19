@@ -62,7 +62,7 @@ impl NineRouterClient {
         Ok(model_ids)
     }
 
-    pub async fn complete(&self, prompt: &str, system: &str) -> anyhow::Result<String> {
+    pub async fn complete(&self, prompt: &str, system: &str) -> anyhow::Result<(String, u64, u64)> {
         let mut messages = vec![];
 
         if !system.is_empty() {
@@ -100,7 +100,14 @@ impl NineRouterClient {
             .ok_or(anyhow::anyhow!("No content in 9Router response. raw: {}", &raw[..raw.len().min(300)]))?
             .to_string();
 
-        Ok(content)
+        let prompt_tokens = body["usage"]["prompt_tokens"]
+            .as_u64()
+            .unwrap_or_else(|| ((prompt.len() + system.len()) / 4).max(1) as u64);
+        let completion_tokens = body["usage"]["completion_tokens"]
+            .as_u64()
+            .unwrap_or_else(|| (content.len() / 4).max(1) as u64);
+
+        Ok((content, prompt_tokens, completion_tokens))
     }
 }
 

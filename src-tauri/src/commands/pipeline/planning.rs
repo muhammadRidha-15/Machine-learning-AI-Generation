@@ -58,6 +58,7 @@ fn ensure_technique_reason(step_type: &str, ai_value: Option<String>) -> Option<
 
 #[tauri::command]
 pub async fn cmd_plan_pipeline(
+    app: tauri::AppHandle,
     target_columns: Vec<String>,
     objective: String,
     algorithm: String,
@@ -99,6 +100,8 @@ pub async fn cmd_plan_pipeline(
     let ai_response = router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt)
         .await
         .map_err(|e| format!("AI error: {}", e))?;
+
+    state.track_usage_and_emit(&app, ai_response.prompt_tokens, ai_response.completion_tokens);
 
     let raw_steps: Vec<RawPlannedStep> = extract_json(&ai_response.content)?;
 

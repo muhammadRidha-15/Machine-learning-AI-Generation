@@ -10,6 +10,7 @@ pub struct StepContext {
     pub status: String,
     pub technique: Option<String>,
     pub user_decision: Option<String>,
+    pub generated_script: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

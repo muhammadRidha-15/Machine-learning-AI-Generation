@@ -1,0 +1,112 @@
+import type {
+  DatasetProfile,
+  Step,
+  PlannedStep,
+  UserDecision,
+  StepResult,
+  Session,
+  ChatMessage,
+  AIProvider,
+  MemoryStats,
+  AppView,
+  GoalMode,
+  ChatProposal,
+  RegenerateResult,
+  PlanMode,
+  RecommendedAlgorithm,
+  CustomStepAnalysisResult,
+} from '../../types'
+
+export interface NavigationSlice {
+  currentView: AppView
+  setView: (view: AppView) => void
+}
+
+export interface DatasetSlice {
+  csvPath: string | null
+  datasetProfile: DatasetProfile | null
+  targetColumn: string | null
+  targetColumns: string[]
+  objective: string
+  goalMode: GoalMode | null
+  objectiveExplanation: string | null
+  isInterpretingObjective: boolean
+  setTargetColumn: (col: string) => void
+  setObjective: (val: string) => void
+  uploadCSV: (path: string) => Promise<void>
+  interpretObjective: (objective: string) => Promise<void>
+}
+
+export interface SessionSlice {
+  currentSession: Session | null
+  sessionsList: Session[]
+  resetPipeline: () => Promise<void>
+  fetchSessionsList: () => Promise<void>
+  loadSession: (sessionId: string) => Promise<void>
+}
+
+export interface AlgorithmSlice {
+  algorithm: string | null
+  planMode: PlanMode
+  algorithmRecommendation: RecommendedAlgorithm | null
+  algorithmValidationResult: string | null
+  isValidatingAlgorithm: boolean
+  isRecommendingAlgorithm: boolean
+  userOverrodeWarning: boolean
+  setPlanMode: (mode: PlanMode) => void
+  setSelectedAlgorithm: (algo: string | null) => void
+  recommendAlgorithm: () => Promise<void>
+  validateAlgorithm: (algo: string) => Promise<boolean>
+  overrideWarning: () => void
+}
+
+export interface StepSlice {
+  steps: Step[]
+  plannedSteps: PlannedStep[]
+  activeStepId: string | null
+  isLoading: boolean
+  error: string | null
+  customStepReview: { stepId: string; stepName: string; result: CustomStepAnalysisResult } | null
+  clearError: () => void
+  planPipeline: (targetColumns: string[], objective: string) => Promise<void>
+  setPlannedSteps: (steps: PlannedStep[]) => void
+  updateStepResult: (stepId: string, result: StepResult) => void
+  updateStepDecision: (stepId: string, decision: UserDecision) => void
+  runStep: (stepId: string, stepType: string) => Promise<StepResult | null>
+  approveStep: (stepId: string) => Promise<void>
+  skipStep: (stepId: string) => Promise<void>
+  rerunStepAndCascade: (stepId: string) => Promise<void>
+  insertStep: (stepData: { step_type: string; step_name: string; target_position: number; generated_script?: string }) => Promise<PlannedStep | null>
+  deleteStep: (stepId: string) => Promise<void>
+  addCustomStep: (name: string, mode: 'custom' | 'ai_generate', instruction?: string) => Promise<void>
+  analyzeCustomStep: (stepId: string, stepName: string, script: string, instruction?: string) => Promise<CustomStepAnalysisResult | null>
+  saveCustomStepScript: (stepId: string, script: string) => Promise<void>
+  clearCustomStepReview: () => void
+}
+
+export interface ChatSlice {
+  chatHistory: ChatMessage[]
+  pendingProposal: ChatProposal | null
+  sendChat: (message: string) => Promise<void>
+  setPendingProposal: (proposal: ChatProposal | null) => void
+  regenerateStep: (stepId: string, stepType: string, technique: string) => Promise<RegenerateResult | null>
+}
+
+export interface ProviderSlice {
+  provider: AIProvider
+  setProvider: (provider: AIProvider) => void
+}
+
+export interface MemorySlice {
+  memoryStats: MemoryStats | null
+  loadMemoryStats: () => Promise<void>
+}
+
+export type PipelineStore = NavigationSlice &
+  DatasetSlice &
+  SessionSlice &
+  AlgorithmSlice &
+  StepSlice &
+  ChatSlice &
+  ProviderSlice &
+  MemorySlice

@@ -1,0 +1,67 @@
+import { invoke } from '@tauri-apps/api/core'
+import type { StateCreator } from 'zustand'
+import type { RecommendedAlgorithm } from '../../types'
+import type { AlgorithmSlice, PipelineStore } from './types'
+
+export const createAlgorithmSlice: StateCreator<
+  PipelineStore,
+  [],
+  [],
+  AlgorithmSlice
+> = (set, get) => ({
+  algorithm: null,
+  planMode: 'not_selected',
+  algorithmRecommendation: null,
+  algorithmValidationResult: null,
+  isValidatingAlgorithm: false,
+  isRecommendingAlgorithm: false,
+  userOverrodeWarning: false,
+  setPlanMode: (mode) => set({ planMode: mode }),
+  setSelectedAlgorithm: (algo) => set({ algorithm: algo }),
+
+  recommendAlgorithm: async () => {
+    const { objective, targetColumn, datasetProfile, goalMode } = get()
+    if (!goalMode || !datasetProfile) return
+
+    const objectiveText = objective || (targetColumn ? `Prediksi kolom ${targetColumn}` : 'Analisis dataset')
+
+    set({ algorithmRecommendation: null, algorithm: null, isRecommendingAlgorithm: true })
+    try {
+      const rec = await invoke<RecommendedAlgorithm>('cmd_recommend_algorithm', { objective: objectiveText })
+      set({ algorithmRecommendation: rec, algorithm: rec.algorithm, isRecommendingAlgorithm: false })
+    } catch (e) {
+      console.warn('AI recommendation fallback:', e)
+      const fallbackAlgo = datasetProfile.problem_type === 'regression'
+        ? 'Random Forest Regressor'
+        : datasetProfile.problem_type === 'classification'
+        ? 'Random Forest'
+        : 'K-Means Clustering'
+
+      set({
+        algorithmRecommendation: {
+          algorithm: fallbackAlgo,
+          confidence: 'Sedang',
+          explanation: 'Rekomendasi fallback digunakan karena rekomendasi AI belum tersedia. Algoritma dipilih berdasarkan tipe masalah dataset.',
+        },
+        algorithm: fallbackAlgo,
+        isRecommendingAlgorithm: false,
+      })
+    }
+  },
+
+  validateAlgorithm: async (algo: string) => {
+    set({ isValidatingAlgorithm: true, algorithmValidationResult: null })
+    try {
+      const result = await invoke<string>('cmd_validate_algorithm', { algorithm: algo })
+      const isOk = result.trim().toUpperCase() === 'OK'
+      set({ algorithmValidationResult: result, isValidatingAlgorithm: false })
+      return isOk
+    } catch (e) {
+      set({ isValidatingAlgorithm: false })
+      console.error('validateAlgorithm error:', e)
+      return false
+    }
+  },
+
+  overrideWarning: () => set({ userOverrodeWarning: true }),
+})

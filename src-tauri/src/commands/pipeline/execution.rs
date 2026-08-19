@@ -60,7 +60,10 @@ pub async fn cmd_run_step(
         let router = state.ai_router.lock_safe()?.clone();
 
         let ai_response = match router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt).await {
-            Ok(res) => res,
+            Ok(res) => {
+                state.track_usage_and_emit(&app, res.prompt_tokens, res.completion_tokens);
+                res
+            },
             Err(e) => {
                 let db = state.db.lock_safe()?;
                 let _ = db.update_step_status(&step_id, "failed");

@@ -20,7 +20,7 @@ impl GeminiClient {
         GeminiClient { api_key, client }
     }
 
-    pub async fn complete(&self, prompt: &str, system: &str) -> anyhow::Result<String> {
+    pub async fn complete(&self, prompt: &str, system: &str) -> anyhow::Result<(String, u64, u64)> {
         let full_prompt = if system.is_empty() {
             prompt.to_string()
         } else {
@@ -51,6 +51,13 @@ impl GeminiClient {
             .ok_or(anyhow::anyhow!("No content in Gemini response"))?
             .to_string();
 
-        Ok(content)
+        let prompt_tokens = body["usageMetadata"]["promptTokenCount"]
+            .as_u64()
+            .unwrap_or_else(|| (full_prompt.len() / 4).max(1) as u64);
+        let completion_tokens = body["usageMetadata"]["candidatesTokenCount"]
+            .as_u64()
+            .unwrap_or_else(|| (content.len() / 4).max(1) as u64);
+
+        Ok((content, prompt_tokens, completion_tokens))
     }
 }

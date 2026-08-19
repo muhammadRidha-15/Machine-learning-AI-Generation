@@ -11,6 +11,7 @@ use crate::utils::lock::LockExt;
 
 #[tauri::command]
 pub async fn cmd_interpret_objective(
+    app: tauri::AppHandle,
     objective: String,
     state: State<'_, AppState>,
 ) -> Result<ObjectiveResult, String> {
@@ -38,6 +39,8 @@ pub async fn cmd_interpret_objective(
     let ai_response = router.route(TaskType::DataAnalysis, &user_prompt, &system_prompt)
         .await
         .map_err(|e| format!("AI error: {}", e))?;
+
+    state.track_usage_and_emit(&app, ai_response.prompt_tokens, ai_response.completion_tokens);
 
     let result: ObjectiveResult = extract_json(&ai_response.content)?;
 

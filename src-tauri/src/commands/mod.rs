@@ -3,3 +3,4 @@ pub mod pipeline;
 pub mod chat;
 pub mod settings;
 pub mod memory;
+pub mod token;

@@ -6,5 +6,6 @@ pub mod execution;
 pub mod export;
 pub mod objective;
 pub mod planning;
+pub mod session;
 pub mod step_mutation;
 pub mod upload;

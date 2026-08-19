@@ -1,40 +1,40 @@
 # Preprocessing Knowledge Base
 
-Panduan ini menjadi indeks utama best practice preprocessing untuk MLFlow Studio. Prompt AI dapat memakai folder ini sebagai knowledge base saat merencanakan atau menjalankan pipeline preprocessing, tetapi file ini belum otomatis dimuat oleh prompt loader.
+Primary best-practice preprocessing index for the AI agent. This file serves as a reference when the agent plans or executes a step-by-step preprocessing pipeline based on the dataset profile provided by the user.
 
-## Urutan preprocessing yang direkomendasikan
+## Recommended Preprocessing Sequence
 
-1. **Data splitting & leakage guard** — tentukan target, pisahkan fitur, dan cegah target leakage.
-2. **Missing values** — tangani nilai kosong sebelum transformasi lain.
-3. **Datetime & text basics** — parse tipe khusus sebelum encoding/scaling.
-4. **Categorical encoding** — ubah kategori menjadi representasi numerik yang sesuai.
-5. **Feature engineering** — buat fitur turunan yang jelas manfaatnya.
-6. **Outlier handling** — cap/filter outlier dengan guard agar tidak merusak data.
-7. **Scaling/normalization** — hanya bila algoritma membutuhkannya.
-8. **Class balancing** — hanya untuk klasifikasi dan hanya pada data train.
-9. **Feature selection** — pilih fitur setelah fitur bersih dan representatif.
-10. **Safe execution** — semua kode harus aman, in-memory, dan menjaga DataFrame `df`.
+This sequence is not rigid — some steps can be skipped if conditions are not met. Each step is executed only if conditions in its respective guide file are satisfied.
 
-## Kategori
+| Order | Step | Guide File | Executed If |
+|---|---|---|---|
+| 1 | Data splitting & leakage guard | `data-splitting-leakage-guide.md` | Always — target must be separated before any step |
+| 2 | Missing values | `missing-values-guide.md` | Features contain NaNs/nulls |
+| 3 | Datetime & text parsing | `datetime-text-guide.md` | Date columns, free text, or ID-like strings are present |
+| 4 | Categorical encoding | `categorical-encoding-guide.md` | Object/category/string columns are present |
+| 5 | Feature engineering | `feature-engineering-guide.md` | Datetime, ratios, text, or skewed transformable columns exist |
+| 6 | Outlier handling | `outlier-handling-guide.md` | Extreme numerical values exist based on IQR/z-score/domain |
+| 7 | Scaling & normalization | `scaling-normalization-guide.md` | Scale-sensitive algorithms used (linear, SVM, KNN, PCA, KMeans) |
+| 8 | Class balancing | `class-balancing-guide.md` | Classification problem with imbalanced class distribution |
+| 9 | Feature selection | `feature-selection-guide.md` | High feature count, redundancy exists, or model overfits |
+| 10 | Dimensionality reduction | `dimensionality-reduction-guide.md` | High count of numerical features with high correlation |
+| 11 | Safe execution guard | `safe-execution-guide.md` | Always — applies to every generated code snippet |
 
-| Kategori | File | Dipakai ketika |
-|---|---|---|
-| Missing values | `missing-values-guide.md` | Ada NaN/null/kosong pada fitur. |
-| Categorical encoding | `categorical-encoding-guide.md` | Ada kolom object/category/string. |
-| Scaling & normalization | `scaling-normalization-guide.md` | Algoritma sensitif skala atau distribusi. |
-| Outlier handling | `outlier-handling-guide.md` | Ada nilai ekstrem/anomali numerik. |
-| Feature engineering | `feature-engineering-guide.md` | Butuh fitur turunan dari kolom yang ada. |
-| Feature selection | `feature-selection-guide.md` | Fitur terlalu banyak, redundant, atau noisy. |
-| Dimensionality reduction | `dimensionality-reduction-guide.md` | Fitur sangat banyak / multicollinear, ingin diproyeksi ke dimensi rendah (misal: PCA). |
-| Class balancing | `class-balancing-guide.md` | Target klasifikasi tidak seimbang. |
-| Data splitting & leakage | `data-splitting-leakage-guide.md` | Sebelum fit transformer/model. |
-| Datetime & text | `datetime-text-guide.md` | Ada tanggal, waktu, teks bebas, atau ID-like text. |
-| Safe execution | `safe-execution-guide.md` | Saat AI menghasilkan kode Python. |
+## How to Use This Guide
 
-## Prinsip umum
+Before generating any code, validate:
+- [ ] Target is separated from features
+- [ ] Transformers are fit only on `X_train`, transformed on `X_test`
+- [ ] No future columns are present (information only available after target occurs)
+- [ ] SMOTE/oversampling is run after split, not before
+- [ ] Supervised feature selection is run after split
 
-- Jangan preprocessing kolom target sebagai fitur.
-- Fit transformer hanya pada train set untuk pipeline training nyata.
-- Pilih teknik paling sederhana yang cukup menjawab kondisi profil dataset.
-- Hindari transformasi mahal pada dataset besar kecuali manfaatnya jelas.
-- Jelaskan alasan berbasis profil nyata: missing ratio, unique count, skew, outlier, imbalance, dan tipe problem.
+## Mapping Problem Type to Steps
+
+| Problem Type | Additional Steps / Special Considerations |
+|---|---|
+| Binary Classification | Class balancing if imbalanced; use F1/AUC instead of Accuracy |
+| Multi-class Classification | Stratified split; `class_weight="balanced"` if supported |
+| Regression | No class balancing needed; consider log transform for skewed target |
+| Clustering | Scaling required; no class balancing or stratified split needed |
+| Time-Series | Chronological split required; do not shuffle; aggregate features must be train-only |

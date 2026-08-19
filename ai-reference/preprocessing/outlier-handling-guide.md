@@ -1,37 +1,117 @@
 # Outlier Handling Guide
 
-## Tujuan
-Mengurangi dampak nilai ekstrem yang bisa merusak imputation, scaling, model linear, atau statistik fitur.
+## Objective
+Limit the impact of extreme values on imputation, scaling, and linear/statistical models, without discarding valid data.
 
-## Kapan digunakan
-- Ada nilai numerik ekstrem berdasarkan IQR, z-score, domain bounds, atau profil distribusi.
-- Outlier tidak merepresentasikan kasus penting yang valid.
+## When to Use
+- Extreme numerical values exist based on IQR, z-score, or business domain boundaries.
+- Outliers do not represent critical cases that must be preserved (e.g., anomaly detection — do not clean).
+- Executed after missing values, before scaling.
 
-## Teknik rekomendasi
-- **IQR rule**: deteksi nilai di luar Q1 - 1.5*IQR dan Q3 + 1.5*IQR.
-- **Z-score**: untuk distribusi mendekati normal.
-- **Winsorization/capping**: pilihan aman untuk membatasi nilai ekstrem.
-- **Domain bounds**: aturan bisnis, misalnya umur tidak mungkin negatif.
-- **Row filtering**: hanya jika outlier jelas error dan proporsinya kecil.
+## Decision Logic
 
-## Aturan keputusan
-- Prefer capping/winsorization sebelum drop rows.
-- Jangan hapus banyak data tanpa guard dan alasan kuat.
-- Untuk anomaly detection, outlier adalah sinyal; jangan dibersihkan sembarangan.
+| Condition | Technique |
+|---|---|
+| Skewed distribution, outliers have no specific domain meaning | IQR capping (winsorization) |
+| Distribution is near normal | Z-score filtering or capping |
+| Clear domain business value limits exist | Domain bounds capping |
+| Outlier is clearly a data entry error, proportion is very small (< 1%) | Drop rows |
+| Problem is anomaly detection | Do not handle outliers — they are the signal |
 
-## Urutan eksekusi
-Setelah missing values. Bisa sebelum scaling agar scaler tidak terpengaruh ekstrem.
+**Prefer capping/winsorization before dropping rows.**
+**Do not delete large amounts of data without calculating the proportion.**
 
-## Risiko/pantangan
-- Outlier valid bisa berisi informasi penting.
-- Drop rows dapat mengubah distribusi target/class.
-- Z-score buruk untuk distribusi sangat skewed.
+## Techniques and Code Examples
 
-## Relevansi JSON step
+### IQR Capping (Winsorization)
+Caps values below Q1 − 1.5×IQR and above Q3 + 1.5×IQR. Safe for skewed distributions.
+
+```python
+import numpy as np
+
+num_cols = df.select_dtypes(include=["number"]).columns.tolist()
+num_cols = [c for c in num_cols if c != target_col]
+
+for col in num_cols:
+    Q1 = df[col].quantile(0.25)
+    Q3 = df[col].quantile(0.75)
+    IQR = Q3 - Q1
+    lower = Q1 - 1.5 * IQR
+    upper = Q3 + 1.5 * IQR
+    df[col] = df[col].clip(lower=lower, upper=upper)
+```
+
+### Z-Score Capping (Normal Distribution)
+Caps values further than N standard deviations from the mean. Use N=3 as default.
+
+```python
+from scipy import stats
+import numpy as np
+
+z_threshold = 3
+for col in num_cols:
+    mean = df[col].mean()
+    std = df[col].std()
+    lower = mean - z_threshold * std
+    upper = mean + z_threshold * std
+    df[col] = df[col].clip(lower=lower, upper=upper)
+```
+
+### Domain Bounds Capping
+Use when logical domain limits exist (e.g., age cannot be negative, percentage cannot be > 100).
+
+```python
+# Example: "age" column cannot be < 0 or > 120
+df["age"] = df["age"].clip(lower=0, upper=120)
+
+# Example: "percentage" column cannot be < 0 or > 100
+df["percentage"] = df["percentage"].clip(lower=0, upper=100)
+```
+
+### Scipy Winsorize (Percentile-Based)
+Trims lower and upper percentiles symmetrically. Useful when precise control is required.
+
+```python
+from scipy.stats.mstats import winsorize
+import numpy as np
+
+# Trim bottom 1% and top 1%
+for col in num_cols:
+    df[col] = winsorize(df[col], limits=[0.01, 0.01])
+```
+
+### Drop Outlier Rows (Data Error, Small Proportion)
+Only when outliers are clearly data entry errors and their proportion is very small.
+
+```python
+before = len(df)
+for col in num_cols:
+    Q1 = df[col].quantile(0.25)
+    Q3 = df[col].quantile(0.75)
+    IQR = Q3 - Q1
+    mask = (df[col] >= Q1 - 1.5 * IQR) & (df[col] <= Q3 + 1.5 * IQR)
+    df = df[mask]
+
+after = len(df)
+dropped_ratio = (before - after) / before
+if dropped_ratio > 0.05:
+    raise ValueError(f"Too many rows dropped: {dropped_ratio:.1%}. Use capping instead.")
+```
+
+## Execution Order
+After missing values. Before scaling so that scalers are not distorted by extreme values.
+
+## Risks and Pitfalls
+- **Valid outliers**: extreme values may represent critical business cases; verify with domain experts.
+- **Mass deletion**: can unintentionally alter class/target distributions.
+- **Z-score on skewed data**: inaccurate if distribution deviates significantly from normal; use IQR.
+- **Anomaly detection**: outliers are the signal — do not clean them.
+
+## JSON Step Relevance
 ```json
 {
   "step_type": "outlier_removal",
   "recommended_technique": "IQR capping",
-  "technique_reason": "Capping lebih aman daripada menghapus banyak baris bernilai ekstrem."
+  "technique_reason": "Capping restricts extreme values without discarding rows. Safer than row deletion for datasets with numerous outliers."
 }
 ```
