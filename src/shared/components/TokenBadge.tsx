@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { BiSolidZap } from 'react-icons/bi'
 import type { TokenUsage } from '../../types'
 
 interface TokenBadgeProps {
@@ -42,7 +43,7 @@ export const TokenBadge: React.FC<TokenBadgeProps> = ({ usage, onReset }) => {
           transition: 'all 0.15s ease',
         }}
       >
-        <span style={{ fontSize: '13px', color: '#eab308' }}>⚡</span>
+        <BiSolidZap style={{ fontSize: '13px', color: '#eab308' }} />
         <span>{formattedTokens} tokens</span>
         <span style={{ color: 'var(--color-border)' }}>|</span>
         <span style={{ color: '#10b981', fontWeight: 600 }}>{formattedCost}</span>
