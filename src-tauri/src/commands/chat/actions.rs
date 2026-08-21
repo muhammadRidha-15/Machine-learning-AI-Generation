@@ -2,10 +2,10 @@
 
 use tauri::{Emitter, State};
 use crate::state::AppState;
-use crate::models::{RegenerateResult, StepParameter};
-use crate::ai::prompts::render_prompt;
+use crate::models::RegenerateResult;
+use crate::ai::parser::parse_code_response;
+use crate::ai::prompt_engine::{render_prompt, render_step_prompt};
 use crate::ai::router::TaskType;
-use crate::ai::skill::read_skill;
 
 #[tauri::command]
 pub async fn cmd_apply_chat_action(
@@ -16,18 +16,11 @@ pub async fn cmd_apply_chat_action(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<RegenerateResult, String> {
-    let profile = state.dataset_profile.lock()
-        .map_err(|e| e.to_string())?
-        .clone()
-        .ok_or("Belum ada dataset yang diupload".to_string())?;
+    let profile = state.session.require_dataset_profile()?;
 
-    let skill_content = read_skill(&step_type);
     let profile_json = serde_json::to_string_pretty(&profile)
         .unwrap_or_default();
-    let system_prompt = render_prompt(
-        "chat/apply-action.system.md",
-        &[("skill_reference", skill_content)],
-    )?;
+    let system_prompt = render_step_prompt("chat/apply-action.system.md", &step_type, &[])?;
 
     let params_str = parameters.as_ref().map(|p| serde_json::to_string_pretty(p).unwrap_or_default()).unwrap_or_default();
     let user_prompt = render_prompt(
@@ -50,23 +43,11 @@ pub async fn cmd_apply_chat_action(
         .await
         .map_err(|e| format!("AI error: {}", e))?;
 
-    state.track_usage_and_emit(&app, ai_response.prompt_tokens, ai_response.completion_tokens);
+    state.session.track_usage_and_emit(&app, ai_response.prompt_tokens, ai_response.completion_tokens);
 
-    let content = ai_response.content.trim();
-    let json_str = if let (Some(start), Some(end)) = (content.find('{'), content.rfind('}')) {
-        &content[start..=end]
-    } else {
-        content
-    };
-
-    let (script, extracted_params) = if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(json_str) {
-        let code = parsed["code"].as_str().unwrap_or(content).to_string();
-        let params: Option<Vec<StepParameter>> = parsed.get("parameters")
-            .and_then(|p| serde_json::from_value(p.clone()).ok());
-        (code, params)
-    } else {
-        (content.to_string(), None)
-    };
+    let parsed = parse_code_response(&ai_response.content);
+    let script = parsed.code;
+    let extracted_params = parsed.parameters;
 
     {
         let db = state.db.lock().map_err(|e| e.to_string())?;

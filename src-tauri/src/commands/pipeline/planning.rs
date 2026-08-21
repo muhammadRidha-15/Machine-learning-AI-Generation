@@ -3,12 +3,10 @@
 use tauri::State;
 use crate::state::AppState;
 use crate::models::{PlannedStep, RawPlannedStep};
-use crate::ai::preprocessing::read_preprocessing_guide;
-use crate::ai::prompts::render_prompt;
+use crate::ai::parser::extract_json;
+use crate::ai::prompt_engine::{render_prompt, render_step_prompt};
 use crate::ai::router::TaskType;
-use crate::ai::skill::read_skill;
-use crate::utils::json::extract_json;
-use crate::utils::lock::LockExt;
+
 use uuid::Uuid;
 
 fn ensure_recommended_technique(step_type: &str, ai_value: Option<String>) -> Option<String> {
@@ -65,13 +63,8 @@ pub async fn cmd_plan_pipeline(
     user_overrode_warning: bool,
     state: State<'_, AppState>,
 ) -> Result<Vec<PlannedStep>, String> {
-    let profile = state.dataset_profile.lock()
-        .map_err(|e| e.to_string())?
-        .clone()
-        .ok_or("Belum ada dataset yang diupload".to_string())?;
+    let profile = state.session.require_dataset_profile()?;
 
-    let skill_content = read_skill("engineering");
-    let overview_guide = read_preprocessing_guide("overview");
     let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
     let target_columns_text = if target_columns.is_empty() {
         "none (whole data analysis)".to_string()
@@ -79,13 +72,7 @@ pub async fn cmd_plan_pipeline(
         target_columns.join(", ")
     };
 
-    let system_prompt = render_prompt(
-        "pipeline/plan-pipeline.system.md",
-        &[(
-            "skill_reference",
-            format!("{}\n\n---\n\n{}", skill_content, overview_guide),
-        )],
-    )?;
+    let system_prompt = render_step_prompt("pipeline/plan-pipeline.system.md", "overview", &[])?;
     let user_prompt = render_prompt(
         "pipeline/plan-pipeline.user.md",
         &[
@@ -95,13 +82,13 @@ pub async fn cmd_plan_pipeline(
         ],
     )?;
 
-    let router = state.ai_router.lock_safe()?.clone();
+    let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
 
     let ai_response = router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt)
         .await
         .map_err(|e| format!("AI error: {}", e))?;
 
-    state.track_usage_and_emit(&app, ai_response.prompt_tokens, ai_response.completion_tokens);
+    state.session.track_usage_and_emit(&app, ai_response.prompt_tokens, ai_response.completion_tokens);
 
     let raw_steps: Vec<RawPlannedStep> = extract_json(&ai_response.content)?;
 
@@ -121,8 +108,8 @@ pub async fn cmd_plan_pipeline(
         }
     }).collect();
 
-    if let Some(session) = state.current_session.lock_safe()?.clone() {
-        let db = state.db.lock_safe()?;
+    if let Some(session) = state.session.get_current_session()? {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
         db.create_pipeline_steps(&session.id, &planned_steps)
             .map_err(|e| format!("Gagal simpan pipeline steps ke DB: {}", e))?;
         

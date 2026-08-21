@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
 import type { DatasetProfile, ObjectiveResult } from '../../types'
 import type { DatasetSlice, PipelineStore } from './types'
@@ -23,7 +23,7 @@ export const createDatasetSlice: StateCreator<
   uploadCSV: async (path) => {
     set({ isLoading: true, error: null })
     try {
-      const profile = await invoke<DatasetProfile>('cmd_upload_csv', { path })
+      const profile = await tauriInvoke<DatasetProfile>('cmd_upload_csv', { path })
       const initialTarget = profile.target_candidates && profile.target_candidates.length > 0 ? profile.target_candidates[0] : null
       const initialTargets = initialTarget ? [initialTarget] : []
 
@@ -58,7 +58,7 @@ export const createDatasetSlice: StateCreator<
   interpretObjective: async (objective) => {
     set({ isInterpretingObjective: true, error: null, algorithmRecommendation: null, algorithm: null })
     try {
-      const result = await invoke<ObjectiveResult>('cmd_interpret_objective', { objective })
+      const result = await tauriInvoke<ObjectiveResult>('cmd_interpret_objective', { objective })
       set({
         targetColumns: result.target_columns,
         targetColumn: result.target_columns[0] ?? null,

@@ -1,13 +1,13 @@
-mod state;
-mod models;
-mod commands;
 mod ai;
+mod commands;
 mod db;
+mod models;
 mod sidecar;
-mod utils;
+mod state;
+mod workspace;
 
-use state::AppState;
 use db::Database;
+use state::AppState;
 use tauri::Manager;
 
 #[tauri::command]
@@ -16,10 +16,9 @@ fn greet(name: &str) -> String {
 }
 
 #[tauri::command]
-async fn cmd_ping_sidecar(
-    state: tauri::State<'_, AppState>,
-) -> Result<String, String> {
-    state.python_client
+async fn cmd_ping_sidecar(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    state
+        .python_client
         .ping()
         .await
         .map(|_| "ok".to_string())
@@ -30,7 +29,8 @@ async fn cmd_ping_sidecar(
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            let db_path = app.path()
+            let db_path = app
+                .path()
                 .app_data_dir()
                 .expect("Failed to get app data dir")
                 .join("app.db");
@@ -38,8 +38,7 @@ pub fn run() {
             std::fs::create_dir_all(db_path.parent().unwrap())
                 .expect("Failed to create app data dir");
 
-            let db = Database::open(&db_path)
-                .expect("Failed to open SQLite database");
+            let db = Database::open(&db_path).expect("Failed to open SQLite database");
 
             let app_state = AppState::new(db);
             {
@@ -48,9 +47,8 @@ pub fn run() {
                     if !key.is_empty() {
                         drop(db);
                         let mut router = app_state.ai_router.lock().expect("router lock");
-                        router.nine_router = Some(
-                            crate::ai::router9_client::NineRouterClient::new(key)
-                        );
+                        router.nine_router =
+                            Some(crate::ai::router9_client::NineRouterClient::new(key));
                     }
                 }
             }

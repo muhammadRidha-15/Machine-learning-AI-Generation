@@ -4,7 +4,7 @@ use tauri::State;
 use serde::{Deserialize, Serialize};
 use crate::state::AppState;
 use crate::models::{DatasetProfile, PlannedStep, SessionInfo};
-use crate::utils::lock::LockExt;
+
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionRestorePayload {
@@ -20,7 +20,7 @@ pub struct SessionRestorePayload {
 pub async fn cmd_list_sessions(
     state: State<'_, AppState>,
 ) -> Result<Vec<SessionInfo>, String> {
-    let db = state.db.lock_safe()?;
+    let db = state.db.lock().map_err(|e| e.to_string())?;
     db.list_sessions().map_err(|e| e.to_string())
 }
 
@@ -30,7 +30,7 @@ pub async fn cmd_load_session(
     state: State<'_, AppState>,
 ) -> Result<SessionRestorePayload, String> {
     let (dataset_name, dataset_path, algorithm, planned_steps) = {
-        let db = state.db.lock_safe()?;
+        let db = state.db.lock().map_err(|e| e.to_string())?;
         
         let (dataset_name, dataset_path, algorithm) = match db.get_session_info(&session_id).map_err(|e| e.to_string())? {
             Some(info) => info,

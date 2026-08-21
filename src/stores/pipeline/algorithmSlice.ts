@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
 import type { RecommendedAlgorithm } from '../../types'
 import type { AlgorithmSlice, PipelineStore } from './types'
@@ -27,7 +27,7 @@ export const createAlgorithmSlice: StateCreator<
 
     set({ algorithmRecommendation: null, algorithm: null, isRecommendingAlgorithm: true })
     try {
-      const rec = await invoke<RecommendedAlgorithm>('cmd_recommend_algorithm', { objective: objectiveText })
+      const rec = await tauriInvoke<RecommendedAlgorithm>('cmd_recommend_algorithm', { objective: objectiveText })
       set({ algorithmRecommendation: rec, algorithm: rec.algorithm, isRecommendingAlgorithm: false })
     } catch (e) {
       console.warn('AI recommendation fallback:', e)
@@ -52,7 +52,7 @@ export const createAlgorithmSlice: StateCreator<
   validateAlgorithm: async (algo: string) => {
     set({ isValidatingAlgorithm: true, algorithmValidationResult: null })
     try {
-      const result = await invoke<string>('cmd_validate_algorithm', { algorithm: algo })
+      const result = await tauriInvoke<string>('cmd_validate_algorithm', { algorithm: algo })
       const isOk = result.trim().toUpperCase() === 'OK'
       set({ algorithmValidationResult: result, isValidatingAlgorithm: false })
       return isOk

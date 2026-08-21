@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react'
-import { invoke } from '@tauri-apps/api/core'
+import { tauriInvoke } from '../utils/tauri'
 import type { AIStatus } from '../../types'
 
 export function useAIStatus() {
@@ -16,7 +16,7 @@ export function useAIStatus() {
 
   async function initConnectionStatus() {
     try {
-      const hasKey = await invoke<boolean>('cmd_has_9router_key')
+      const hasKey = await tauriInvoke<boolean>('cmd_has_9router_key')
       setStatus(hasKey ? 'connected' : 'disconnected')
       window.dispatchEvent(new Event('ai-settings-updated'))
     } catch {
@@ -28,7 +28,7 @@ export function useAIStatus() {
     if (status === 'reconnecting') return
     setStatus('reconnecting')
     try {
-      const ok = await invoke<boolean>('cmd_check_ai_status')
+      const ok = await tauriInvoke<boolean>('cmd_check_ai_status')
       setStatus(ok ? 'connected' : 'disconnected')
     } catch {
       setStatus('disconnected')

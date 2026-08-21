@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::DatasetProfile;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct StepParameter {
     pub key: String,
     pub label: String,

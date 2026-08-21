@@ -3,7 +3,7 @@
 use tauri::State;
 use crate::state::AppState;
 use crate::models::{DatasetProfile, SessionInfo};
-use crate::utils::lock::LockExt;
+
 use uuid::Uuid;
 
 #[tauri::command]
@@ -42,11 +42,6 @@ pub async fn cmd_upload_csv(
         }
     };
 
-    // Simpan ke state
-    *state.current_csv.lock_safe()? = Some(path.clone());
-    *state.python_session_id.lock_safe()? = python_sid;
-    *state.dataset_profile.lock_safe()? = Some(profile.clone());
-
     // Buat session baru di SQLite
     let session_id = Uuid::new_v4().to_string();
     let dataset_name = std::path::Path::new(&path)
@@ -56,14 +51,14 @@ pub async fn cmd_upload_csv(
         .to_string();
 
     {
-        let db = state.db.lock_safe()?;
+        let db = state.db.lock().map_err(|e| e.to_string())?;
         db.create_session(&session_id, &dataset_name)
             .map_err(|e| format!("Gagal buat session: {}", e))?;
     }
 
-    *state.current_session.lock_safe()? = Some(
-        SessionInfo { id: session_id, dataset_name }
-    );
+    // Simpan ke state
+    let session_info = SessionInfo { id: session_id, dataset_name };
+    state.session.store_upload(path, python_sid, profile.clone(), session_info)?;
 
     Ok(profile)
 }

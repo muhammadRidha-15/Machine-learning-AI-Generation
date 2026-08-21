@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { invoke } from '@tauri-apps/api/core'
+import { tauriInvoke } from '../../../shared/utils/tauri'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { ChatMessageItem } from './chat/ChatMessageItem'
 import { ChatTypingIndicator } from './chat/ChatTypingIndicator'
@@ -35,7 +35,7 @@ export function ChatPanel() {
 
   async function fetchModel() {
     try {
-      const m = await invoke<string>('cmd_get_active_model')
+      const m = await tauriInvoke<string>('cmd_get_active_model')
       setActiveModel(m || '—')
     } catch {
       setActiveModel('—')

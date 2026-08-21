@@ -1,136 +1,161 @@
-# AGENTS.md — SkripsiML
-
-> Dibaca otomatis OpenCode setiap sesi.
-> JANGAN duplikasi info di sini — semua detail ada di Obsidian vault.
+# AGENTS.md — MLFlow Studio
+> Konstitusi agent. Dibaca otomatis OpenCode setiap sesi. Tidak perlu diupdate kecuali ada perubahan aturan permanen.
 
 ---
 
-## Entry Point
+## 🔴 Baca Pertama Setiap Sesi (Wajib, Urut)
 
-**Baca ini dulu setiap sesi:**
-`C:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md`
+1. `C:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` — status milestone, next action, struktur codebase, keputusan locked
+2. `C:\Obsidian\Project1\SkripsiML\File_Structure.md` — aturan folder, line limits, naming conventions, import/export rules
 
-File itu berisi: status milestone, next action, codebase state, keputusan locked, aturan coding, cara run, dan pointer ke semua referensi detail.
-
-**Baca ini sebelum generate/edit code apapun:**
-`C:\Obsidian\Project1\SkripsiML\File_Structure.md`
-
-File itu berisi: aturan struktur folder, line limits per file type, naming conventions, kapan buat file baru, import/export rules, dan checklist fitur baru.
+> Jangan generate atau edit kode APAPUN sebelum kedua file di atas dibaca.
 
 ---
 
-## Project Singkat
+## Skill Mapping (Matt Pocock Skills)
 
-**SkripsiML** — No-Code ML Desktop App.
-User upload CSV → AI generate Python ML script step-by-step → user approve/skip.
-Target: mahasiswa/peneliti non-programmer.
+Agent memilih skill otomatis berdasarkan intent. Jangan skip skill yang relevan.
 
-**Stack:** Tauri v2 + Rust | React + TypeScript + Tailwind v4 | FastAPI sidecar port 47821 | SQLite | Zustand | 9Router (primary AI)
+| Intent / Trigger | Skill | Catatan |
+|---|---|---|
+| Mau mulai fitur baru | `grill-with-docs` | Wajib sebelum nulis satu baris kode |
+| Perlu buat spec dari diskusi | `to-spec` | Simpan ke Obsidian atau issue tracker |
+| Pecah spec jadi tiket kecil | `to-tickets` | Buat tiket dengan dependency yang jelas |
+| Siap implement | `implement` | Build → TDD → code review → commit |
+| Ada bug susah direpro | `diagnosing-bugs` | Reproduce → minimise → hypothesize → fix → regression test |
+| Sebelum commit / PR | `code-review` | Dua sumbu: Standards + Spec |
+| Mau refactor arsitektur | `improve-codebase-architecture` | Scan → HTML report → grill → eksekusi |
+| Nulis test baru | `tdd` | Red → green → refactor, satu vertical slice |
+| Perubahan non-trivial | `verification-planning` | Sebelum eksekusi, pastikan ada plan verifikasi |
+| Refactor → jaga behavior | `simplify` | Diff kecil, behavior sama |
+| Module boundary / interface | `codebase-design` | Deep module: banyak fungsi, interface kecil |
+| Review branch/changes | `code-review` | Jika diminta eksplisit oleh user |
+| Library/framework/API terbaru | `research` atau `librarian` | Cek docs terbaru dulu |
+| Sesi panjang / context penuh | `handoff` | Kompres sesi ke dokumen handoff |
+| Bingung pilih skill | `ask-matt` | Router: tanya skill mana yang cocok |
+| Pesan AI tidak nyambung | `wait-what` | AI jelaskan ulang pakai bahasa sederhana + kosakata CONTEXT.md |
+
+### Aturan Wajib Skill
+
+- Cek skill yang relevan **sebelum** mulai bertindak
+- Fitur baru → **wajib** `grill-with-docs` sebelum nulis satu baris kode
+- Bug susah → **wajib** `diagnosing-bugs`, jangan langsung tebak solusi
+- Perubahan besar → **wajib** `verification-planning`
+- Sebelum commit → **wajib** `code-review`
+- Jangan lompat ke implementasi tanpa spec/plan
 
 ---
 
-## Paths
+## Lifecycle Development
+
+```
+DEFINE    →  grill-with-docs  →  to-spec
+PLAN      →  to-tickets
+BUILD     →  implement  (tdd di dalamnya)
+DEBUG     →  diagnosing-bugs
+REFACTOR  →  simplify  +  codebase-design
+REVIEW    →  code-review
+HANDOFF   →  handoff
+```
+
+---
+
+## Aturan Coding Wajib
+
+### Umum
+
+- Baca `File_Structure.md` sebelum generate/edit/move code
+- One file = one responsibility
+- Entry point harus thin: `main.rs`, `lib.rs`, `main.py`, `App.tsx` hanya bootstrap/orchestrator tipis
+- Split file jika command Rust punya 3+ unrelated commands atau file import 3+ domain berbeda
+- Jangan buat file/folder baru kalau existing domain sudah cukup
+- Jangan ubah nama command Tauri yang sudah dipakai frontend (breaking change)
+- Jangan install package tanpa konfirmasi user
+- Jangan commit kecuali diminta eksplisit
+
+### Rust
+
+Skill: `rust-best-practices` saat menulis/refactor · `rust-async-patterns` untuk async/Tokio/concurrency
+
+- Command boundary return `Result<T, String>`
+- Hindari `panic!`, `unwrap`, `expect` di logic baru — map error ke string di boundary
+- Command baru → taruh di `src-tauri/src/commands/<domain>/` → daftarkan di `commands/registry.rs`
+- Model/struct shared → `src-tauri/src/models/`
+- Query SQLite → `src-tauri/src/db/<domain>.rs`
+- Gunakan `pub(crate)` untuk helper internal, bukan `pub`
+- `mod.rs` hanya module declaration/re-export sederhana
+- File maksimal 150–200 baris; pisahkan: models, business logic, commands, utils, services
+- Header tiap file: `// filepath: src/...`
+- Prioritas keterbacaan > keringkasan
+
+### TypeScript / React
+
+Skill: `typescript-advanced-types` untuk type utility/generic/contract kompleks
+
+- State global: Zustand saja, tidak ada exception
+- Import Tauri: `import { invoke } from '@tauri-apps/api/core'`
+- Jangan pakai `<form>` untuk flow utama; pakai explicit `onClick`
+- UI feature → `src/features/<feature>/`
+- Shared reusable → `src/shared/` hanya jika dipakai 2+ tempat
+- Import store UI tetap dari `src/stores/pipeline`, bukan langsung ke file slice
+
+### Frontend UI/UX
+
+Skill: `impeccable` atau `frontend-design` untuk desain, polish, layout, hierarchy, responsive, motion, accessibility
+
+- Ikuti `DESIGN.md`: precision instrument, clean, calm, Sage `#3D7A5F` / Sienna
+- Bukan neon / glassmorphism / gamified
+- Jangan flatten hasil design polish tanpa alasan
+
+### Python Engine
+
+- AST validate wajib sebelum `exec`
+- **Allowed:** `pandas`, `numpy`, `sklearn`, `matplotlib`, `seaborn`, `scipy`, `math`, `json`, `warnings`
+- **Forbidden:** `os`, `sys`, `subprocess`, `socket`, `requests`, `urllib`, `pickle`, `open`, `exec`, `eval`
+- Endpoint FastAPI → `python-engine/routers/`
+- Logic util/sandbox → `python-engine/utils/`
+
+---
+
+## Aturan Roadmap & Fitur Baru
+
+- Jangan acak penomoran milestone (hindari M2.5/M2.11 baru secara impulsif)
+- **Fitur baru di domain lama:**
+  1. Masukkan di Phase terkait di `09-Roadmap.md`
+  2. Beri status `📋 Planned (Post-Phase X)` atau `🚧 In Progress`
+  3. Catat di `11-Bug-Feature-Tracker.md` sebagai Ad-Hoc Feature
+  4. Jalankan sesuai prioritas tanpa mengubah urutan milestone yang sudah `✅ Done`
+- **Urutan penilaian saat ada request fitur baru:**
+  - *Di mana modulnya?* → Masukkan ke Phase Domain terkait
+  - *Kapan dikerjakan?* → Tentukan prioritas (Sekarang / Next Sprint / Post-Phase)
+
+---
+
+## Checklist Wajib Akhir Sesi
+
+- [ ] Update `AI-CONTEXT.md` — status terbaru, next action, codebase state
+- [ ] Append `10-Progress-Log.md` — apa yang dikerjakan sesi ini
+- [ ] Bug ditemukan → update **Active Bugs** di `11-Bug-Feature-Tracker.md`
+- [ ] Fitur ad-hoc diminta → update **Ad-Hoc Features** di `11-Bug-Feature-Tracker.md`
+- [ ] Keputusan arsitektur besar → update `Decisions/00-Decision-Log.md` atau buat ADR
+- [ ] Sesi panjang / context hampir penuh → jalankan skill `handoff`
+
+---
+
+## Domain Language
+
+Load `CONTEXT.md` untuk kosakata proyek. Gunakan terminologi dari sana secara konsisten. Jika ada istilah baru yang disepakati sesi ini → update `CONTEXT.md` sebelum sesi berakhir.
+
+---
+
+## Paths Cepat
 
 | Item | Path |
-|------|------|
+|---|---|
 | Project code | `C:\ProjectCoding\Ai-Dekstop-ML\` |
 | Obsidian vault | `C:\Obsidian\Project1\SkripsiML\` |
-| Entry point AI | `C:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` |
+| AI context (entry point) | `C:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` |
+| File structure rules | `C:\Obsidian\Project1\SkripsiML\File_Structure.md` |
 | Bug & feature tracker | `C:\Obsidian\Project1\SkripsiML\11-Bug-Feature-Tracker.md` |
-
----
-
-## Cara Run
-
-
-### Jalankan Project (Anda jangan menjalankan project, ketika sudah menyelesaikan coding, katakan saja pada saya untuk ngecek nya, jangan anda yang menjalankan project, ataupun ketika butuh menjalankan terminal yang proccessnya lama, katakan saja pada saya)
-```bash
-# Terminal 1
-cd C:\ProjectCoding\Ai-Dekstop-ML\python-engine && python main.py
-
-# Terminal 2
-cd C:\ProjectCoding\Ai-Dekstop-ML && npm run tauri dev
-```
-
-## Verify Setelah Edit
-
-```bash
-cd C:\ProjectCoding\Ai-Dekstop-ML\src-tauri && cargo check
-cd C:\ProjectCoding\Ai-Dekstop-ML && npx tsc --noEmit
-```
-
----
-
-## Aturan Wajib (Ringkas)
-
-- Rust: `Result<T, String>`, tidak panic. Command baru → daftarkan di `src-tauri/src/commands/registry.rs`.
-- TS: Zustand saja untuk state. Import Tauri dari `@tauri-apps/api/core`.
-- Python: AST validate sebelum exec. Forbidden: `os, sys, subprocess, socket, requests, urllib, pickle`.
-- Jangan install package tanpa konfirmasi user.
-- Setiap sesi selesai → update `AI-CONTEXT.md` + append `10-Progress-Log.md`.
-- **Bug ditemukan → update `11-Bug-Feature-Tracker.md` (Active Bugs table).**
-- **Fitur ad-hoc diminta → update `11-Bug-Feature-Tracker.md` (Ad-Hoc Features table).**
-
----
-
-## Aturan Penulisan Rust (Golden Rules)
-Kamu adalah Rust expert dan software architect. Tugasmu adalah membantu saya 
-merestrukturisasi seluruh backend Rust (Tauri) saya agar lebih modular, 
-maintainable, dan mengikuti best practice proyek profesional.
-
-=== KONTEKS PROYEK ===
-[TULISKAN DESKRIPSI SINGKAT PROYEKMU DI SINI]
-Contoh: "Aplikasi desktop ML no-code berbasis Tauri + Python backend, 
-dengan fitur upload CSV, preprocessing pipeline, AI code generation, 
-dan session management."
-
-=== INSTRUKSI UTAMA ===
-
-1. ANALISIS terlebih dahulu seluruh kode yang saya berikan.
-
-2. BUAT STRUKTUR FOLDER yang ideal untuk proyek ini dengan format:
-   src/
-   ├── main.rs
-   ├── lib.rs
-   ├── [folder]/
-   │   ├── mod.rs
-   │   └── [file].rs
-   Dan sertakan estimasi baris per file.
-
-3. TENTUKAN PRINSIP PEMISAHAN yang digunakan:
-   - Single Responsibility: satu file, satu tanggung jawab
-   - File maksimal 150-200 baris
-   - Pisahkan: models/structs, business logic, commands, utils, services
-
-4. TULIS ULANG SELURUH KODE dengan aturan berikut:
-   - Setiap file harus ada header komentar: // filepath: src/...
-   - Semua pub use di mod.rs (jangan ada yang terlewat)
-   - Jangan ubah logika bisnis, hanya restrukturisasi
-   - Pertahankan semua import yang diperlukan di tiap file
-   - Helper function ikut file yang memakainya
-   - Struct/enum pindah ke models atau file terdekat yang relevan
-
-5. SETELAH SELESAI, berikan:
-   - Checklist apa saja yang dipindah ke mana
-   - Jika ada potensi circular dependency, sebutkan dan beri solusinya
-   - Apakah ada bagian yang sebaiknya direfactor sekalian
-
-=== ATURAN TAMBAHAN ===
-- Jangan pecah fungsi yang logikanya masih satu alur meski panjang
-- Jangan ubah nama fungsi/struct yang sudah ada (breaking change)
-- Prioritas keterbacaan > keringkasan
-- Gunakan pub(crate) jika fungsi hanya dipakai internal, bukan pub
-
-=== KODE SAYA ===
-[PASTE SEMUA FILE RUST KAMU DI SINI, dengan label per file]
-
-Contoh format:
---- FILE: src/main.rs ---
-[isi kode]
-
---- FILE: src/commands/mod.rs ---
-[isi kode]
-
---- FILE: src/state.rs ---
-[isi kode]
-
+| Progress log | `C:\Obsidian\Project1\SkripsiML\10-Progress-Log.md` |
+| Domain language | `C:\Obsidian\Project1\SkripsiML\CONTEXT.md` |

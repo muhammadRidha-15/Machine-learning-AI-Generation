@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
 import type { DatasetProfile, PlannedStep, Session, Step, StepStatus, StepType } from '../../types'
 import type { PipelineStore, SessionSlice } from './types'
@@ -23,7 +23,7 @@ export const createSessionSlice: StateCreator<
 
   fetchSessionsList: async () => {
     try {
-      const list = await invoke<{ id: string; dataset_name: string }[]>('cmd_list_sessions')
+      const list = await tauriInvoke<{ id: string; dataset_name: string }[]>('cmd_list_sessions')
       const formatted: Session[] = list.map((s) => ({
         id: s.id,
         dataset_name: s.dataset_name,
@@ -42,7 +42,7 @@ export const createSessionSlice: StateCreator<
   loadSession: async (sessionId: string) => {
     set({ isLoading: true, error: null })
     try {
-      const restored = await invoke<SessionRestorePayload>('cmd_load_session', { sessionId })
+      const restored = await tauriInvoke<SessionRestorePayload>('cmd_load_session', { sessionId })
       const initialTarget = restored.dataset_profile?.target_candidates?.[0] ?? null
       const withStatus: PlannedStep[] = restored.planned_steps.map((s) => ({
         ...s,
@@ -85,7 +85,7 @@ export const createSessionSlice: StateCreator<
 
   resetPipeline: async () => {
     try {
-      await invoke('cmd_end_python_session')
+      await tauriInvoke('cmd_end_python_session')
     } catch {
     }
     set({

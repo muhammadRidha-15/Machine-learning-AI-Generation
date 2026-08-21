@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { save } from '@tauri-apps/plugin-dialog'
-import { invoke } from '@tauri-apps/api/core'
+import { tauriInvoke } from '../../../shared/utils/tauri'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { StepCard } from './step-card/StepCard'
 import { Play, Loader2, Edit3, Download } from 'lucide-react'
@@ -49,7 +49,7 @@ export function PipelinePanel() {
         filters: [{ name: 'Python Script', extensions: ['py'] }],
       })
       if (dest) {
-        await invoke('cmd_export_file', { destPath: dest, sourcePath: null, content: fullCode })
+        await tauriInvoke('cmd_export_file', { destPath: dest, sourcePath: null, content: fullCode })
       }
     } catch (e) {
       console.error('Failed to export full pipeline script:', e)

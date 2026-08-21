@@ -6,8 +6,7 @@ use tauri::State;
 
 #[tauri::command]
 pub fn cmd_get_token_usage(state: State<'_, AppState>) -> Result<TokenUsage, String> {
-    let usage = state.token_usage.lock().map_err(|e| e.to_string())?;
-    Ok(usage.clone())
+    state.session.get_token_usage()
 }
 
 #[tauri::command]
@@ -17,11 +16,7 @@ pub fn cmd_reset_token_usage(
 ) -> Result<TokenUsage, String> {
     use tauri::Emitter;
 
-    let mut usage = state.token_usage.lock().map_err(|e| e.to_string())?;
-    usage.reset();
-    let payload = usage.clone();
-    drop(usage);
-
+    let payload = state.session.reset_token_usage()?;
     let _ = app.emit("token-usage-updated", &payload);
     Ok(payload)
 }

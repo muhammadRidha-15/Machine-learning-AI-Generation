@@ -1,0 +1,123 @@
+"""
+Tests for core/engine.py — the deep ExecutionEngine module.
+
+Seams under test:
+- create_session(csv_path) -> Tuple[session_id, profile]
+- execute_session_step(session_id, code) -> dict
+- execute_sandbox_step(script, csv_path, timeout) -> dict
+- get_session_metadata(session_id) -> dict | None
+- export_session_dataset(session_id, dest_path) -> str
+- end_session(session_id) -> bool
+"""
+
+import os
+import sys
+import tempfile
+import pandas as pd
+import pytest
+
+# Ensure python-engine root is in sys.path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from core.engine import ExecutionEngine
+from core.session_manager import SessionManager
+
+
+@pytest.fixture
+def sample_csv(tmp_path):
+    """Create temporary CSV file for testing."""
+    csv_file = tmp_path / "test_data.csv"
+    df = pd.DataFrame({
+        "age": [20, 25, 30, 35, 40],
+        "score": [80.5, 90.0, 75.5, 88.0, 92.5],
+        "target": ["yes", "no", "yes", "no", "yes"],
+    })
+    df.to_csv(csv_file, index=False)
+    return str(csv_file)
+
+
+@pytest.fixture
+def engine():
+    """Create fresh ExecutionEngine with isolated SessionManager."""
+    manager = SessionManager(idle_timeout_minutes=5)
+    return ExecutionEngine(manager=manager)
+
+
+def test_engine_create_session(engine, sample_csv):
+    session_id, profile = engine.create_session(sample_csv)
+    assert isinstance(session_id, str)
+    assert len(session_id) > 0
+    assert profile is not None
+    assert profile["shape"] == [5, 3]
+    assert "age" in profile["columns"]
+
+
+def test_engine_execute_session_step_success(engine, sample_csv):
+    session_id, _ = engine.create_session(sample_csv)
+    code = "df['age_doubled'] = df['age'] * 2\nprint('Computed age_doubled')"
+
+    result = engine.execute_session_step(session_id, code)
+    assert result["success"] is True
+    assert "Computed age_doubled" in result["stdout"]
+    assert result["new_profile"] is not None
+    assert "age_doubled" in result["new_profile"]["columns"]
+    assert result["new_profile"]["shape"] == [5, 4]
+
+
+def test_engine_execute_session_step_unsafe(engine, sample_csv):
+    session_id, _ = engine.create_session(sample_csv)
+    unsafe_code = "import os\nos.system('echo hacked')"
+
+    result = engine.execute_session_step(session_id, unsafe_code)
+    assert result["success"] is False
+    assert "Unsafe script" in result["stderr"]
+    assert result["new_profile"] is None
+
+
+def test_engine_get_session_metadata(engine, sample_csv):
+    session_id, _ = engine.create_session(sample_csv)
+    meta = engine.get_session_metadata(session_id)
+    assert meta is not None
+    assert meta["shape"] == [5, 3]
+
+    # Non-existent session
+    assert engine.get_session_metadata("non-existent-id") is None
+
+
+def test_engine_export_session_dataset(engine, sample_csv, tmp_path):
+    session_id, _ = engine.create_session(sample_csv)
+    export_file = tmp_path / "exported.csv"
+
+    exported_path = engine.export_session_dataset(session_id, str(export_file))
+    assert os.path.exists(exported_path)
+    exported_df = pd.read_csv(exported_path)
+    assert exported_df.shape == (5, 3)
+
+
+def test_engine_end_session(engine, sample_csv):
+    session_id, _ = engine.create_session(sample_csv)
+    assert engine.get_session_metadata(session_id) is not None
+
+    ended = engine.end_session(session_id)
+    assert ended is True
+    assert engine.get_session_metadata(session_id) is None
+
+
+def test_engine_execute_sandbox_step_success(engine, sample_csv):
+    script = "df['score_scaled'] = df['score'] / 100.0\nprint('Sandbox executed')"
+    result = engine.execute_sandbox_step(script=script, csv_path=sample_csv)
+
+    assert result["success"] is True
+    assert "Sandbox executed" in result["stdout"]
+    assert result["output_csv_path"] is not None
+    assert result["new_profile"] is not None
+    assert "score_scaled" in result["new_profile"]["columns"]
+
+
+def test_engine_execute_sandbox_step_unsafe(engine, sample_csv):
+    unsafe_script = "import subprocess\nsubprocess.run(['dir'])"
+    result = engine.execute_sandbox_step(script=unsafe_script, csv_path=sample_csv)
+
+    assert result["success"] is False
+    assert "Unsafe script" in result["stderr"]
+    assert result["output_csv_path"] is None

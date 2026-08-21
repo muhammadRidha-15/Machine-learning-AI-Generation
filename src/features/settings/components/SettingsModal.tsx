@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { invoke } from '@tauri-apps/api/core'
+import { tauriInvoke } from '../../../shared/utils/tauri'
 import { Settings, X, Check, AlertCircle, RefreshCw } from 'lucide-react'
 
 interface SettingsModalProps {
@@ -25,7 +25,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
 
   async function loadInitialData() {
     try {
-      const hint = await invoke<string>('cmd_get_9router_key_hint')
+      const hint = await tauriInvoke<string>('cmd_get_9router_key_hint')
       setKeyHint(hint)
       if (hint) {
         fetchAvailableModels(undefined)
@@ -39,7 +39,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
     setFetchingModels(true)
     setErrorMsg('')
     try {
-      const modelList = await invoke<string[]>('cmd_fetch_9router_models', {
+      const modelList = await tauriInvoke<string[]>('cmd_fetch_9router_models', {
         apiKey: overrideKey || undefined,
       })
       setModels(modelList)
@@ -72,16 +72,16 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
     try {
       // 1. Simpan Key & Model terpilih ke Rust
       if (apiKey.trim()) {
-        await invoke('cmd_set_9router_key', {
+        await tauriInvoke('cmd_set_9router_key', {
           apiKey: apiKey.trim(),
           model: selectedModel || undefined,
         })
       } else if (selectedModel) {
-        await invoke('cmd_set_9router_model', { model: selectedModel })
+        await tauriInvoke('cmd_set_9router_model', { model: selectedModel })
       }
 
       // 2. Test Koneksi
-      const ok = await invoke<boolean>('cmd_check_ai_status')
+      const ok = await tauriInvoke<boolean>('cmd_check_ai_status')
       if (ok) {
         setStatus('success')
         setApiKey('')

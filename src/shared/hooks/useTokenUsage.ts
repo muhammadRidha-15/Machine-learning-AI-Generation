@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react'
-import { invoke } from '@tauri-apps/api/core'
+import { tauriInvoke } from '../utils/tauri'
 import { listen } from '@tauri-apps/api/event'
 import type { TokenUsage } from '../../types'
 
@@ -20,7 +20,7 @@ export function useTokenUsage() {
 
   const fetchUsage = useCallback(async () => {
     try {
-      const data = await invoke<TokenUsage>('cmd_get_token_usage')
+      const data = await tauriInvoke<TokenUsage>('cmd_get_token_usage')
       setTokenUsage(data)
     } catch (e) {
       console.error('Failed to fetch token usage:', e)
@@ -29,7 +29,7 @@ export function useTokenUsage() {
 
   const resetUsage = useCallback(async () => {
     try {
-      const data = await invoke<TokenUsage>('cmd_reset_token_usage')
+      const data = await tauriInvoke<TokenUsage>('cmd_reset_token_usage')
       setTokenUsage(data)
     } catch (e) {
       console.error('Failed to reset token usage:', e)

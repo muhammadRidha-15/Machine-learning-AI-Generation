@@ -1,39 +1,32 @@
 // filepath: src/commands/pipeline/step_mutation.rs
 
-use tauri::State;
-use crate::state::AppState;
-use crate::models::{PlannedStep, SessionInfo, CustomStepAnalysisResult, StepParameter};
-use crate::ai::preprocessing::read_preprocessing_guide;
-use crate::ai::prompts::render_prompt;
+use crate::ai::parser::{extract_json, parse_code_response};
+use crate::ai::prompt_engine::{read_preprocessing_guide, render_prompt};
 use crate::ai::router::TaskType;
-use crate::utils::json::extract_json;
-use crate::utils::lock::LockExt;
+use crate::models::{CustomStepAnalysisResult, PlannedStep, SessionInfo, StepParameter};
+use crate::state::AppState;
+use tauri::State;
+
 use uuid::Uuid;
 
 fn get_or_create_active_session(state: &State<'_, AppState>) -> Result<SessionInfo, String> {
-    let mut session_guard = state.current_session.lock_safe()?;
-    if let Some(session) = session_guard.as_ref() {
-        return Ok(session.clone());
-    }
+    state.session.get_or_create_session(|csv_path| {
+        let session_id = Uuid::new_v4().to_string();
+        let dataset_name = std::path::Path::new(csv_path)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("unknown.csv")
+            .to_string();
 
-    let csv_opt = state.current_csv.lock_safe()?.clone();
-    let csv_path = csv_opt.ok_or_else(|| "Upload CSV terlebih dahulu sebelum menambah step".to_string())?;
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        db.create_session(&session_id, &dataset_name)
+            .map_err(|e| format!("Gagal buat session: {}", e))?;
 
-    let session_id = Uuid::new_v4().to_string();
-    let dataset_name = std::path::Path::new(&csv_path)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("unknown.csv")
-        .to_string();
-
-    let db = state.db.lock_safe()?;
-    db.create_session(&session_id, &dataset_name)
-        .map_err(|e| format!("Gagal buat session: {}", e))?;
-
-    let session_info = SessionInfo { id: session_id, dataset_name };
-    *session_guard = Some(session_info.clone());
-
-    Ok(session_info)
+        Ok(SessionInfo {
+            id: session_id,
+            dataset_name,
+        })
+    })
 }
 
 #[tauri::command]
@@ -61,7 +54,7 @@ pub async fn cmd_insert_step(
         parameters: None,
     };
 
-    let db = state.db.lock_safe()?;
+    let db = state.db.lock().map_err(|e| e.to_string())?;
     db.insert_step_at_position(&session.id, &step, target_position)
         .map_err(|e| format!("Gagal menyisipkan step: {}", e))?;
     Ok(step)
@@ -79,9 +72,7 @@ pub async fn cmd_generate_custom_step_script(
         return Err("Instruksi AI tidak boleh kosong".to_string());
     }
 
-    let profile = state.dataset_profile.lock_safe()?
-        .clone()
-        .ok_or("Belum ada dataset yang diload".to_string())?;
+    let profile = state.session.require_dataset_profile()?;
 
     let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
     let system_prompt = render_prompt("pipeline/custom-step.system.md", &[])?;
@@ -94,19 +85,23 @@ pub async fn cmd_generate_custom_step_script(
         ],
     )?;
 
-    let router = state.ai_router.lock_safe()?.clone();
+    let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
     let response = router
         .route(TaskType::CodeGeneration, &user_prompt, &system_prompt)
         .await
         .map_err(|e| format!("AI error: {}", e))?;
 
-    state.track_usage_and_emit(&app, response.prompt_tokens, response.completion_tokens);
+    state
+        .session
+        .track_usage_and_emit(&app, response.prompt_tokens, response.completion_tokens);
 
-    let parsed: serde_json::Value = extract_json(&response.content)?;
-    let script = parsed["code"].as_str().unwrap_or(response.content.trim()).to_string();
-    let reason = parsed["explanation"].as_str().unwrap_or("Script custom digenerate AI dari instruksi user.").to_string();
+    let parsed = parse_code_response(&response.content);
+    let script = parsed.code;
+    let reason = parsed
+        .explanation
+        .unwrap_or_else(|| "Script custom digenerate AI dari instruksi user.".to_string());
 
-    let db = state.db.lock_safe()?;
+    let db = state.db.lock().map_err(|e| e.to_string())?;
     db.save_pending_step_script(&step_id, &script)
         .map_err(|e| format!("Gagal simpan script custom: {}", e))?;
 
@@ -124,14 +119,12 @@ pub async fn cmd_generate_custom_step_script(
 }
 
 #[tauri::command]
-pub async fn cmd_delete_step(
-    step_id: String,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
+pub async fn cmd_delete_step(step_id: String, state: State<'_, AppState>) -> Result<(), String> {
     let session = get_or_create_active_session(&state)?;
 
-    let db = state.db.lock_safe()?;
-    let status = db.get_step_status(&step_id)
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let status = db
+        .get_step_status(&step_id)
         .map_err(|e| format!("Step tidak ditemukan: {}", e))?;
 
     if status != "pending" {
@@ -152,9 +145,7 @@ pub async fn cmd_analyze_custom_step(
     instruction: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<CustomStepAnalysisResult, String> {
-    let profile = state.dataset_profile.lock_safe()?
-        .clone()
-        .ok_or("Belum ada dataset yang diload".to_string())?;
+    let profile = state.session.require_dataset_profile()?;
 
     let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
     let safe_guide = read_preprocessing_guide("safe_execution");
@@ -178,22 +169,37 @@ pub async fn cmd_analyze_custom_step(
         ],
     )?;
 
-    let router = state.ai_router.lock_safe()?.clone();
+    let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
     let response = router
         .route(TaskType::CodeGeneration, &user_prompt, &system_prompt)
         .await
         .map_err(|e| format!("AI error: {}", e))?;
 
-    state.track_usage_and_emit(&app, response.prompt_tokens, response.completion_tokens);
+    state
+        .session
+        .track_usage_and_emit(&app, response.prompt_tokens, response.completion_tokens);
 
     if let Ok(parsed) = extract_json::<serde_json::Value>(&response.content) {
         let has_recommendation = parsed["has_recommendation"].as_bool().unwrap_or(false);
-        let detected_technique = parsed["detected_technique"].as_str().unwrap_or("Custom Processing").to_string();
-        let explanation = parsed["explanation"].as_str().unwrap_or("Kode custom sudah diperiksa AI.").to_string();
-        let recommended_code = parsed["recommended_code"].as_str().unwrap_or(&user_input).to_string();
+        let detected_technique = parsed["detected_technique"]
+            .as_str()
+            .unwrap_or("Custom Processing")
+            .to_string();
+        let explanation = parsed["explanation"]
+            .as_str()
+            .unwrap_or("Kode custom sudah diperiksa AI.")
+            .to_string();
+        let recommended_code = parsed["recommended_code"]
+            .as_str()
+            .unwrap_or(&user_input)
+            .to_string();
         let improvements = parsed["improvements"]
             .as_array()
-            .map(|arr| arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
             .unwrap_or_default();
 
         Ok(CustomStepAnalysisResult {
@@ -222,14 +228,17 @@ pub async fn cmd_save_step_script(
     script: String,
     state: State<'_, AppState>,
 ) -> Result<Option<Vec<StepParameter>>, String> {
-    let db = state.db.lock_safe()?;
+    let db = state.db.lock().map_err(|e| e.to_string())?;
     db.save_pending_step_script(&step_id, &script)
         .map_err(|e| format!("Gagal menyimpan script step: {}", e))?;
 
     let mut parameters = db.get_step_parameters(&step_id).unwrap_or_default();
     if !parameters.is_empty() {
         for p in parameters.iter_mut() {
-            let pattern = format!(r#"\b{}\s*=\s*(['"]?[^,\n\)\s]+['"]?)"#, regex::escape(&p.key));
+            let pattern = format!(
+                r#"\b{}\s*=\s*(['"]?[^,\n\)\s]+['"]?)"#,
+                regex::escape(&p.key)
+            );
             if let Ok(re) = regex::Regex::new(&pattern) {
                 if let Some(caps) = re.captures(&script) {
                     if let Some(m) = caps.get(1) {

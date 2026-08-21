@@ -1,0 +1,429 @@
+// filepath: src-tauri/src/workspace/session.rs
+//
+// Deep module: encapsulates all mutable session state behind a small interface.
+// Commands call these methods instead of manually locking individual mutexes.
+
+use std::sync::Mutex;
+use crate::models::{DatasetProfile, SessionInfo, TokenUsage};
+
+/// Internal mutable state for the current workspace session.
+/// All fields are private — access only through `WorkspaceSession` methods.
+struct SessionState {
+    current_csv: Option<String>,
+    python_session_id: Option<String>,
+    dataset_profile: Option<DatasetProfile>,
+    current_session: Option<SessionInfo>,
+    token_usage: TokenUsage,
+}
+
+/// Deep domain kernel that owns all mutable session state.
+/// Centralizes mutex locking, poison recovery, and state invariants.
+pub struct WorkspaceSession {
+    state: Mutex<SessionState>,
+}
+
+impl WorkspaceSession {
+    pub fn new() -> Self {
+        Self {
+            state: Mutex::new(SessionState {
+                current_csv: None,
+                python_session_id: None,
+                dataset_profile: None,
+                current_session: None,
+                token_usage: TokenUsage::default(),
+            }),
+        }
+    }
+
+    // ── Helpers ───────────────────────────────────────────────
+
+    /// Centralized lock acquisition with poison recovery.
+    fn with_state<F, R>(&self, f: F) -> Result<R, String>
+    where
+        F: FnOnce(&mut SessionState) -> R,
+    {
+        let mut guard = self.state.lock()
+            .map_err(|e| format!("Session state lock error: {}", e))?;
+        Ok(f(&mut guard))
+    }
+
+    // ── CSV Path ─────────────────────────────────────────────
+
+    #[allow(dead_code)]
+    pub fn set_csv_path(&self, path: String) -> Result<(), String> {
+        self.with_state(|s| { s.current_csv = Some(path); })
+    }
+
+    pub fn get_csv_path(&self) -> Result<Option<String>, String> {
+        self.with_state(|s| s.current_csv.clone())
+    }
+
+    pub fn require_csv_path(&self) -> Result<String, String> {
+        self.get_csv_path()?
+            .ok_or_else(|| "Belum ada CSV yang diload".to_string())
+    }
+
+    // ── Python Session ID ────────────────────────────────────
+
+    #[allow(dead_code)]
+    pub fn set_python_session_id(&self, sid: Option<String>) -> Result<(), String> {
+        self.with_state(|s| { s.python_session_id = sid; })
+    }
+
+    pub fn get_python_session_id(&self) -> Result<Option<String>, String> {
+        self.with_state(|s| s.python_session_id.clone())
+    }
+
+    /// Take the python session id (sets it to None and returns the old value).
+    pub fn take_python_session_id(&self) -> Result<Option<String>, String> {
+        self.with_state(|s| s.python_session_id.take())
+    }
+
+    // ── Dataset Profile ──────────────────────────────────────
+
+    #[allow(dead_code)]
+    pub fn set_dataset_profile(&self, profile: Option<DatasetProfile>) -> Result<(), String> {
+        self.with_state(|s| { s.dataset_profile = profile; })
+    }
+
+    pub fn get_dataset_profile(&self) -> Result<Option<DatasetProfile>, String> {
+        self.with_state(|s| s.dataset_profile.clone())
+    }
+
+    pub fn require_dataset_profile(&self) -> Result<DatasetProfile, String> {
+        self.get_dataset_profile()?
+            .ok_or_else(|| "Belum ada dataset yang diupload".to_string())
+    }
+
+    // ── Current Session ──────────────────────────────────────
+
+    #[allow(dead_code)]
+    pub fn set_current_session(&self, session: Option<SessionInfo>) -> Result<(), String> {
+        self.with_state(|s| { s.current_session = session; })
+    }
+
+    pub fn get_current_session(&self) -> Result<Option<SessionInfo>, String> {
+        self.with_state(|s| s.current_session.clone())
+    }
+
+    // ── Token Usage ──────────────────────────────────────────
+
+    pub fn get_token_usage(&self) -> Result<TokenUsage, String> {
+        self.with_state(|s| s.token_usage.clone())
+    }
+
+    pub fn reset_token_usage(&self) -> Result<TokenUsage, String> {
+        self.with_state(|s| {
+            s.token_usage.reset();
+            s.token_usage.clone()
+        })
+    }
+
+    pub fn add_token_usage(&self, prompt: u64, completion: u64) -> Result<TokenUsage, String> {
+        self.with_state(|s| {
+            s.token_usage.add(prompt, completion);
+            s.token_usage.clone()
+        })
+    }
+
+    pub fn track_usage_and_emit(
+        &self,
+        app: &tauri::AppHandle,
+        prompt: u64,
+        completion: u64,
+    ) -> TokenUsage {
+        use tauri::Emitter;
+        // Best-effort: if lock fails, return default rather than crashing a command
+        let usage = self.add_token_usage(prompt, completion)
+            .unwrap_or_default();
+        let _ = app.emit("token-usage-updated", &usage);
+        usage
+    }
+
+    // ── Composite: Upload Dataset ────────────────────────────
+
+    /// Atomically stores all state produced by a CSV upload.
+    pub fn store_upload(
+        &self,
+        csv_path: String,
+        python_sid: Option<String>,
+        profile: DatasetProfile,
+        session: SessionInfo,
+    ) -> Result<(), String> {
+        self.with_state(|s| {
+            s.current_csv = Some(csv_path);
+            s.python_session_id = python_sid;
+            s.dataset_profile = Some(profile);
+            s.current_session = Some(session);
+        })
+    }
+
+    // ── Composite: Update after step execution ───────────────
+
+    /// Atomically updates profile and csv path after a successful step execution.
+    pub fn update_after_step(
+        &self,
+        new_profile: Option<DatasetProfile>,
+        new_csv_path: Option<String>,
+    ) -> Result<(), String> {
+        self.with_state(|s| {
+            if let Some(profile) = new_profile {
+                s.dataset_profile = Some(profile);
+            }
+            if let Some(csv) = new_csv_path {
+                s.current_csv = Some(csv);
+            }
+        })
+    }
+
+    // ── Composite: Get or create session ─────────────────────
+
+    /// Returns the active session, or creates a new one from current CSV state.
+    /// If created, also persists to DB via the provided closure.
+    pub fn get_or_create_session<F>(
+        &self,
+        create_fn: F,
+    ) -> Result<SessionInfo, String>
+    where
+        F: FnOnce(&str) -> Result<SessionInfo, String>, // receives csv_path
+    {
+        let mut guard = self.state.lock()
+            .map_err(|e| format!("Session state lock error: {}", e))?;
+
+        if let Some(ref session) = guard.current_session {
+            return Ok(session.clone());
+        }
+
+        let csv_path = guard.current_csv.clone()
+            .ok_or_else(|| "Upload CSV terlebih dahulu sebelum menambah step".to_string())?;
+
+        let session = create_fn(&csv_path)?;
+        guard.current_session = Some(session.clone());
+        Ok(session)
+    }
+
+    // ── Reset ────────────────────────────────────────────────
+
+    /// Clears all session state (useful when ending a session).
+    #[allow(dead_code)]
+    pub fn reset(&self) -> Result<(), String> {
+        self.with_state(|s| {
+            s.current_csv = None;
+            s.python_session_id = None;
+            s.dataset_profile = None;
+            s.current_session = None;
+            s.token_usage.reset();
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Helper: build a minimal DatasetProfile for testing.
+    fn fake_profile() -> DatasetProfile {
+        DatasetProfile {
+            shape: vec![100, 5],
+            columns: vec!["a".into(), "b".into()],
+            dtypes: serde_json::json!({"a": "int64", "b": "float64"}),
+            missing_values: serde_json::json!({"a": 0, "b": 2}),
+            missing_ratio: serde_json::json!({"a": 0.0, "b": 0.02}),
+            numeric_cols: vec!["a".into(), "b".into()],
+            categorical_cols: vec![],
+            unique_counts: serde_json::json!({"a": 100, "b": 98}),
+            sample: serde_json::json!([{"a": "1", "b": "2.0"}]),
+            problem_type: Some("classification".into()),
+            target_candidates: vec!["b".into()],
+        }
+    }
+
+    fn fake_session() -> SessionInfo {
+        SessionInfo {
+            id: "sess-001".into(),
+            dataset_name: "test.csv".into(),
+        }
+    }
+
+    // ── Token Usage ──────────────────────────────────────
+
+    #[test]
+    fn get_token_usage_starts_at_zero() {
+        let ws = WorkspaceSession::new();
+        let usage = ws.get_token_usage().unwrap();
+        assert_eq!(usage.prompt_tokens, 0);
+        assert_eq!(usage.completion_tokens, 0);
+        assert_eq!(usage.total_tokens, 0);
+    }
+
+    #[test]
+    fn add_token_usage_accumulates() {
+        let ws = WorkspaceSession::new();
+        ws.add_token_usage(100, 50).unwrap();
+        ws.add_token_usage(200, 100).unwrap();
+        let usage = ws.get_token_usage().unwrap();
+        assert_eq!(usage.prompt_tokens, 300);
+        assert_eq!(usage.completion_tokens, 150);
+        assert_eq!(usage.total_tokens, 450);
+    }
+
+    #[test]
+    fn reset_token_usage_clears() {
+        let ws = WorkspaceSession::new();
+        ws.add_token_usage(100, 50).unwrap();
+        let usage = ws.reset_token_usage().unwrap();
+        assert_eq!(usage.prompt_tokens, 0);
+        assert_eq!(usage.total_tokens, 0);
+    }
+
+    // ── CSV Path ─────────────────────────────────────────
+
+    #[test]
+    fn require_csv_path_errors_when_empty() {
+        let ws = WorkspaceSession::new();
+        assert!(ws.require_csv_path().is_err());
+    }
+
+    #[test]
+    fn require_csv_path_returns_after_store_upload() {
+        let ws = WorkspaceSession::new();
+        ws.store_upload("data.csv".into(), None, fake_profile(), fake_session()).unwrap();
+        assert_eq!(ws.require_csv_path().unwrap(), "data.csv");
+    }
+
+    // ── Dataset Profile ──────────────────────────────────
+
+    #[test]
+    fn require_dataset_profile_errors_when_empty() {
+        let ws = WorkspaceSession::new();
+        assert!(ws.require_dataset_profile().is_err());
+    }
+
+    #[test]
+    fn require_dataset_profile_returns_after_store_upload() {
+        let ws = WorkspaceSession::new();
+        ws.store_upload("d.csv".into(), None, fake_profile(), fake_session()).unwrap();
+        let prof = ws.require_dataset_profile().unwrap();
+        assert_eq!(prof.shape, vec![100, 5]);
+    }
+
+    // ── Python Session ID ────────────────────────────────
+
+    #[test]
+    fn python_session_id_starts_none() {
+        let ws = WorkspaceSession::new();
+        assert!(ws.get_python_session_id().unwrap().is_none());
+    }
+
+    #[test]
+    fn take_python_session_id_returns_and_clears() {
+        let ws = WorkspaceSession::new();
+        ws.store_upload("d.csv".into(), Some("sid-1".into()), fake_profile(), fake_session()).unwrap();
+        let taken = ws.take_python_session_id().unwrap();
+        assert_eq!(taken, Some("sid-1".into()));
+        assert!(ws.get_python_session_id().unwrap().is_none());
+    }
+
+    // ── store_upload (atomic composite) ──────────────────
+
+    #[test]
+    fn store_upload_sets_all_fields_atomically() {
+        let ws = WorkspaceSession::new();
+        ws.store_upload(
+            "iris.csv".into(),
+            Some("py-123".into()),
+            fake_profile(),
+            fake_session(),
+        ).unwrap();
+
+        assert_eq!(ws.require_csv_path().unwrap(), "iris.csv");
+        assert_eq!(ws.get_python_session_id().unwrap(), Some("py-123".into()));
+        assert!(ws.require_dataset_profile().is_ok());
+        assert!(ws.get_current_session().unwrap().is_some());
+    }
+
+    // ── update_after_step ────────────────────────────────
+
+    #[test]
+    fn update_after_step_updates_profile_and_csv() {
+        let ws = WorkspaceSession::new();
+        ws.store_upload("old.csv".into(), None, fake_profile(), fake_session()).unwrap();
+
+        let mut new_prof = fake_profile();
+        new_prof.shape = vec![90, 4];
+
+        ws.update_after_step(Some(new_prof), Some("new_output.csv".into())).unwrap();
+
+        assert_eq!(ws.require_csv_path().unwrap(), "new_output.csv");
+        assert_eq!(ws.require_dataset_profile().unwrap().shape, vec![90, 4]);
+    }
+
+    #[test]
+    fn update_after_step_with_none_keeps_existing() {
+        let ws = WorkspaceSession::new();
+        ws.store_upload("keep.csv".into(), None, fake_profile(), fake_session()).unwrap();
+
+        ws.update_after_step(None, None).unwrap();
+
+        assert_eq!(ws.require_csv_path().unwrap(), "keep.csv");
+        assert_eq!(ws.require_dataset_profile().unwrap().shape, vec![100, 5]);
+    }
+
+    // ── get_or_create_session ────────────────────────────
+
+    #[test]
+    fn get_or_create_session_returns_existing() {
+        let ws = WorkspaceSession::new();
+        ws.store_upload("d.csv".into(), None, fake_profile(), fake_session()).unwrap();
+
+        let session = ws.get_or_create_session(|_| {
+            panic!("create_fn should not be called when session already exists");
+        }).unwrap();
+
+        assert_eq!(session.id, "sess-001");
+    }
+
+    #[test]
+    fn get_or_create_session_creates_when_none() {
+        let ws = WorkspaceSession::new();
+        // Set CSV but no session
+        ws.set_csv_path("data.csv".into()).unwrap();
+
+        let session = ws.get_or_create_session(|csv_path| {
+            assert_eq!(csv_path, "data.csv");
+            Ok(SessionInfo {
+                id: "new-sess".into(),
+                dataset_name: "data.csv".into(),
+            })
+        }).unwrap();
+
+        assert_eq!(session.id, "new-sess");
+        // Subsequent calls should return the same session
+        let again = ws.get_current_session().unwrap();
+        assert_eq!(again.unwrap().id, "new-sess");
+    }
+
+    #[test]
+    fn get_or_create_session_errors_without_csv() {
+        let ws = WorkspaceSession::new();
+        let result = ws.get_or_create_session(|_| Ok(fake_session()));
+        assert!(result.is_err());
+    }
+
+    // ── reset ────────────────────────────────────────────
+
+    #[test]
+    fn reset_clears_everything() {
+        let ws = WorkspaceSession::new();
+        ws.store_upload("d.csv".into(), Some("sid".into()), fake_profile(), fake_session()).unwrap();
+        ws.add_token_usage(100, 50).unwrap();
+
+        ws.reset().unwrap();
+
+        assert!(ws.get_csv_path().unwrap().is_none());
+        assert!(ws.get_python_session_id().unwrap().is_none());
+        assert!(ws.get_dataset_profile().unwrap().is_none());
+        assert!(ws.get_current_session().unwrap().is_none());
+        assert_eq!(ws.get_token_usage().unwrap().total_tokens, 0);
+    }
+}

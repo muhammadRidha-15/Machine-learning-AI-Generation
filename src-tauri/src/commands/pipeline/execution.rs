@@ -2,12 +2,11 @@
 
 use tauri::{AppHandle, Emitter, State};
 use crate::state::AppState;
-use crate::models::{DatasetProfile, StepParameter, StepResult};
-use crate::ai::preprocessing::read_preprocessing_guide;
-use crate::ai::prompts::render_prompt;
+use crate::models::{DatasetProfile, StepResult};
+use crate::ai::parser::parse_code_response;
+use crate::ai::prompt_engine::{render_prompt, render_step_prompt};
 use crate::ai::router::TaskType;
-use crate::ai::skill::read_skill;
-use crate::utils::lock::LockExt;
+
 
 #[tauri::command]
 pub async fn cmd_run_step(
@@ -17,38 +16,26 @@ pub async fn cmd_run_step(
     state: State<'_, AppState>,
 ) -> Result<StepResult, String> {
     {
-        let db = state.db.lock_safe()?;
+        let db = state.db.lock().map_err(|e| e.to_string())?;
         db.update_step_status(&step_id, "running")
             .map_err(|e| format!("Gagal update step status running: {}", e))?;
     }
 
-    let profile = state.dataset_profile.lock_safe()?
-        .clone()
-        .ok_or("Belum ada dataset yang diload".to_string())?;
+    let profile = state.session.require_dataset_profile()?;
 
-    let csv_path = state.current_csv.lock_safe()?
-        .clone()
-        .ok_or("Belum ada CSV yang diload".to_string())?;
+    let csv_path = state.session.require_csv_path()?;
 
     let db_script = {
-        let db = state.db.lock_safe()?;
+        let db = state.db.lock().map_err(|e| e.to_string())?;
         db.get_step_script(&step_id).ok().flatten()
     };
 
     let (script, explanation, provider_used, step_params) = if db_script.as_ref().map(|s| !s.trim().is_empty()).unwrap_or(false) {
         (db_script.unwrap(), Some("Eksekusi script pilihan user.".to_string()), "user".to_string(), None)
     } else {
-        let skill_content = read_skill(&step_type);
-        let preprocessing_guide = read_preprocessing_guide(&step_type);
         let profile_json = serde_json::to_string_pretty(&profile)
             .unwrap_or_default();
-        let system_prompt = render_prompt(
-            "pipeline/run-step.system.md",
-            &[(
-                "skill_reference",
-                format!("{}\n\n---\n\n{}", skill_content, preprocessing_guide),
-            )],
-        )?;
+        let system_prompt = render_step_prompt("pipeline/run-step.system.md", &step_type, &[])?;
         let user_prompt = render_prompt(
             "pipeline/run-step.user.md",
             &[
@@ -58,41 +45,29 @@ pub async fn cmd_run_step(
             ],
         )?;
 
-        let router = state.ai_router.lock_safe()?.clone();
+        let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
 
         let ai_response = match router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt).await {
             Ok(res) => {
-                state.track_usage_and_emit(&app, res.prompt_tokens, res.completion_tokens);
+                state.session.track_usage_and_emit(&app, res.prompt_tokens, res.completion_tokens);
                 res
             },
             Err(e) => {
-                let db = state.db.lock_safe()?;
+                let db = state.db.lock().map_err(|e| e.to_string())?;
                 let _ = db.update_step_status(&step_id, "failed");
                 return Err(format!("AI error: {}", e));
             }
         };
 
-        let content = ai_response.content.trim();
-        let json_str = if let (Some(start), Some(end)) = (content.find('{'), content.rfind('}')) {
-            &content[start..=end]
-        } else {
-            content
-        };
-
-        let (code, exp, params) = if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(json_str) {
-            let code = parsed["code"].as_str().unwrap_or(content).to_string();
-            let exp = parsed["explanation"].as_str().map(|s| s.to_string());
-            let params: Option<Vec<StepParameter>> = parsed.get("parameters")
-                .and_then(|p| serde_json::from_value(p.clone()).ok());
-            (code, exp, params)
-        } else {
-            (content.to_string(), Some("Kode ditransformasikan sesuai kebutuhan step ini.".to_string()), None)
-        };
+        let parsed = parse_code_response(&ai_response.content);
+        let code = parsed.code;
+        let exp = parsed.explanation.or_else(|| Some("Kode ditransformasikan sesuai kebutuhan step ini.".to_string()));
+        let params = parsed.parameters;
         (code, exp, ai_response.provider, params)
     };
 
     {
-        let db = state.db.lock_safe()?;
+        let db = state.db.lock().map_err(|e| e.to_string())?;
         db.save_step_script(&step_id, &script)
             .map_err(|e| format!("Gagal simpan step script: {}", e))?;
 
@@ -107,7 +82,7 @@ pub async fn cmd_run_step(
         "parameters": step_params
     })).map_err(|e| e.to_string())?;
 
-    let session_id_opt = state.python_session_id.lock_safe()?.clone();
+    let session_id_opt = state.session.get_python_session_id()?;
 
     let exec_res = if let Some(ref sid) = session_id_opt {
         state.python_client.execute_in_session(sid, &script).await
@@ -118,7 +93,7 @@ pub async fn cmd_run_step(
     let exec_raw = match exec_res {
         Ok(raw) => raw,
         Err(e) => {
-            let db = state.db.lock_safe()?;
+            let db = state.db.lock().map_err(|e| e.to_string())?;
             let _ = db.update_step_status(&step_id, "failed");
             return Err(format!("Execution error: {}", e));
         }
@@ -131,7 +106,7 @@ pub async fn cmd_run_step(
     let execution_time_ms = exec_raw["execution_time_ms"].as_i64().unwrap_or(0);
 
     {
-        let db = state.db.lock_safe()?;
+        let db = state.db.lock().map_err(|e| e.to_string())?;
         let status = if success { "success" } else { "failed" };
         db.update_step_status(&step_id, status)
             .map_err(|e| format!("Gagal update step final status: {}", e))?;
@@ -144,12 +119,7 @@ pub async fn cmd_run_step(
         None
     };
 
-    if let Some(ref new_prof) = new_profile {
-        *state.dataset_profile.lock_safe()? = Some(new_prof.clone());
-        if let Some(ref out_csv) = output_csv_path {
-            *state.current_csv.lock_safe()? = Some(out_csv.clone());
-        }
-    }
+    state.session.update_after_step(new_profile.clone(), output_csv_path.clone())?;
 
     Ok(StepResult {
         success,

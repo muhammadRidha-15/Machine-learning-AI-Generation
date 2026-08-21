@@ -2,7 +2,6 @@
 
 use tauri::State;
 use crate::state::AppState;
-use crate::utils::lock::LockExt;
 
 #[tauri::command]
 pub async fn cmd_export_file(
@@ -27,7 +26,7 @@ pub async fn cmd_export_dataset_from_session(
     dest_path: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let session_id_opt = state.python_session_id.lock_safe()?.clone();
+    let session_id_opt = state.session.get_python_session_id()?;
     let sid = session_id_opt.ok_or_else(|| "Tidak ada sesi Python aktif".to_string())?;
 
     let temp_csv = state.python_client
@@ -46,7 +45,7 @@ pub async fn cmd_export_dataset_from_session(
 pub async fn cmd_end_python_session(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let session_id_opt = state.python_session_id.lock_safe()?.take();
+    let session_id_opt = state.session.take_python_session_id()?;
     if let Some(sid) = session_id_opt {
         let _ = state.python_client.end_session(&sid).await;
     }

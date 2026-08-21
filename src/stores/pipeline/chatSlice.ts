@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
 import type { ChatMessage, ChatResult, RegenerateResult, StepContext, StepStatus } from '../../types'
 import type { ChatSlice, PipelineStore } from './types'
@@ -31,7 +31,7 @@ export const createChatSlice: StateCreator<
         user_decision: s.user_decision ?? null,
         generated_script: s.generated_script ?? null,
       }))
-      const result = await invoke<ChatResult>('cmd_send_chat', {
+      const result = await tauriInvoke<ChatResult>('cmd_send_chat', {
         message,
         stepsContext,
         targetColumns,
@@ -67,7 +67,7 @@ export const createChatSlice: StateCreator<
 
   regenerateStep: async (stepId, stepType, technique, parameters) => {
     try {
-      const result = await invoke<RegenerateResult>('cmd_apply_chat_action', {
+      const result = await tauriInvoke<RegenerateResult>('cmd_apply_chat_action', {
         stepId, stepType, technique, parameters,
       })
       set((state) => ({

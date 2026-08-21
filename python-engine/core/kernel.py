@@ -9,6 +9,8 @@ from datetime import datetime
 from typing import Dict, Any, List, Optional
 import warnings
 
+from core.profiling import build_profile
+
 warnings.filterwarnings('ignore')
 
 
@@ -40,38 +42,6 @@ def read_csv_robust(csv_path: str) -> pd.DataFrame:
                 pass
 
     return df
-
-
-def suggest_target_columns(df: pd.DataFrame) -> list[str]:
-    candidates = []
-    target_keywords = ["target", "label", "class", "output", "y", "survived",
-                       "price", "result", "outcome", "churn", "fraud"]
-    cols_lower = {str(col).lower(): str(col) for col in df.columns}
-
-    for keyword in target_keywords:
-        for col_lower, col_orig in cols_lower.items():
-            if keyword in col_lower and col_orig not in candidates:
-                candidates.append(col_orig)
-
-    if not candidates and len(df.columns) > 0:
-        last_col = str(df.columns[-1])
-        candidates.append(last_col)
-
-    return candidates
-
-
-def detect_problem_type(df: pd.DataFrame) -> str | None:
-    target_candidates = suggest_target_columns(df)
-    if not target_candidates:
-        return None
-    target_col = target_candidates[0]
-    n_unique = len(df[target_col].unique())
-    n_rows = len(df)
-    if n_rows == 0:
-        return None
-    if n_unique <= 20 or (n_unique / n_rows) < 0.05:
-        return "classification"
-    return "regression"
 
 
 class PythonKernel:
@@ -186,43 +156,17 @@ class PythonKernel:
     def get_metadata(self) -> Optional[Dict[str, Any]]:
         """
         Extract DataFrame metadata without saving CSV.
-        
+
         Returns:
             Dataset profile dict with shape, dtypes, sample, etc.
             None if df is not available.
         """
         df = self.globals_dict.get('df')
-        
+
         if df is None or not isinstance(df, pd.DataFrame):
             return None
-        
-        # Calculate missing values
-        missing_dict = df.isnull().sum().to_dict()
-        missing_values = {str(k): int(v) for k, v in missing_dict.items()}
-        
-        total = len(df)
-        missing_ratio = {
-            str(k): round(float(v) / total, 4) if total > 0 else 0.0
-            for k, v in missing_dict.items()
-        }
-        
-        # Calculate unique counts
-        uniques = df.nunique().to_dict()
-        unique_counts = {str(k): int(v) for k, v in uniques.items()}
-        
-        return {
-            'shape': [int(df.shape[0]), int(df.shape[1])],
-            'columns': [str(c) for c in df.columns],
-            'dtypes': {str(k): str(v) for k, v in df.dtypes.to_dict().items()},
-            'missing_values': missing_values,
-            'missing_ratio': missing_ratio,
-            'numeric_cols': [str(c) for c in df.select_dtypes(include='number').columns],
-            'categorical_cols': [str(c) for c in df.select_dtypes(include='object').columns],
-            'unique_counts': unique_counts,
-            'sample': df.head(5).fillna('').astype(str).to_dict(orient='records'),
-            'problem_type': detect_problem_type(df),
-            'target_candidates': suggest_target_columns(df),
-        }
+
+        return build_profile(df)
     
     def export_csv(self, output_path: str) -> str:
         """

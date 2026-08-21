@@ -3,10 +3,10 @@
 use tauri::State;
 use crate::state::AppState;
 use crate::models::{ChatResult, StepContext};
-use crate::ai::prompts::render_prompt;
+use crate::ai::prompt_engine::render_prompt;
 use crate::ai::router::TaskType;
-use crate::utils::json::extract_json;
-use crate::utils::lock::LockExt;
+use crate::ai::parser::extract_json;
+
 
 #[tauri::command]
 pub async fn cmd_send_chat(
@@ -21,19 +21,16 @@ pub async fn cmd_send_chat(
         return Err("Pesan tidak boleh kosong".to_string());
     }
 
-    let dataset_info = {
-        let profile_guard = state.dataset_profile.lock_safe()?;
-        if let Some(ref prof) = *profile_guard {
-            format!(
-                "Dataset aktif: {} baris, {} kolom. Kolom: {:?}. Tipe masalah: {:?}.",
-                prof.shape.first().unwrap_or(&0),
-                prof.shape.get(1).unwrap_or(&0),
-                prof.columns,
-                prof.problem_type
-            )
-        } else {
-            "Belum ada dataset yang diupload.".to_string()
-        }
+    let dataset_info = if let Some(prof) = state.session.get_dataset_profile()? {
+        format!(
+            "Dataset aktif: {} baris, {} kolom. Kolom: {:?}. Tipe masalah: {:?}.",
+            prof.shape.first().unwrap_or(&0),
+            prof.shape.get(1).unwrap_or(&0),
+            prof.columns,
+            prof.problem_type
+        )
+    } else {
+        "Belum ada dataset yang diupload.".to_string()
     };
 
     let steps_str = steps_context.iter().enumerate().map(|(i, s)| {
@@ -66,14 +63,14 @@ pub async fn cmd_send_chat(
         &[("message", message)],
     )?;
 
-    let router = state.ai_router.lock_safe()?.clone();
+    let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
 
     let response = router
         .route(TaskType::ChatQA, &user_prompt, &system_prompt)
         .await
         .map_err(|e| format!("AI routing error: {}", e))?;
 
-    state.track_usage_and_emit(&app, response.prompt_tokens, response.completion_tokens);
+    state.session.track_usage_and_emit(&app, response.prompt_tokens, response.completion_tokens);
 
     let chat_result: ChatResult = extract_json(&response.content)?;
 
