@@ -3,7 +3,7 @@ import { save } from '@tauri-apps/plugin-dialog'
 import { tauriInvoke } from '../../../shared/utils/tauri'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { StepCard } from './step-card/StepCard'
-import { Play, Loader2, Edit3, Download } from 'lucide-react'
+import { LuPlay, LuLoaderCircle, LuPencil, LuDownload } from 'react-icons/lu'
 import { AlgorithmWarningModal } from './AlgorithmWarningModal'
 import { AddCustomStepButton } from './step-manipulation/AddCustomStepButton'
 import { CustomStepReviewModal } from './CustomStepReviewModal'
@@ -181,14 +181,14 @@ export function PipelinePanel() {
         >
           {isLoading || isValidatingAlgorithm ? (
             <>
-              <Loader2 size={20} className="animate-spin" />
+              <LuLoaderCircle size={20} className="animate-spin" />
               <span>
                 {isValidatingAlgorithm ? 'Memvalidasi Algoritma...' : 'Menyiapkan Pipeline...'}
               </span>
             </>
           ) : (
             <>
-              <Play size={20} />
+              <LuPlay size={20} />
               <span>Mulai Pipeline</span>
             </>
           )}
@@ -258,7 +258,7 @@ export function PipelinePanel() {
               onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
               onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-ground)')}
             >
-              <Download size={14} />
+              <LuDownload size={14} />
               <span>Download Kode (.py)</span>
             </button>
           )}
@@ -282,7 +282,7 @@ export function PipelinePanel() {
             onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
             onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-ground)')}
           >
-            <Edit3 size={14} />
+            <LuPencil size={14} />
             Full Edit Pipeline
           </button>
         </div>

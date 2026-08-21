@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, X, AlertCircle } from 'lucide-react'
+import { LuCheck, LuX, LuCircleAlert } from 'react-icons/lu'
 import { PythonEditor } from '../../../../components/PythonEditor'
 import { usePipelineStore } from '../../../../stores/pipeline'
 import type { PlannedStep } from '../../../../types'
@@ -114,7 +114,7 @@ export function FullEditorView({ plannedSteps, onClose }: FullEditorViewProps) {
               gap: '6px',
             }}
           >
-            <X size={15} />
+            <LuX size={15} />
             Batal
           </button>
           <button
@@ -136,7 +136,7 @@ export function FullEditorView({ plannedSteps, onClose }: FullEditorViewProps) {
               opacity: isSaving ? 0.7 : 1,
             }}
           >
-            <Check size={15} />
+            <LuCheck size={15} />
             {isSaving ? 'Menyimpan...' : 'Simpan & Kembali'}
           </button>
         </div>
@@ -156,7 +156,7 @@ export function FullEditorView({ plannedSteps, onClose }: FullEditorViewProps) {
             fontSize: '13px',
           }}
         >
-          <AlertCircle size={16} />
+          <LuCircleAlert size={16} />
           <span>{errorMessage}</span>
         </div>
       )}

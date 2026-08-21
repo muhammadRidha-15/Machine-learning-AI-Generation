@@ -1,4 +1,4 @@
-import { Check, X } from 'lucide-react'
+import { LuCheck, LuX } from 'react-icons/lu'
 import type { ChatProposal } from '../../../../types'
 
 interface ChatProposalCardProps {
@@ -41,7 +41,7 @@ export function ChatProposalCard({ proposal, onApprove, onDismiss }: ChatProposa
             gap: '4px',
           }}
         >
-          <Check size={14} />
+          <LuCheck size={14} />
           Lanjutkan
         </button>
         <button
@@ -60,7 +60,7 @@ export function ChatProposalCard({ proposal, onApprove, onDismiss }: ChatProposa
             gap: '4px',
           }}
         >
-          <X size={14} />
+          <LuX size={14} />
           Batal
         </button>
       </div>

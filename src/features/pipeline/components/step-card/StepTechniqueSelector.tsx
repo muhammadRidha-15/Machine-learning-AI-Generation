@@ -1,4 +1,4 @@
-import { Check, X, Sparkles } from 'lucide-react'
+import { LuCheck, LuX, LuSparkles } from 'react-icons/lu'
 import { cleanTechniqueName } from './formatters'
 
 interface StepTechniqueSelectorProps {
@@ -92,7 +92,7 @@ export function StepTechniqueSelector({
             alignItems: 'center',
             gap: '4px',
           }}>
-            <Sparkles size={12} /> Rekomendasi AI
+            <LuSparkles size={12} /> Rekomendasi AI
           </span>
         )}
 
@@ -163,8 +163,8 @@ export function StepTechniqueSelector({
                 gap: '4px',
               }}
             >
-              <Check size={14} />
-              {isRegenerating ? 'Memproses...' : 'Lanjutkan'}
+              <LuCheck size={14} />
+              {isRegenerating ? 'Meregenerasi...' : 'Ya, Ganti Teknik'}
             </button>
             <button
               onClick={onCancelChange}
@@ -184,7 +184,7 @@ export function StepTechniqueSelector({
                 gap: '4px',
               }}
             >
-              <X size={14} />
+              <LuX size={14} />
               Batal
             </button>
           </div>

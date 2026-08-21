@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Sparkles, CheckCircle2, AlertCircle, X, Code2, Play } from 'lucide-react'
+import { LuSparkles, LuCircleCheck, LuCircleAlert, LuX, LuCode, LuPlay } from 'react-icons/lu'
 import { usePipelineStore } from '../../../stores/pipeline'
 
 export function CustomStepReviewModal() {
@@ -69,7 +69,7 @@ export function CustomStepReviewModal() {
               color: 'var(--color-primary, #3b82f6)',
               display: 'flex',
             }}>
-              <Sparkles size={20} />
+              <LuSparkles size={20} />
             </div>
             <div>
               <h3 style={{
@@ -103,7 +103,7 @@ export function CustomStepReviewModal() {
               display: 'flex',
             }}
           >
-            <X size={18} />
+            <LuX size={18} />
           </button>
         </div>
 
@@ -126,9 +126,9 @@ export function CustomStepReviewModal() {
             alignItems: 'flex-start',
           }}>
             {has_recommendation ? (
-              <AlertCircle size={18} style={{ color: '#3b82f6', flexShrink: 0, marginTop: '2px' }} />
+              <LuCircleAlert size={18} style={{ color: '#3b82f6', flexShrink: 0, marginTop: '2px' }} />
             ) : (
-              <CheckCircle2 size={18} style={{ color: '#22c55e', flexShrink: 0, marginTop: '2px' }} />
+              <LuCircleCheck size={18} style={{ color: '#22c55e', flexShrink: 0, marginTop: '2px' }} />
             )}
             <div style={{ fontSize: '13px', lineHeight: '1.5', color: 'var(--color-text-primary)' }}>
               <strong>{has_recommendation ? 'Rekomendasi Optimasi AI:' : 'Kode Sesuai Standar:'}</strong>
@@ -163,7 +163,7 @@ export function CustomStepReviewModal() {
                     alignItems: 'center',
                     gap: '8px',
                   }}>
-                    <CheckCircle2 size={14} style={{ color: '#22c55e', flexShrink: 0 }} />
+                    <LuCircleCheck size={14} style={{ color: '#22c55e', flexShrink: 0 }} />
                     <span>{item}</span>
                   </li>
                 ))}
@@ -196,7 +196,7 @@ export function CustomStepReviewModal() {
                   cursor: 'pointer',
                 }}
               >
-                <Sparkles size={14} />
+                <LuSparkles size={14} />
                 Kode Rekomendasi AI
               </button>
               <button
@@ -210,12 +210,12 @@ export function CustomStepReviewModal() {
                   padding: '6px 12px',
                   borderRadius: '6px',
                   border: 'none',
-                  backgroundColor: activeTab === 'original' ? 'var(--color-surface-hover, rgba(255,255,255,0.1))' : 'transparent',
-                  color: activeTab === 'original' ? 'var(--color-text-primary)' : 'var(--color-text-muted)',
+                  backgroundColor: activeTab === 'original' ? 'var(--color-primary, #3b82f6)' : 'transparent',
+                  color: activeTab === 'original' ? '#ffffff' : 'var(--color-text-muted)',
                   cursor: 'pointer',
                 }}
               >
-                <Code2 size={14} />
+                <LuCode size={14} />
                 Kode Original
               </button>
             </div>
@@ -280,7 +280,7 @@ export function CustomStepReviewModal() {
               gap: '6px',
             }}
           >
-            <Code2 size={14} />
+            <LuCode size={14} />
             Tolak (Kode Original)
           </button>
           <button
@@ -300,7 +300,7 @@ export function CustomStepReviewModal() {
               gap: '6px',
             }}
           >
-            <Play size={14} />
+            <LuPlay size={14} />
             {has_recommendation ? 'Setuju & Jalankan' : 'Jalankan Step'}
           </button>
         </div>

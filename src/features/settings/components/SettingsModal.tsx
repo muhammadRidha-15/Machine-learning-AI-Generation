@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { tauriInvoke } from '../../../shared/utils/tauri'
-import { Settings, X, Check, AlertCircle, RefreshCw } from 'lucide-react'
+import { LuSettings, LuX, LuCheck, LuCircleAlert, LuRefreshCw } from 'react-icons/lu'
 
 interface SettingsModalProps {
   isOpen: boolean
@@ -142,7 +142,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Settings size={20} color="var(--color-primary)" />
+            <LuSettings size={20} color="var(--color-primary)" />
             <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
               Pengaturan 9Router AI
             </h2>
@@ -161,7 +161,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
               alignItems: 'center',
             }}
           >
-            <X size={20} />
+            <LuX size={20} />
           </button>
         </div>
 
@@ -260,7 +260,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
                   gap: '4px',
                 }}
               >
-                <RefreshCw size={14} className={fetchingModels ? 'animate-spin' : ''} />
+                <LuRefreshCw size={14} className={fetchingModels ? 'animate-spin' : ''} />
                 {fetchingModels ? 'Loading...' : 'Refresh List'}
               </button>
             </div>
@@ -325,7 +325,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
                 gap: '6px',
               }}
             >
-              <AlertCircle size={16} />
+              <LuCircleAlert size={16} />
               {errorMsg}
             </div>
           )}
@@ -344,7 +344,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
               gap: '6px',
             }}
             >
-              <Check size={16} />
+              <LuCheck size={16} />
               Terhubung ke 9Router!
             </div>
           )}

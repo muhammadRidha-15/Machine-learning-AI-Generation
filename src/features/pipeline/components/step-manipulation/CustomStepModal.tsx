@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { X, Sparkles } from 'lucide-react'
+import { LuX, LuSparkles } from 'react-icons/lu'
 import { usePipelineStore } from '../../../../stores/pipeline'
 
 interface CustomStepModalProps {
@@ -67,7 +67,7 @@ export function CustomStepModal({ onClose }: CustomStepModalProps) {
               display: 'flex',
             }}
           >
-            <X size={18} />
+            <LuX size={18} />
           </button>
         </div>
 
@@ -143,7 +143,7 @@ export function CustomStepModal({ onClose }: CustomStepModalProps) {
                 color: 'var(--color-primary)',
                 marginBottom: '6px',
               }}>
-                <Sparkles size={14} /> Instruksi untuk AI
+                <LuSparkles size={14} /> Instruksi untuk AI
               </label>
               <textarea
                 value={prompt}

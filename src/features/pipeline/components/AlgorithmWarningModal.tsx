@@ -1,5 +1,5 @@
 import { usePipelineStore } from '../../../stores/pipeline'
-import { AlertTriangle, ArrowRight, X } from 'lucide-react'
+import { LuTriangleAlert, LuArrowRight, LuX } from 'react-icons/lu'
 
 interface AlgorithmWarningModalProps {
   isOpen: boolean
@@ -58,7 +58,7 @@ export function AlgorithmWarningModal({ isOpen, onClose, onSwitchToRecommended, 
             justifyContent: 'center',
             flexShrink: 0,
           }}>
-            <AlertTriangle size={20} color="#f59e0b" />
+            <LuTriangleAlert size={20} color="#f59e0b" />
           </div>
           <div style={{ flex: 1 }}>
             <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
@@ -79,7 +79,7 @@ export function AlgorithmWarningModal({ isOpen, onClose, onSwitchToRecommended, 
               borderRadius: '6px',
             }}
           >
-            <X size={18} />
+            <LuX size={18} />
           </button>
         </div>
 
@@ -115,7 +115,7 @@ export function AlgorithmWarningModal({ isOpen, onClose, onSwitchToRecommended, 
               <p style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: '#ef4444' }}>{algorithm || '?'}</p>
             </div>
 
-            <ArrowRight size={16} color="var(--color-text-secondary)" style={{ flexShrink: 0 }} />
+            <LuArrowRight size={16} color="var(--color-text-secondary)" style={{ flexShrink: 0 }} />
 
             {/* AI Recommendation */}
             <div style={{

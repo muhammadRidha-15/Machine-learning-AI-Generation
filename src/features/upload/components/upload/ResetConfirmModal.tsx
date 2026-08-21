@@ -1,4 +1,4 @@
-import { AlertTriangle } from 'lucide-react'
+import { LuTriangleAlert } from 'react-icons/lu'
 
 interface ResetConfirmModalProps {
   open: boolean
@@ -47,7 +47,7 @@ export function ResetConfirmModal({
             justifyContent: 'center',
             flexShrink: 0,
           }}>
-            <AlertTriangle size={20} color="var(--color-error)" />
+            <LuTriangleAlert size={20} color="var(--color-error)" />
           </div>
           <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
             Mulai Ulang dari Awal?

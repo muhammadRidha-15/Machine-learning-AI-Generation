@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { Upload, FileSpreadsheet, Loader2, AlertCircle } from 'lucide-react'
+import { LuUpload, LuFileSpreadsheet, LuLoaderCircle, LuCircleAlert } from 'react-icons/lu'
 
 interface UploadDropzoneProps {
   isLoading: boolean
@@ -145,7 +145,7 @@ export function UploadDropzone({
       >
         {isLoading ? (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-            <Loader2 size={32} className="animate-spin" style={{ color: 'var(--color-primary)' }} />
+            <LuLoaderCircle size={32} className="animate-spin" style={{ color: 'var(--color-primary)' }} />
             <span style={{ fontSize: '14px', fontWeight: 500, color: 'var(--color-text-primary)' }}>
               Memproses & Profiling CSV...
             </span>
@@ -164,9 +164,9 @@ export function UploadDropzone({
               }}
             >
               {dragging ? (
-                <FileSpreadsheet size={24} style={{ color: 'var(--color-primary)' }} />
+                <LuFileSpreadsheet size={24} style={{ color: 'var(--color-primary)' }} />
               ) : (
-                <Upload size={24} style={{ color: 'var(--color-primary)' }} />
+                <LuUpload size={24} style={{ color: 'var(--color-primary)' }} />
               )}
             </div>
             <div>
@@ -201,7 +201,7 @@ export function UploadDropzone({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <AlertCircle size={16} />
+            <LuCircleAlert size={16} />
             <span>{error}</span>
           </div>
           <button

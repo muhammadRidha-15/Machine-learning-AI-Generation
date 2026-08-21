@@ -6,7 +6,7 @@ import { python } from '@codemirror/lang-python'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { autocompletion, acceptCompletion } from '@codemirror/autocomplete'
 import { indentWithTab } from '@codemirror/commands'
-import { Copy, Check } from 'lucide-react'
+import { LuCopy, LuCheck } from 'react-icons/lu'
 import './PythonEditor.css'
 
 export interface PythonEditorProps {
@@ -121,12 +121,12 @@ export function PythonEditor({ code, isEditing, onChange }: PythonEditorProps) {
         >
           {copied ? (
             <>
-              <Check size={13} color="#98c379" />
+              <LuCheck size={13} color="#98c379" />
               <span style={{ color: '#98c379' }}>Copied</span>
             </>
           ) : (
             <>
-              <Copy size={13} />
+              <LuCopy size={13} />
               <span>Copy</span>
             </>
           )}

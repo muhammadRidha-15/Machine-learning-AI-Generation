@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism'
-import { Copy, Check } from 'lucide-react'
+import { LuCopy, LuCheck } from 'react-icons/lu'
 
 interface CodeBlockProps {
   code: string
@@ -69,12 +69,12 @@ export function CodeBlock({
         >
           {copied ? (
             <>
-              <Check size={14} />
+              <LuCheck size={14} />
               <span>Copied!</span>
             </>
           ) : (
             <>
-              <Copy size={14} />
+              <LuCopy size={14} />
               <span>Copy</span>
             </>
           )}

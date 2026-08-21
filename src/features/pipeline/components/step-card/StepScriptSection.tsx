@@ -1,4 +1,4 @@
-import { FileCode, Edit3, Play, ChevronDown, ChevronUp, Check, X } from 'lucide-react'
+import { LuFileCode, LuPencil, LuPlay, LuChevronDown, LuChevronUp, LuCheck, LuX } from 'react-icons/lu'
 import { PythonEditor } from '../../../../components/PythonEditor'
 import { stripTryExceptWrapper } from './formatters'
 
@@ -64,7 +64,7 @@ export function StepScriptSection({
               gap: '6px',
             }}
           >
-            <FileCode size={16} />
+            <LuFileCode size={16} />
             Generated Script
           </span>
 
@@ -83,7 +83,7 @@ export function StepScriptSection({
                 gap: '4px',
               }}
             >
-              <Edit3 size={11} />
+              <LuPencil size={11} />
               {isSingleEditing ? 'Edit Mode' : 'Full Edit'}
             </span>
           )}
@@ -111,7 +111,7 @@ export function StepScriptSection({
                   gap: '4px',
                 }}
               >
-                <X size={14} />
+                <LuX size={14} />
                 Batal
               </button>
               <button
@@ -131,7 +131,7 @@ export function StepScriptSection({
                   fontWeight: 500,
                 }}
               >
-                <Check size={14} />
+                <LuCheck size={14} />
                 Simpan
               </button>
             </>
@@ -162,7 +162,7 @@ export function StepScriptSection({
                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
-                <Edit3 size={14} />
+                <LuPencil size={14} />
                 Edit
               </button>
 
@@ -186,13 +186,13 @@ export function StepScriptSection({
                   onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.9')}
                   onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
                 >
-                  <Play size={14} />
+                  <LuPlay size={14} />
                   Run
                 </button>
               )}
 
               <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)' }}>
-                {scriptVisible ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                {scriptVisible ? <LuChevronUp size={16} /> : <LuChevronDown size={16} />}
               </span>
             </>
           )}

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Trash2 } from 'lucide-react'
+import { LuTrash2 } from 'react-icons/lu'
 import { usePipelineStore } from '../../../../stores/pipeline'
 
 interface DeleteStepButtonProps {
@@ -48,7 +48,7 @@ export function DeleteStepButton({ stepId, status }: DeleteStepButtonProps) {
           e.currentTarget.style.opacity = '0.7'
         }}
       >
-        <Trash2 size={16} />
+        <LuTrash2 size={16} />
       </button>
 
       {showConfirm && (

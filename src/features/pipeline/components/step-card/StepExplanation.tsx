@@ -1,4 +1,4 @@
-import { Sparkles, ChevronDown, ChevronUp } from 'lucide-react'
+import { LuSparkles, LuChevronDown, LuChevronUp } from 'react-icons/lu'
 
 interface StepExplanationProps {
   explanationText: string | null
@@ -37,11 +37,11 @@ export function StepExplanation({
           alignItems: 'center',
           gap: '6px',
         }}>
-          <Sparkles size={16} />
+          <LuSparkles size={16} />
           Penjelasan AI & Detail Olah Data
         </span>
         <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)' }}>
-          {visible ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          {visible ? <LuChevronUp size={16} /> : <LuChevronDown size={16} />}
         </span>
       </div>
       {visible && (

@@ -1,5 +1,5 @@
 import { usePipelineStore } from '../../../stores/pipeline'
-import { Bot, Settings2, Sparkles, CheckCircle2 } from 'lucide-react'
+import { LuBot, LuSettings2, LuSparkles, LuCircleCheck } from 'react-icons/lu'
 import { getAlgorithmsByCategory } from '../../../types/algorithms'
 
 export function PlanModeSelector() {
@@ -107,7 +107,7 @@ export function PlanModeSelector() {
                 whiteSpace: 'nowrap'
               }}
             >
-              <Sparkles size={16} /> Otomatis AI
+              <LuSparkles size={16} /> Otomatis AI
             </button>
             <button
               onClick={() => setPlanMode('manual')}
@@ -126,7 +126,7 @@ export function PlanModeSelector() {
                 whiteSpace: 'nowrap'
               }}
             >
-              <Settings2 size={16} /> Pilih Manual
+              <LuSettings2 size={16} /> Pilih Manual
             </button>
           </div>
         )}
@@ -144,7 +144,7 @@ export function PlanModeSelector() {
           alignItems: 'center',
           gap: '12px'
         }}>
-          <Bot size={20} color="var(--color-text-secondary)" style={{ flexShrink: 0 }} />
+          <LuBot size={20} color="var(--color-text-secondary)" style={{ flexShrink: 0 }} />
           <div style={{ flex: 1 }}>
             <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
               Masukkan tujuan analisis / prediksi di atas terlebih dahulu agar AI dapat merekomendasikan algoritma paling sesuai.
@@ -163,7 +163,7 @@ export function PlanModeSelector() {
           display: 'flex',
           gap: '12px'
         }}>
-          <Bot size={24} color="var(--color-primary)" style={{ marginTop: '2px', flexShrink: 0 }} />
+          <LuBot size={24} color="var(--color-primary)" style={{ marginTop: '2px', flexShrink: 0 }} />
           <div style={{ flex: 1 }}>
             {recommendation ? (
               <>
@@ -183,7 +183,7 @@ export function PlanModeSelector() {
                     gap: '4px',
                     whiteSpace: 'nowrap'
                   }}>
-                    <CheckCircle2 size={12} /> Confidence {recommendation.confidence}
+                    <LuCircleCheck size={12} /> Confidence {recommendation.confidence}
                   </span>
                 </div>
                 <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-text-secondary)', lineHeight: 1.5, wordBreak: 'break-word' }}>

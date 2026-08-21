@@ -1,4 +1,4 @@
-import { Loader2, Sparkles } from 'lucide-react'
+import { LuLoaderCircle, LuSparkles } from 'react-icons/lu'
 
 interface StepCardSkeletonProps {
   stepName: string
@@ -29,7 +29,7 @@ export function StepCardSkeleton({ stepName, techniqueName }: StepCardSkeletonPr
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <Loader2 size={18} className="animate-spin" style={{ color: 'var(--color-primary)' }} />
+          <LuLoaderCircle size={18} className="animate-spin" style={{ color: 'var(--color-primary)' }} />
           <div>
             <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
               {stepName}
@@ -55,7 +55,7 @@ export function StepCardSkeleton({ stepName, techniqueName }: StepCardSkeletonPr
               gap: '4px',
             }}
           >
-            <Sparkles size={13} /> {techniqueName}
+            <LuSparkles size={13} /> {techniqueName}
           </span>
         )}
       </div>

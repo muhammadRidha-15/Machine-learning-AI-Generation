@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Info, Settings, RefreshCw, Check } from 'lucide-react'
+import { LuInfo, LuSettings, LuRefreshCw, LuCheck } from 'react-icons/lu'
 import type { StepParameter } from '../../../../types'
 
 interface StepParameterPanelProps {
@@ -60,7 +60,7 @@ export function StepParameterPanel({
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Settings size={14} style={{ color: 'var(--color-primary)' }} />
+          <LuSettings size={14} style={{ color: 'var(--color-primary)' }} />
           <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
             Parameter Konfigurasi Step
           </span>
@@ -91,11 +91,11 @@ export function StepParameterPanel({
           >
             {isSubmitting ? (
               <>
-                <RefreshCw size={12} className="animate-spin" /> Menerapkan...
+                <LuRefreshCw size={12} className="animate-spin" /> Menerapkan...
               </>
             ) : (
               <>
-                <Check size={12} /> Terapkan Perubahan
+                <LuCheck size={12} /> Terapkan Perubahan
               </>
             )}
           </button>
@@ -150,7 +150,7 @@ export function StepParameterPanel({
                   }}
                   title="Penjelasan Parameter"
                 >
-                  <Info size={13} />
+                  <LuInfo size={13} />
                 </button>
               </div>
 

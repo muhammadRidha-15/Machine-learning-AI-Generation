@@ -1,4 +1,4 @@
-import { Table, ChevronDown, ChevronUp } from 'lucide-react'
+import { LuTable, LuChevronDown, LuChevronUp } from 'react-icons/lu'
 
 interface StepDataPreviewProps {
   sampleData: Record<string, unknown>[]
@@ -29,7 +29,7 @@ export function StepDataPreview({
         onClick={onToggle}
       >
         <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <Table size={16} />
+          <LuTable size={16} />
           Preview Data (5 baris)
           {!visible && (
             <span style={{
@@ -45,7 +45,7 @@ export function StepDataPreview({
           )}
         </span>
         <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)' }}>
-          {visible ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          {visible ? <LuChevronUp size={16} /> : <LuChevronDown size={16} />}
         </span>
       </div>
 

@@ -1,4 +1,4 @@
-import { Download, Play, ChevronRight, Loader2, X, Check } from 'lucide-react'
+import { LuDownload, LuPlay, LuChevronRight, LuLoaderCircle, LuX, LuCheck } from 'react-icons/lu'
 import type { StepResult } from '../../../../types'
 
 interface StepActionBarProps {
@@ -64,7 +64,7 @@ export function StepActionBar({
               transition: 'all 150ms ease-out',
             }}
           >
-            <Download size={14} />
+            <LuDownload size={14} />
             <span>Download Dataset (.csv)</span>
           </button>
         )}
@@ -93,8 +93,8 @@ export function StepActionBar({
               transition: 'all 150ms ease-out',
             }}
           >
-            <Play size={14} />
-            <ChevronRight size={14} />
+            <LuPlay size={14} />
+            <LuChevronRight size={14} />
             <span>Re-run & Cascade</span>
           </button>
         )}
@@ -129,12 +129,12 @@ export function StepActionBar({
           >
             {running ? (
               <>
-                <Loader2 size={14} className="animate-spin" style={{ display: 'inline-block', animation: 'spin 1s linear infinite' }} />
+                <LuLoaderCircle size={14} className="animate-spin" style={{ display: 'inline-block', animation: 'spin 1s linear infinite' }} />
                 <span>Berjalan...</span>
               </>
             ) : (
               <>
-                <Play size={14} />
+                <LuPlay size={14} />
                 <span>Jalankan Step</span>
               </>
             )}
@@ -163,7 +163,7 @@ export function StepActionBar({
                 flexShrink: 0,
               }}
             >
-              <X size={14} />
+              <LuX size={14} />
               <span>Skip</span>
             </button>
             <button
@@ -187,7 +187,7 @@ export function StepActionBar({
                 flexShrink: 0,
               }}
             >
-              <Check size={14} />
+              <LuCheck size={14} />
               <span>Lanjutkan</span>
             </button>
           </>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { LuPlus } from 'react-icons/lu'
 import { CustomStepModal } from './CustomStepModal'
 
 export function AddCustomStepButton() {
@@ -36,7 +36,7 @@ export function AddCustomStepButton() {
           e.currentTarget.style.color = 'var(--color-text-secondary)'
         }}
       >
-        <Plus size={16} />
+        <LuPlus size={16} />
         <span>Tambah Step Kustom</span>
       </button>
 
