@@ -15,6 +15,7 @@ pub fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::pipeline::decisions::cmd_skip_step,
         crate::commands::pipeline::algorithm::cmd_recommend_algorithm,
         crate::commands::pipeline::algorithm::cmd_validate_algorithm,
+        crate::commands::pipeline::algorithm::cmd_get_dataset_algorithms,
         crate::commands::pipeline::step_mutation::cmd_insert_step,
         crate::commands::pipeline::step_mutation::cmd_delete_step,
         crate::commands::pipeline::step_mutation::cmd_generate_custom_step_script,

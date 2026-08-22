@@ -121,6 +121,13 @@ export interface RecommendedAlgorithm {
   explanation: string
 }
 
+export interface DatasetAlgorithmCandidate {
+  name: string
+  confidence: number
+  explanation: string
+  is_recommended: boolean
+}
+
 // ─── Session ──────────────────────────────────────────────────────────────
 
 export interface Session {

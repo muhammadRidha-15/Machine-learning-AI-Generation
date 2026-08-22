@@ -11,9 +11,26 @@ type Side = 'left' | 'right'
 export function useResizablePanel() {
   const [leftW, setLeftW] = useState<number | null>(null)
   const [rightW, setRightW] = useState<number | null>(null)
+  const [showLeft, setShowLeft] = useState(true)
+  const [showRight, setShowRight] = useState(true)
   const dragging = useRef<Side | null>(null)
   const dragStart = useRef({ x: 0, width: 0 })
   const containerRef = useRef<HTMLDivElement>(null)
+
+  const resetPanels = useCallback(() => {
+    setLeftW(null)
+    setRightW(null)
+    setShowLeft(true)
+    setShowRight(true)
+  }, [])
+
+  const toggleLeftPanel = useCallback(() => {
+    setShowLeft(prev => !prev)
+  }, [])
+
+  const toggleRightPanel = useCallback(() => {
+    setShowRight(prev => !prev)
+  }, [])
 
   const onDividerMouseDown = useCallback(
     (side: Side) => (e: React.MouseEvent) => {
@@ -73,8 +90,13 @@ export function useResizablePanel() {
   return {
     leftW,
     rightW,
+    showLeft,
+    showRight,
     isDragging: dragging.current !== null,
     containerRef,
     onDividerMouseDown,
+    resetPanels,
+    toggleLeftPanel,
+    toggleRightPanel,
   }
 }

@@ -1,6 +1,6 @@
 import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
-import type { RecommendedAlgorithm } from '../../types'
+import type { DatasetAlgorithmCandidate, RecommendedAlgorithm } from '../../types'
 import type { AlgorithmSlice, PipelineStore } from './types'
 
 export const createAlgorithmSlice: StateCreator<
@@ -12,12 +12,25 @@ export const createAlgorithmSlice: StateCreator<
   algorithm: null,
   planMode: 'not_selected',
   algorithmRecommendation: null,
+  datasetAlgorithmCandidates: [],
   algorithmValidationResult: null,
   isValidatingAlgorithm: false,
   isRecommendingAlgorithm: false,
   userOverrodeWarning: false,
+  isAlgorithmLocked: false,
   setPlanMode: (mode) => set({ planMode: mode }),
   setSelectedAlgorithm: (algo) => set({ algorithm: algo }),
+  lockAlgorithm: () => set({ isAlgorithmLocked: true }),
+  unlockAlgorithm: () => set({ isAlgorithmLocked: false }),
+
+  fetchDatasetAlgorithms: async () => {
+    try {
+      const candidates = await tauriInvoke<DatasetAlgorithmCandidate[]>('cmd_get_dataset_algorithms')
+      set({ datasetAlgorithmCandidates: candidates })
+    } catch (e) {
+      console.warn('Failed to fetch dataset algorithm candidates:', e)
+    }
+  },
 
   recommendAlgorithm: async () => {
     const { objective, targetColumn, datasetProfile, goalMode } = get()

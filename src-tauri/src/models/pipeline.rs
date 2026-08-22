@@ -72,6 +72,14 @@ pub struct RecommendedAlgorithm {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DatasetAlgorithmCandidate {
+    pub name: String,
+    pub confidence: u32,
+    pub explanation: String,
+    pub is_recommended: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CustomStepAnalysisResult {
     pub has_recommendation: bool,
     pub detected_technique: String,

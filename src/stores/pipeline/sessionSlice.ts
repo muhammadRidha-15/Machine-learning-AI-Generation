@@ -104,6 +104,7 @@ export const createSessionSlice: StateCreator<
       algorithmValidationResult: null,
       isRecommendingAlgorithm: false,
       userOverrodeWarning: false,
+      isAlgorithmLocked: false,
       steps: [],
       plannedSteps: [],
       activeStepId: null,

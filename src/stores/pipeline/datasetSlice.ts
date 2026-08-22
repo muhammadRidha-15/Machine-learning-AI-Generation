@@ -39,15 +39,18 @@ export const createDatasetSlice: StateCreator<
         algorithm: null,
         planMode: 'not_selected',
         algorithmRecommendation: null,
+        datasetAlgorithmCandidates: [],
         algorithmValidationResult: null,
         isRecommendingAlgorithm: false,
         userOverrodeWarning: false,
+        isAlgorithmLocked: false,
         plannedSteps: [],
         steps: [],
         activeStepId: null,
         chatHistory: [],
         pendingProposal: null,
       })
+      void get().fetchDatasetAlgorithms()
     } catch (e) {
       set({ error: String(e) })
     } finally {
@@ -67,7 +70,8 @@ export const createDatasetSlice: StateCreator<
         objectiveExplanation: result.explanation,
         planMode: 'auto',
       })
-      get().recommendAlgorithm()
+      void get().fetchDatasetAlgorithms()
+      void get().recommendAlgorithm()
     } catch (e) {
       set({ error: String(e) })
     } finally {

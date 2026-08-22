@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react'
+import { IoBulbSharp } from 'react-icons/io5'
+import { open } from '@tauri-apps/plugin-dialog'
 import { usePipelineStore } from './stores/pipeline'
 import { CSVUploader } from './features/upload/components/CSVUploader'
 import { DatasetProfile } from './shared/components/DatasetProfile'
@@ -7,6 +9,7 @@ import { ChatPanel } from './features/chat/components/ChatPanel'
 import { SettingsModal } from './features/settings/components/SettingsModal'
 import { useAIStatus, useResizablePanel, useTokenUsage } from './shared/hooks'
 import { TokenBadge } from './shared/components/TokenBadge'
+import { MenuBar } from './shared/components/MenuBar'
 import { LABEL_STYLE, AI_STATUS_LABELS } from './shared/constants'
 import { appStyles } from './App.styles'
 import { PlanModeSelector } from './features/pipeline/components/PlanModeSelector'
@@ -19,9 +22,27 @@ export default function App() {
   const objectiveExplanation = usePipelineStore((s) => s.objectiveExplanation)
   const isInterpretingObjective = usePipelineStore((s) => s.isInterpretingObjective)
   const interpretObjective = usePipelineStore((s) => s.interpretObjective)
+  const resetPipeline = usePipelineStore((s) => s.resetPipeline)
+  const uploadCSV = usePipelineStore((s) => s.uploadCSV)
 
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [objectiveInput, setObjectiveInput] = useState('')
+  const [showTokenBadge, setShowTokenBadge] = useState(true)
+
+  const handleNewFile = async () => {
+    try {
+      const selected = await open({
+        filters: [{ name: 'CSV File', extensions: ['csv'] }],
+        multiple: false,
+      })
+      if (selected && typeof selected === 'string') {
+        await resetPipeline()
+        await uploadCSV(selected)
+      }
+    } catch (err) {
+      console.error('Error selecting file:', err)
+    }
+  }
 
   // Disable accidental reload via Ctrl+R / F5 / Cmd+R to prevent white screen data loss
   useEffect(() => {
@@ -39,7 +60,18 @@ export default function App() {
 
   // Custom hooks
   const { status: aiStatus, reconnect: handleReconnect, refresh: initConnectionStatus } = useAIStatus()
-  const { leftW, rightW, isDragging, containerRef, onDividerMouseDown } = useResizablePanel()
+  const {
+    leftW,
+    rightW,
+    showLeft,
+    showRight,
+    isDragging,
+    containerRef,
+    onDividerMouseDown,
+    resetPanels,
+    toggleLeftPanel,
+    toggleRightPanel,
+  } = useResizablePanel()
   const { tokenUsage, resetUsage } = useTokenUsage()
 
   const statusLabel = AI_STATUS_LABELS[aiStatus]
@@ -49,23 +81,38 @@ export default function App() {
 
       {/* ── HEADER ── */}
       <header style={appStyles.header}>
-        {/* Left — logo */}
-        <div style={appStyles.logo.container}>
-          <div style={appStyles.logo.icon}>
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <rect x="1" y="3" width="12" height="2" rx="1" fill="white" opacity="0.9"/>
-              <rect x="1" y="6.5" width="9" height="2" rx="1" fill="white" opacity="0.7"/>
-              <rect x="1" y="10" width="6" height="2" rx="1" fill="white" opacity="0.5"/>
-            </svg>
+        {/* Left — Logo & MenuBar */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div style={appStyles.logo.container}>
+            <div style={appStyles.logo.icon}>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                <rect x="1" y="3" width="12" height="2" rx="1" fill="white" opacity="0.9"/>
+                <rect x="1" y="6.5" width="9" height="2" rx="1" fill="white" opacity="0.7"/>
+                <rect x="1" y="10" width="6" height="2" rx="1" fill="white" opacity="0.5"/>
+              </svg>
+            </div>
           </div>
-          <span style={appStyles.logo.title}>MLFlow Studio</span>
-          <span style={appStyles.logo.badge}>M1</span>
+
+          <div style={{ height: '16px', width: '1px', backgroundColor: 'var(--color-border)' }} />
+
+          <MenuBar
+            onOpenSettings={() => setSettingsOpen(true)}
+            onNewFile={handleNewFile}
+            onResetWorkspace={resetPipeline}
+            onToggleLeftPanel={toggleLeftPanel}
+            onToggleRightPanel={toggleRightPanel}
+            onResetPanels={resetPanels}
+            onToggleTokenBadge={() => setShowTokenBadge((v) => !v)}
+            isLeftPanelVisible={showLeft}
+            isRightPanelVisible={showRight}
+            isTokenBadgeVisible={showTokenBadge}
+          />
         </div>
 
-        {/* Right — status + settings */}
+        {/* Right — status */}
         <div style={appStyles.logo.container}>
           {/* Token Usage Badge */}
-          <TokenBadge usage={tokenUsage} onReset={resetUsage} />
+          {showTokenBadge && <TokenBadge usage={tokenUsage} onReset={resetUsage} />}
 
           {/* Status / Reconnect button */}
           <button
@@ -78,38 +125,6 @@ export default function App() {
             <span style={appStyles.statusLabel(aiStatus)}>
               {statusLabel}
             </span>
-          </button>
-
-          {/* Settings gear */}
-          <button
-            onClick={() => setSettingsOpen(true)}
-            title="Pengaturan"
-            style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: '8px',
-              border: '1px solid var(--color-border)',
-              backgroundColor: 'var(--color-ground)',
-              color: 'var(--color-text-secondary)',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transition: 'all 150ms ease-out',
-            }}
-            onMouseEnter={e => {
-              e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
-              e.currentTarget.style.color = 'var(--color-text-primary)'
-            }}
-            onMouseLeave={e => {
-              e.currentTarget.style.backgroundColor = 'var(--color-ground)'
-              e.currentTarget.style.color = 'var(--color-text-secondary)'
-            }}
-          >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M7 9a2 2 0 100-4 2 2 0 000 4z" stroke="currentColor" strokeWidth="1.4"/>
-              <path d="M11.5 7a4.5 4.5 0 00-.07-.78l1.2-.93-1-1.73-1.43.52a4.5 4.5 0 00-1.35-.78L8.5 2h-2l-.35 1.3a4.5 4.5 0 00-1.35.78L3.37 3.56l-1 1.73 1.2.93A4.5 4.5 0 003.5 7c0 .27.02.53.07.78l-1.2.93 1 1.73 1.43-.52c.41.31.86.56 1.35.78L5.5 12h2l.35-1.3c.49-.22.94-.47 1.35-.78l1.43.52 1-1.73-1.2-.93c.05-.25.07-.51.07-.78z" stroke="currentColor" strokeWidth="1.4"/>
-            </svg>
           </button>
         </div>
       </header>
@@ -128,36 +143,42 @@ export default function App() {
       >
 
         {/* ── LEFT PANEL — Dataset ── */}
-        <div style={{
-          width: leftW !== null ? `${leftW}px` : '30%',
-          flexShrink: 0,
-          overflowY: 'auto',
-          borderRight: 'none',
-          padding: '20px 16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '20px',
-        }}>
-          <section>
-            <h2 style={LABEL_STYLE}>Dataset</h2>
-            <CSVUploader />
-          </section>
+        {showLeft && (
+          <>
+            <div style={{
+              width: leftW !== null ? `${leftW}px` : '30%',
+              flexShrink: 0,
+              overflowY: 'auto',
+              borderRight: 'none',
+              padding: '20px 16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '20px',
+            }}>
+              {!datasetProfile && (
+                <section>
+                  <h2 style={LABEL_STYLE}>Dataset</h2>
+                  <CSVUploader />
+                </section>
+              )}
 
-          {datasetProfile && (
-            <section>
-              <h2 style={LABEL_STYLE}>Profil</h2>
-              <DatasetProfile />
-            </section>
-          )}
-        </div>
+              {datasetProfile && (
+                <section>
+                  <h2 style={LABEL_STYLE}>Profil</h2>
+                  <DatasetProfile />
+                </section>
+              )}
+            </div>
 
-        {/* ── DIVIDER LEFT ── */}
-        <div
-          style={{ ...appStyles.divider.base, ...appStyles.divider.left }}
-          onMouseDown={onDividerMouseDown('left')}
-          onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--color-primary) 40%, transparent)' }}
-          onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent' }}
-        />
+            {/* ── DIVIDER LEFT ── */}
+            <div
+              style={{ ...appStyles.divider.base, ...appStyles.divider.left }}
+              onMouseDown={onDividerMouseDown('left')}
+              onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--color-primary) 40%, transparent)' }}
+              onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent' }}
+            />
+          </>
+        )}
 
         {/* ── CENTER PANEL — Pipeline ── */}
         <div style={{
@@ -231,7 +252,7 @@ export default function App() {
                     alignItems: 'flex-start',
                     gap: '10px',
                   }}>
-                    <span style={{ fontSize: '16px', marginTop: '1px' }}>💡</span>
+                    <IoBulbSharp style={{ fontSize: '18px', color: '#eab308', flexShrink: 0, marginTop: '1px' }} />
                     <p style={{
                       margin: 0,
                       fontSize: '12px',
@@ -293,9 +314,12 @@ export default function App() {
 
                     {/* Explanation & Info Metadata */}
                     {objectiveExplanation && (
-                      <p style={{ fontSize: '12px', color: 'var(--color-primary-text)', margin: '4px 0 0', fontStyle: 'italic', lineHeight: 1.4 }}>
-                        ✨ {objectiveExplanation}
-                      </p>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', marginTop: '6px' }}>
+                        <IoBulbSharp style={{ fontSize: '14px', color: '#eab308', flexShrink: 0, marginTop: '2px' }} />
+                        <p style={{ fontSize: '12px', color: 'var(--color-primary-text)', margin: 0, fontStyle: 'italic', lineHeight: 1.4 }}>
+                          {objectiveExplanation}
+                        </p>
+                      </div>
                     )}
                   </div>
 
@@ -306,30 +330,34 @@ export default function App() {
                       <span style={{
                         fontSize: '11px',
                         fontWeight: 600,
-                        color: 'var(--color-primary-text)',
-                        backgroundColor: 'var(--color-primary-subtle)',
+                        color: (objectiveExplanation && datasetProfile.problem_type) ? 'var(--color-primary-text)' : 'var(--color-text-secondary)',
+                        backgroundColor: (objectiveExplanation && datasetProfile.problem_type) ? 'var(--color-primary-subtle)' : 'var(--color-surface)',
+                        border: (objectiveExplanation && datasetProfile.problem_type) ? 'none' : '1px solid var(--color-border)',
                         padding: '2px 8px',
                         borderRadius: '9999px',
                       }}>
-                        {datasetProfile.problem_type ?? 'Otomatis'}
+                        {(objectiveExplanation && datasetProfile.problem_type)
+                          ? datasetProfile.problem_type.charAt(0).toUpperCase() + datasetProfile.problem_type.slice(1)
+                          : 'Belum Ditentukan'}
                       </span>
                     </div>
 
-                    {(targetColumns.length > 0 || targetColumn) && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>Target AI:</span>
-                        <span style={{
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          color: 'var(--color-success)',
-                          backgroundColor: 'var(--color-success-subtle)',
-                          padding: '2px 8px',
-                          borderRadius: '9999px',
-                        }}>
-                          {targetColumns.length > 0 ? targetColumns.join(', ') : targetColumn}
-                        </span>
-                      </div>
-                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>Target AI:</span>
+                      <span style={{
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        color: (objectiveExplanation && (targetColumns.length > 0 || targetColumn)) ? 'var(--color-success)' : 'var(--color-text-secondary)',
+                        backgroundColor: (objectiveExplanation && (targetColumns.length > 0 || targetColumn)) ? 'var(--color-success-subtle)' : 'var(--color-surface)',
+                        border: (objectiveExplanation && (targetColumns.length > 0 || targetColumn)) ? 'none' : '1px solid var(--color-border)',
+                        padding: '2px 8px',
+                        borderRadius: '9999px',
+                      }}>
+                        {(objectiveExplanation && (targetColumns.length > 0 || targetColumn))
+                          ? (targetColumns.length > 0 ? targetColumns.join(', ') : targetColumn)
+                          : 'Belum Ditentukan'}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Plan Mode / Algorithm Selection */}
@@ -346,18 +374,22 @@ export default function App() {
           )}
         </div>
 
-        {/* ── DIVIDER RIGHT ── */}
-        <div
-          style={{ ...appStyles.divider.base, ...appStyles.divider.right }}
-          onMouseDown={onDividerMouseDown('right')}
-          onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--color-primary) 40%, transparent)' }}
-          onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent' }}
-        />
-
         {/* ── RIGHT PANEL — AI Chat ── */}
-        <div style={{ width: rightW !== null ? `${rightW}px` : '30%', flexShrink: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-          <ChatPanel />
-        </div>
+        {showRight && (
+          <>
+            {/* ── DIVIDER RIGHT ── */}
+            <div
+              style={{ ...appStyles.divider.base, ...appStyles.divider.right }}
+              onMouseDown={onDividerMouseDown('right')}
+              onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--color-primary) 40%, transparent)' }}
+              onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent' }}
+            />
+
+            <div style={{ width: rightW !== null ? `${rightW}px` : '30%', flexShrink: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+              <ChatPanel />
+            </div>
+          </>
+        )}
       </div>
 
       <SettingsModal

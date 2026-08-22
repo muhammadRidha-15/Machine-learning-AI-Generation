@@ -5,6 +5,7 @@ import { usePipelineStore } from '../../../stores/pipeline'
 import { StepCard } from './step-card/StepCard'
 import { LuPlay, LuLoaderCircle, LuPencil, LuDownload } from 'react-icons/lu'
 import { AlgorithmWarningModal } from './AlgorithmWarningModal'
+import { AlgorithmConfirmationModal } from './AlgorithmConfirmationModal'
 import { AddCustomStepButton } from './step-manipulation/AddCustomStepButton'
 import { CustomStepReviewModal } from './CustomStepReviewModal'
 import { FullEditorView } from './full-edit/FullEditorView'
@@ -28,8 +29,11 @@ export function PipelinePanel() {
   const overrideWarning = usePipelineStore((s) => s.overrideWarning)
   const recommendation = usePipelineStore((s) => s.algorithmRecommendation)
   const setSelectedAlgorithm = usePipelineStore((s) => s.setSelectedAlgorithm)
+  const isAlgorithmLocked = usePipelineStore((s) => s.isAlgorithmLocked)
+  const lockAlgorithm = usePipelineStore((s) => s.lockAlgorithm)
 
   const [isWarningModalOpen, setIsWarningModalOpen] = useState(false)
+  const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false)
 
   const handleDownloadFullScript = async () => {
     const fullCode = plannedSteps
@@ -66,27 +70,50 @@ export function PipelinePanel() {
         ? [targetColumn]
         : datasetProfile.target_candidates ?? []
 
-    const hasAlgorithm = planMode === 'auto' ? Boolean(recommendation) : Boolean(algorithm)
+    const effectiveAlgorithm = planMode === 'auto' ? recommendation?.algorithm ?? null : algorithm
+    const hasAlgorithm = Boolean(effectiveAlgorithm)
     const canStart = hasAlgorithm
 
-    const handleStart = async () => {
-      if (!canStart) return
+    const startPipeline = () => {
+      if (effectiveAlgorithm) {
+        setSelectedAlgorithm(effectiveAlgorithm)
+      }
+      void planPipeline(effectiveTargets, objective)
+    }
 
-      if (planMode === 'manual' && algorithm) {
-        const isValid = await validateAlgorithm(algorithm)
+    const handleStart = async () => {
+      if (!canStart || !effectiveAlgorithm) return
+
+      if (planMode === 'manual') {
+        const isValid = await validateAlgorithm(effectiveAlgorithm)
         if (!isValid) {
           setIsWarningModalOpen(true)
           return
         }
       }
 
-      void planPipeline(effectiveTargets, objective)
+      if (!isAlgorithmLocked) {
+        setIsConfirmModalOpen(true)
+        return
+      }
+
+      startPipeline()
+    }
+
+    const handleConfirmLockAndStart = () => {
+      lockAlgorithm()
+      setIsConfirmModalOpen(false)
+      startPipeline()
     }
 
     const handleKeepChoice = () => {
       overrideWarning()
       setIsWarningModalOpen(false)
-      void planPipeline(effectiveTargets, objective)
+      if (!isAlgorithmLocked) {
+        setIsConfirmModalOpen(true)
+        return
+      }
+      startPipeline()
     }
 
     const handleSwitchToRecommended = () => {
@@ -94,7 +121,11 @@ export function PipelinePanel() {
         setSelectedAlgorithm(recommendation.algorithm)
       }
       setIsWarningModalOpen(false)
-      void planPipeline(effectiveTargets, objective)
+      if (!isAlgorithmLocked) {
+        setIsConfirmModalOpen(true)
+        return
+      }
+      startPipeline()
     }
 
     return (
@@ -204,6 +235,14 @@ export function PipelinePanel() {
           onClose={() => setIsWarningModalOpen(false)}
           onKeepChoice={handleKeepChoice}
           onSwitchToRecommended={handleSwitchToRecommended}
+        />
+
+        <AlgorithmConfirmationModal
+          isOpen={isConfirmModalOpen}
+          onClose={() => setIsConfirmModalOpen(false)}
+          onConfirm={handleConfirmLockAndStart}
+          algorithmName={effectiveAlgorithm || 'Algoritma ML'}
+          planMode={planMode === 'auto' ? 'auto' : 'manual'}
         />
       </div>
     )

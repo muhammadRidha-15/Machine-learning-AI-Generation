@@ -106,6 +106,7 @@ Skill: `impeccable` atau `frontend-design` untuk desain, polish, layout, hierarc
 - Ikuti `DESIGN.md`: precision instrument, clean, calm, Sage `#3D7A5F` / Sienna
 - Bukan neon / glassmorphism / gamified
 - Jangan flatten hasil design polish tanpa alasan
+- **Dilarang memakai emoji teks** (seperti 💡, ✨, dll) di komponen React UI. Wajib gunakan **React Icons** (contoh: `<IoBulbSharp>` warna `#eab308` untuk petunjuk/bulb).
 
 ### Python Engine
 

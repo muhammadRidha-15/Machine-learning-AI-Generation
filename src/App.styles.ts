@@ -14,13 +14,13 @@ export const appStyles = {
   } as React.CSSProperties,
 
   header: {
-    height: '56px',
+    height: '40px',
     flexShrink: 0,
     borderBottom: '1px solid var(--color-border)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: '0 20px',
+    padding: '0 16px',
     backgroundColor: 'var(--color-surface)',
     zIndex: 40,
   } as React.CSSProperties,
@@ -31,11 +31,11 @@ export const appStyles = {
       alignItems: 'center',
       gap: '10px',
     } as React.CSSProperties,
-    
+
     icon: {
-      width: '28px',
-      height: '28px',
-      borderRadius: '8px',
+      width: '24px',
+      height: '24px',
+      borderRadius: '6px',
       backgroundColor: 'var(--color-primary)',
       display: 'flex',
       alignItems: 'center',

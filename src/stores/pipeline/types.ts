@@ -14,6 +14,7 @@ import type {
   RegenerateResult,
   PlanMode,
   RecommendedAlgorithm,
+  DatasetAlgorithmCandidate,
   CustomStepAnalysisResult,
 } from '../../types'
 
@@ -49,15 +50,20 @@ export interface AlgorithmSlice {
   algorithm: string | null
   planMode: PlanMode
   algorithmRecommendation: RecommendedAlgorithm | null
+  datasetAlgorithmCandidates: DatasetAlgorithmCandidate[]
   algorithmValidationResult: string | null
   isValidatingAlgorithm: boolean
   isRecommendingAlgorithm: boolean
   userOverrodeWarning: boolean
+  isAlgorithmLocked: boolean
   setPlanMode: (mode: PlanMode) => void
   setSelectedAlgorithm: (algo: string | null) => void
   recommendAlgorithm: () => Promise<void>
+  fetchDatasetAlgorithms: () => Promise<void>
   validateAlgorithm: (algo: string) => Promise<boolean>
   overrideWarning: () => void
+  lockAlgorithm: () => void
+  unlockAlgorithm: () => void
 }
 
 export interface StepSlice {

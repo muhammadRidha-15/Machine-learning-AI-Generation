@@ -53,59 +53,66 @@ export const TokenBadge: React.FC<TokenBadgeProps> = ({ usage, onReset }) => {
         <div
           style={{
             position: 'absolute',
-            top: 'calc(100% + 8px)',
+            top: '100%',
             right: 0,
+            paddingTop: '4px',
             zIndex: 100,
-            width: '220px',
-            padding: '12px',
-            borderRadius: '10px',
-            backgroundColor: '#18181b',
-            border: '1px solid #27272a',
-            boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5)',
-            fontSize: '12px',
-            color: '#e4e4e7',
-            backdropFilter: 'blur(12px)',
           }}
         >
-          <div style={{ fontWeight: 600, marginBottom: '8px', color: '#f4f4f5', borderBottom: '1px solid #27272a', paddingBottom: '6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>Token & Cost Usage</span>
-            {onReset && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onReset()
-                }}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#a1a1aa',
-                  cursor: 'pointer',
-                  fontSize: '11px',
-                  textDecoration: 'underline',
-                  padding: 0,
-                }}
-                title="Reset usage counter"
-              >
-                Reset
-              </button>
-            )}
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: '#a1a1aa' }}>Prompt Tokens:</span>
-              <span style={{ fontFamily: 'monospace' }}>{usage.prompt_tokens.toLocaleString()}</span>
+          <div
+            style={{
+              width: '220px',
+              padding: '12px',
+              borderRadius: '10px',
+              backgroundColor: 'var(--color-surface-raised, #ffffff)',
+              border: '1px solid var(--color-border, #e5e7eb)',
+              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.12)',
+              fontSize: '12px',
+              color: 'var(--color-text-primary, #111827)',
+            }}
+          >
+            <div style={{ fontWeight: 600, marginBottom: '8px', color: 'var(--color-text-primary, #111827)', borderBottom: '1px solid var(--color-border, #e5e7eb)', paddingBottom: '6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>Token & Cost Usage</span>
+              {onReset && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onReset()
+                  }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--color-text-secondary, #6b7280)',
+                    cursor: 'pointer',
+                    fontSize: '11px',
+                    textDecoration: 'underline',
+                    padding: 0,
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--color-danger, #ef4444)')}
+                  onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text-secondary, #6b7280)')}
+                  title="Reset usage counter"
+                >
+                  Reset
+                </button>
+              )}
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: '#a1a1aa' }}>Completion Tokens:</span>
-              <span style={{ fontFamily: 'monospace' }}>{usage.completion_tokens.toLocaleString()}</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed #27272a', paddingTop: '5px', marginTop: '2px', fontWeight: 600 }}>
-              <span style={{ color: '#a1a1aa' }}>Total Tokens:</span>
-              <span style={{ fontFamily: 'monospace', color: '#f4f4f5' }}>{usage.total_tokens.toLocaleString()}</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', background: 'rgba(16, 185, 129, 0.1)', padding: '4px 6px', borderRadius: '4px' }}>
-              <span style={{ color: '#34d399', fontWeight: 500 }}>Est. Cost:</span>
-              <span style={{ fontFamily: 'monospace', color: '#34d399', fontWeight: 600 }}>{formattedCost}</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-secondary, #6b7280)' }}>Prompt Tokens:</span>
+                <span style={{ fontFamily: 'monospace' }}>{usage.prompt_tokens.toLocaleString()}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-secondary, #6b7280)' }}>Completion Tokens:</span>
+                <span style={{ fontFamily: 'monospace' }}>{usage.completion_tokens.toLocaleString()}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed var(--color-border, #e5e7eb)', paddingTop: '5px', marginTop: '2px', fontWeight: 600 }}>
+                <span style={{ color: 'var(--color-text-secondary, #6b7280)' }}>Total Tokens:</span>
+                <span style={{ fontFamily: 'monospace', color: 'var(--color-text-primary, #111827)' }}>{usage.total_tokens.toLocaleString()}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', background: 'var(--color-success-subtle, rgba(16, 185, 129, 0.1))', padding: '4px 6px', borderRadius: '4px' }}>
+                <span style={{ color: 'var(--color-success, #10b981)', fontWeight: 500 }}>Est. Cost:</span>
+                <span style={{ fontFamily: 'monospace', color: 'var(--color-success, #10b981)', fontWeight: 600 }}>{formattedCost}</span>
+              </div>
             </div>
           </div>
         </div>
