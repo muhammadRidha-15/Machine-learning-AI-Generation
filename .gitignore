@@ -31,4 +31,8 @@ dist-ssr
 *.sln
 *.sw?
 AGENTS.md
-.opencode/   
+.opencode/
+
+# Models & Artifacts
+*.joblib
+!python-engine/models/.gitkeep   

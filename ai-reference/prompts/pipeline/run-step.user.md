@@ -8,6 +8,12 @@ self_learning: true
 Dataset profile:
 {{profile_json}}
 
+Target Column (DO NOT DROP):
+{{target_column}}
+
+Previously Executed Steps History:
+{{step_history}}
+
 Task: Generate Python preprocessing code for step type:
 {{step_type}}
 Technique: {{technique}}
@@ -18,4 +24,4 @@ User-configured parameters:
 Use these exact parameter values in your generated code.
 {{/if}}
 
-Use the dataset profile to choose exact columns and a realistic implementation. Return JSON with explanation, code, and parameters array.
+Use the dataset profile, target column, and execution history to choose exact columns and a realistic implementation. Ensure {{target_column}} remains in df after transformation. Return JSON with explanation, code, and parameters array.

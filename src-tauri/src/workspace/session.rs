@@ -13,6 +13,8 @@ struct SessionState {
     python_session_id: Option<String>,
     dataset_profile: Option<DatasetProfile>,
     current_session: Option<SessionInfo>,
+    target_column: Option<String>,
+    last_training_result: Option<serde_json::Value>,
     token_usage: TokenUsage,
 }
 
@@ -30,6 +32,8 @@ impl WorkspaceSession {
                 python_session_id: None,
                 dataset_profile: None,
                 current_session: None,
+                target_column: None,
+                last_training_result: None,
                 token_usage: TokenUsage::default(),
             }),
         }
@@ -202,6 +206,30 @@ impl WorkspaceSession {
         Ok(session)
     }
 
+    // ── Training Result ───────────────────────────────────────
+
+    pub fn set_last_training_result(&self, result: serde_json::Value) -> Result<(), String> {
+        self.with_state(|s| {
+            s.last_training_result = Some(result);
+        })
+    }
+
+    pub fn get_last_training_result(&self) -> Result<Option<serde_json::Value>, String> {
+        self.with_state(|s| s.last_training_result.clone())
+    }
+
+    // ── Target Column ────────────────────────────────────────
+
+    pub fn set_target_column(&self, col: String) -> Result<(), String> {
+        self.with_state(|s| {
+            s.target_column = Some(col);
+        })
+    }
+
+    pub fn get_target_column(&self) -> Result<Option<String>, String> {
+        self.with_state(|s| s.target_column.clone())
+    }
+
     // ── Reset ────────────────────────────────────────────────
 
     /// Clears all session state (useful when ending a session).
@@ -212,6 +240,8 @@ impl WorkspaceSession {
             s.python_session_id = None;
             s.dataset_profile = None;
             s.current_session = None;
+            s.target_column = None;
+            s.last_training_result = None;
             s.token_usage.reset();
         })
     }

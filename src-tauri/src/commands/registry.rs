@@ -44,5 +44,7 @@ pub fn generate_handler() -> impl Fn(Invoke) -> bool {
         // Token usage commands
         crate::commands::token::cmd_get_token_usage,
         crate::commands::token::cmd_reset_token_usage,
+        // Model training commands
+        crate::commands::model::train_model,
     ]
 }

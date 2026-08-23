@@ -35,40 +35,44 @@ class SessionManager:
         # Start background cleanup thread
         self._start_cleanup_thread()
     
-    def create_session(self, csv_path: str) -> Tuple[str, Optional[dict]]:
+    def create_session(self, csv_path: str, target_column: Optional[str] = None) -> Tuple[str, Optional[dict]]:
         """
         Create new Python session and load CSV.
-        
+
         Args:
             csv_path: Path to initial CSV file
-            
+            target_column: Target column name for safety net protection
+
         Returns:
             Tuple of (session_id, initial_profile)
         """
         session_id = str(uuid.uuid4())
-        
+
         with self._lock:
             # For now: single session limit (destroy old if exists)
             # Future: support multiple concurrent sessions
             if self.sessions:
                 old_session_id = list(self.sessions.keys())[0]
                 self.end_session(old_session_id)
-            
+
             kernel = PythonKernel(session_id, csv_path)
+            if target_column:
+                kernel.target_column = target_column
             self.sessions[session_id] = kernel
-        
+
         profile = kernel.get_metadata()
-        
+
         return session_id, profile
     
-    def execute_step(self, session_id: str, code: str) -> dict:
+    def execute_step(self, session_id: str, code: str, target_column: Optional[str] = None) -> dict:
         """
         Execute code in session kernel.
-        
+
         Args:
             session_id: Session identifier
             code: Python code to execute
-            
+            target_column: Optional target column name for safety net update
+
         Returns:
             {
                 'success': bool,
@@ -77,7 +81,7 @@ class SessionManager:
                 'execution_time_ms': int,
                 'new_profile': dict | None
             }
-            
+
         Raises:
             ValueError: If session not found
         """
@@ -85,7 +89,11 @@ class SessionManager:
             kernel = self.sessions.get(session_id)
             if not kernel:
                 raise ValueError(f"Session {session_id} not found")
-        
+
+        # Update target column if provided
+        if target_column and not kernel.target_column:
+            kernel.target_column = target_column
+
         # Execute code
         result = kernel.execute(code)
         

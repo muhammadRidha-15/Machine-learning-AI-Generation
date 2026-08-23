@@ -45,12 +45,30 @@ EXECUTION CONTEXT:
 - Forbidden modules: os, sys, subprocess, socket, urllib, requests, pickle, open(), exec(), eval().
 
 SAFETY & BEST PRACTICE RULES:
-- Never drop the target column unless explicitly instructed.
+- CRITICAL TARGET & ID PROTECTION RULE: NEVER drop, separate, scale, encode, or rename the designated target column (`target_column`). Exclude ID columns (`student_id`, `id`, `uuid`, `*_id`) and auxiliary/secondary target columns (e.g. categorical letter grade `final_grade` when `final_exam_score` is the target) from features.
+- When selecting feature columns (e.g. `num_cols = df.select_dtypes(...)` or dropping columns), ALWAYS explicitly exclude `target_column`, ID columns, and secondary target columns.
+- For encoding steps: apply encoding ONLY to feature columns, NEVER to target or secondary target columns. Filter out target and auxiliary columns before encoding.
+- For scaling steps: apply scaling ONLY to original numeric feature columns. NEVER scale 0/1 binary dummy columns, target, or ID columns.
+- For imputation steps: impute feature columns ONLY, preserve target column as-is.
+- PREPROCESSING DATA LEAKAGE PREVENTION: If `df['split_set']` exists (train/test split performed), fit transformers (imputer, encoder, scaler) ONLY on `df['split_set'] == 'train'` data (e.g. `scaler.fit(df.loc[df['split_set']=='train', cols])`), and transform the entire `df[cols]`.
+- TRAINING STEP (`model_training` / `training`): Fit the model on `X_train` and `y_train` (excluding `split_set`, `target_column`, ID columns, and secondary targets). Store the trained model instance in global variable `model`. Store prediction on `df` in `df['prediction_' + target_column]`.
+- EVALUATION STEP (`model_evaluation` / `evaluation`): CRITICAL MODEL REUSE RULE — DO NOT instantiate or fit a new model (NEVER call `model = Ridge(...)` or create a new estimator). REUSE the trained `model` variable from the preceding training step in `step_history`. Evaluate `model` on `X_test` / `y_test` (e.g. `df['split_set'] == 'test'`), compute evaluation metrics (MAE, RMSE, R2 for regression; Accuracy, Precision, Recall, F1 for classification), store `df['predicted_' + target_column]` and `df['residual']` if regression.
+- PLOT & VISUALIZATION STEPS (`plot_*`):
+  - For `plot_confusion_matrix`: Generate seaborn/matplotlib Confusion Matrix heatmap using `confusion_matrix(y_test, model.predict(X_test))`. Call `plt.figure(figsize=(6, 5))`, `sns.heatmap(..., annot=True, fmt='d', cmap='Blues')`, set labels, and `plt.tight_layout()`.
+  - For `plot_roc_curve`: Generate Receiver Operating Characteristic curve using `roc_curve(y_test, model.predict_proba(X_test)[:, 1])` or decision function. Plot FPR vs TPR, AUC score, and `plt.tight_layout()`.
+  - For `plot_pr_curve`: Generate Precision-Recall curve using `precision_recall_curve`. Plot Recall vs Precision and `plt.tight_layout()`.
+  - For `plot_residuals`: Calculate residuals `y_test - model.predict(X_test)`. Plot scatter of predicted vs residuals with red dashed reference line `plt.axhline(0, color='red', linestyle='--')`.
+  - For `plot_prediction_vs_actual`: Plot scatter of `y_test` vs `model.predict(X_test)` with red dashed diagonal `y=x` line.
+  - For `plot_feature_importance`: If model has `feature_importances_` or `coef_`, plot horizontal bar chart `plt.barh(...)` of top feature importances sorted descending.
+  - In all `plot_*` steps, REUSE the existing `model`, `X_train`, `X_test`, `y_train`, `y_test` variables. Matplotlib figures are automatically captured by the engine.
+- For OneHotEncoder and categorical encoders: NEVER pass target column `df[target_col]` or `y` as a second argument to `fit_transform()`. ALWAYS call `encoder.fit_transform(df[cat_cols])` with ONLY 1 argument (the features DataFrame).
+- For scalers (StandardScaler, RobustScaler, MinMaxScaler): call `scaler.fit_transform(df[num_cols])` with 1 argument.
+- AFTER ANY TRANSFORMATION: verify target column still exists in df. If using pd.get_dummies or ColumnTransformer, reconstruct df by concatenating transformed features + original target column.
 - Preserve dataframe indices and column names cleanly when using scikit-learn transformers.
 - Wrap scikit-learn transformers into pandas DataFrame or use set_output(transform="pandas") when available.
 - Handle missing values safely before applying scaling or modeling algorithms.
 - For one-hot encoding, handle unseen categories gracefully with handle_unknown="ignore".
-- For outlier removal, prefer capping/winsorization or threshold filtering; avoid dropping too many rows without safety guards.
+- For outlier removal, prefer capping/winsorization or threshold filtering; avoid dropping target column or too many rows without safety guards.
 - Use inplace=False or clean column re-assignment to avoid SettingWithCopyWarning.
 - Include proper error checks or try/except block if necessary, but keep the transformation clean and robust.
 - Ensure numeric columns are cast appropriately (e.g. np.float32/np.float64) for scikit-learn estimators.

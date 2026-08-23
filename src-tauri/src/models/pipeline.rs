@@ -53,6 +53,8 @@ pub struct StepResult {
     pub provider_used: String,
     pub explanation: Option<String>,
     pub parameters: Option<Vec<StepParameter>>,
+    pub metrics: Option<serde_json::Value>,
+    pub plots: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

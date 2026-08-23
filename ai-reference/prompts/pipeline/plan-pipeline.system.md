@@ -44,12 +44,20 @@ SUPPORTED step_type:
 - class_balancing
 - data_splitting_leakage
 - datetime_text
+- train_test_split
+- training
+- evaluation
 
-Use the most specific step_type available. Prefer the canonical guide-aligned names: categorical_encoding, scaling_normalization, feature_engineering, dimensionality_reduction, data_splitting_leakage, datetime_text.
+Use the most specific step_type available. Prefer the canonical guide-aligned names: categorical_encoding, scaling_normalization, feature_engineering, dimensionality_reduction, data_splitting_leakage, datetime_text, train_test_split, training, evaluation.
 
 PLANNING RULES:
-- Only include steps that are actually needed from the dataset profile.
-- Keep the order practical: data_splitting_leakage -> drop_irrelevant -> missing_values/drop_high_missing -> datetime_text -> categorical_encoding -> feature_engineering -> outlier_removal -> scaling_normalization -> dimensionality_reduction -> class_balancing -> feature_selection.
+- Only include preprocessing steps that are actually needed from the dataset profile.
+- ALWAYS conclude the pipeline sequence with data splitting, model training, and evaluation steps at the end:
+  1. Preprocessing steps (imputation, encoding, scaling, etc. based on data profile)
+  2. `train_test_split` (Pemisahan Dataset Fitur X & Target Y, ratio 80/20)
+  3. `training` (Pelatihan Model Algoritma yang dipilih/direkomendasikan)
+  4. `evaluation` (Evaluasi Metrik Kuantitatif & Visualisasi Plot Performa)
+- Keep the order practical: drop_irrelevant -> missing_values/drop_high_missing -> datetime_text -> categorical_encoding -> feature_engineering -> outlier_removal -> scaling_normalization -> dimensionality_reduction -> class_balancing -> feature_selection -> train_test_split -> training -> evaluation.
 - Never leak target columns into preprocessing features.
 - Avoid expensive techniques on large data unless strongly justified.
 - Prefer simple, robust, scikit-learn compatible techniques.

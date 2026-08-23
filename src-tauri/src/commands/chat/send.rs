@@ -49,6 +49,12 @@ pub async fn cmd_send_chat(
 
     let target_cols_str = target_columns.join(", ");
 
+    let model_eval_info = if let Ok(Some(tr)) = state.session.get_last_training_result() {
+        format!("Hasil Evaluasi Model Terakhir: {}", serde_json::to_string(&tr).unwrap_or_default())
+    } else {
+        "Belum ada model yang dilatih.".to_string()
+    };
+
     let system_prompt = render_prompt(
         "chat/send-chat.system.md",
         &[
@@ -56,6 +62,7 @@ pub async fn cmd_send_chat(
             ("target_columns", target_cols_str),
             ("goal_mode", goal_mode),
             ("steps_context", steps_str),
+            ("model_evaluation_info", model_eval_info),
         ],
     )?;
     let user_prompt = render_prompt(

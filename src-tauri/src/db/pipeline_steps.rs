@@ -137,6 +137,38 @@ impl Database {
         Ok(steps)
     }
 
+    pub fn get_step_order(&self, step_id: &str) -> Result<i32> {
+        self.conn.query_row(
+            "SELECT step_order FROM pipeline_steps WHERE id = ?1",
+            params![step_id],
+            |r| r.get(0),
+        )
+    }
+
+    pub fn get_executed_steps_history(&self, session_id: &str, current_step_order: i32) -> Result<Vec<(String, String, String, Option<String>)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT step_name, step_type, status, generated_script
+             FROM pipeline_steps
+             WHERE session_id = ?1 AND step_order < ?2
+             ORDER BY step_order ASC",
+        )?;
+
+        let rows = stmt.query_map(params![session_id, current_step_order], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+            ))
+        })?;
+
+        let mut history = Vec::new();
+        for r in rows {
+            history.push(r?);
+        }
+        Ok(history)
+    }
+
     pub fn save_step_parameters(&self, step_id: &str, params_list: &[StepParameter]) -> Result<()> {
         self.conn.execute("DELETE FROM step_parameters WHERE step_id = ?1", params![step_id])?;
         for p in params_list {

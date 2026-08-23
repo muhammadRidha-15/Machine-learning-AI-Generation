@@ -77,12 +77,28 @@ export const PipelineOrchestrator = {
       }))
       return result
     } catch (e) {
+      const errStr = String(e)
       set((state) => ({
         plannedSteps: state.plannedSteps.map((s) =>
-          s.id === stepId ? { ...s, status: 'failed' } : s,
+          s.id === stepId
+            ? {
+                ...s,
+                status: 'failed' as StepStatus,
+                execution_result: {
+                  success: false,
+                  stdout: '',
+                  stderr: errStr,
+                  output_csv_path: null,
+                  new_profile: null,
+                  execution_time_ms: 0,
+                  generated_script: s.generated_script || '',
+                  provider_used: 'system',
+                },
+              }
+            : s,
         ),
       }))
-      set({ error: String(e) })
+      set({ error: errStr })
       return null
     } finally {
       set({ isLoading: false })

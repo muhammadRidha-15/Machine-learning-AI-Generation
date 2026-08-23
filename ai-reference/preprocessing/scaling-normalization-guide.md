@@ -37,15 +37,24 @@ Transforms the distribution to mean=0, std=1. Suitable for linear models, SVM, P
 from sklearn.preprocessing import StandardScaler
 import pandas as pd
 
+target_col = "final_exam_score" # Replace with actual target column
+exclude_cols = {target_col, "student_id", "split_set"} | {c for c in df.columns if c.lower() == "id" or c.lower().endswith("_id") or c.startswith("final_grade")}
 num_cols = df.select_dtypes(include=["number"]).columns.tolist()
-# Only scale original numerical columns, not one-hot columns (0/1) or target
+
+# Only scale original numerical features with continuous range (> 2 unique values), not 0/1 dummies, targets, or IDs
 cols_to_scale = [
     c for c in num_cols
-    if c != target_col and df[c].nunique() > 2
+    if c not in exclude_cols and df[c].nunique() > 2
 ]
 
-scaler = StandardScaler()
-df[cols_to_scale] = scaler.fit_transform(df[cols_to_scale])
+if cols_to_scale:
+    scaler = StandardScaler()
+    if "split_set" in df.columns:
+        is_train = df["split_set"] == "train"
+        scaler.fit(df.loc[is_train, cols_to_scale])
+        df[cols_to_scale] = scaler.transform(df[cols_to_scale])
+    else:
+        df[cols_to_scale] = scaler.fit_transform(df[cols_to_scale])
 ```
 
 ### MinMaxScaler (Range [0, 1])

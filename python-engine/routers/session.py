@@ -5,6 +5,7 @@ Delegates session management and execution to ExecutionEngine domain facade.
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+from typing import Optional
 from core.engine import execution_engine
 import tempfile
 import os
@@ -14,17 +15,19 @@ router = APIRouter()
 
 class CreateSessionRequest(BaseModel):
     csv_path: str
+    target_column: Optional[str] = None
 
 
 class ExecuteStepRequest(BaseModel):
     code: str
+    target_column: Optional[str] = None
 
 
 @router.post("/create")
 async def create_session(request: CreateSessionRequest):
     """Create new Python session with CSV loaded."""
     try:
-        session_id, profile = execution_engine.create_session(request.csv_path)
+        session_id, profile = execution_engine.create_session(request.csv_path, request.target_column)
         return {
             "session_id": session_id,
             "profile": profile,
@@ -37,7 +40,7 @@ async def create_session(request: CreateSessionRequest):
 async def execute_step(session_id: str, request: ExecuteStepRequest):
     """Execute code statefully in session kernel."""
     try:
-        result = execution_engine.execute_session_step(session_id, request.code)
+        result = execution_engine.execute_session_step(session_id, request.code, request.target_column)
         return result
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))

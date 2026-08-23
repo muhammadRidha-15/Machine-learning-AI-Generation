@@ -236,4 +236,54 @@ impl PythonSidecarClient {
         }
         Ok(())
     }
+
+    /// Train ML model using sidecar trainer service
+    pub async fn train_model(
+        &self,
+        csv_path: Option<&str>,
+        target_column: &str,
+        task_type: &str,
+        algorithm: &str,
+        hyperparameters: Option<Value>,
+        train_ratio: Option<f64>,
+        random_state: Option<u64>,
+        cv_folds: Option<u64>,
+    ) -> Result<Value, String> {
+        self.ensure_alive()
+            .await
+            .map_err(|e| format!("Sidecar unavailable: {}", e))?;
+
+        let url = format!("{}/train", self.base_url);
+        let payload = serde_json::json!({
+            "csv_path": csv_path,
+            "target_column": target_column,
+            "task_type": task_type,
+            "algorithm": algorithm,
+            "hyperparameters": hyperparameters.unwrap_or_else(|| serde_json::json!({})),
+            "train_ratio": train_ratio.unwrap_or(0.8),
+            "random_state": random_state.unwrap_or(42),
+            "cv_folds": cv_folds.unwrap_or(5),
+        });
+
+        let resp = self
+            .client
+            .post(&url)
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| format!("HTTP request failed: {}", e))?;
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format!("Model training failed ({}): {}", status, body));
+        }
+
+        let body: Value = resp
+            .json()
+            .await
+            .map_err(|e| format!("Failed to parse training response: {}", e))?;
+
+        Ok(body)
+    }
 }

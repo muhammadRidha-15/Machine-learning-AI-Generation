@@ -35,13 +35,15 @@ Create separate binary columns for each category. Use `drop="first"` to avoid mu
 ```python
 import pandas as pd
 
-cat_cols = df.select_dtypes(include=["object", "category"]).columns.tolist()
-cat_cols = [c for c in cat_cols if c != target_col]
+target_col = "final_exam_score" # Replace with actual target column
+exclude_cols = {target_col} | {c for c in df.columns if c.lower() == "id" or c.lower().endswith("_id") or c.startswith("final_grade")}
+cat_cols = [c for c in df.select_dtypes(include=["object", "category", "string"]).columns if c not in exclude_cols]
 
 # Filter low-cardinality only
 low_card_cols = [c for c in cat_cols if df[c].nunique() <= 20]
 
-df = pd.get_dummies(df, columns=low_card_cols, drop_first=False, dtype=int)
+if low_card_cols:
+    df = pd.get_dummies(df, columns=low_card_cols, drop_first=False, dtype=int)
 ```
 
 For sklearn pipelines (safe when predicting on unseen categories):

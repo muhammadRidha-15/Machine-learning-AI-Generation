@@ -43,6 +43,12 @@ export type StepType =
   | 'train_test_split'
   | 'training'
   | 'evaluation'
+  | 'plot_confusion_matrix'
+  | 'plot_roc_curve'
+  | 'plot_pr_curve'
+  | 'plot_residuals'
+  | 'plot_prediction_vs_actual'
+  | 'plot_feature_importance'
   | 'custom'
 
 export type StepStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped'
@@ -60,6 +66,9 @@ export interface StepResult {
   provider_used: string
   explanation?: string
   parameters?: StepParameter[]
+  metrics?: Record<string, any>
+  plots?: Record<string, string>
+  model_id?: string
 }
 
 export interface Step {

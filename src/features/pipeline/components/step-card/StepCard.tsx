@@ -95,7 +95,13 @@ export function StepCard(props: StepCardProps) {
         />
       )}
 
-      {!locked && <StepResultSection result={p.result} />}
+      {!locked && (
+        <StepResultSection
+          result={p.result}
+          running={p.running}
+          status={step.status}
+        />
+      )}
 
       {!locked && (
         <StepDataPreview

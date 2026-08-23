@@ -66,6 +66,7 @@ class PythonKernel:
         """
         self.session_id = session_id
         self.csv_path = csv_path
+        self.target_column: Optional[str] = None
         self.globals_dict: Dict[str, Any] = {
             'pd': pd,
             'np': np,
@@ -88,6 +89,61 @@ class PythonKernel:
         if self._df_checkpoint is not None:
             self.globals_dict['df'] = self._df_checkpoint.copy()
     
+    def _ensure_model_context(self) -> None:
+        """Safety net: Ensure 'model', 'X_test', 'y_test' exist in kernel namespace for evaluation and plot steps."""
+        if 'model' in self.globals_dict and self.globals_dict['model'] is not None:
+            return
+
+        df_curr = self.globals_dict.get('df')
+        if df_curr is None or not hasattr(df_curr, 'columns') or len(df_curr) == 0:
+            return
+
+        target = self.target_column
+        if not target or target not in df_curr.columns:
+            target = df_curr.columns[-1]
+
+        exclude_cols = [target, 'split_set'] + [c for c in df_curr.columns if c.lower() == 'id' or c.lower().endswith('_id') or c.startswith('final_grade')]
+        feature_cols = [c for c in df_curr.columns if c not in exclude_cols and pd.api.types.is_numeric_dtype(df_curr[c])]
+
+        if not feature_cols:
+            return
+
+        if 'split_set' in df_curr.columns:
+            train_mask = df_curr['split_set'] == 'train'
+            test_mask = df_curr['split_set'] == 'test'
+            if not test_mask.any():
+                test_mask = train_mask
+        else:
+            train_mask = np.ones(len(df_curr), dtype=bool)
+            test_mask = train_mask
+
+        X_tr = df_curr.loc[train_mask, feature_cols]
+        y_tr = df_curr.loc[train_mask, target]
+        X_te = df_curr.loc[test_mask, feature_cols]
+        y_te = df_curr.loc[test_mask, target]
+
+        self.globals_dict.setdefault('X_train', X_tr)
+        self.globals_dict.setdefault('y_train', y_tr)
+        self.globals_dict.setdefault('X_test', X_te)
+        self.globals_dict.setdefault('y_test', y_te)
+        self.globals_dict.setdefault('target_col', target)
+        self.globals_dict.setdefault('target_column', target)
+        self.globals_dict.setdefault('feature_cols', feature_cols)
+
+        is_classif = not pd.api.types.is_numeric_dtype(df_curr[target]) or df_curr[target].nunique() <= 10
+        if is_classif:
+            from sklearn.ensemble import RandomForestClassifier
+            m = RandomForestClassifier(n_estimators=50, random_state=42)
+        else:
+            from sklearn.ensemble import RandomForestRegressor
+            m = RandomForestRegressor(n_estimators=50, random_state=42)
+
+        try:
+            m.fit(X_tr, y_tr)
+            self.globals_dict['model'] = m
+        except Exception:
+            pass
+
     def execute(self, code: str) -> Dict[str, Any]:
         """
         Execute code in kernel namespace with transaction support.
@@ -121,11 +177,52 @@ class PythonKernel:
             sys.stdout = stdout_capture
             sys.stderr = stderr_capture
             
+            # Safety net: ensure model context for evaluation/plot steps
+            self._ensure_model_context()
+
             # Execute code in kernel namespace
             exec(code, self.globals_dict)
-            
+
             duration_ms = int((time() - start) * 1000)
-            
+
+            # Automatic Matplotlib plot capture
+            plots = []
+            if '__plot_base64__' in self.globals_dict and self.globals_dict['__plot_base64__']:
+                plots.append(str(self.globals_dict.pop('__plot_base64__')))
+            elif 'plot_base64' in self.globals_dict and self.globals_dict['plot_base64']:
+                plots.append(str(self.globals_dict['plot_base64']))
+
+            try:
+                import matplotlib
+                import matplotlib.pyplot as plt
+                if plt.get_fignums():
+                    import io, base64
+                    buf = io.BytesIO()
+                    plt.savefig(buf, format='png', bbox_inches='tight', dpi=100)
+                    buf.seek(0)
+                    img_b64 = base64.b64encode(buf.read()).decode('utf-8')
+                    plots.append(img_b64)
+                    plt.close('all')
+            except Exception:
+                pass
+
+            # Safety net: validate target column was not dropped
+            df_after = self.globals_dict.get('df')
+            if (
+                self.target_column
+                and df_after is not None
+                and hasattr(df_after, 'columns')
+                and self.target_column not in df_after.columns
+            ):
+                self.rollback_df()
+                return {
+                    'success': False,
+                    'stdout': stdout_capture.getvalue(),
+                    'stderr': f"SAFETY NET: Target column '{self.target_column}' was dropped by this step. "
+                              f"DataFrame rolled back. Kolom target harus tetap ada di df setelah setiap step preprocessing.",
+                    'execution_time_ms': duration_ms,
+                }
+
             # Record successful execution
             self.code_history.append(code)
             
@@ -134,18 +231,24 @@ class PythonKernel:
                 'stdout': stdout_capture.getvalue(),
                 'stderr': '',
                 'execution_time_ms': duration_ms,
+                'plots': plots,
             }
         
         except Exception as e:
+            import traceback
             duration_ms = int((time() - start) * 1000)
-            
+
             # Rollback DataFrame on error
             self.rollback_df()
-            
+
+            err_details = stderr_capture.getvalue()
+            tb = traceback.format_exc()
+            full_stderr = f"{err_details}\n{tb}".strip() if err_details else tb.strip()
+
             return {
                 'success': False,
                 'stdout': stdout_capture.getvalue(),
-                'stderr': str(e),
+                'stderr': full_stderr if full_stderr else str(e),
                 'execution_time_ms': duration_ms,
             }
         

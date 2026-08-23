@@ -20,11 +20,11 @@ class ExecutionEngine:
     def __init__(self, manager: Optional[SessionManager] = None):
         self.session_manager = manager or session_manager
 
-    def create_session(self, csv_path: str) -> Tuple[str, Optional[dict]]:
+    def create_session(self, csv_path: str, target_column: Optional[str] = None) -> Tuple[str, Optional[dict]]:
         """Create new stateful kernel session loaded with CSV dataset."""
-        return self.session_manager.create_session(csv_path)
+        return self.session_manager.create_session(csv_path, target_column)
 
-    def execute_session_step(self, session_id: str, code: str) -> Dict[str, Any]:
+    def execute_session_step(self, session_id: str, code: str, target_column: Optional[str] = None) -> Dict[str, Any]:
         """
         Validate script safety and execute step statefully in persistent Python kernel.
 
@@ -41,7 +41,7 @@ class ExecutionEngine:
                 "new_profile": None,
             }
 
-        return self.session_manager.execute_step(session_id, code)
+        return self.session_manager.execute_step(session_id, code, target_column)
 
     def execute_sandbox_step(
         self, script: str, csv_path: str, timeout: int = 30

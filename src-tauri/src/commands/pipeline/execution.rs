@@ -35,6 +35,33 @@ pub async fn cmd_run_step(
     } else {
         let profile_json = serde_json::to_string_pretty(&profile)
             .unwrap_or_default();
+
+        let target_col_name = state.session.get_target_column()
+            .ok()
+            .flatten()
+            .or_else(|| profile.target_candidates.first().cloned())
+            .unwrap_or_else(|| profile.columns.last().cloned().unwrap_or_default());
+
+        let step_history_text = {
+            let db = state.db.lock().map_err(|e| e.to_string())?;
+            if let Some(session) = state.session.get_current_session()? {
+                if let Ok(order) = db.get_step_order(&step_id) {
+                    if let Ok(history) = db.get_executed_steps_history(&session.id, order) {
+                        history.iter().enumerate().map(|(i, (name, stype, _status, script))| {
+                            let script_text = script.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()).unwrap_or("# (no script generated)");
+                            format!("# STEP {}: {} ({})\n{}", i + 1, name, stype, script_text)
+                        }).collect::<Vec<_>>().join("\n\n")
+                    } else {
+                        "Belum ada step sebelumnya.".to_string()
+                    }
+                } else {
+                    "Belum ada step sebelumnya.".to_string()
+                }
+            } else {
+                "Belum ada step sebelumnya.".to_string()
+            }
+        };
+
         let system_prompt = render_step_prompt("pipeline/run-step.system.md", &step_type, &[])?;
         let user_prompt = render_prompt(
             "pipeline/run-step.user.md",
@@ -42,6 +69,8 @@ pub async fn cmd_run_step(
                 ("profile_json", profile_json),
                 ("step_type", step_type.clone()),
                 ("technique", step_type.clone()),
+                ("target_column", target_col_name),
+                ("step_history", step_history_text),
             ],
         )?;
 
@@ -84,10 +113,89 @@ pub async fn cmd_run_step(
 
     let session_id_opt = state.session.get_python_session_id()?;
 
-    let exec_res = if let Some(ref sid) = session_id_opt {
-        state.python_client.execute_in_session(sid, &script).await
+    let exec_res = if step_type == "training" {
+        let task_type = profile.problem_type.clone().unwrap_or_else(|| "classification".to_string());
+
+        let target_column = state.session.get_target_column()
+            .ok()
+            .flatten()
+            .or_else(|| {
+                if task_type == "regression" {
+                    profile.target_candidates.iter()
+                        .find(|c| profile.numeric_cols.contains(c))
+                        .cloned()
+                        .or_else(|| profile.numeric_cols.last().cloned())
+                } else {
+                    profile.target_candidates.first().cloned()
+                }
+            })
+            .unwrap_or_else(|| profile.columns.last().cloned().unwrap_or_default());
+
+        let algorithm = {
+            let db = state.db.lock().map_err(|e| e.to_string())?;
+            if let Some(session) = state.session.get_current_session()? {
+                db.get_session_info(&session.id)
+                    .ok()
+                    .flatten()
+                    .and_then(|(_, _, algo)| algo.filter(|a| !a.trim().is_empty() && a != "Tidak Spesifik"))
+            } else {
+                None
+            }
+        }.or_else(|| {
+            let db = state.db.lock().ok()?;
+            db.get_step_order(&step_id).ok().and_then(|order| {
+                if let Some(session) = state.session.get_current_session().ok()? {
+                    db.get_session_steps(&session.id).ok()?.into_iter()
+                        .find(|s| s.step_type == "training" && s.step_order == order)
+                        .and_then(|s| s.recommended_technique.filter(|t| !t.trim().is_empty()))
+                } else {
+                    None
+                }
+            })
+        }).unwrap_or_else(|| "random_forest".to_string());
+
+        let _ = app.emit("step:progress", &serde_json::json!({
+            "step_id": step_id,
+            "message": format!("Melatih model {} di Python sidecar...", algorithm),
+            "progress": 50
+        }));
+
+        let train_res = state.python_client.train_model(
+            Some(&csv_path),
+            &target_column,
+            &task_type,
+            &algorithm,
+            None,
+            Some(0.8),
+            Some(42),
+            None,
+        ).await.map_err(|e| e.to_string());
+
+        if let Some(ref sid) = session_id_opt {
+            let _ = state.python_client.execute_in_session(sid, &script).await;
+        }
+
+        train_res
+    } else if step_type == "evaluation" {
+        if let Ok(Some(last_tr)) = state.session.get_last_training_result() {
+            Ok(serde_json::json!({
+                "success": true,
+                "stdout": format!("Hasil evaluasi model:\n{}", serde_json::to_string_pretty(&last_tr.get("metrics").unwrap_or(&last_tr)).unwrap_or_default()),
+                "stderr": "",
+                "execution_time_ms": 10,
+            }))
+        } else {
+            Ok(serde_json::json!({
+                "success": true,
+                "stdout": "Model belum dilatih atau hasil evaluasi siap ditampilkan.",
+                "stderr": "",
+                "execution_time_ms": 0,
+            }))
+        }
+    } else if let Some(ref sid) = session_id_opt {
+        state.python_client.execute_in_session(sid, &script).await.map_err(|e| e.to_string())
     } else {
-        state.python_client.execute_step(&script, &csv_path, &step_type).await
+        state.python_client.execute_step(&script, &csv_path, &step_type).await.map_err(|e| e.to_string())
     };
 
     let exec_raw = match exec_res {
@@ -95,15 +203,46 @@ pub async fn cmd_run_step(
         Err(e) => {
             let db = state.db.lock().map_err(|e| e.to_string())?;
             let _ = db.update_step_status(&step_id, "failed");
-            return Err(format!("Execution error: {}", e));
+            return Ok(StepResult {
+                success: false,
+                stdout: String::new(),
+                stderr: format!("Eksekusi step/training gagal: {}", e),
+                output_csv_path: None,
+                new_profile: None,
+                execution_time_ms: 0,
+                generated_script: script,
+                provider_used,
+                explanation,
+                parameters: step_params,
+                metrics: None,
+                plots: None,
+            });
         }
     };
 
-    let success = exec_raw["success"].as_bool().unwrap_or(false);
+    if step_type == "training" {
+        let _ = state.session.set_last_training_result(exec_raw.clone());
+    }
+
+    let success = exec_raw["success"].as_bool()
+        .unwrap_or_else(|| exec_raw["status"].as_str() == Some("success") || exec_raw.get("metrics").is_some());
     let stdout = exec_raw["stdout"].as_str().unwrap_or("").to_string();
-    let stderr = exec_raw["stderr"].as_str().unwrap_or("").to_string();
+    let mut stderr = exec_raw["stderr"].as_str().unwrap_or("").to_string();
+    if stderr.trim().is_empty() && !success {
+        if let Some(detail) = exec_raw["detail"].as_str() {
+            stderr = detail.to_string();
+        } else if let Some(msg) = exec_raw["message"].as_str() {
+            stderr = msg.to_string();
+        } else if let Some(err) = exec_raw["error"].as_str() {
+            stderr = err.to_string();
+        } else {
+            stderr = format!("Eksekusi step gagal tanpa pesan error spesifik: {}", exec_raw);
+        }
+    }
     let output_csv_path = exec_raw["output_csv_path"].as_str().map(|s| s.to_string());
-    let execution_time_ms = exec_raw["execution_time_ms"].as_i64().unwrap_or(0);
+    let execution_time_ms = exec_raw["execution_time_ms"].as_i64()
+        .or_else(|| exec_raw["duration_ms"].as_i64())
+        .unwrap_or(0);
 
     {
         let db = state.db.lock().map_err(|e| e.to_string())?;
@@ -121,6 +260,9 @@ pub async fn cmd_run_step(
 
     state.session.update_after_step(new_profile.clone(), output_csv_path.clone())?;
 
+    let metrics = exec_raw.get("metrics").cloned();
+    let plots = exec_raw.get("plots").cloned();
+
     Ok(StepResult {
         success,
         stdout,
@@ -132,5 +274,7 @@ pub async fn cmd_run_step(
         provider_used,
         explanation,
         parameters: step_params,
+        metrics,
+        plots,
     })
 }

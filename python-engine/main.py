@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from routers import profiler, executor, session
+from routers import profiler, executor, session, trainer, visualizer
 import os
 import sys
 import subprocess
@@ -10,6 +10,10 @@ app = FastAPI(title="MLFlow Studio Python Engine", version="0.1.0")
 app.include_router(profiler.router, prefix="/profile")
 app.include_router(executor.router, prefix="/execute")
 app.include_router(session.router, prefix="/session")
+app.include_router(trainer.router, prefix="/trainer")
+app.include_router(visualizer.router, prefix="/plots")
+app.include_router(visualizer.router, prefix="/visualizer")
+app.include_router(trainer.router, prefix="")
 
 @app.get("/health")
 async def health():

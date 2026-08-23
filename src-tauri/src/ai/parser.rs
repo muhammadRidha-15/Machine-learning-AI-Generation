@@ -3,7 +3,28 @@
 //! Extracts and parses JSON, code blocks, parameters, and structured outputs from AI responses.
 
 use serde::de::DeserializeOwned;
+use regex::Regex;
 use crate::models::StepParameter;
+
+/// Sanitize generated code to auto-fix common invalid scikit-learn transformer call patterns.
+pub fn sanitize_generated_code(code: &str) -> String {
+    let mut sanitized = code.to_string();
+
+    // Auto-fix: encoder/scaler.fit_transform(X, y) -> fit_transform(X)
+    // Catches patterns like:
+    //   encoder.fit_transform(df[cat_cols], df['target'])
+    //   ohe.fit_transform(X_cat, y)
+    //   scaler.fit_transform(df[num_cols], df[target_col])
+    if let Ok(re) = Regex::new(r#"(?:fit_transform)\s*\(\s*([^,\(\)]+(?:\([^\)]*\))?)\s*,\s*(?:df\[[^\]]+\]|target_col|y_?\w*|df\[target_col\]|df\[['"][^'"]+['"]\])\s*\)"#) {
+        sanitized = re.replace_all(&sanitized, "fit_transform($1)").to_string();
+    }
+
+    // Auto-fix: drop target column in feature selection / encoding steps
+    // e.g., df = df.drop(columns=['target_col']) or df.drop('target_col', axis=1)
+    // We do NOT auto-fix this because it depends on context — instead, prompt rules handle it.
+
+    sanitized
+}
 
 /// Parsed code response structure containing extracted script code, explanation, and parameters.
 #[derive(Debug, Clone, PartialEq)]
@@ -89,10 +110,11 @@ pub fn parse_code_response(content: &str) -> ParsedCodeResponse {
     let trimmed = content.trim();
 
     if let Ok(parsed) = extract_json::<serde_json::Value>(trimmed) {
-        let code = parsed["code"]
+        let raw_code = parsed["code"]
             .as_str()
             .map(|s| s.to_string())
             .unwrap_or_else(|| strip_code_fence(trimmed));
+        let code = sanitize_generated_code(&raw_code);
         let explanation = parsed["explanation"].as_str().map(|s| s.to_string());
         let parameters = parsed
             .get("parameters")
@@ -104,8 +126,9 @@ pub fn parse_code_response(content: &str) -> ParsedCodeResponse {
             parameters,
         }
     } else {
+        let raw_code = strip_code_fence(trimmed);
         ParsedCodeResponse {
-            code: strip_code_fence(trimmed),
+            code: sanitize_generated_code(&raw_code),
             explanation: None,
             parameters: None,
         }
@@ -177,6 +200,31 @@ mod tests {
         let params = parsed.parameters.unwrap();
         assert_eq!(params.len(), 1);
         assert_eq!(params[0].key, "strategy");
+    }
+
+    #[test]
+    fn test_sanitize_generated_code_onehot_encoder() {
+        let bad_code = "encoded = encoder.fit_transform(df[cat_cols], df[target_col])";
+        let fixed = sanitize_generated_code(bad_code);
+        assert_eq!(fixed, "encoded = encoder.fit_transform(df[cat_cols])");
+    }
+
+    #[test]
+    fn test_sanitize_fit_transform_with_quoted_target() {
+        let bad = "ohe.fit_transform(df[cat_cols], df['math_score'])";
+        assert_eq!(sanitize_generated_code(bad), "ohe.fit_transform(df[cat_cols])");
+    }
+
+    #[test]
+    fn test_sanitize_fit_transform_with_y_var() {
+        let bad = "scaler.fit_transform(df[num_cols], y_train)";
+        assert_eq!(sanitize_generated_code(bad), "scaler.fit_transform(df[num_cols])");
+    }
+
+    #[test]
+    fn test_sanitize_preserves_valid_code() {
+        let good = "model.fit(X_train, y_train)";
+        assert_eq!(sanitize_generated_code(good), good);
     }
 
     #[test]

@@ -1,4 +1,5 @@
 import { usePipelineStore } from '../../stores/pipeline'
+import { SidebarPlotPreview } from '../../features/training/components/SidebarPlotPreview'
 
 function MissingBar({ ratio }: { ratio: number }) {
   const pct = Math.round(ratio * 100)
@@ -147,6 +148,8 @@ export function DatasetProfile() {
           </table>
         </div>
       </div>
+
+      <SidebarPlotPreview />
     </div>
   )
 }
