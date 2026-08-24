@@ -9,6 +9,90 @@ use crate::ai::router::TaskType;
 
 use uuid::Uuid;
 
+// ─── Plot Step Catalog ─────────────────────────────────────────────────────
+//
+// Single source of truth untuk semua step visualisasi.
+// Tambah entry baru di sini jika ada plot type baru — tidak perlu ubah logic lain.
+
+struct PlotStepDef {
+    step_type: &'static str,
+    step_name: &'static str,
+    reason: &'static str,
+    technique: &'static str,
+    technique_reason: &'static str,
+}
+
+const PLOT_STEPS_CLASSIFICATION: &[PlotStepDef] = &[
+    PlotStepDef {
+        step_type: "plot_confusion_matrix",
+        step_name: "Visualisasi Matriks Konfusi (Confusion Matrix)",
+        reason: "Memvisualisasikan matriks konfusi untuk mengevaluasi klasifikasi tepat vs salah per kategori target.",
+        technique: "confusion matrix heatmap",
+        technique_reason: "Heatmap matriks konfusi menunjukkan distribusi prediksi benar dan salah secara intuitif.",
+    },
+    PlotStepDef {
+        step_type: "plot_roc_curve",
+        step_name: "Visualisasi Kurva ROC (Receiver Operating Characteristic)",
+        reason: "Memvisualisasikan trade-off antara True Positive Rate dan False Positive Rate.",
+        technique: "ROC AUC curve plot",
+        technique_reason: "ROC curve mengukur kemampuan model membedakan kelas positif dan negatif secara visual.",
+    },
+    PlotStepDef {
+        step_type: "plot_feature_importance",
+        step_name: "Visualisasi Feature Importance",
+        reason: "Menampilkan grafik kontribusi relatif setiap fitur terhadap keputusan model klasifikasi.",
+        technique: "feature importance bar chart",
+        technique_reason: "Bar chart feature importance membantu interpretasi model dan seleksi fitur lebih lanjut.",
+    },
+];
+
+const PLOT_STEPS_REGRESSION: &[PlotStepDef] = &[
+    PlotStepDef {
+        step_type: "plot_residuals",
+        step_name: "Visualisasi Analisis Residual (Residuals Plot)",
+        reason: "Memvisualisasikan sebaran residual error untuk mendeteksi heteroskedastisitas atau pola eror model regresi.",
+        technique: "residuals scatter plot",
+        technique_reason: "Residual plot mengungkap apakah error model tersebar acak (ideal) atau mengikuti pola tertentu.",
+    },
+    PlotStepDef {
+        step_type: "plot_prediction_vs_actual",
+        step_name: "Visualisasi Prediksi vs Nilai Aktual",
+        reason: "Memvisualisasikan korelasi antara nilai aktual dan hasil prediksi model regresi.",
+        technique: "prediction vs actual plot",
+        technique_reason: "Scatter plot prediksi vs aktual menunjukkan seberapa dekat prediksi model dengan nilai nyata.",
+    },
+    PlotStepDef {
+        step_type: "plot_feature_importance",
+        step_name: "Visualisasi Feature Importance",
+        reason: "Menampilkan grafik kontribusi relatif setiap fitur terhadap model regresi.",
+        technique: "feature importance bar chart",
+        technique_reason: "Bar chart feature importance membantu interpretasi model dan validasi relevansi fitur regresi.",
+    },
+];
+
+fn plot_steps_for(problem_type: &str) -> &'static [PlotStepDef] {
+    match problem_type.to_lowercase().as_str() {
+        "regression" => PLOT_STEPS_REGRESSION,
+        _ => PLOT_STEPS_CLASSIFICATION,
+    }
+}
+
+fn make_plot_step(def: &PlotStepDef, order: i32) -> PlannedStep {
+    PlannedStep {
+        id: Uuid::new_v4().to_string(),
+        step_type: def.step_type.to_string(),
+        step_name: def.step_name.to_string(),
+        step_order: order,
+        reason: def.reason.to_string(),
+        recommended_technique: Some(def.technique.to_string()),
+        technique_reason: Some(def.technique_reason.to_string()),
+        generated_script: None,
+        parameters: None,
+    }
+}
+
+// ─── Step Metadata Fallbacks ───────────────────────────────────────────────
+
 fn ensure_recommended_technique(step_type: &str, ai_value: Option<String>) -> Option<String> {
     if let Some(value) = ai_value.filter(|v| !v.trim().is_empty()) {
         return Some(value);
@@ -30,13 +114,10 @@ fn ensure_recommended_technique(step_type: &str, ai_value: Option<String>) -> Op
         "training" => Some("scikit-learn fit".to_string()),
         "evaluation" => Some("evaluation metrics & plots".to_string()),
         "datetime_text" => Some("datetime parts".to_string()),
-        "plot_confusion_matrix" => Some("confusion matrix heatmap".to_string()),
-        "plot_roc_curve" => Some("ROC AUC curve plot".to_string()),
-        "plot_pr_curve" => Some("precision recall curve plot".to_string()),
-        "plot_residuals" => Some("residuals scatter plot".to_string()),
-        "plot_prediction_vs_actual" => Some("prediction vs actual plot".to_string()),
-        "plot_feature_importance" => Some("feature importance bar chart".to_string()),
-        _ => None,
+        _ => PLOT_STEPS_CLASSIFICATION.iter()
+            .chain(PLOT_STEPS_REGRESSION.iter())
+            .find(|d| d.step_type == step_type)
+            .map(|d| d.technique.to_string()),
     }
 }
 
@@ -59,13 +140,10 @@ fn ensure_technique_reason(step_type: &str, ai_value: Option<String>) -> Option<
         "data_splitting_leakage" | "train_test_split" => Some("Split dan train-only fitting mencegah data leakage saat evaluasi model.".to_string()),
         "training" => Some("Melatih model machine learning pada dataset fitur yang telah dipreproses.".to_string()),
         "evaluation" => Some("Menghitung metrik kuantitatif dan membuat visualisasi plot evaluasi performa model.".to_string()),
-        "plot_confusion_matrix" => Some("Visualisasi Confusion Matrix untuk menganalisis klasifikasi benar vs salah per kelas.".to_string()),
-        "plot_roc_curve" => Some("Visualisasi Kurva ROC untuk mengevaluasi trade-off True Positive vs False Positive rate.".to_string()),
-        "plot_pr_curve" => Some("Visualisasi Kurva Precision-Recall untuk mengevaluasi performa pada dataset tidak seimbang.".to_string()),
-        "plot_residuals" => Some("Visualisasi Analisis Residuals untuk mengevaluasi sebaran error model regresi.".to_string()),
-        "plot_prediction_vs_actual" => Some("Visualisasi Prediksi vs Aktual untuk mengevaluasi korelasi nilai prediksi dengan kenyataan.".to_string()),
-        "plot_feature_importance" => Some("Visualisasi Feature Importance untuk mengidentifikasi fitur paling berpengaruh dalam model.".to_string()),
-        _ => None,
+        _ => PLOT_STEPS_CLASSIFICATION.iter()
+            .chain(PLOT_STEPS_REGRESSION.iter())
+            .find(|d| d.step_type == step_type)
+            .map(|d| d.technique_reason.to_string()),
     }
 }
 
@@ -177,37 +255,13 @@ pub async fn cmd_plan_pipeline(
         });
     }
 
-    let is_regression = profile.problem_type.as_deref().map(|p| p.to_lowercase()) == Some("regression".to_string());
+    let problem_type = profile.problem_type.as_deref().unwrap_or("classification");
+    let catalog = plot_steps_for(problem_type);
 
-    let plot_steps_to_add = if is_regression {
-        vec![
-            ("plot_residuals", "Visualisasi Analisis Residual (Residuals Plot)", "Memvisualisasikan sebaran residual error untuk mendeteksi heteroskedastisitas atau pola eror model regresi."),
-            ("plot_prediction_vs_actual", "Visualisasi Prediksi vs Nilai Aktual", "Memvisualisasikan korelasi antara nilai aktual dan hasil prediksi model regresi."),
-            ("plot_feature_importance", "Visualisasi Feature Importance", "Menampilkan grafik kontribusi relatif setiap fitur terhadap model regresi."),
-        ]
-    } else {
-        vec![
-            ("plot_confusion_matrix", "Visualisasi Matriks Konfusi (Confusion Matrix)", "Memvisualisasikan matriks konfusi untuk mengevaluasi klasifikasi tepat vs salah per kategori target."),
-            ("plot_roc_curve", "Visualisasi Kurva ROC (Receiver Operating Characteristic)", "Memvisualisasikan trade-off antara True Positive Rate dan False Positive Rate."),
-            ("plot_feature_importance", "Visualisasi Feature Importance", "Menampilkan grafik kontribusi relatif setiap fitur terhadap model klasifikasi."),
-        ]
-    };
-
-    for (stype, sname, sreason) in plot_steps_to_add {
-        if !planned_steps.iter().any(|s| s.step_type == stype) {
-            let rec_tech = ensure_recommended_technique(stype, None);
-            let rec_reason = ensure_technique_reason(stype, None);
-            planned_steps.push(PlannedStep {
-                id: Uuid::new_v4().to_string(),
-                step_type: stype.to_string(),
-                step_name: sname.to_string(),
-                step_order: (planned_steps.len() + 1) as i32,
-                reason: sreason.to_string(),
-                recommended_technique: rec_tech,
-                technique_reason: rec_reason,
-                generated_script: None,
-                parameters: None,
-            });
+    for def in catalog {
+        if !planned_steps.iter().any(|s| s.step_type == def.step_type) {
+            let order = (planned_steps.len() + 1) as i32;
+            planned_steps.push(make_plot_step(def, order));
         }
     }
 

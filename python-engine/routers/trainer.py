@@ -8,7 +8,7 @@ router = APIRouter()
 
 class TrainRequest(BaseModel):
     csv_path: Optional[str] = None
-    target_column: str
+    target_column: Optional[str] = None
     problem_type: Optional[str] = None
     task_type: Optional[str] = None
     algorithm: str
@@ -50,4 +50,4 @@ async def train_endpoint(request: TrainRequest):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Training failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Model training failed: {str(e)}")

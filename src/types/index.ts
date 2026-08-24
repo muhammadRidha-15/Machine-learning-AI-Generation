@@ -260,6 +260,12 @@ export const STEP_TECHNIQUES = {
   class_balancing: ['class_weight balanced', 'SMOTE', 'RandomOverSampler', 'RandomUnderSampler', 'ADASYN'],
   data_splitting_leakage: ['train/test split', 'stratified split', 'chronological split', 'fit train only'],
   datetime_text: ['datetime parts', 'elapsed time', 'TF-IDF', 'text length features', 'drop raw IDs'],
+  plot_confusion_matrix: ['confusion matrix heatmap'],
+  plot_roc_curve: ['ROC AUC curve plot'],
+  plot_pr_curve: ['precision recall curve plot'],
+  plot_residuals: ['residuals scatter plot'],
+  plot_prediction_vs_actual: ['prediction vs actual plot'],
+  plot_feature_importance: ['feature importance bar chart'],
 } as const satisfies Partial<Record<StepType, readonly string[]>>
 
 /** Step types that have technique selectors */
@@ -267,3 +273,52 @@ export type StepTypeWithTechniques = keyof typeof STEP_TECHNIQUES
 
 /** All available technique names (union type) */
 export type StepTechnique = ValueOf<typeof STEP_TECHNIQUES>[number]
+
+// ─── Plot Step Catalog ─────────────────────────────────────────────────────
+
+/** All plot step types as a readonly set — single source of truth for UI guards */
+export const PLOT_STEP_TYPES = new Set<StepType>([
+  'plot_confusion_matrix',
+  'plot_roc_curve',
+  'plot_pr_curve',
+  'plot_residuals',
+  'plot_prediction_vs_actual',
+  'plot_feature_importance',
+] as const)
+
+export type PlotStepType = Extract<
+  StepType,
+  | 'plot_confusion_matrix'
+  | 'plot_roc_curve'
+  | 'plot_pr_curve'
+  | 'plot_residuals'
+  | 'plot_prediction_vs_actual'
+  | 'plot_feature_importance'
+>
+
+/** Narrowing helper: check if a step_type is a visualisation plot step */
+export function isPlotStepType(stepType: string): stepType is PlotStepType {
+  return PLOT_STEP_TYPES.has(stepType as StepType)
+}
+
+// ─── Package Management ────────────────────────────────────────────────────
+
+export interface PackageItem {
+  name: string
+  version: string
+  is_required: boolean
+  status: 'installed' | 'missing' | string
+}
+
+export interface PackageListResponse {
+  packages: PackageItem[]
+  python_version: string
+  environment_path: string
+}
+
+export interface PackageActionResponse {
+  success: boolean
+  package_name: string
+  message: string
+}
+

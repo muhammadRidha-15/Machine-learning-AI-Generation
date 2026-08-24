@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from routers import profiler, executor, session, trainer, visualizer
+from routers import profiler, executor, session, trainer, visualizer, packages
 import os
 import sys
 import subprocess
@@ -13,6 +13,7 @@ app.include_router(session.router, prefix="/session")
 app.include_router(trainer.router, prefix="/trainer")
 app.include_router(visualizer.router, prefix="/plots")
 app.include_router(visualizer.router, prefix="/visualizer")
+app.include_router(packages.router, prefix="/packages")
 app.include_router(trainer.router, prefix="")
 
 @app.get("/health")

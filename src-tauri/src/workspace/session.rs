@@ -226,6 +226,14 @@ impl WorkspaceSession {
         })
     }
 
+    pub fn set_problem_type(&self, problem_type: String) -> Result<(), String> {
+        self.with_state(|s| {
+            if let Some(ref mut prof) = s.dataset_profile {
+                prof.problem_type = Some(problem_type);
+            }
+        })
+    }
+
     pub fn get_target_column(&self) -> Result<Option<String>, String> {
         self.with_state(|s| s.target_column.clone())
     }

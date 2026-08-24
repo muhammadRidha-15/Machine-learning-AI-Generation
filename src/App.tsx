@@ -10,6 +10,7 @@ import { SettingsModal } from './features/settings/components/SettingsModal'
 import { useAIStatus, useResizablePanel, useTokenUsage } from './shared/hooks'
 import { TokenBadge } from './shared/components/TokenBadge'
 import { MenuBar } from './shared/components/MenuBar'
+import { LibraryManagerModal } from './features/library-manager'
 import { LABEL_STYLE, AI_STATUS_LABELS } from './shared/constants'
 import { appStyles } from './App.styles'
 import { PlanModeSelector } from './features/pipeline/components/PlanModeSelector'
@@ -19,6 +20,7 @@ export default function App() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const targetColumn = usePipelineStore((s) => s.targetColumn)
   const targetColumns = usePipelineStore((s) => s.targetColumns)
+  const goalMode = usePipelineStore((s) => s.goalMode)
   const objectiveExplanation = usePipelineStore((s) => s.objectiveExplanation)
   const isInterpretingObjective = usePipelineStore((s) => s.isInterpretingObjective)
   const interpretObjective = usePipelineStore((s) => s.interpretObjective)
@@ -26,6 +28,7 @@ export default function App() {
   const uploadCSV = usePipelineStore((s) => s.uploadCSV)
 
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [libraryModalOpen, setLibraryModalOpen] = useState(false)
   const [objectiveInput, setObjectiveInput] = useState('')
   const [showTokenBadge, setShowTokenBadge] = useState(true)
 
@@ -97,6 +100,7 @@ export default function App() {
 
           <MenuBar
             onOpenSettings={() => setSettingsOpen(true)}
+            onOpenLibraryManager={() => setLibraryModalOpen(true)}
             onNewFile={handleNewFile}
             onResetWorkspace={resetPipeline}
             onToggleLeftPanel={toggleLeftPanel}
@@ -111,6 +115,8 @@ export default function App() {
 
         {/* Right — status */}
         <div style={appStyles.logo.container}>
+          {/* Token Usage Badge */}
+
           {/* Token Usage Badge */}
           {showTokenBadge && <TokenBadge usage={tokenUsage} onReset={resetUsage} />}
 
@@ -347,14 +353,18 @@ export default function App() {
                       <span style={{
                         fontSize: '11px',
                         fontWeight: 600,
-                        color: (objectiveExplanation && (targetColumns.length > 0 || targetColumn)) ? 'var(--color-success)' : 'var(--color-text-secondary)',
-                        backgroundColor: (objectiveExplanation && (targetColumns.length > 0 || targetColumn)) ? 'var(--color-success-subtle)' : 'var(--color-surface)',
-                        border: (objectiveExplanation && (targetColumns.length > 0 || targetColumn)) ? 'none' : '1px solid var(--color-border)',
+                        color: objectiveExplanation ? 'var(--color-success)' : 'var(--color-text-secondary)',
+                        backgroundColor: objectiveExplanation ? 'var(--color-success-subtle)' : 'var(--color-surface)',
+                        border: objectiveExplanation ? 'none' : '1px solid var(--color-border)',
                         padding: '2px 8px',
                         borderRadius: '9999px',
                       }}>
-                        {(objectiveExplanation && (targetColumns.length > 0 || targetColumn))
-                          ? (targetColumns.length > 0 ? targetColumns.join(', ') : targetColumn)
+                        {objectiveExplanation
+                          ? (goalMode === 'whole_data' || datasetProfile?.problem_type === 'clustering'
+                              ? 'Tanpa Target (Unsupervised)'
+                              : targetColumns.length > 0
+                              ? targetColumns.join(', ')
+                              : targetColumn ?? 'Belum Ditentukan')
                           : 'Belum Ditentukan'}
                       </span>
                     </div>
@@ -396,6 +406,11 @@ export default function App() {
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         onSaved={initConnectionStatus}
+      />
+
+      <LibraryManagerModal
+        isOpen={libraryModalOpen}
+        onClose={() => setLibraryModalOpen(false)}
       />
     </div>
   )

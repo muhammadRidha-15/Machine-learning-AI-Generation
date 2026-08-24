@@ -1,0 +1,118 @@
+"""
+Tests for core/kernel.py — TICKET-502
+
+Seams under test:
+- PythonKernel.execute: matplotlib figure auto-capture -> 'data:image/png;base64,...'
+- PythonKernel._ensure_model_context: safety net fallback saat 'model' belum ada
+- PythonKernel.execute: plots key selalu ada di return dict
+"""
+
+import os
+import sys
+import pytest
+import pandas as pd
+import matplotlib
+matplotlib.use('Agg')
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from core.kernel import PythonKernel
+
+
+@pytest.fixture
+def csv_with_target(tmp_path):
+    csv_file = tmp_path / "sample.csv"
+    df = pd.DataFrame({
+        "age": [20, 25, 30, 35, 40, 22, 28, 33, 38, 45],
+        "score": [80.5, 90.0, 75.5, 88.0, 92.5, 70.0, 85.0, 78.0, 91.0, 60.0],
+        "label": [0, 1, 0, 1, 1, 0, 1, 0, 1, 0],
+    })
+    df.to_csv(csv_file, index=False)
+    return str(csv_file)
+
+
+@pytest.fixture
+def kernel(csv_with_target):
+    k = PythonKernel(session_id="test-502", csv_path=csv_with_target)
+    k.target_column = "label"
+    return k
+
+
+class TestMatplotlibAutoCapture:
+    def test_plot_captured_as_data_uri(self, kernel):
+        code = (
+            "import matplotlib.pyplot as plt\n"
+            "plt.figure()\n"
+            "plt.plot([1, 2, 3], [4, 5, 6])\n"
+        )
+        result = kernel.execute(code)
+        assert result['success'] is True
+        assert 'plots' in result
+        assert len(result['plots']) == 1
+        assert result['plots'][0].startswith('data:image/png;base64,')
+
+    def test_no_plot_returns_empty_list(self, kernel):
+        result = kernel.execute("x = 1 + 1")
+        assert result['success'] is True
+        assert 'plots' in result
+        assert result['plots'] == []
+
+    def test_figure_closed_after_capture(self, kernel):
+        import matplotlib.pyplot as plt
+        plt.close('all')
+        code = (
+            "import matplotlib.pyplot as plt\n"
+            "plt.figure()\n"
+            "plt.plot([0, 1], [0, 1])\n"
+        )
+        kernel.execute(code)
+        assert len(plt.get_fignums()) == 0
+
+    def test_multiple_figures_captured(self, kernel):
+        code = (
+            "import matplotlib.pyplot as plt\n"
+            "fig1, ax1 = plt.subplots()\n"
+            "ax1.plot([1, 2], [3, 4])\n"
+            "fig2, ax2 = plt.subplots()\n"
+            "ax2.bar([1, 2], [3, 4])\n"
+        )
+        result = kernel.execute(code)
+        assert result['success'] is True
+        assert len(result['plots']) >= 1
+        for p in result['plots']:
+            assert p.startswith('data:image/png;base64,')
+
+
+class TestEnsureModelContext:
+    def test_model_created_when_missing(self, kernel):
+        assert 'model' not in kernel.globals_dict or kernel.globals_dict.get('model') is None
+        kernel._ensure_model_context()
+        assert 'model' in kernel.globals_dict
+        assert kernel.globals_dict['model'] is not None
+
+    def test_x_train_x_test_created(self, kernel):
+        kernel._ensure_model_context()
+        assert 'X_train' in kernel.globals_dict
+        assert 'X_test' in kernel.globals_dict
+        assert 'y_train' in kernel.globals_dict
+        assert 'y_test' in kernel.globals_dict
+
+    def test_existing_model_not_overwritten(self, kernel):
+        from sklearn.ensemble import RandomForestClassifier
+        dummy_model = RandomForestClassifier(n_estimators=1)
+        kernel.globals_dict['model'] = dummy_model
+        kernel._ensure_model_context()
+        assert kernel.globals_dict['model'] is dummy_model
+
+    def test_plot_step_works_without_prior_training(self, kernel):
+        code = (
+            "import matplotlib.pyplot as plt\n"
+            "from sklearn.metrics import ConfusionMatrixDisplay\n"
+            "import numpy as np\n"
+            "y_pred = model.predict(X_test)\n"
+            "ConfusionMatrixDisplay.from_predictions(y_test, y_pred)\n"
+            "plt.title('Confusion Matrix')\n"
+        )
+        result = kernel.execute(code)
+        assert result['success'] is True
+        assert len(result['plots']) >= 1

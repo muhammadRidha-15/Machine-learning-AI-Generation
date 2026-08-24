@@ -193,14 +193,13 @@ class PythonKernel:
                 plots.append(str(self.globals_dict['plot_base64']))
 
             try:
-                import matplotlib
                 import matplotlib.pyplot as plt
                 if plt.get_fignums():
-                    import io, base64
-                    buf = io.BytesIO()
+                    import io as _io, base64 as _b64
+                    buf = _io.BytesIO()
                     plt.savefig(buf, format='png', bbox_inches='tight', dpi=100)
                     buf.seek(0)
-                    img_b64 = base64.b64encode(buf.read()).decode('utf-8')
+                    img_b64 = 'data:image/png;base64,' + _b64.b64encode(buf.read()).decode('utf-8')
                     plots.append(img_b64)
                     plt.close('all')
             except Exception:

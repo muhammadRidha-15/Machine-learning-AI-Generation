@@ -36,5 +36,12 @@ pub async fn cmd_interpret_objective(
 
     let result: ObjectiveResult = extract_json(&ai_response.content)?;
 
+    let _ = state.session.set_problem_type(result.problem_type.clone());
+    if let Some(target_col) = result.target_columns.first() {
+        let _ = state.session.set_target_column(target_col.clone());
+    } else {
+        let _ = state.session.set_target_column(String::new());
+    }
+
     Ok(result)
 }

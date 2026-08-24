@@ -1,9 +1,10 @@
 // filepath: src/features/training/components/PlotVisualizer.tsx
 import { useState } from 'react'
 import { LuMaximize2, LuX, LuImage, LuSparkles } from 'react-icons/lu'
+import { normalizePlots } from '../../../shared/utils/plotUtils'
 
 export interface PlotVisualizerProps {
-  plots?: Record<string, string> | string[] | any
+  plots?: string[] | Record<string, string> | unknown
   title?: string
   problemType?: string
 }
@@ -11,18 +12,14 @@ export interface PlotVisualizerProps {
 export function PlotVisualizer({
   plots,
   title = 'Visualisasi Hasil Model',
-  problemType = 'classification',
+  problemType,
 }: PlotVisualizerProps) {
-  const [activeTab, setActiveTab] = useState<string | null>(null)
+  const [activeKey, setActiveKey] = useState<string | null>(null)
   const [zoomedImage, setZoomedImage] = useState<{ title: string; url: string } | null>(null)
 
-  const formatImgSrc = (raw: string) => {
-    if (!raw) return ''
-    if (raw.startsWith('data:image') || raw.startsWith('http://') || raw.startsWith('https://')) return raw
-    return `data:image/png;base64,${raw}`
-  }
+  const entries = normalizePlots(plots)
 
-  if (!plots) {
+  if (entries.length === 0) {
     return (
       <div className="p-6 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-center">
         <LuImage className="w-8 h-8 mx-auto mb-2 text-[var(--color-text-tertiary)] opacity-60" />
@@ -36,30 +33,7 @@ export function PlotVisualizer({
     )
   }
 
-  let plotEntries: [string, string][] = []
-  if (Array.isArray(plots)) {
-    plotEntries = plots.filter(Boolean).map((url, idx) => [`plot_${idx + 1}`, formatImgSrc(String(url))])
-  } else if (typeof plots === 'object') {
-    plotEntries = Object.entries(plots)
-      .filter(([, url]) => Boolean(url))
-      .map(([k, url]) => [k, formatImgSrc(String(url))])
-  }
-
-  if (plotEntries.length === 0) return null
-
-  // Readable titles mapping
-  const titleMap: Record<string, string> = {
-    confusion_matrix: 'Confusion Matrix',
-    roc_curve: 'ROC Curve',
-    precision_recall_curve: 'Precision-Recall Curve',
-    feature_importance: 'Feature Importance',
-    residuals: 'Residuals Plot',
-  }
-
-  const currentTab = activeTab && plotEntries.some(([k]) => k === activeTab) ? activeTab : plotEntries[0][0]
-  const currentPlot = plotEntries.find(([k]) => k === currentTab) || plotEntries[0]
-  const currentImageUrl = currentPlot[1]
-  const currentTitle = titleMap[currentPlot[0]] || currentPlot[0].replace(/_/g, ' ')
+  const current = entries.find((e) => e.key === activeKey) ?? entries[0]
 
   return (
     <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] overflow-hidden">
@@ -72,17 +46,14 @@ export function PlotVisualizer({
           </h4>
         </div>
 
-        {/* Tab Buttons */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
-          {plotEntries.map(([key]) => {
-            const label = titleMap[key] || key.replace(/_/g, ' ')
-            const isActive = key === currentTab
-
+          {entries.map(({ key, title: label }) => {
+            const isActive = key === current.key
             return (
               <button
                 key={key}
                 type="button"
-                onClick={() => setActiveTab(key)}
+                onClick={() => setActiveKey(key)}
                 className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer whitespace-nowrap ${
                   isActive
                     ? 'bg-[var(--color-primary)] text-white shadow-xs'
@@ -99,15 +70,14 @@ export function PlotVisualizer({
       {/* Image Render Area */}
       <div className="p-4 flex flex-col items-center justify-center bg-[var(--color-ground)] relative group min-h-[300px]">
         <img
-          src={currentImageUrl}
-          alt={currentTitle}
+          src={current.url}
+          alt={current.title}
           className="max-h-[420px] w-auto object-contain rounded-lg shadow-xs transition-transform duration-300"
         />
 
-        {/* Zoom trigger overlay */}
         <button
           type="button"
-          onClick={() => setZoomedImage({ title: currentTitle, url: currentImageUrl })}
+          onClick={() => setZoomedImage({ title: current.title, url: current.url })}
           className="absolute top-3 right-3 p-2 rounded-lg bg-black/60 text-white hover:bg-black/80 backdrop-blur-xs opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer flex items-center gap-1.5 text-xs font-medium"
           title="Perbesar Grafik"
         >
@@ -117,7 +87,7 @@ export function PlotVisualizer({
 
         <div className="w-full text-center mt-3">
           <span className="text-xs font-medium text-[var(--color-text-secondary)]">
-            {currentTitle} ({problemType})
+            {current.title}{problemType ? ` (${problemType})` : ''}
           </span>
         </div>
       </div>

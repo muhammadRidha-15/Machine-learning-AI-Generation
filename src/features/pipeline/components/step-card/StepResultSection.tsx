@@ -1,6 +1,7 @@
 // filepath: src/features/pipeline/components/step-card/StepResultSection.tsx
 import type { StepResult } from '../../../../types'
 import { PlotVisualizer } from '../../../training/components/PlotVisualizer'
+import { hasAnyPlot } from '../../../../shared/utils/plotUtils'
 import { LuLoaderCircle, LuCircleCheck, LuCircleAlert, LuActivity } from 'react-icons/lu'
 
 export interface StepResultSectionProps {
@@ -42,7 +43,7 @@ export function StepResultSection({ result, running, status }: StepResultSection
   if (!result) return null
 
   const metricsEntries = result.metrics ? Object.entries(result.metrics) : []
-  const hasPlots = Boolean(result.plots && Object.keys(result.plots).length > 0)
+  const hasPlots = hasAnyPlot(result.plots)
 
   return (
     <div style={{

@@ -2,9 +2,11 @@ import { useState, useRef, useEffect } from 'react'
 import { IoMdSettings } from 'react-icons/io'
 import { LuRotateCcw, LuPanelLeft, LuPanelRight, LuMaximize2, LuCheck, LuFilePlus } from 'react-icons/lu'
 import { BiSolidZap } from 'react-icons/bi'
+import { LibraryDropdown } from '../../features/library-manager'
 
 interface MenuBarProps {
   onOpenSettings: () => void
+  onOpenLibraryManager?: () => void
   onNewFile?: () => void
   onResetWorkspace?: () => void
   onToggleLeftPanel?: () => void
@@ -18,6 +20,7 @@ interface MenuBarProps {
 
 export function MenuBar({
   onOpenSettings,
+  onOpenLibraryManager,
   onNewFile,
   onResetWorkspace,
   onToggleLeftPanel,
@@ -249,6 +252,9 @@ export function MenuBar({
           </div>
         )}
       </div>
+
+      {/* ── LIBRARY MENU ── */}
+      <LibraryDropdown onOpenManagerModal={onOpenLibraryManager} />
     </div>
   )
 }

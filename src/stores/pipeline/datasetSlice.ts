@@ -62,7 +62,13 @@ export const createDatasetSlice: StateCreator<
     set({ isInterpretingObjective: true, error: null, algorithmRecommendation: null, algorithm: null })
     try {
       const result = await tauriInvoke<ObjectiveResult>('cmd_interpret_objective', { objective })
+      const currentProfile = get().datasetProfile
+      const updatedProfile = currentProfile
+        ? { ...currentProfile, problem_type: result.problem_type as any }
+        : null
+
       set({
+        datasetProfile: updatedProfile,
         targetColumns: result.target_columns,
         targetColumn: result.target_columns[0] ?? null,
         goalMode: result.goal_mode,

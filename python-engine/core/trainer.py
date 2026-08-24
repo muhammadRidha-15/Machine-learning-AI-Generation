@@ -4,25 +4,40 @@ import time
 import joblib
 import numpy as np
 import pandas as pd
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Type
 
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler, LabelEncoder
 from sklearn.metrics import (
     accuracy_score, precision_score, recall_score, f1_score,
     confusion_matrix, roc_auc_score, r2_score, mean_absolute_error,
-    mean_squared_error
+    mean_squared_error, silhouette_score, davies_bouldin_score
 )
 
 from core.kernel import read_csv_robust
 from core.algorithm_registry import get_model_class, create_model
 
+UNSUPERVISED_PROBLEM_TYPES = {
+    "clustering", "unsupervised", "anomaly_detection", "anomaly",
+    "dimensionality_reduction", "pattern_discovery"
+}
+
+
+def is_unsupervised_task(problem_type: str, model_cls: Type) -> bool:
+    norm_prob = (problem_type or "").lower()
+    if norm_prob in UNSUPERVISED_PROBLEM_TYPES:
+        return True
+    mod_name = getattr(model_cls, "__module__", "")
+    if any(m in mod_name for m in ("cluster", "anomaly", "decomposition")):
+        return True
+    return False
+
 
 def train_model(
     csv_path: str,
-    target_column: str,
-    problem_type: str,
-    algorithm: str,
+    target_column: Optional[str] = None,
+    problem_type: str = "classification",
+    algorithm: str = "Random Forest",
     test_size: float = 0.2,
     hyperparams: Optional[Dict[str, Any]] = None,
     task_id: Optional[str] = None,
@@ -33,7 +48,133 @@ def train_model(
 
     df = read_csv_robust(csv_path)
 
-    if target_column not in df.columns:
+    if len(df) < 4:
+        raise ValueError("Dataset must contain at least 4 valid samples for training.")
+
+    norm_prob = (problem_type or "").lower()
+    model_cls = get_model_class(problem_type, algorithm)
+    unsupervised = is_unsupervised_task(problem_type, model_cls)
+
+    if unsupervised:
+        cols_to_drop = []
+        if target_column and target_column in df.columns:
+            cols_to_drop.append(target_column)
+        if "split_set" in df.columns:
+            cols_to_drop.append("split_set")
+        for c in df.columns:
+            if c.lower() == "id" or c.lower().endswith("_id"):
+                cols_to_drop.append(c)
+
+        X_raw = df.drop(columns=[c for c in cols_to_drop if c in df.columns])
+        X = X_raw.copy()
+
+        for col in X.columns:
+            if not pd.api.types.is_numeric_dtype(X[col]):
+                X[col] = X[col].fillna("Missing").astype(str)
+
+        X = pd.get_dummies(X, drop_first=True)
+
+        for col in X.columns:
+            if pd.api.types.is_numeric_dtype(X[col]):
+                median_val = X[col].median() if not X[col].dropna().empty else 0
+                X[col] = X[col].fillna(median_val)
+            else:
+                X[col] = pd.to_numeric(X[col], errors="coerce").fillna(0)
+
+        X = X.astype(float)
+        if X.shape[1] == 0:
+            raise ValueError("No feature columns available for model training.")
+
+        scaler = StandardScaler()
+        X_scaled = scaler.fit_transform(X)
+
+        model = create_model(model_cls, hyperparams)
+
+        start_time = time.time()
+        if hasattr(model, "fit_predict"):
+            preds = model.fit_predict(X_scaled)
+        else:
+            model.fit(X_scaled)
+            preds = model.predict(X_scaled) if hasattr(model, "predict") else np.zeros(len(X_scaled))
+        duration_ms = int((time.time() - start_time) * 1000)
+
+        unique_labels = np.unique(preds)
+        valid_labels = unique_labels[unique_labels != -1] if -1 in unique_labels else unique_labels
+        n_clusters = len(valid_labels)
+
+        metrics: Dict[str, Any] = {
+            "samples": int(len(X)),
+            "n_features": int(X.shape[1]),
+        }
+
+        # Anomaly Detection specific metrics
+        if norm_prob in ("anomaly_detection", "anomaly") or "isolation" in algorithm.lower():
+            n_anomalies = int(np.sum(preds == -1))
+            metrics["n_anomalies"] = n_anomalies
+            metrics["anomaly_ratio"] = round(n_anomalies / len(preds), 4)
+            if hasattr(model, "score_samples"):
+                try:
+                    scores = model.score_samples(X_scaled)
+                    metrics["anomaly_score_mean"] = round(float(np.mean(scores)), 4)
+                except Exception:
+                    pass
+        else:
+            # Clustering specific metrics
+            metrics["n_clusters"] = int(n_clusters)
+            if hasattr(model, "inertia_"):
+                metrics["inertia"] = round(float(model.inertia_), 4)
+
+            if n_clusters > 1 and len(X_scaled) > n_clusters:
+                try:
+                    metrics["silhouette_score"] = round(float(silhouette_score(X_scaled, preds)), 4)
+                except Exception:
+                    metrics["silhouette_score"] = None
+
+                try:
+                    metrics["davies_bouldin"] = round(float(davies_bouldin_score(X_scaled, preds)), 4)
+                except Exception:
+                    metrics["davies_bouldin"] = None
+
+        if not task_id:
+            task_id = uuid.uuid4().hex[:10]
+
+        model_id = f"model_{task_id}"
+        models_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "models"))
+        os.makedirs(models_dir, exist_ok=True)
+        model_path = os.path.join(models_dir, f"{model_id}.joblib")
+
+        artifact = {
+            "model": model,
+            "scaler": scaler,
+            "label_encoder": None,
+            "feature_names": list(X.columns),
+            "target_column": target_column,
+            "problem_type": norm_prob or "unsupervised",
+            "algorithm": algorithm,
+            "metrics": metrics,
+        }
+        joblib.dump(artifact, model_path)
+
+        return {
+            "success": True,
+            "status": "success",
+            "stdout": f"Model {algorithm} ({problem_type}) berhasil dijalankan.",
+            "stderr": "",
+            "execution_time_ms": duration_ms,
+            "model_id": model_id,
+            "model_path": model_path,
+            "metrics": metrics,
+            "feature_names": list(X.columns),
+            "target_column": target_column or "none",
+            "problem_type": problem_type,
+            "algorithm": algorithm,
+            "cm": None,
+            "confusion_matrix": None,
+            "roc_auc": None,
+        }
+
+    # Supervised Classification / Regression / Time Series
+    if not target_column or target_column not in df.columns:
         raise ValueError(f"Target column '{target_column}' not found in dataset. Available: {list(df.columns)}")
 
     df = df.dropna(subset=[target_column]).copy()
@@ -49,7 +190,7 @@ def train_model(
             cols_to_drop.append(c)
     X_raw = df.drop(columns=[c for c in cols_to_drop if c in df.columns])
 
-    is_classification = problem_type.lower() == "classification"
+    is_classification = norm_prob in ("classification", "binary_classification", "multiclass_classification")
 
     label_encoder: Optional[LabelEncoder] = None
     if is_classification:
@@ -61,7 +202,7 @@ def train_model(
         X_raw = X_raw.iloc[valid_mask]
         y = y[valid_mask]
         if len(y) < 4:
-            raise ValueError(f"Target column '{target_column}' contains insufficient numeric samples for regression.")
+            raise ValueError(f"Target column '{target_column}' contains insufficient numeric samples for training.")
 
     X = X_raw.copy()
 
@@ -99,7 +240,6 @@ def train_model(
     X_train_scaled = scaler.fit_transform(X_train)
     X_test_scaled = scaler.transform(X_test)
 
-    model_cls = get_model_class(problem_type, algorithm)
     model = create_model(model_cls, hyperparams)
 
     start_time = time.time()
@@ -174,13 +314,13 @@ def train_model(
         "stderr": "",
         "execution_time_ms": duration_ms,
         "model_id": model_id,
+        "model_path": model_path,
         "metrics": metrics,
         "feature_names": list(X.columns),
         "target_column": target_column,
         "problem_type": problem_type,
         "algorithm": algorithm,
+        "cm": cm,
         "confusion_matrix": cm,
         "roc_auc": roc_auc,
-        "model_path": model_path,
-        "duration_ms": duration_ms,
     }

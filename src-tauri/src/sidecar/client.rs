@@ -286,4 +286,90 @@ impl PythonSidecarClient {
 
         Ok(body)
     }
+
+    /// List installed Python packages and check required dependencies
+    pub async fn list_packages<T: serde::de::DeserializeOwned>(&self) -> Result<T, String> {
+        self.ensure_alive()
+            .await
+            .map_err(|e| format!("Sidecar unavailable: {}", e))?;
+
+        let url = format!("{}/packages/list", self.base_url);
+        let resp = self
+            .client
+            .post(&url)
+            .send()
+            .await
+            .map_err(|e| format!("HTTP request failed: {}", e))?;
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format!("Package listing failed ({}): {}", status, body));
+        }
+
+        let body: T = resp
+            .json()
+            .await
+            .map_err(|e| format!("Failed to parse package listing response: {}", e))?;
+
+        Ok(body)
+    }
+
+    /// Install a Python package via pip
+    pub async fn install_package<T: serde::de::DeserializeOwned>(&self, package_name: &str) -> Result<T, String> {
+        self.ensure_alive()
+            .await
+            .map_err(|e| format!("Sidecar unavailable: {}", e))?;
+
+        let url = format!("{}/packages/install", self.base_url);
+        let resp = self
+            .client
+            .post(&url)
+            .json(&serde_json::json!({ "package_name": package_name }))
+            .send()
+            .await
+            .map_err(|e| format!("HTTP request failed: {}", e))?;
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format!("Package install failed ({}): {}", status, body));
+        }
+
+        let body: T = resp
+            .json()
+            .await
+            .map_err(|e| format!("Failed to parse install response: {}", e))?;
+
+        Ok(body)
+    }
+
+    /// Uninstall a Python package via pip
+    pub async fn uninstall_package<T: serde::de::DeserializeOwned>(&self, package_name: &str) -> Result<T, String> {
+        self.ensure_alive()
+            .await
+            .map_err(|e| format!("Sidecar unavailable: {}", e))?;
+
+        let url = format!("{}/packages/uninstall", self.base_url);
+        let resp = self
+            .client
+            .post(&url)
+            .json(&serde_json::json!({ "package_name": package_name }))
+            .send()
+            .await
+            .map_err(|e| format!("HTTP request failed: {}", e))?;
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format!("Package uninstall failed ({}): {}", status, body));
+        }
+
+        let body: T = resp
+            .json()
+            .await
+            .map_err(|e| format!("Failed to parse uninstall response: {}", e))?;
+
+        Ok(body)
+    }
 }

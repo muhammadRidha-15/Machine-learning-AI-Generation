@@ -116,20 +116,24 @@ pub async fn cmd_run_step(
     let exec_res = if step_type == "training" {
         let task_type = profile.problem_type.clone().unwrap_or_else(|| "classification".to_string());
 
-        let target_column = state.session.get_target_column()
-            .ok()
-            .flatten()
-            .or_else(|| {
-                if task_type == "regression" {
-                    profile.target_candidates.iter()
-                        .find(|c| profile.numeric_cols.contains(c))
-                        .cloned()
-                        .or_else(|| profile.numeric_cols.last().cloned())
-                } else {
-                    profile.target_candidates.first().cloned()
-                }
-            })
-            .unwrap_or_else(|| profile.columns.last().cloned().unwrap_or_default());
+        let target_column = if task_type == "clustering" || task_type == "unsupervised" {
+            state.session.get_target_column().ok().flatten().unwrap_or_default()
+        } else {
+            state.session.get_target_column()
+                .ok()
+                .flatten()
+                .or_else(|| {
+                    if task_type == "regression" {
+                        profile.target_candidates.iter()
+                            .find(|c| profile.numeric_cols.contains(c))
+                            .cloned()
+                            .or_else(|| profile.numeric_cols.last().cloned())
+                    } else {
+                        profile.target_candidates.first().cloned()
+                    }
+                })
+                .unwrap_or_else(|| profile.columns.last().cloned().unwrap_or_default())
+        };
 
         let algorithm = {
             let db = state.db.lock().map_err(|e| e.to_string())?;
