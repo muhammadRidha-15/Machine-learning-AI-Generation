@@ -2,11 +2,11 @@
 import {
   LuFolder,
   LuTable,
-  LuChartBar,
   LuSparkles,
   LuPackage,
   LuSettings,
 } from 'react-icons/lu'
+import { FaRegChartBar } from 'react-icons/fa'
 
 export type ActivityBarTab = 'files' | 'preview' | 'graphic'
 
@@ -73,7 +73,7 @@ export function ActivityBar({
     {
       id: 'graphic',
       title: 'Graphic View',
-      icon: <LuChartBar style={{ fontSize: '18px' }} />,
+      icon: <FaRegChartBar style={{ fontSize: '18px' }} />,
       badge: plannedStepsCount > 0 ? (
         <span
           style={{

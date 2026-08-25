@@ -105,9 +105,9 @@ export default function App() {
           <div style={appStyles.logo.container}>
             <div style={appStyles.logo.icon}>
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <rect x="1" y="3" width="12" height="2" rx="1" fill="white" opacity="0.9"/>
-                <rect x="1" y="6.5" width="9" height="2" rx="1" fill="white" opacity="0.7"/>
-                <rect x="1" y="10" width="6" height="2" rx="1" fill="white" opacity="0.5"/>
+                <rect x="1" y="3" width="12" height="2" rx="1" fill="white" opacity="0.9" />
+                <rect x="1" y="6.5" width="9" height="2" rx="1" fill="white" opacity="0.7" />
+                <rect x="1" y="10" width="6" height="2" rx="1" fill="white" opacity="0.5" />
               </svg>
             </div>
           </div>
@@ -266,9 +266,9 @@ export default function App() {
                 margin: '0 auto 16px',
               }}>
                 <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
-                  <rect x="3" y="5" width="16" height="3" rx="1.5" fill="var(--color-text-tertiary)" opacity="0.35"/>
-                  <rect x="3" y="10" width="12" height="3" rx="1.5" fill="var(--color-text-tertiary)" opacity="0.5"/>
-                  <rect x="3" y="15" width="8" height="3" rx="1.5" fill="var(--color-text-tertiary)" opacity="0.7"/>
+                  <rect x="3" y="5" width="16" height="3" rx="1.5" fill="var(--color-text-tertiary)" opacity="0.35" />
+                  <rect x="3" y="10" width="12" height="3" rx="1.5" fill="var(--color-text-tertiary)" opacity="0.5" />
+                  <rect x="3" y="15" width="8" height="3" rx="1.5" fill="var(--color-text-tertiary)" opacity="0.7" />
                 </svg>
               </div>
               <p style={{ fontSize: '14px', fontWeight: 500, color: 'var(--color-text-secondary)', margin: '0 0 6px' }}>
@@ -407,8 +407,8 @@ export default function App() {
                       }}>
                         {objectiveExplanation
                           ? (goalMode === 'whole_data' || datasetProfile?.problem_type === 'clustering'
-                              ? 'Tanpa Target (Unsupervised)'
-                              : targetColumns.length > 0
+                            ? 'Tanpa Target (Unsupervised)'
+                            : targetColumns.length > 0
                               ? targetColumns.join(', ')
                               : targetColumn ?? 'Belum Ditentukan')
                           : 'Belum Ditentukan'}
@@ -441,7 +441,7 @@ export default function App() {
               onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent' }}
             />
 
-            <div style={{ width: rightW !== null ? `${rightW}px` : '30%', flexShrink: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ width: rightW !== null ? `${rightW}px` : '350px', flexShrink: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
               <ChatPanel />
             </div>
           </>

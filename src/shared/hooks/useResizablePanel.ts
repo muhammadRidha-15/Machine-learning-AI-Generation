@@ -35,16 +35,12 @@ export function useResizablePanel() {
   const onDividerMouseDown = useCallback(
     (side: Side) => (e: React.MouseEvent) => {
       e.preventDefault()
-      const container = containerRef.current
-      if (!container) return
-      
-      const totalW = container.getBoundingClientRect().width
-      const currentLeft = leftW ?? Math.round(totalW * UI_CONSTANTS.DEFAULT_PANEL_RATIO)
-      const currentRight = rightW ?? Math.round(totalW * UI_CONSTANTS.DEFAULT_PANEL_RATIO)
-      
+      const currentLeft = leftW ?? UI_CONSTANTS.DEFAULT_PANEL_WIDTH
+      const currentRight = rightW ?? UI_CONSTANTS.DEFAULT_PANEL_WIDTH
+
       if (leftW === null) setLeftW(currentLeft)
       if (rightW === null) setRightW(currentRight)
-      
+
       dragging.current = side
       dragStart.current = {
         x: e.clientX,

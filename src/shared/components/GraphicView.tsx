@@ -1,5 +1,6 @@
 // filepath: src/shared/components/GraphicView.tsx
-import { LuActivity, LuChartBar, LuInfo } from 'react-icons/lu'
+import { LuActivity, LuInfo } from 'react-icons/lu'
+import { FaRegChartBar } from 'react-icons/fa'
 import { usePipelineStore } from '../../stores/pipeline'
 import { SidebarPlotPreview } from '../../features/training/components/SidebarPlotPreview'
 import { isPlotStepType } from '../../types'
@@ -41,7 +42,7 @@ export function GraphicView() {
             marginBottom: '12px',
           }}
         >
-          <LuChartBar style={{ fontSize: '22px', color: 'var(--color-text-secondary)' }} />
+          <FaRegChartBar style={{ fontSize: '22px', color: 'var(--color-text-secondary)' }} />
         </div>
         <p style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-secondary)', margin: '0 0 4px 0' }}>
           Belum Ada Grafik

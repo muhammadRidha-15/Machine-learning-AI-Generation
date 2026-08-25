@@ -1,5 +1,6 @@
 // filepath: src/shared/components/SidebarHeader.tsx
-import { LuFolder, LuTable, LuChartBar, LuFilePlus, LuRotateCcw, LuPanelLeftClose } from 'react-icons/lu'
+import { LuFolder, LuTable, LuFilePlus, LuRotateCcw, LuPanelLeftClose } from 'react-icons/lu'
+import { FaRegChartBar } from 'react-icons/fa'
 import type { ActivityBarTab } from './ActivityBar'
 
 interface SidebarHeaderProps {
@@ -29,7 +30,7 @@ export function SidebarHeader({
         }
       case 'graphic':
         return {
-          icon: <LuChartBar style={{ fontSize: '14px', color: 'var(--color-primary)' }} />,
+          icon: <FaRegChartBar style={{ fontSize: '14px', color: 'var(--color-primary)' }} />,
           title: 'Graphic View',
         }
     }
