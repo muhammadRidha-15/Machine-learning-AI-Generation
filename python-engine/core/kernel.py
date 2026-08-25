@@ -269,6 +269,40 @@ class PythonKernel:
             return None
 
         return build_profile(df)
+
+    def get_preview(self, limit: int = 10, offset: int = 0) -> Optional[Dict[str, Any]]:
+        """
+        Extract real-time DataFrame preview rows without writing to disk.
+
+        Args:
+            limit: Maximum number of rows to return (default 10)
+            offset: Starting row index (default 0)
+
+        Returns:
+            Dict containing shape, columns, dtypes, total_rows, total_columns, data sample rows
+            None if df is not available.
+        """
+        df = self.globals_dict.get('df')
+
+        if df is None or not isinstance(df, pd.DataFrame):
+            return None
+
+        total_rows = int(df.shape[0])
+        total_cols = int(df.shape[1])
+
+        sliced_df = df.iloc[offset : offset + limit]
+        preview_rows = sliced_df.fillna("").astype(str).to_dict(orient="records")
+
+        return {
+            "shape": [total_rows, total_cols],
+            "columns": [str(c) for c in df.columns],
+            "dtypes": {str(k): str(v) for k, v in df.dtypes.to_dict().items()},
+            "total_rows": total_rows,
+            "total_columns": total_cols,
+            "limit": limit,
+            "offset": offset,
+            "data": preview_rows,
+        }
     
     def export_csv(self, output_path: str) -> str:
         """

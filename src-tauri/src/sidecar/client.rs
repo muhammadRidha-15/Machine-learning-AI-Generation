@@ -202,6 +202,29 @@ impl PythonSidecarClient {
         Ok(body)
     }
 
+    /// Get realtime DataFrame preview from active kernel session
+    pub async fn get_session_preview(
+        &self,
+        session_id: &str,
+        limit: Option<usize>,
+        offset: Option<usize>,
+    ) -> anyhow::Result<Value> {
+        let limit_val = limit.unwrap_or(10);
+        let offset_val = offset.unwrap_or(0);
+        let url = format!(
+            "{}/session/{}/preview?limit={}&offset={}",
+            self.base_url, session_id, limit_val, offset_val
+        );
+        let resp = self.client.get(&url).send().await?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(anyhow::anyhow!("Get preview failed ({}): {}", status, body));
+        }
+        let body: Value = resp.json().await?;
+        Ok(body)
+    }
+
     /// Export DataFrame to CSV on-demand
     pub async fn export_session_csv(&self, session_id: &str) -> anyhow::Result<String> {
         let url = format!("{}/session/{}/export", self.base_url, session_id);

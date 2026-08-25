@@ -307,6 +307,7 @@ export interface PackageItem {
   name: string
   version: string
   is_required: boolean
+  is_optional: boolean
   status: 'installed' | 'missing' | string
 }
 

@@ -29,8 +29,10 @@ export function StepCard(props: StepCardProps) {
   }
 
   return (
-    <div style={{
-      backgroundColor: 'var(--color-surface)',
+    <div
+      id={`step-${step.id}`}
+      style={{
+        backgroundColor: 'var(--color-surface)',
       border: p.result?.success === false ? '2px solid var(--color-error)' : `1px solid ${p.result?.success ? 'var(--color-primary)' : 'var(--color-border)'}`,
       borderRadius: '12px',
       overflow: 'hidden',

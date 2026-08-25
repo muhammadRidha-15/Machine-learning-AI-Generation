@@ -64,6 +64,22 @@ async def get_df_state(session_id: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.get("/{session_id}/preview")
+async def get_df_preview(session_id: str, limit: int = 10, offset: int = 0):
+    """Get realtime DataFrame preview for session after execution steps."""
+    try:
+        preview = execution_engine.get_session_preview(session_id, limit=limit, offset=offset)
+        if preview is None:
+            raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+        return preview
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.post("/{session_id}/export")
 async def export_csv(session_id: str):
     """Export current DataFrame to temporary CSV (on-demand)."""

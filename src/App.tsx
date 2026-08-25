@@ -2,8 +2,6 @@ import { useState, useEffect } from 'react'
 import { IoBulbSharp } from 'react-icons/io5'
 import { open } from '@tauri-apps/plugin-dialog'
 import { usePipelineStore } from './stores/pipeline'
-import { CSVUploader } from './features/upload/components/CSVUploader'
-import { DatasetProfile } from './shared/components/DatasetProfile'
 import { PipelinePanel } from './features/pipeline/components/PipelinePanel'
 import { ChatPanel } from './features/chat/components/ChatPanel'
 import { SettingsModal } from './features/settings/components/SettingsModal'
@@ -14,10 +12,16 @@ import { LibraryManagerModal } from './features/library-manager'
 import { LABEL_STYLE, AI_STATUS_LABELS } from './shared/constants'
 import { appStyles } from './App.styles'
 import { PlanModeSelector } from './features/pipeline/components/PlanModeSelector'
+import { ActivityBar, type ActivityBarTab } from './shared/components/ActivityBar'
+import { SidebarHeader } from './shared/components/SidebarHeader'
+import { FilesView } from './shared/components/FilesView'
+import { DataPreviewView } from './shared/components/DataPreviewView'
+import { GraphicView } from './shared/components/GraphicView'
 import './App.css'
 
 export default function App() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
+  const plannedSteps = usePipelineStore((s) => s.plannedSteps)
   const targetColumn = usePipelineStore((s) => s.targetColumn)
   const targetColumns = usePipelineStore((s) => s.targetColumns)
   const goalMode = usePipelineStore((s) => s.goalMode)
@@ -31,6 +35,7 @@ export default function App() {
   const [libraryModalOpen, setLibraryModalOpen] = useState(false)
   const [objectiveInput, setObjectiveInput] = useState('')
   const [showTokenBadge, setShowTokenBadge] = useState(true)
+  const [activeSidebarTab, setActiveSidebarTab] = useState<ActivityBarTab>('files')
 
   const handleNewFile = async () => {
     try {
@@ -76,6 +81,17 @@ export default function App() {
     toggleRightPanel,
   } = useResizablePanel()
   const { tokenUsage, resetUsage } = useTokenUsage()
+
+  const handleSelectSidebarTab = (tab: ActivityBarTab) => {
+    if (!showLeft) {
+      toggleLeftPanel()
+      setActiveSidebarTab(tab)
+    } else if (activeSidebarTab === tab) {
+      toggleLeftPanel()
+    } else {
+      setActiveSidebarTab(tab)
+    }
+  }
 
   const statusLabel = AI_STATUS_LABELS[aiStatus]
 
@@ -135,7 +151,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* ── BODY: 3-KOLOM RESIZABLE ── */}
+      {/* ── BODY: 3-KOLOM RESIZABLE WITH VSCODE-STYLE SIDEBAR ── */}
       <div
         ref={containerRef}
         style={{
@@ -147,41 +163,71 @@ export default function App() {
           userSelect: isDragging ? 'none' : 'auto',
         }}
       >
+        {/* ── VSCODE ACTIVITY BAR ── */}
+        <ActivityBar
+          activeTab={activeSidebarTab}
+          isLeftOpen={showLeft}
+          isRightOpen={showRight}
+          onSelectTab={handleSelectSidebarTab}
+          onToggleRight={toggleRightPanel}
+          onOpenLibraryManager={() => setLibraryModalOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
+          plannedStepsCount={plannedSteps.length}
+          hasDataset={Boolean(datasetProfile)}
+        />
 
-        {/* ── LEFT PANEL — Dataset ── */}
+        {/* ── PRIMARY SIDEBAR (LEFT PANEL) ── */}
         {showLeft && (
           <>
-            <div style={{
-              width: leftW !== null ? `${leftW}px` : '30%',
-              flexShrink: 0,
-              overflowY: 'auto',
-              borderRight: 'none',
-              padding: '20px 16px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '20px',
-            }}>
-              {!datasetProfile && (
-                <section>
-                  <h2 style={LABEL_STYLE}>Dataset</h2>
-                  <CSVUploader />
-                </section>
-              )}
+            <div
+              style={{
+                width: leftW !== null ? `${leftW}px` : '300px',
+                flexShrink: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                backgroundColor: 'var(--color-surface)',
+                overflow: 'hidden',
+              }}
+            >
+              <SidebarHeader
+                activeTab={activeSidebarTab}
+                onNewFile={handleNewFile}
+                onResetWorkspace={resetPipeline}
+                onToggleLeftPanel={toggleLeftPanel}
+              />
 
-              {datasetProfile && (
-                <section>
-                  <h2 style={LABEL_STYLE}>Profil</h2>
-                  <DatasetProfile />
-                </section>
-              )}
+              <div
+                style={{
+                  flex: 1,
+                  overflowY: 'auto',
+                  padding: '16px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '16px',
+                }}
+              >
+                {activeSidebarTab === 'files' && (
+                  <FilesView onNewFile={handleNewFile} onResetWorkspace={resetPipeline} />
+                )}
+
+                {activeSidebarTab === 'preview' && (
+                  <DataPreviewView onSelectFilesTab={() => handleSelectSidebarTab('files')} />
+                )}
+
+                {activeSidebarTab === 'graphic' && <GraphicView />}
+              </div>
             </div>
 
             {/* ── DIVIDER LEFT ── */}
             <div
               style={{ ...appStyles.divider.base, ...appStyles.divider.left }}
               onMouseDown={onDividerMouseDown('left')}
-              onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--color-primary) 40%, transparent)' }}
-              onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent' }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--color-primary) 40%, transparent)'
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent'
+              }}
             />
           </>
         )}

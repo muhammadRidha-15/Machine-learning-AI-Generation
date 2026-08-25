@@ -116,3 +116,20 @@ class TestEnsureModelContext:
         result = kernel.execute(code)
         assert result['success'] is True
         assert len(result['plots']) >= 1
+
+
+class TestKernelPreview:
+    def test_get_preview_success(self, kernel):
+        preview = kernel.get_preview(limit=3, offset=0)
+        assert preview is not None
+        assert preview["shape"] == [10, 3]
+        assert preview["total_rows"] == 10
+        assert preview["total_columns"] == 3
+        assert preview["limit"] == 3
+        assert preview["offset"] == 0
+        assert len(preview["data"]) == 3
+        assert "age" in preview["columns"]
+
+    def test_get_preview_none_df(self, kernel):
+        kernel.globals_dict["df"] = None
+        assert kernel.get_preview() is None

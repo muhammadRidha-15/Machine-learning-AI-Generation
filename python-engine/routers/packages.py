@@ -14,12 +14,24 @@ REQUIRED_PACKAGES = [
     "numpy",
     "scipy",
     "scikit-learn",
-    "xgboost",
-    "lightgbm",
-    "catboost",
     "matplotlib",
     "seaborn",
     "imbalanced-learn",
+]
+
+OPTIONAL_PACKAGES = [
+    "xgboost",
+    "lightgbm",
+    "catboost",
+    "statsmodels",
+    "prophet",
+    "scikit-surprise",
+    "shap",
+    "lime",
+    "optuna",
+    "polars",
+    "plotly",
+    "ydata-profiling",
 ]
 
 
@@ -27,6 +39,7 @@ class PackageItem(BaseModel):
     name: str
     version: str
     is_required: bool
+    is_optional: bool = False
     status: str
 
 
@@ -49,35 +62,74 @@ async def list_packages():
             raise HTTPException(status_code=500, detail=f"Pip list failed: {res.stderr}")
 
         raw_list = json.loads(res.stdout)
-        installed_dict = {pkg["name"].lower(): pkg["version"] for pkg in raw_list}
+        installed_dict = {pkg["name"].lower(): (pkg["name"], pkg["version"]) for pkg in raw_list}
 
         result_packages: list[PackageItem] = []
         processed_names = set()
 
-        for pkg in raw_list:
-            name = pkg["name"]
-            lower_name = name.lower()
-            version = pkg["version"]
-            is_req = lower_name in REQUIRED_PACKAGES
-            processed_names.add(lower_name)
-
-            result_packages.append(
-                PackageItem(
-                    name=name,
-                    version=version,
-                    is_required=is_req,
-                    status="installed",
-                )
-            )
-
+        # 1. Process Required Packages
         for req in REQUIRED_PACKAGES:
-            if req not in processed_names:
+            req_lower = req.lower()
+            processed_names.add(req_lower)
+            if req_lower in installed_dict:
+                orig_name, version = installed_dict[req_lower]
+                result_packages.append(
+                    PackageItem(
+                        name=orig_name,
+                        version=version,
+                        is_required=True,
+                        is_optional=False,
+                        status="installed",
+                    )
+                )
+            else:
                 result_packages.append(
                     PackageItem(
                         name=req,
                         version="",
                         is_required=True,
+                        is_optional=False,
                         status="missing",
+                    )
+                )
+
+        # 2. Process Optional Packages
+        for opt in OPTIONAL_PACKAGES:
+            opt_lower = opt.lower()
+            processed_names.add(opt_lower)
+            if opt_lower in installed_dict:
+                orig_name, version = installed_dict[opt_lower]
+                result_packages.append(
+                    PackageItem(
+                        name=orig_name,
+                        version=version,
+                        is_required=False,
+                        is_optional=True,
+                        status="installed",
+                    )
+                )
+            else:
+                result_packages.append(
+                    PackageItem(
+                        name=opt,
+                        version="",
+                        is_required=False,
+                        is_optional=True,
+                        status="missing",
+                    )
+                )
+
+        # 3. Custom / Other Installed Packages
+        for pkg in raw_list:
+            lower_name = pkg["name"].lower()
+            if lower_name not in processed_names:
+                result_packages.append(
+                    PackageItem(
+                        name=pkg["name"],
+                        version=pkg["version"],
+                        is_required=False,
+                        is_optional=False,
+                        status="installed",
                     )
                 )
 

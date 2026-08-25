@@ -20,7 +20,7 @@ interface LibraryManagerModalProps {
   onClose: () => void
 }
 
-type TabType = 'required' | 'installed'
+type TabType = 'required' | 'optional'
 
 interface NotificationState {
   type: 'success' | 'error'
@@ -44,6 +44,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
     installPackage,
     uninstallPackage,
     requiredPackages,
+    optionalPackages,
   } = usePackageManager(false)
 
   useEffect(() => {
@@ -95,9 +96,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
     }
   }
 
-  const installedPackages = packages.filter((p) => p.status === 'installed')
-
-  const filteredInstalled = installedPackages.filter((p) =>
+  const filteredOptional = optionalPackages.filter((p) =>
     p.name.toLowerCase().includes(searchQuery.toLowerCase())
   )
 
@@ -415,17 +414,17 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
           </button>
 
           <button
-            onClick={() => setActiveTab('installed')}
+            onClick={() => setActiveTab('optional')}
             style={{
               padding: '10px 16px',
               fontSize: '13px',
               fontWeight: 500,
               color:
-                activeTab === 'installed'
+                activeTab === 'optional'
                   ? 'var(--color-primary, #3D7A5F)'
                   : 'var(--color-text-secondary, #4b5563)',
               borderBottom:
-                activeTab === 'installed'
+                activeTab === 'optional'
                   ? '2px solid var(--color-primary, #3D7A5F)'
                   : '2px solid transparent',
               background: 'none',
@@ -438,7 +437,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
               gap: '6px',
             }}
           >
-            <span>All Installed Packages</span>
+            <span>Optional ML Packages</span>
             <span
               style={{
                 fontSize: '10px',
@@ -448,7 +447,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
                 color: 'var(--color-text-secondary, #4b5563)',
               }}
             >
-              {installedPackages.length}
+              {optionalPackages.length}
             </span>
           </button>
         </div>
@@ -497,12 +496,12 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
                 />
               ))
             )
-          ) : filteredInstalled.length === 0 ? (
+          ) : filteredOptional.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '30px 0', color: '#9ca3af', fontSize: '13px' }}>
-              Tidak ada paket terinstall yang cocok dengan pencarian
+              Tidak ada paket opsional ML yang cocok dengan pencarian
             </div>
           ) : (
-            filteredInstalled.map((pkg) => (
+            filteredOptional.map((pkg) => (
               <PackageRow
                 key={pkg.name}
                 pkg={pkg}
@@ -528,7 +527,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
           }}
         >
           <span>
-            {installedPackages.length} package terinstall • {requiredPackages.filter((p) => p.status === 'missing').length} missing
+            {requiredPackages.filter((p) => p.status === 'installed').length}/{requiredPackages.length} Required • {optionalPackages.filter((p) => p.status === 'installed').length}/{optionalPackages.length} Optional Installed
           </span>
           <button
             onClick={onClose}

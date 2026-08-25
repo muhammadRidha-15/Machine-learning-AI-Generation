@@ -121,3 +121,38 @@ def test_engine_execute_sandbox_step_unsafe(engine, sample_csv):
     assert result["success"] is False
     assert "Unsafe script" in result["stderr"]
     assert result["output_csv_path"] is None
+
+
+def test_engine_get_session_preview(engine, sample_csv):
+    session_id, _ = engine.create_session(sample_csv)
+    preview = engine.get_session_preview(session_id, limit=2, offset=0)
+    assert preview is not None
+    assert preview["total_rows"] == 5
+    assert preview["total_columns"] == 3
+    assert preview["limit"] == 2
+    assert len(preview["data"]) == 2
+
+    # Non-existent session
+    assert engine.get_session_preview("non-existent-id") is None
+
+
+def test_session_router_preview_endpoint(sample_csv):
+    from fastapi.testclient import TestClient
+    from main import app
+
+    client = TestClient(app)
+    # Create session via endpoint
+    resp = client.post("/session/create", json={"csv_path": sample_csv})
+    assert resp.status_code == 200
+    session_id = resp.json()["session_id"]
+
+    # Get preview via endpoint
+    prev_resp = client.get(f"/session/{session_id}/preview?limit=3&offset=0")
+    assert prev_resp.status_code == 200
+    data = prev_resp.json()
+    assert data["total_rows"] == 5
+    assert len(data["data"]) == 3
+
+    # Non-existent session preview
+    err_resp = client.get("/session/non-existent-session-id/preview")
+    assert err_resp.status_code == 404

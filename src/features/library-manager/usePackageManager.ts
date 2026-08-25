@@ -87,7 +87,9 @@ export function usePackageManager(autoFetch = false) {
   }, [autoFetch, refreshPackages])
 
   const requiredPackages = packages.filter((p) => p.is_required)
+  const optionalPackages = packages.filter((p) => p.is_optional)
   const missingRequiredCount = requiredPackages.filter((p) => p.status !== 'installed').length
+  const missingOptionalCount = optionalPackages.filter((p) => p.status !== 'installed').length
 
   return {
     packages,
@@ -100,6 +102,8 @@ export function usePackageManager(autoFetch = false) {
     installPackage,
     uninstallPackage,
     requiredPackages,
+    optionalPackages,
     missingRequiredCount,
+    missingOptionalCount,
   }
 }

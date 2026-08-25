@@ -129,13 +129,13 @@ class SessionManager:
     def get_df_state(self, session_id: str) -> Optional[dict]:
         """
         Get current DataFrame metadata.
-        
+
         Args:
             session_id: Session identifier
-            
+
         Returns:
             Dataset profile dict
-            
+
         Raises:
             ValueError: If session not found
         """
@@ -143,8 +143,30 @@ class SessionManager:
             kernel = self.sessions.get(session_id)
             if not kernel:
                 raise ValueError(f"Session {session_id} not found")
-        
+
         return kernel.get_metadata()
+
+    def get_df_preview(self, session_id: str, limit: int = 10, offset: int = 0) -> Optional[dict]:
+        """
+        Get real-time DataFrame preview for active session.
+
+        Args:
+            session_id: Session identifier
+            limit: Maximum rows to return (default 10)
+            offset: Starting row index (default 0)
+
+        Returns:
+            Dict containing shape, columns, dtypes, data preview rows, etc.
+
+        Raises:
+            ValueError: If session not found
+        """
+        with self._lock:
+            kernel = self.sessions.get(session_id)
+            if not kernel:
+                raise ValueError(f"Session {session_id} not found")
+
+        return kernel.get_preview(limit=limit, offset=offset)
     
     def end_session(self, session_id: str) -> None:
         """

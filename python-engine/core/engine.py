@@ -88,6 +88,13 @@ class ExecutionEngine:
         except ValueError:
             return None
 
+    def get_session_preview(self, session_id: str, limit: int = 10, offset: int = 0) -> Optional[dict]:
+        """Get DataFrame preview from active session."""
+        try:
+            return self.session_manager.get_df_preview(session_id, limit=limit, offset=offset)
+        except ValueError:
+            return None
+
     def export_session_dataset(self, session_id: str, dest_path: str) -> str:
         """Export current session DataFrame to destination CSV file."""
         return self.session_manager.export_csv(session_id, dest_path)

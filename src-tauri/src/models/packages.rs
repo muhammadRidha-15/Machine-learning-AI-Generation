@@ -7,6 +7,8 @@ pub struct PackageItem {
     pub name: String,
     pub version: String,
     pub is_required: bool,
+    #[serde(default)]
+    pub is_optional: bool,
     pub status: String,
 }
 
