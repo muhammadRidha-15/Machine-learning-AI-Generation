@@ -31,7 +31,8 @@ pub async fn cmd_run_step(
     };
 
     let (script, explanation, provider_used, step_params) = if db_script.as_ref().map(|s| !s.trim().is_empty()).unwrap_or(false) {
-        (db_script.unwrap(), Some("Eksekusi script pilihan user.".to_string()), "user".to_string(), None)
+        let clean_script = crate::ai::parser::sanitize_generated_code(&db_script.unwrap());
+        (clean_script, Some("Eksekusi script pilihan user.".to_string()), "user".to_string(), None)
     } else if step_type == "load_data" {
         let sec_files = state.session.get_secondary_csvs().unwrap_or_default();
         let clean_primary = csv_path.replace('\\', "/");

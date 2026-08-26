@@ -6,9 +6,27 @@ use serde::de::DeserializeOwned;
 use regex::Regex;
 use crate::models::StepParameter;
 
-/// Sanitize generated code to auto-fix common invalid scikit-learn transformer call patterns.
+/// Sanitize generated code to auto-fix common invalid scikit-learn transformer call patterns
+/// and auto-correct capitalization artifacts (e.g. Import -> import, Df -> df, Print -> print).
 pub fn sanitize_generated_code(code: &str) -> String {
     let mut sanitized = code.to_string();
+
+    // Auto-fix: Capitalization artifacts caused by OS/Editor auto-correct (e.g. Import, Df, Print, Pd, Np)
+    let cap_fixes: &[(&str, &str)] = &[
+        (r"(?m)^\s*Import\b", "import"),
+        (r"(?m)^\s*From\b", "from"),
+        (r"\bPrint\s*\(", "print("),
+        (r"\bDf(\d+)?\s*=", "df$1 ="),
+        (r"\bDf(\d+)?\b", "df$1"),
+        (r"\bPd\.", "pd."),
+        (r"\bNp\.", "np."),
+    ];
+
+    for (pattern, replacement) in cap_fixes {
+        if let Ok(re) = Regex::new(pattern) {
+            sanitized = re.replace_all(&sanitized, *replacement).to_string();
+        }
+    }
 
     // Auto-fix: encoder/scaler.fit_transform(X, y) -> fit_transform(X)
     // Catches patterns like:
@@ -18,10 +36,6 @@ pub fn sanitize_generated_code(code: &str) -> String {
     if let Ok(re) = Regex::new(r#"(?:fit_transform)\s*\(\s*([^,\(\)]+(?:\([^\)]*\))?)\s*,\s*(?:df\[[^\]]+\]|target_col|y_?\w*|df\[target_col\]|df\[['"][^'"]+['"]\])\s*\)"#) {
         sanitized = re.replace_all(&sanitized, "fit_transform($1)").to_string();
     }
-
-    // Auto-fix: drop target column in feature selection / encoding steps
-    // e.g., df = df.drop(columns=['target_col']) or df.drop('target_col', axis=1)
-    // We do NOT auto-fix this because it depends on context — instead, prompt rules handle it.
 
     sanitized
 }
@@ -219,6 +233,13 @@ mod tests {
     fn test_sanitize_fit_transform_with_y_var() {
         let bad = "scaler.fit_transform(df[num_cols], y_train)";
         assert_eq!(sanitize_generated_code(bad), "scaler.fit_transform(df[num_cols])");
+    }
+
+    #[test]
+    fn test_sanitize_capitalization_artifacts() {
+        let bad = "Import pandas as pd\n\nDf = pd.read_csv('a.csv')\nDf2 = pd.read_csv('b.csv')\nPrint(f'{df.shape}')";
+        let expected = "import pandas as pd\n\ndf = pd.read_csv('a.csv')\ndf2 = pd.read_csv('b.csv')\nprint(f'{df.shape}')";
+        assert_eq!(sanitize_generated_code(bad), expected);
     }
 
     #[test]
