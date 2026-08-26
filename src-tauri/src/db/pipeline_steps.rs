@@ -1,6 +1,6 @@
 // filepath: src/db/pipeline_steps.rs
 
-use rusqlite::{params, Result};
+use rusqlite::{params, OptionalExtension, Result};
 use crate::models::{PlannedStep, StepParameter};
 use super::connection::Database;
 
@@ -73,6 +73,14 @@ impl Database {
             params![step_id],
             |r| r.get(0),
         )
+    }
+
+    pub fn get_step_status_by_type(&self, session_id: &str, step_type: &str) -> Result<Option<String>> {
+        self.conn.query_row(
+            "SELECT status FROM pipeline_steps WHERE session_id = ?1 AND step_type = ?2 ORDER BY step_order ASC LIMIT 1",
+            params![session_id, step_type],
+            |r| r.get(0),
+        ).optional()
     }
 
     pub fn get_step_script(&self, step_id: &str) -> Result<Option<String>> {

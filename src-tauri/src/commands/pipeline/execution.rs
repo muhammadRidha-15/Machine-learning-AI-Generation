@@ -231,6 +231,60 @@ pub async fn cmd_run_step(
             }))
         }
     } else if let Some(ref sid) = session_id_opt {
+        if step_type != "load_data" {
+            let needs_load = if let Some(session) = state.session.get_current_session()? {
+                let db = state.db.lock().map_err(|e| e.to_string())?;
+                db.get_step_status_by_type(&session.id, "load_data")
+                    .ok()
+                    .flatten()
+                    .map(|st| st != "success")
+                    .unwrap_or(false)
+            } else {
+                false
+            };
+
+            if needs_load {
+                let load_info = if let Some(session) = state.session.get_current_session()? {
+                    let db = state.db.lock().map_err(|e| e.to_string())?;
+                    db.get_session_steps(&session.id)
+                        .ok()
+                        .and_then(|steps| steps.into_iter().find(|s| s.step_type == "load_data").map(|s| (s.id, s.generated_script)))
+                } else {
+                    None
+                };
+
+                let (load_id, load_code) = match load_info {
+                    Some((id, Some(code))) if !code.trim().is_empty() => (Some(id), crate::ai::parser::sanitize_generated_code(&code)),
+                    Some((id, _)) => {
+                        let sec_files = state.session.get_secondary_csvs().unwrap_or_default();
+                        let clean_primary = csv_path.replace('\\', "/");
+                        let mut code = format!(
+                            "import pandas as pd\n\ndf = pd.read_csv(r\"{}\")\nprint(f\"Dataset berhasil di-load: {{df.shape[0]}} baris, {{df.shape[1]}} kolom\")",
+                            clean_primary
+                        );
+                        for (idx, sec_path) in sec_files.iter().enumerate() {
+                            let var_name = format!("df{}", idx + 2);
+                            let clean_sec = sec_path.replace('\\', "/");
+                            code.push_str(&format!(
+                                "\n{} = pd.read_csv(r\"{}\")\nprint(f\"Dataset sekunder ({}) berhasil di-load: {{{}.shape[0]}} baris, {{{}.shape[1]}} kolom\")",
+                                var_name, clean_sec, var_name, var_name, var_name
+                            ));
+                        }
+                        (Some(id), code)
+                    }
+                    None => (None, String::new()),
+                };
+
+                if !load_code.is_empty() {
+                    let _ = state.python_client.execute_in_session(sid, &load_code).await;
+                    if let Some(lid) = load_id {
+                        let db = state.db.lock().map_err(|e| e.to_string())?;
+                        let _ = db.update_step_status(&lid, "success");
+                    }
+                }
+            }
+        }
+
         state.python_client.execute_in_session(sid, &script).await.map_err(|e| e.to_string())
     } else {
         state.python_client.execute_step(&script, &csv_path, &step_type).await.map_err(|e| e.to_string())
