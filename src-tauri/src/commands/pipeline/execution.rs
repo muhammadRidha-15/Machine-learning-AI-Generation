@@ -33,13 +33,37 @@ pub async fn cmd_run_step(
     let (script, explanation, provider_used, step_params) = if db_script.as_ref().map(|s| !s.trim().is_empty()).unwrap_or(false) {
         (db_script.unwrap(), Some("Eksekusi script pilihan user.".to_string()), "user".to_string(), None)
     } else if step_type == "load_data" {
-        let load_script = format!(
+        let sec_files = state.session.get_secondary_csvs().unwrap_or_default();
+        let clean_primary = csv_path.replace('\\', "/");
+        let mut load_script = format!(
             "import pandas as pd\n\ndf = pd.read_csv(r\"{}\")\nprint(f\"Dataset berhasil di-load: {{df.shape[0]}} baris, {{df.shape[1]}} kolom\")",
-            csv_path
+            clean_primary
         );
+        for (idx, sec_path) in sec_files.iter().enumerate() {
+            let var_name = format!("df{}", idx + 2);
+            let clean_sec = sec_path.replace('\\', "/");
+            load_script.push_str(&format!(
+                "\n{} = pd.read_csv(r\"{}\")\nprint(f\"Dataset sekunder ({}) berhasil di-load: {{{}.shape[0]}} baris, {{{}.shape[1]}} kolom\")",
+                var_name, clean_sec, var_name, var_name, var_name
+            ));
+        }
         (load_script, Some("Memuat dataset ke memory kernel.".to_string()), "system".to_string(), None)
     } else if step_type == "merge_data" {
-        let merge_script = "import pandas as pd\n\n# Dynamic merge dataset utama (df) dan sekunder\n# Menghindari duplikasi kolom dan suffix explosion\ndf = pd.merge(df, df2, how='inner')\nprint(f\"Dataset gabungan baru: {df.shape[0]} baris, {df.shape[1]} kolom\")".to_string();
+        let sec_files = state.session.get_secondary_csvs().unwrap_or_default();
+        let merge_lines = if sec_files.is_empty() {
+            "df = pd.merge(df, df2, how='inner')".to_string()
+        } else {
+            sec_files
+                .iter()
+                .enumerate()
+                .map(|(idx, _)| format!("df = pd.merge(df, df{}, how='inner')", idx + 2))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let merge_script = format!(
+            "import pandas as pd\n\n# Dynamic merge dataset utama (df) dan sekunder\n# Menghindari duplikasi kolom dan suffix explosion\n{}\nprint(f\"Dataset gabungan baru: {{df.shape[0]}} baris, {{df.shape[1]}} kolom\")",
+            merge_lines
+        );
         (merge_script, Some("Menggabungkan dataset utama (df) dan dataset sekunder.".to_string()), "system".to_string(), None)
     } else {
         let profile_json = serde_json::to_string_pretty(&profile)

@@ -10,6 +10,7 @@ use crate::models::{DatasetProfile, SessionInfo, TokenUsage};
 /// All fields are private — access only through `WorkspaceSession` methods.
 struct SessionState {
     current_csv: Option<String>,
+    secondary_csvs: Vec<String>,
     python_session_id: Option<String>,
     dataset_profile: Option<DatasetProfile>,
     current_session: Option<SessionInfo>,
@@ -29,6 +30,7 @@ impl WorkspaceSession {
         Self {
             state: Mutex::new(SessionState {
                 current_csv: None,
+                secondary_csvs: Vec::new(),
                 python_session_id: None,
                 dataset_profile: None,
                 current_session: None,
@@ -65,6 +67,23 @@ impl WorkspaceSession {
     pub fn require_csv_path(&self) -> Result<String, String> {
         self.get_csv_path()?
             .ok_or_else(|| "Belum ada CSV yang diload".to_string())
+    }
+
+    pub fn set_secondary_csvs(&self, paths: Vec<String>) -> Result<(), String> {
+        self.with_state(|s| { s.secondary_csvs = paths; })
+    }
+
+    pub fn get_secondary_csvs(&self) -> Result<Vec<String>, String> {
+        self.with_state(|s| s.secondary_csvs.clone())
+    }
+
+    #[allow(dead_code)]
+    pub fn add_secondary_csv(&self, path: String) -> Result<(), String> {
+        self.with_state(|s| {
+            if !s.secondary_csvs.contains(&path) {
+                s.secondary_csvs.push(path);
+            }
+        })
     }
 
     // ── Python Session ID ────────────────────────────────────
@@ -156,6 +175,7 @@ impl WorkspaceSession {
     ) -> Result<(), String> {
         self.with_state(|s| {
             s.current_csv = Some(csv_path);
+            s.secondary_csvs = Vec::new();
             s.python_session_id = python_sid;
             s.dataset_profile = Some(profile);
             s.current_session = Some(session);
@@ -245,6 +265,7 @@ impl WorkspaceSession {
     pub fn reset(&self) -> Result<(), String> {
         self.with_state(|s| {
             s.current_csv = None;
+            s.secondary_csvs = Vec::new();
             s.python_session_id = None;
             s.dataset_profile = None;
             s.current_session = None;
@@ -454,11 +475,15 @@ mod tests {
     fn reset_clears_everything() {
         let ws = WorkspaceSession::new();
         ws.store_upload("d.csv".into(), Some("sid".into()), fake_profile(), fake_session()).unwrap();
+        ws.set_secondary_csvs(vec!["sec1.csv".into(), "sec2.csv".into()]).unwrap();
         ws.add_token_usage(100, 50).unwrap();
+
+        assert_eq!(ws.get_secondary_csvs().unwrap().len(), 2);
 
         ws.reset().unwrap();
 
         assert!(ws.get_csv_path().unwrap().is_none());
+        assert!(ws.get_secondary_csvs().unwrap().is_empty());
         assert!(ws.get_python_session_id().unwrap().is_none());
         assert!(ws.get_dataset_profile().unwrap().is_none());
         assert!(ws.get_current_session().unwrap().is_none());

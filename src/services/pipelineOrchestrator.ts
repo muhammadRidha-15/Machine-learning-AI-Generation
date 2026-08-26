@@ -37,6 +37,7 @@ export const PipelineOrchestrator = {
         objective,
         algorithm: algorithm || 'Tidak Spesifik',
         userOverrodeWarning,
+        secondaryFiles: secondaryFiles.map((f) => f.filePath),
       })
 
       let finalSteps = steps.map((s) => ({ ...s, status: 'pending' as StepStatus }))
