@@ -16,6 +16,7 @@ import type {
   RecommendedAlgorithm,
   DatasetAlgorithmCandidate,
   CustomStepAnalysisResult,
+  MultiFileDropPayload,
 } from '../../types'
 
 export interface NavigationSlice {
@@ -26,16 +27,22 @@ export interface NavigationSlice {
 export interface DatasetSlice {
   csvPath: string | null
   datasetProfile: DatasetProfile | null
+  secondaryFiles: { filePath: string; fileName: string }[]
   targetColumn: string | null
   targetColumns: string[]
   objective: string
   goalMode: GoalMode | null
   objectiveExplanation: string | null
   isInterpretingObjective: boolean
+  multiFileModalState: MultiFileDropPayload | null
   setTargetColumn: (col: string) => void
   setObjective: (val: string) => void
   uploadCSV: (path: string) => Promise<void>
+  addSecondaryFile: (filePath: string) => void
+  removeSecondaryFile: (filePath: string) => void
   interpretObjective: (objective: string) => Promise<void>
+  setMultiFileModalState: (payload: MultiFileDropPayload | null) => void
+  confirmMultiFileIngestion: (payload: { filePath: string; varName: string; mode: 'merge' | 'separate' }) => Promise<void>
 }
 
 export interface SessionSlice {
@@ -82,7 +89,7 @@ export interface StepSlice {
   approveStep: (stepId: string) => Promise<void>
   skipStep: (stepId: string) => Promise<void>
   rerunStepAndCascade: (stepId: string) => Promise<void>
-  insertStep: (stepData: { step_type: string; step_name: string; target_position: number; generated_script?: string }) => Promise<PlannedStep | null>
+  insertStep: (stepData: { step_type: string; step_name: string; target_position: number; generated_script?: string; reason?: string }) => Promise<PlannedStep | null>
   deleteStep: (stepId: string) => Promise<void>
   addCustomStep: (name: string, mode: 'custom' | 'ai_generate', instruction?: string) => Promise<void>
   analyzeCustomStep: (stepId: string, stepName: string, script: string, instruction?: string) => Promise<CustomStepAnalysisResult | null>

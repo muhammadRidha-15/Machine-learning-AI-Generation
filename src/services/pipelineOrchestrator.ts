@@ -31,15 +31,81 @@ export const PipelineOrchestrator = {
   ): Promise<void> {
     set({ isLoading: true, error: null, plannedSteps: [] })
     try {
-      const { algorithm, userOverrodeWarning } = get()
+      const { algorithm, userOverrodeWarning, secondaryFiles, csvPath } = get()
       const steps = await tauriInvoke<PlannedStep[]>('cmd_plan_pipeline', {
         targetColumns,
         objective,
         algorithm: algorithm || 'Tidak Spesifik',
         userOverrodeWarning,
       })
-      const withStatus = steps.map((s) => ({ ...s, status: 'pending' as StepStatus }))
-      set({ plannedSteps: withStatus, targetColumns, targetColumn: targetColumns[0] ?? null })
+
+      let finalSteps = steps.map((s) => ({ ...s, status: 'pending' as StepStatus }))
+
+      if (secondaryFiles.length > 0) {
+        const loadStep = finalSteps.find((s) => s.step_type === 'load_data')
+        if (loadStep) {
+          const cleanPrimaryPath = (csvPath || '').replace(/\\/g, '/')
+          let script = loadStep.generated_script || `import pandas as pd\n\ndf = pd.read_csv(r"${cleanPrimaryPath}")`
+          secondaryFiles.forEach((file, idx) => {
+            const varName = `df${idx + 2}`
+            if (!script.includes(varName)) {
+              const cleanSecPath = file.filePath.replace(/\\/g, '/')
+              script += `\n${varName} = pd.read_csv(r"${cleanSecPath}")\nprint(f"Dataset sekunder (${varName}) berhasil di-load: {${varName}.shape[0]} baris, {${varName}.shape[1]} kolom")`
+            }
+          })
+          loadStep.generated_script = script
+
+          try {
+            await tauriInvoke('cmd_save_step_script', {
+              stepId: loadStep.id,
+              script,
+            })
+          } catch (e) {
+            console.error('Gagal update script load_data ke DB:', e)
+          }
+        }
+
+        const hasMerge = finalSteps.some((s) => s.step_type === 'merge_data')
+        if (!hasMerge) {
+          const loadIdx = finalSteps.findIndex((s) => s.step_type === 'load_data')
+          const insertPos = loadIdx >= 0 ? loadIdx + 1 : 0
+          const mergeLines = secondaryFiles
+            .map((_, idx) => `df = pd.merge(df, df${idx + 2}, how='inner')`)
+            .join('\n')
+          const mergeScript = `import pandas as pd\n\n# Dynamic merge dataset utama (df) dan sekunder\n# Menghindari duplikasi kolom dan suffix explosion\n${mergeLines}\nprint(f"Dataset gabungan baru: {df.shape[0]} baris, {df.shape[1]} kolom")`
+
+          try {
+            const insertedMerge = await tauriInvoke<PlannedStep>('cmd_insert_step', {
+              stepType: 'merge_data',
+              stepName: 'Penggabungan Dataset (Merge)',
+              targetPosition: insertPos,
+              reason: 'Menggabungkan dataset utama (df) dan dataset sekunder menjadi satu data utuh agar seluruh informasi terintegrasi.',
+            })
+
+            if (insertedMerge && insertedMerge.id) {
+              await tauriInvoke('cmd_save_step_script', {
+                stepId: insertedMerge.id,
+                script: mergeScript,
+              })
+
+              const mergeStep: PlannedStep = {
+                ...insertedMerge,
+                status: 'pending',
+                generated_script: mergeScript,
+              }
+              finalSteps.splice(insertPos, 0, mergeStep)
+            }
+          } catch (e) {
+            console.error('Gagal menyisipkan step merge_data ke DB:', e)
+          }
+
+          finalSteps.forEach((s, idx) => {
+            s.step_order = idx
+          })
+        }
+      }
+
+      set({ plannedSteps: finalSteps, targetColumns, targetColumn: targetColumns[0] ?? null })
     } catch (e) {
       set({ error: String(e) })
     } finally {
@@ -179,6 +245,7 @@ export const PipelineOrchestrator = {
       step_name: string
       target_position: number
       generated_script?: string
+      reason?: string
     },
     get: StoreGetter,
     set: StoreSetter,
@@ -188,17 +255,29 @@ export const PipelineOrchestrator = {
         stepType: stepData.step_type,
         stepName: stepData.step_name,
         targetPosition: stepData.target_position,
+        reason: stepData.reason ?? null,
       })
+
+      if (stepData.generated_script && newStep && newStep.id) {
+        await tauriInvoke('cmd_save_step_script', {
+          stepId: newStep.id,
+          script: stepData.generated_script,
+        })
+      }
 
       const { plannedSteps, steps } = get()
       const pos = Math.max(0, Math.min(stepData.target_position, plannedSteps.length))
+
+      const defaultReason = stepData.step_type === 'merge_data'
+        ? 'Menggabungkan dataset utama (df) dan dataset sekunder menjadi satu dataset utuh.'
+        : 'Langkah tambahan penyesuaian data.'
 
       const newPlannedStep: PlannedStep = {
         id: newStep.id,
         step_type: newStep.step_type,
         step_name: newStep.step_name,
         step_order: pos,
-        reason: newStep.reason || 'Step tambahan user',
+        reason: stepData.reason || newStep.reason || defaultReason,
         generated_script: stepData.generated_script ?? newStep.generated_script,
         status: 'pending',
       }

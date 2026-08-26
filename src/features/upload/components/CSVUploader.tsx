@@ -21,8 +21,8 @@ export function CSVUploader() {
           // Dataset yang sama disembunyikan/diabaikan
           return
         }
-        setPendingPath(path)
-        setShowConfirmModal(true)
+        // Masukkan file baru ke Secondary Files Storage (staging)
+        usePipelineStore.getState().addSecondaryFile(path)
       } else {
         await uploadCSV(path)
       }

@@ -32,6 +32,15 @@ pub async fn cmd_run_step(
 
     let (script, explanation, provider_used, step_params) = if db_script.as_ref().map(|s| !s.trim().is_empty()).unwrap_or(false) {
         (db_script.unwrap(), Some("Eksekusi script pilihan user.".to_string()), "user".to_string(), None)
+    } else if step_type == "load_data" {
+        let load_script = format!(
+            "import pandas as pd\n\ndf = pd.read_csv(r\"{}\")\nprint(f\"Dataset berhasil di-load: {{df.shape[0]}} baris, {{df.shape[1]}} kolom\")",
+            csv_path
+        );
+        (load_script, Some("Memuat dataset ke memory kernel.".to_string()), "system".to_string(), None)
+    } else if step_type == "merge_data" {
+        let merge_script = "import pandas as pd\n\n# Dynamic merge dataset utama (df) dan sekunder\n# Menghindari duplikasi kolom dan suffix explosion\ndf = pd.merge(df, df2, how='inner')\nprint(f\"Dataset gabungan baru: {df.shape[0]} baris, {df.shape[1]} kolom\")".to_string();
+        (merge_script, Some("Menggabungkan dataset utama (df) dan dataset sekunder.".to_string()), "system".to_string(), None)
     } else {
         let profile_json = serde_json::to_string_pretty(&profile)
             .unwrap_or_default();
@@ -281,4 +290,19 @@ pub async fn cmd_run_step(
         metrics,
         plots,
     })
+}
+
+#[tauri::command]
+pub async fn cmd_get_session_preview(
+    limit: Option<usize>,
+    offset: Option<usize>,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let session_id = state.session.get_python_session_id()?
+        .ok_or_else(|| "Belum ada Python session aktif".to_string())?;
+
+    state.python_client
+        .get_session_preview(&session_id, limit, offset)
+        .await
+        .map_err(|e| format!("Gagal mengambil session preview: {}", e))
 }

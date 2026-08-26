@@ -33,12 +33,15 @@ export function StepCard(props: StepCardProps) {
       id={`step-${step.id}`}
       style={{
         backgroundColor: 'var(--color-surface)',
-      border: p.result?.success === false ? '2px solid var(--color-error)' : `1px solid ${p.result?.success ? 'var(--color-primary)' : 'var(--color-border)'}`,
-      borderRadius: '12px',
-      overflow: 'hidden',
-      opacity: locked ? 0.5 : 1,
-      cursor: locked ? 'not-allowed' : 'default',
-    }}>
+        border: p.result?.success === false
+          ? '2px solid var(--color-error)'
+          : `1px solid ${p.result?.success ? 'var(--color-primary)' : 'var(--color-border)'}`,
+        borderRadius: '12px',
+        overflow: 'hidden',
+        opacity: locked ? 0.5 : 1,
+        cursor: locked ? 'not-allowed' : 'default',
+      }}
+    >
       <StepCardHeader
         step={step}
         locked={locked}
@@ -115,6 +118,7 @@ export function StepCard(props: StepCardProps) {
 
       {!locked && (
         <StepActionBar
+          stepType={step.step_type}
           script={p.script}
           result={p.result}
           decided={p.decided}
@@ -124,7 +128,6 @@ export function StepCard(props: StepCardProps) {
           onRequestCascade={() => p.setShowCascadeDialog(true)}
           fullEditMode={fullEditMode}
           onRunStep={p.handleRun}
-          onSkipStep={p.handleSkip}
           onApproveStep={p.handleApprove}
         />
       )}

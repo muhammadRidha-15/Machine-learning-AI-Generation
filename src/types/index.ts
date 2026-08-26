@@ -1,3 +1,9 @@
+export interface MultiFileDropPayload {
+  filePath: string
+  fileName: string
+  suggestedVarName: string
+}
+
 // ─── Utility Types ────────────────────────────────────────────────────────
 
 import type { ValueOf } from './utils'
@@ -23,6 +29,8 @@ export interface DatasetProfile {
 // ─── Pipeline ─────────────────────────────────────────────────────────────
 
 export type StepType =
+  | 'load_data'
+  | 'merge_data'
   | 'drop_irrelevant'
   | 'missing_values'
   | 'missing_numeric'

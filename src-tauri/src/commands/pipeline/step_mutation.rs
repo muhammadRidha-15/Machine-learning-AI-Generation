@@ -34,6 +34,7 @@ pub async fn cmd_insert_step(
     step_type: String,
     step_name: String,
     target_position: i32,
+    reason: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<PlannedStep, String> {
     if step_name.trim().is_empty() {
@@ -42,12 +43,18 @@ pub async fn cmd_insert_step(
 
     let session = get_or_create_active_session(&state)?;
 
+    let step_reason = reason.filter(|r| !r.trim().is_empty()).unwrap_or_else(|| match step_type.as_str() {
+        "merge_data" => "Menggabungkan dataset utama (df) dan dataset sekunder menjadi satu dataset utuh.".to_string(),
+        "load_data" => "Memuat file dataset ke dalam memory untuk diproses.".to_string(),
+        _ => "Langkah tambahan untuk penyesuaian data.".to_string(),
+    });
+
     let step = PlannedStep {
         id: Uuid::new_v4().to_string(),
         step_type,
         step_name,
         step_order: target_position,
-        reason: "Step tambahan user".to_string(),
+        reason: step_reason,
         recommended_technique: None,
         technique_reason: None,
         generated_script: None,

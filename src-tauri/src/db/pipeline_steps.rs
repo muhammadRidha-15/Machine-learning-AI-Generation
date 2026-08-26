@@ -8,9 +8,9 @@ impl Database {
     pub fn create_pipeline_steps(&self, session_id: &str, steps: &[PlannedStep]) -> Result<()> {
         for step in steps {
             self.conn.execute(
-                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status)
-                 VALUES (?1, ?2, ?3, ?4, ?5, 'pending')",
-                params![step.id, session_id, step.step_order, step.step_type, step.step_name],
+                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, generated_script, status)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending')",
+                params![step.id, session_id, step.step_order, step.step_type, step.step_name, step.generated_script],
             )?;
         }
         Ok(())

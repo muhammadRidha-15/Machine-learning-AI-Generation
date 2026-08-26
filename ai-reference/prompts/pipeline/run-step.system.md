@@ -39,10 +39,11 @@ PARAMETER EXTRACTION RULES:
 
 EXECUTION CONTEXT:
 - Input: `df` is an existing pandas DataFrame in memory.
+- Secondary DataFrames (`df2`, `df3`, etc.) if loaded are directly available in kernel namespace.
 - Output: `df` must be the transformed pandas DataFrame.
 - Do NOT read from disk or write to disk unless explicit.
 - Use only standard ML libraries: pandas, numpy, scikit-learn (sklearn), scipy, matplotlib, seaborn, math, json, warnings.
-- Forbidden modules: os, sys, subprocess, socket, urllib, requests, pickle, open(), exec(), eval().
+- Forbidden modules and functions: os, sys, subprocess, socket, urllib, requests, pickle, open(), exec(), eval(), globals(), locals(). Reference variables (`df`, `df2`, `df3`) directly.
 
 SAFETY & BEST PRACTICE RULES:
 - CRITICAL TARGET & ID PROTECTION RULE: NEVER drop, separate, scale, encode, or rename the designated target column (`target_column`). Exclude ID columns (`student_id`, `id`, `uuid`, `*_id`) and auxiliary/secondary target columns (e.g. categorical letter grade `final_grade` when `final_exam_score` is the target) from features.

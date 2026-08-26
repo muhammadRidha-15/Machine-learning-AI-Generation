@@ -1,6 +1,8 @@
-import { LuLock } from 'react-icons/lu'
+import { LuLock, LuPin, LuFilePlus } from 'react-icons/lu'
+import { open } from '@tauri-apps/plugin-dialog'
 import type { PlannedStep } from '../../../../types'
 import { DeleteStepButton } from '../step-manipulation/DeleteStepButton'
+import { usePipelineStore } from '../../../../stores/pipeline'
 
 interface StepCardHeaderProps {
   step: PlannedStep
@@ -17,6 +19,27 @@ export function StepCardHeader({
   statusLabel,
   isSuccess,
 }: StepCardHeaderProps) {
+  const setMultiFileModalState = usePipelineStore((s) => s.setMultiFileModalState)
+
+  const handleAddSecondaryFile = async () => {
+    try {
+      const selected = await open({
+        multiple: false,
+        filters: [{ name: 'CSV', extensions: ['csv'] }],
+      })
+      if (selected && typeof selected === 'string') {
+        const fileName = selected.split(/[/\\]/).pop() || 'dataset2.csv'
+        setMultiFileModalState({
+          filePath: selected,
+          fileName,
+          suggestedVarName: 'df2',
+        })
+      }
+    } catch (err) {
+      console.error('Pick file error:', err)
+    }
+  }
+
   return (
     <div style={{
       padding: '14px 20px',
@@ -42,7 +65,35 @@ export function StepCardHeader({
         )}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <DeleteStepButton stepId={step.id} status={step.status} />
+        {step.step_type === 'load_data' ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <button
+              onClick={handleAddSecondaryFile}
+              title="Tambah Dataset Sekunder (Multi-File)"
+              style={{
+                fontSize: '11px',
+                fontWeight: 600,
+                padding: '4px 10px',
+                borderRadius: '6px',
+                border: '1px solid var(--color-primary)',
+                backgroundColor: 'var(--color-primary-subtle)',
+                color: 'var(--color-primary)',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+            >
+              <LuFilePlus size={13} />
+              + File Sekunder
+            </button>
+            <span title="Step pinned (tidak dapat dihapus)" style={{ display: 'flex', alignItems: 'center', color: 'var(--color-primary)' }}>
+              <LuPin size={16} />
+            </span>
+          </div>
+        ) : (
+          <DeleteStepButton stepId={step.id} status={step.status} />
+        )}
         <span style={{ fontSize: '12px', fontWeight: 500, color: statusColor, display: 'flex', alignItems: 'center', gap: '4px' }}>
           {locked ? (
             <span title="Menunggu step sebelumnya diselesaikan" style={{ display: 'flex', alignItems: 'center', cursor: 'help' }}>

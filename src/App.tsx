@@ -207,7 +207,7 @@ export default function App() {
                 }}
               >
                 {activeSidebarTab === 'files' && (
-                  <FilesView onNewFile={handleNewFile} onResetWorkspace={resetPipeline} />
+                  <FilesView />
                 )}
 
                 {activeSidebarTab === 'preview' && (

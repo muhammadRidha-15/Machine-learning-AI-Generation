@@ -104,6 +104,28 @@ class TestEnsureModelContext:
         kernel._ensure_model_context()
         assert kernel.globals_dict['model'] is dummy_model
 
+
+class TestMultiFileDataIngestion:
+    def test_multi_file_load_and_merge(self, kernel, tmp_path):
+        csv2_path = tmp_path / "secondary.csv"
+        df2 = pd.DataFrame({
+            "age": [20, 25, 30, 35, 40, 22, 28, 33, 38, 45],
+            "income": [50000, 60000, 55000, 70000, 80000, 48000, 62000, 58000, 75000, 82000],
+        })
+        df2.to_csv(csv2_path, index=False)
+
+        load_code = f"import pandas as pd\ndf2 = pd.read_csv(r'{str(csv2_path)}')"
+        res1 = kernel.execute(load_code)
+        assert res1['success'] is True
+        assert 'df2' in kernel.globals_dict
+        assert kernel.globals_dict['df2'].shape == (10, 2)
+
+        merge_code = "df = pd.merge(df, df2, on='age', how='inner')"
+        res2 = kernel.execute(merge_code)
+        assert res2['success'] is True
+        assert 'income' in kernel.globals_dict['df'].columns
+        assert kernel.globals_dict['df'].shape[1] == 4
+
     def test_plot_step_works_without_prior_training(self, kernel):
         code = (
             "import matplotlib.pyplot as plt\n"

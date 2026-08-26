@@ -85,7 +85,8 @@ impl PythonSidecarClient {
         let mut last_err = None;
 
         for attempt in 1..=3 {
-            match self.client
+            match self
+                .client
                 .post(&url)
                 .json(&serde_json::json!({ "csv_path": csv_path }))
                 .send()
@@ -122,7 +123,8 @@ impl PythonSidecarClient {
         step_type: &str,
     ) -> anyhow::Result<Value> {
         let url = format!("{}/execute/step", self.base_url);
-        let resp = self.client
+        let resp = self
+            .client
             .post(&url)
             .json(&serde_json::json!({
                 "script": script,
@@ -148,7 +150,8 @@ impl PythonSidecarClient {
         let mut last_err = None;
 
         for attempt in 1..=3 {
-            match self.client
+            match self
+                .client
                 .post(&url)
                 .json(&serde_json::json!({ "csv_path": csv_path }))
                 .send()
@@ -158,7 +161,11 @@ impl PythonSidecarClient {
                     if !resp.status().is_success() {
                         let status = resp.status();
                         let body = resp.text().await.unwrap_or_default();
-                        return Err(anyhow::anyhow!("Create session failed ({}): {}", status, body));
+                        return Err(anyhow::anyhow!(
+                            "Create session failed ({}): {}",
+                            status,
+                            body
+                        ));
                     }
                     let body: Value = resp.json().await?;
                     let session_id = body["session_id"]
@@ -188,7 +195,8 @@ impl PythonSidecarClient {
         self.ensure_alive().await?;
 
         let url = format!("{}/session/{}/execute", self.base_url, session_id);
-        let resp = self.client
+        let resp = self
+            .client
             .post(&url)
             .json(&serde_json::json!({ "code": code }))
             .send()
@@ -196,7 +204,11 @@ impl PythonSidecarClient {
         if !resp.status().is_success() {
             let status = resp.status();
             let body = resp.text().await.unwrap_or_default();
-            return Err(anyhow::anyhow!("Session execute failed ({}): {}", status, body));
+            return Err(anyhow::anyhow!(
+                "Session execute failed ({}): {}",
+                status,
+                body
+            ));
         }
         let body: Value = resp.json().await?;
         Ok(body)
@@ -228,14 +240,15 @@ impl PythonSidecarClient {
     /// Export DataFrame to CSV on-demand
     pub async fn export_session_csv(&self, session_id: &str) -> anyhow::Result<String> {
         let url = format!("{}/session/{}/export", self.base_url, session_id);
-        let resp = self.client
-            .post(&url)
-            .send()
-            .await?;
+        let resp = self.client.post(&url).send().await?;
         if !resp.status().is_success() {
             let status = resp.status();
             let body = resp.text().await.unwrap_or_default();
-            return Err(anyhow::anyhow!("Session export failed ({}): {}", status, body));
+            return Err(anyhow::anyhow!(
+                "Session export failed ({}): {}",
+                status,
+                body
+            ));
         }
         let body: Value = resp.json().await?;
         let csv_path = body["csv_path"]
@@ -248,10 +261,7 @@ impl PythonSidecarClient {
     /// End session and cleanup memory
     pub async fn end_session(&self, session_id: &str) -> anyhow::Result<()> {
         let url = format!("{}/session/{}", self.base_url, session_id);
-        let resp = self.client
-            .delete(&url)
-            .send()
-            .await?;
+        let resp = self.client.delete(&url).send().await?;
         if !resp.status().is_success() {
             let status = resp.status();
             let body = resp.text().await.unwrap_or_default();
@@ -339,7 +349,10 @@ impl PythonSidecarClient {
     }
 
     /// Install a Python package via pip
-    pub async fn install_package<T: serde::de::DeserializeOwned>(&self, package_name: &str) -> Result<T, String> {
+    pub async fn install_package<T: serde::de::DeserializeOwned>(
+        &self,
+        package_name: &str,
+    ) -> Result<T, String> {
         self.ensure_alive()
             .await
             .map_err(|e| format!("Sidecar unavailable: {}", e))?;
@@ -368,7 +381,10 @@ impl PythonSidecarClient {
     }
 
     /// Uninstall a Python package via pip
-    pub async fn uninstall_package<T: serde::de::DeserializeOwned>(&self, package_name: &str) -> Result<T, String> {
+    pub async fn uninstall_package<T: serde::de::DeserializeOwned>(
+        &self,
+        package_name: &str,
+    ) -> Result<T, String> {
         self.ensure_alive()
             .await
             .map_err(|e| format!("Sidecar unavailable: {}", e))?;

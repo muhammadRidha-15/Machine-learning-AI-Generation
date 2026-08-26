@@ -95,6 +95,7 @@ pub fn read_preprocessing_guide(step_type: &str) -> String {
         "class_balancing" => "class-balancing-guide.md",
         "data_splitting_leakage" | "train_test_split" => "data-splitting-leakage-guide.md",
         "datetime_text" => "datetime-text-guide.md",
+        "merge_data" => "merge-data-guide.md",
         "safe_execution" => "safe-execution-guide.md",
         _ => "preprocessing-guide.md",
     };
@@ -155,16 +156,20 @@ fn guide_paths(filename: &str) -> Vec<PathBuf> {
 
     if let Ok(curr_dir) = std::env::current_dir() {
         paths.push(curr_dir.join("ai-reference").join("preprocessing").join(filename));
+        paths.push(curr_dir.join("ai-reference").join("data-ingestion").join(filename));
     }
 
     if let Ok(exe_path) = std::env::current_exe() {
         if let Some(parent) = exe_path.parent().and_then(|p| p.parent()) {
             paths.push(parent.join("ai-reference").join("preprocessing").join(filename));
+            paths.push(parent.join("ai-reference").join("data-ingestion").join(filename));
         }
     }
 
     paths.push(PathBuf::from("ai-reference").join("preprocessing").join(filename));
+    paths.push(PathBuf::from("ai-reference").join("data-ingestion").join(filename));
     paths.push(PathBuf::from("C:\\ProjectCoding\\Ai-Dekstop-ML\\ai-reference\\preprocessing").join(filename));
+    paths.push(PathBuf::from("C:\\ProjectCoding\\Ai-Dekstop-ML\\ai-reference\\data-ingestion").join(filename));
 
     paths
 }

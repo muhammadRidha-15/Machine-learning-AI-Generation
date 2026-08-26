@@ -1,17 +1,21 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { save } from '@tauri-apps/plugin-dialog'
 import { tauriInvoke } from '../../../shared/utils/tauri'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { StepCard } from './step-card/StepCard'
 import { LuPlay, LuLoaderCircle, LuPencil, LuDownload } from 'react-icons/lu'
+import type { PlannedStep } from '../../../types'
 import { AlgorithmWarningModal } from './AlgorithmWarningModal'
 import { AlgorithmConfirmationModal } from './AlgorithmConfirmationModal'
 import { AddCustomStepButton } from './step-manipulation/AddCustomStepButton'
 import { CustomStepReviewModal } from './CustomStepReviewModal'
+import { MultiFileModal } from '../../upload/components/MultiFileModal'
 import { FullEditorView } from './full-edit/FullEditorView'
 
 export function PipelinePanel() {
+  const csvPath = usePipelineStore((s) => s.csvPath)
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
+  const secondaryFiles = usePipelineStore((s) => s.secondaryFiles)
   const targetColumn = usePipelineStore((s) => s.targetColumn)
   const targetColumns = usePipelineStore((s) => s.targetColumns)
   const goalMode = usePipelineStore((s) => s.goalMode)
@@ -61,8 +65,44 @@ export function PipelinePanel() {
     }
   }
 
-  if (plannedSteps.length === 0) {
+  const initialLoadStep = useMemo<PlannedStep | null>(() => {
     if (!datasetProfile) return null
+    const [rows, cols] = datasetProfile.shape
+    let script = `import pandas as pd\n\ndf = pd.read_csv(r"${csvPath || ''}")`
+    if (secondaryFiles.length > 0) {
+      secondaryFiles.forEach((file, idx) => {
+        const varName = `df${idx + 2}`
+        script += `\n${varName} = pd.read_csv(r"${file.filePath}")`
+      })
+    }
+    return {
+      id: 'step-load-data-initial',
+      step_type: 'load_data',
+      step_name: 'Import & Load Data',
+      step_order: 1,
+      reason: 'Dataset telah dimuat ke memori session.',
+      status: 'success',
+      generated_script: script,
+      execution_result: {
+        success: true,
+        stdout: '',
+        stderr: '',
+        output_csv_path: csvPath,
+        new_profile: datasetProfile,
+        execution_time_ms: 0,
+        generated_script: script,
+        provider_used: 'system',
+        summary: `Dataset berhasil dimuat: ${rows} baris, ${cols} kolom`,
+        rows_before: rows,
+        rows_after: rows,
+        cols_before: cols,
+        cols_after: cols,
+      },
+    }
+  }, [datasetProfile, csvPath, secondaryFiles])
+
+  if (plannedSteps.length === 0) {
+    if (!datasetProfile || !initialLoadStep) return null
 
     const effectiveTargets =
       goalMode === 'whole_data' || datasetProfile.problem_type === 'clustering'
@@ -132,121 +172,102 @@ export function PipelinePanel() {
     }
 
     return (
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '40px 24px',
-          backgroundColor: 'var(--color-surface)',
-          border: '1px solid var(--color-border)',
-          borderRadius: '12px',
-          textAlign: 'center',
-        }}
-      >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <StepCard step={initialLoadStep} locked={false} />
+
         <div
           style={{
-            width: '48px',
-            height: '48px',
-            borderRadius: '12px',
-            backgroundColor: 'var(--color-primary-subtle)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            marginBottom: '16px',
-          }}
-        >
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <path
-              d="M4 6h16M4 12h16M4 18h16"
-              stroke="var(--color-primary)"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-            <circle cx="8" cy="6" r="2" fill="var(--color-primary)" />
-            <circle cx="16" cy="12" r="2" fill="var(--color-primary)" />
-            <circle cx="10" cy="18" r="2" fill="var(--color-primary)" />
-          </svg>
-        </div>
-        <h3
-          style={{
-            fontSize: '16px',
-            fontWeight: 600,
-            color: 'var(--color-text-primary)',
-            margin: '0 0 6px',
-          }}
-        >
-          Pipeline siap dimulai
-        </h3>
-        <p
-          style={{
-            fontSize: '13px',
-            color: 'var(--color-text-secondary)',
-            margin: '0 0 20px',
-            maxWidth: '400px',
-            lineHeight: 1.5,
-          }}
-        >
-          AI akan menganalisis dataset dan menyusun langkah preprocessing yang relevan
-        </p>
-        <button
-          onClick={handleStart}
-          disabled={!canStart || isLoading || isValidatingAlgorithm}
-          style={{
-            padding: '12px 28px',
-            borderRadius: '10px',
-            border: 'none',
-            backgroundColor: canStart ? 'var(--color-primary)' : 'var(--color-border)',
-            color: canStart ? 'white' : 'var(--color-text-tertiary)',
-            fontSize: '14px',
-            fontWeight: 500,
-            cursor: canStart && !isLoading && !isValidatingAlgorithm ? 'pointer' : 'not-allowed',
-            fontFamily: 'inherit',
-            transition: 'all 150ms ease-out',
-            opacity: isLoading || isValidatingAlgorithm ? 0.7 : 1,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: '6px',
-            minWidth: '140px',
+            padding: '24px 24px',
+            backgroundColor: 'var(--color-surface)',
+            border: '1px solid var(--color-border)',
+            borderRadius: '12px',
+            textAlign: 'center',
           }}
         >
-          {isLoading || isValidatingAlgorithm ? (
-            <>
-              <LuLoaderCircle size={20} className="animate-spin" />
-              <span>
-                {isValidatingAlgorithm ? 'Memvalidasi Algoritma...' : 'Menyiapkan Pipeline...'}
-              </span>
-            </>
-          ) : (
-            <>
-              <LuPlay size={20} />
-              <span>Mulai Pipeline</span>
-            </>
+          <h3
+            style={{
+              fontSize: '15px',
+              fontWeight: 600,
+              color: 'var(--color-text-primary)',
+              margin: '0 0 6px',
+            }}
+          >
+            Pipeline Siap Dibuat
+          </h3>
+          <p
+            style={{
+              fontSize: '13px',
+              color: 'var(--color-text-secondary)',
+              margin: '0 0 16px',
+              maxWidth: '420px',
+              lineHeight: 1.5,
+            }}
+          >
+            AI akan menganalisis dataset dan menyusun alur preprocessing yang relevan.
+          </p>
+          <button
+            onClick={handleStart}
+            disabled={!canStart || isLoading || isValidatingAlgorithm}
+            style={{
+              padding: '12px 28px',
+              borderRadius: '10px',
+              border: 'none',
+              backgroundColor: canStart ? 'var(--color-primary)' : 'var(--color-border)',
+              color: canStart ? 'white' : 'var(--color-text-tertiary)',
+              fontSize: '14px',
+              fontWeight: 500,
+              cursor: canStart && !isLoading && !isValidatingAlgorithm ? 'pointer' : 'not-allowed',
+              fontFamily: 'inherit',
+              transition: 'all 150ms ease-out',
+              opacity: isLoading || isValidatingAlgorithm ? 0.7 : 1,
+              display: 'flex',
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              minWidth: '160px',
+            }}
+          >
+            {isLoading || isValidatingAlgorithm ? (
+              <>
+                <LuLoaderCircle size={18} className="animate-spin" />
+                <span>
+                  {isValidatingAlgorithm ? 'Memvalidasi Algoritma...' : 'Menyiapkan Pipeline...'}
+                </span>
+              </>
+            ) : (
+              <>
+                <LuPlay size={18} />
+                <span>Mulai Pipeline</span>
+              </>
+            )}
+          </button>
+          {!canStart && (
+            <span style={{ fontSize: '12px', color: 'var(--color-warning)', marginTop: '8px' }}>
+              Pilih algoritma model terlebih dahulu
+            </span>
           )}
-        </button>
-        {!canStart && (
-          <span style={{ fontSize: '12px', color: 'var(--color-warning)', marginTop: '8px' }}>
-            Pilih algoritma model terlebih dahulu
-          </span>
-        )}
 
-        <AlgorithmWarningModal
-          isOpen={isWarningModalOpen}
-          onClose={() => setIsWarningModalOpen(false)}
-          onKeepChoice={handleKeepChoice}
-          onSwitchToRecommended={handleSwitchToRecommended}
-        />
+          <AlgorithmWarningModal
+            isOpen={isWarningModalOpen}
+            onClose={() => setIsWarningModalOpen(false)}
+            onKeepChoice={handleKeepChoice}
+            onSwitchToRecommended={handleSwitchToRecommended}
+          />
 
-        <AlgorithmConfirmationModal
-          isOpen={isConfirmModalOpen}
-          onClose={() => setIsConfirmModalOpen(false)}
-          onConfirm={handleConfirmLockAndStart}
-          algorithmName={effectiveAlgorithm || 'Algoritma ML'}
-          planMode={planMode === 'auto' ? 'auto' : 'manual'}
-        />
+          <AlgorithmConfirmationModal
+            isOpen={isConfirmModalOpen}
+            onClose={() => setIsConfirmModalOpen(false)}
+            onConfirm={handleConfirmLockAndStart}
+            algorithmName={effectiveAlgorithm || 'Algoritma ML'}
+            planMode={planMode === 'auto' ? 'auto' : 'manual'}
+          />
+        </div>
+        <MultiFileModal />
       </div>
     )
   }
@@ -342,6 +363,7 @@ export function PipelinePanel() {
       })}
       <AddCustomStepButton />
       <CustomStepReviewModal />
+      <MultiFileModal />
     </div>
   )
 }

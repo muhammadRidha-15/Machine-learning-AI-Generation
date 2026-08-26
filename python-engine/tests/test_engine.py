@@ -156,3 +156,27 @@ def test_session_router_preview_endpoint(sample_csv):
     # Non-existent session preview
     err_resp = client.get("/session/non-existent-session-id/preview")
     assert err_resp.status_code == 404
+
+
+def test_engine_merge_data_bug013_regression(engine, sample_csv, tmp_path):
+    session_id, _ = engine.create_session(sample_csv)
+    csv2_path = tmp_path / "secondary.csv"
+    pd.DataFrame({"age": [25, 30], "salary": [50000, 60000]}).to_csv(csv2_path, index=False)
+
+    # 1. Load secondary dataset directly into df2
+    load_code = f"import pandas as pd\ndf2 = pd.read_csv(r'{str(csv2_path)}')"
+    res1 = engine.execute_session_step(session_id, load_code)
+    assert res1["success"] is True
+
+    # 2. Direct merge using df and df2 is SAFE and updates df
+    safe_merge = "df = pd.merge(df, df2, on='age', how='inner')"
+    res2 = engine.execute_session_step(session_id, safe_merge)
+    assert res2["success"] is True
+    assert res2["new_profile"] is not None
+    assert "salary" in res2["new_profile"]["columns"]
+
+    # 3. Unsafe script using globals() is blocked properly
+    unsafe_merge = "df = pd.merge(df, globals()['df2'], how='inner')"
+    res3 = engine.execute_session_step(session_id, unsafe_merge)
+    assert res3["success"] is False
+    assert "Unsafe script" in res3["stderr"]

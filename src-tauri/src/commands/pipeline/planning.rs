@@ -99,6 +99,8 @@ fn ensure_recommended_technique(step_type: &str, ai_value: Option<String>) -> Op
     }
 
     match step_type {
+        "load_data" => Some("pd.read_csv".to_string()),
+        "merge_data" => Some("pd.merge / pd.concat".to_string()),
         "missing_values" => Some("median imputation".to_string()),
         "missing_numeric" => Some("median imputation".to_string()),
         "missing_categorical" => Some("mode imputation".to_string()),
@@ -127,6 +129,8 @@ fn ensure_technique_reason(step_type: &str, ai_value: Option<String>) -> Option<
     }
 
     match step_type {
+        "load_data" => Some("Membaca file CSV awal ke DataFrame primary `df`.".to_string()),
+        "merge_data" => Some("Menggabungkan dataset utama (df) dan dataset sekunder.".to_string()),
         "missing_values" | "missing_numeric" => Some("Median stabil untuk data numerik dan tidak terlalu terpengaruh outlier.".to_string()),
         "missing_categorical" => Some("Mode cocok untuk mengisi kategori dengan nilai paling umum.".to_string()),
         "drop_irrelevant" => Some("Menghapus kolom ID, konstan, duplikat, atau leakage membuat fitur lebih bersih.".to_string()),
@@ -263,6 +267,30 @@ pub async fn cmd_plan_pipeline(
             let order = (planned_steps.len() + 1) as i32;
             planned_steps.push(make_plot_step(def, order));
         }
+    }
+
+    if !planned_steps.iter().any(|s| s.step_type == "load_data") {
+        let csv_path = state.session.get_csv_path()?.unwrap_or_default();
+        let load_script = format!(
+            "import pandas as pd\n\ndf = pd.read_csv(r\"{}\")\nprint(f\"Dataset berhasil di-load: {{df.shape[0]}} baris, {{df.shape[1]}} kolom\")",
+            csv_path
+        );
+
+        planned_steps.insert(0, PlannedStep {
+            id: Uuid::new_v4().to_string(),
+            step_type: "load_data".to_string(),
+            step_name: "Import & Load Data".to_string(),
+            step_order: 0,
+            reason: "Memuat dataset utama ke dalam memory namespace Python.".to_string(),
+            recommended_technique: Some("pd.read_csv".to_string()),
+            technique_reason: Some("Membaca file CSV awal ke DataFrame primary `df`.".to_string()),
+            generated_script: Some(load_script),
+            parameters: None,
+        });
+    }
+
+    for (idx, step) in planned_steps.iter_mut().enumerate() {
+        step.step_order = idx as i32;
     }
 
     if let Some(session) = state.session.get_current_session()? {

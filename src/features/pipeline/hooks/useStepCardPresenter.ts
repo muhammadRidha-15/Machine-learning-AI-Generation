@@ -25,7 +25,7 @@ export function useStepCardPresenter({
 }: UseStepCardPresenterProps) {
   const [script, setScript] = useState<string | null>(step.generated_script ?? null)
   const [result, setResult] = useState<StepResult | null>(step.execution_result ?? null)
-  const [scriptVisible, setScriptVisible] = useState(false)
+  const [scriptVisible, setScriptVisible] = useState(step.step_type === 'load_data')
   const [previewVisible, setPreviewVisible] = useState(false)
   const [explanationVisible, setExplanationVisible] = useState(true)
   const [decided, setDecided] = useState(Boolean(step.user_decision))
