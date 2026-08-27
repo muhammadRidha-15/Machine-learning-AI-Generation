@@ -32,7 +32,9 @@ Return ONLY a valid JSON object:
 }
 
 RULES:
-- Input `df` exists and must remain a pandas DataFrame.
+- Input `df` exists in the persistent kernel namespace and must remain a pandas DataFrame.
+- Secondary DataFrames (`df2`, `df3`, etc.) if loaded are available in kernel namespace as regular variables and detailed in `secondary_profiles`.
+- DIRECT VARIABLE ACCESS: Reference DataFrames directly (`df`, `df2`, `df3`). NEVER use `globals()`, `globals()['df2']`, `locals()`, `exec()`, or `eval()`.
 - Output must be assigned back to `df`.
 - Preserve user's intent & chosen preprocessing technique.
 - Use only pandas, numpy, sklearn, scipy, matplotlib, seaborn, math, json, warnings.

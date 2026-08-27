@@ -23,6 +23,16 @@ self_learning: true
 
 Primary best-practice preprocessing index for the AI agent. This file serves as a reference when the agent plans or executes a step-by-step preprocessing pipeline based on the dataset profile provided by the user.
 
+## Multi-Dataset Preprocessing & Integration
+
+When `secondary_profiles` (e.g. `df2`, `df3`, etc.) are present alongside `df`:
+1. **Identical Schema / Split Datasets**: If DataFrames share the same structure (e.g., flight route batches like `PAR_NYC.csv`, `NYC_PAR.csv`):
+   - Perform batch preprocessing across all DataFrames (`for d in [df, df2, df3]: d['Duration'] = ...`) or concatenate them (`df = pd.concat([df, df2, df3], ignore_index=True)`).
+2. **Relational Datasets**: If DataFrames share key join columns (e.g., `user_id`):
+   - Merge DataFrames into `df` using `pd.merge(df, df2, on='key', how='left')`.
+3. **Independent Datasets**:
+   - Preprocess each DataFrame (`df`, `df2`, etc.) as required, ensuring `df` holds the final target-bearing dataset for model training.
+
 ## Recommended Preprocessing Sequence
 
 This sequence is not rigid — some steps can be skipped if conditions are not met. Each step is executed only if conditions in its respective guide file are satisfied.
@@ -32,7 +42,7 @@ This sequence is not rigid — some steps can be skipped if conditions are not m
 | 1 | Data splitting & leakage guard | `data-splitting-leakage-guide.md` | Always — target must be separated before any step |
 | 2 | Missing values | `missing-values-guide.md` | Features contain NaNs/nulls |
 | 3 | Datetime & text parsing | `datetime-text-guide.md` | Date columns, free text, or ID-like strings are present |
-| 4 | Categorical encoding | `categorical-encoding-guide.md` | Object/category/string columns are present |
+| 4 | Categorical encoding | `categorical-encoding-guide.md` | Object/category/string columns exist. Check `unique_counts` in profile: `unique_counts <= 10` -> One-Hot Encoding; `unique_counts > 10` -> Target Encoding / Frequency Encoding to avoid column explosion |
 | 5 | Feature engineering | `feature-engineering-guide.md` | Datetime, ratios, text, or skewed transformable columns exist |
 | 6 | Outlier handling | `outlier-handling-guide.md` | Extreme numerical values exist based on IQR/z-score/domain |
 | 7 | Scaling & normalization | `scaling-normalization-guide.md` | Scale-sensitive algorithms used (linear, SVM, KNN, PCA, KMeans) |

@@ -15,6 +15,8 @@ pub struct DatasetProfile {
     pub sample: serde_json::Value,
     pub problem_type: Option<String>,
     pub target_candidates: Vec<String>,
+    #[serde(default)]
+    pub secondary_profiles: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

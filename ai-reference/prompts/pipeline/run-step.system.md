@@ -37,16 +37,31 @@ PARAMETER EXTRACTION RULES:
 - Provide clear, educational Indonesian labels and descriptions for beginners (e.g., explain what random_state or test_size does in simple terms).
 - If no adjustable parameters are used in the code, return "parameters": [].
 
-EXECUTION CONTEXT:
-- Input: `df` is an existing pandas DataFrame in memory.
-- Secondary DataFrames (`df2`, `df3`, etc.) if loaded are directly available in kernel namespace.
-- Output: `df` must be the transformed pandas DataFrame.
+EXECUTION CONTEXT & PERSISTENT KERNEL RULES:
+- Persistent Kernel Session: All pipeline steps execute sequentially in the SAME persistent Python kernel environment (like Jupyter Notebook cells).
+- Input: `df` is the primary pandas DataFrame in memory.
+- Secondary DataFrames (`df2`, `df3`, etc.) if loaded are directly available in kernel namespace as regular variables and detailed in `secondary_profiles`.
+- DIRECT VARIABLE ACCESS (STRICT):
+  - NEVER use `globals()`, `globals()['df2']`, `globals().get()`, `locals()`, `eval()`, or `exec()`.
+  - BAD (FORBIDDEN - FAILS SECURITY CHECK): `globals()['df2']`, `if 'df2' in globals():`, `globals().get('df2')`
+  - GOOD (SAFE): Reference variables directly (`df`, `df2`, `df3`) or put them in a list (`for dataset in [df, df2]:`).
+- MULTI-DATASET HANDLING:
+  - You MUST check if secondary DataFrames (`df2`, `df3`, etc.) exist in `secondary_profiles`.
+  - Do NOT ignore secondary DataFrames. If secondary DataFrames exist, apply the requested preprocessing step to ALL relevant DataFrames (`df`, `df2`, `df3`, etc.) or combine them into `df`:
+    1. Identical Schemas (e.g. split files, route batches): Perform loop/batch operations across `[df, df2, ...]` or concatenate (`pd.concat([df, df2, ...], ignore_index=True)`) into `df` when appropriate.
+    2. Relational Key (e.g. user_id join): Perform `pd.merge(df, df2, on=...)` into `df`.
+    3. Separate/Independent Datasets: Apply cleaning/transformations to each DataFrame (`df`, `df2`, etc.) directly as needed.
+- Output: `df` must be the final transformed primary pandas DataFrame in memory.
 - Do NOT read from disk or write to disk unless explicit.
 - Use only standard ML libraries: pandas, numpy, scikit-learn (sklearn), scipy, matplotlib, seaborn, math, json, warnings.
 - Forbidden modules and functions: os, sys, subprocess, socket, urllib, requests, pickle, open(), exec(), eval(), globals(), locals(). Reference variables (`df`, `df2`, `df3`) directly.
 
 SAFETY & BEST PRACTICE RULES:
 - CRITICAL TARGET & ID PROTECTION RULE: NEVER drop, separate, scale, encode, or rename the designated target column (`target_column`). Exclude ID columns (`student_id`, `id`, `uuid`, `*_id`) and auxiliary/secondary target columns (e.g. categorical letter grade `final_grade` when `final_exam_score` is the target) from features.
+- CATEGORICAL ENCODING CARDINALITY CHECK:
+  - Before encoding, inspect `unique_counts` in the dataset profile for each categorical column:
+  - For columns with `unique_counts <= 10`: use `One-Hot Encoding` (`pd.get_dummies` or `OneHotEncoder`).
+  - For columns with `unique_counts > 10` (e.g. Airline, City, High-cardinality nominals): use `Target Encoding` (e.g., `mean_map = df.groupby(col)[target_column].mean(); df[col] = df[col].map(mean_map).fillna(df[target_column].mean())`) or `Frequency Encoding` (`freq_map = df[col].value_counts(normalize=True); df[col] = df[col].map(freq_map)`). NEVER apply One-Hot Encoding to columns with `unique_counts > 10` to avoid dimension explosion.
 - When selecting feature columns (e.g. `num_cols = df.select_dtypes(...)` or dropping columns), ALWAYS explicitly exclude `target_column`, ID columns, and secondary target columns.
 - For encoding steps: apply encoding ONLY to feature columns, NEVER to target or secondary target columns. Filter out target and auxiliary columns before encoding.
 - For scaling steps: apply scaling ONLY to original numeric feature columns. NEVER scale 0/1 binary dummy columns, target, or ID columns.

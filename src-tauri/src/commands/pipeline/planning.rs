@@ -165,7 +165,27 @@ pub async fn cmd_plan_pipeline(
         let _ = state.session.set_secondary_csvs(sec.clone());
     }
 
-    let profile = state.session.require_dataset_profile()?;
+    let mut profile = state.session.require_dataset_profile()?;
+
+    let sec_files = state.session.get_secondary_csvs().unwrap_or_default();
+    if !sec_files.is_empty() {
+        let mut sec_map: serde_json::Map<String, serde_json::Value> = match profile.secondary_profiles {
+            Some(serde_json::Value::Object(map)) => map,
+            _ => serde_json::Map::new(),
+        };
+
+        for (idx, sec_path) in sec_files.iter().enumerate() {
+            let var_name = format!("df{}", idx + 2);
+            if !sec_map.contains_key(&var_name) {
+                if let Ok(raw_prof) = state.python_client.profile_dataset(sec_path).await {
+                    sec_map.insert(var_name, raw_prof);
+                }
+            }
+        }
+        profile.secondary_profiles = Some(serde_json::Value::Object(sec_map));
+        let _ = state.session.set_dataset_profile(Some(profile.clone()));
+    }
+
     let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
 
     if let Some(target_col) = target_columns.first() {
@@ -181,6 +201,7 @@ pub async fn cmd_plan_pipeline(
     let user_prompt = render_prompt(
         "pipeline/plan-pipeline.user.md",
         &[
+            ("dataset_profile", profile_json.clone()),
             ("profile_json", profile_json),
             ("objective", objective),
             ("target_columns", target_columns_text),

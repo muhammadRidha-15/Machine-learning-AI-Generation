@@ -50,6 +50,12 @@ SUPPORTED step_type:
 
 Use the most specific step_type available. Prefer the canonical guide-aligned names: categorical_encoding, scaling_normalization, feature_engineering, dimensionality_reduction, data_splitting_leakage, datetime_text, train_test_split, training, evaluation.
 
+MULTI-DATASET PLANNING RULES:
+- If `secondary_profiles` are present in dataset profile (`df2`, `df3`, etc.):
+  - Identical Schema / Split Datasets: If DataFrames share the same columns/schema (e.g. multiple batch/route CSVs), plan step(s) to process or concatenate them (`pd.concat([df, df2, ...])`) into the main DataFrame `df`.
+  - Relational Schema: If DataFrames share primary/foreign keys (e.g. users and transactions), plan join/merge (`pd.merge`) steps into `df`.
+  - Independent/Separate Datasets: If DataFrames represent distinct datasets that should remain separate or be processed in parallel, ensure preprocessing steps clean both `df` and secondary DataFrames (`df2`, `df3`, etc.) before downstream training on `df`.
+
 PLANNING RULES:
 - Only include preprocessing steps that are actually needed from the dataset profile.
 - ALWAYS conclude the pipeline sequence with data splitting, model training, and evaluation steps at the end:
@@ -73,10 +79,10 @@ MISSING VALUES DECISION:
 
 ENCODING DECISION:
 - If no categorical columns: do not add encoding.
-- Nominal categorical low cardinality: one-hot encoding with handle_unknown="ignore".
-- Ordinal categories: ordinal encoding only if true order is clear from names/objective.
-- High-cardinality categorical: frequency encoding or target encoding with leakage-safe train-only fitting; avoid huge one-hot matrices.
-- Binary categorical: binary/one-hot encoding.
+- Check `unique_counts` in dataset profile for each categorical column:
+  - Low cardinality (`unique_counts <= 10` per column): recommend `one-hot encoding`.
+  - High cardinality (`unique_counts > 10` per column, e.g. Airline, City, ID): recommend `target encoding` (mean target value per category) or `frequency encoding`. NEVER recommend one-hot encoding for high-cardinality features as it causes explosive column inflation.
+  - Ordinal categories with clear domain order: recommend `ordinal encoding`.
 
 SCALING DECISION:
 - Add scaling for algorithms sensitive to scale: Logistic Regression, Linear/Ridge/Lasso, SVM, KNN, Neural Network, PCA.

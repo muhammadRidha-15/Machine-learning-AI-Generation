@@ -16,16 +16,16 @@ Convert categorical columns into valid numerical representations for ML algorith
 
 ## Decision Logic
 
-| Condition | Technique |
-|---|---|
-| Nominal, low cardinality (≤ 10–20 unique categories) | One-hot encoding |
-| Ordinal with clear domain order | Ordinal encoding with explicit mapping |
-| High cardinality (> 20–50 unique), nominal | Frequency encoding or rare grouping |
-| Very rare categories present (frequency < 1–5%) | Group rare categories into `"Other"` first |
-| Supervised, high-cardinality, using CV | Target encoding (fit on train fold only) |
+| Condition | Technique | Scikit-Learn / Pandas Code |
+|---|---|---|
+| Nominal, low cardinality (`unique_counts <= 10`) | One-Hot Encoding | `pd.get_dummies(df, columns=low_card_cols, dtype=int)` |
+| High cardinality (`unique_counts > 10`), nominal (e.g. Airline, City, ID) | Target Encoding (mean target per category) / Frequency Encoding | `col_means = df.groupby(col)[target_col].mean(); df[col] = df[col].map(col_means)` OR `freq = df[col].value_counts(normalize=True); df[col] = df[col].map(freq)` |
+| Ordinal with clear domain order | Ordinal Encoding with explicit mapping | `OrdinalEncoder(categories=...)` |
+| Very rare categories (frequency < 1–5%) | Group rare categories into `"Other"` first | `df[col] = df[col].replace(rare_categories, "Other")` |
 
-**One-hot is not an option for high cardinality** — it can create hundreds of new columns.
-**Label encoding for nominal creates false order** — poor for linear models, SVM, KNN.
+**CRITICAL CARDINALITY RULE**:
+- If `unique_counts > 10`, **NEVER use One-Hot Encoding**. One-Hot Encoding on high cardinality creates explosive column inflation (dimension explosion) which severely degrades model training.
+- Use **Target Encoding** (mean price/target per category) or **Frequency Encoding** for high-cardinality nominal columns.
 
 ## Techniques and Code Examples
 
