@@ -37,7 +37,7 @@ export const createStepSlice: StateCreator<
   planPipeline: (targetColumns, objective) =>
     PipelineOrchestrator.planPipeline(targetColumns, objective, get, set),
 
-  runStep: (stepId, stepType) => PipelineOrchestrator.runStep(stepId, stepType, set),
+  runStep: (stepId, stepType) => PipelineOrchestrator.runStep(stepId, stepType, get, set),
 
   approveStep: (stepId) => PipelineOrchestrator.approveStep(stepId, set),
 

@@ -41,10 +41,10 @@ export function UploadDropzone({
             setDragging(false)
             const paths = event.payload.paths
             if (paths && paths.length > 0) {
-              const filePath = paths[0]
-              if (filePath.toLowerCase().endsWith('.csv')) {
-                onSelectPathRef.current(filePath)
-              }
+              const csvPaths = paths.filter((p) => p.toLowerCase().endsWith('.csv'))
+              csvPaths.forEach((fp) => {
+                onSelectPathRef.current(fp)
+              })
             }
           }
         })
@@ -69,13 +69,16 @@ export function UploadDropzone({
     try {
       const selected = await open({
         filters: [{ name: 'CSV', extensions: ['csv'] }],
-        multiple: false,
+        multiple: true,
       })
-      if (selected && typeof selected === 'string') {
+      if (selected) {
         if (fileInputRef.current) {
           fileInputRef.current.value = ''
         }
-        await onSelectPathRef.current(selected)
+        const paths = Array.isArray(selected) ? selected : [selected]
+        for (const p of paths) {
+          await onSelectPathRef.current(p)
+        }
         return
       }
     } catch {

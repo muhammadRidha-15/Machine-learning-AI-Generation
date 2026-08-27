@@ -146,7 +146,7 @@ class SessionManager:
 
         return kernel.get_metadata()
 
-    def get_df_preview(self, session_id: str, limit: int = 10, offset: int = 0) -> Optional[dict]:
+    def get_df_preview(self, session_id: str, limit: int = 10, offset: int = 0, df_name: str = "df") -> Optional[dict]:
         """
         Get real-time DataFrame preview for active session.
 
@@ -154,6 +154,7 @@ class SessionManager:
             session_id: Session identifier
             limit: Maximum rows to return (default 10)
             offset: Starting row index (default 0)
+            df_name: Name of the DataFrame variable in kernel (default "df")
 
         Returns:
             Dict containing shape, columns, dtypes, data preview rows, etc.
@@ -166,7 +167,7 @@ class SessionManager:
             if not kernel:
                 raise ValueError(f"Session {session_id} not found")
 
-        return kernel.get_preview(limit=limit, offset=offset)
+        return kernel.get_preview(limit=limit, offset=offset, df_name=df_name)
     
     def end_session(self, session_id: str) -> None:
         """

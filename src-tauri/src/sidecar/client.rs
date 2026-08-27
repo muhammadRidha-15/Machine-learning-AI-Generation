@@ -220,12 +220,14 @@ impl PythonSidecarClient {
         session_id: &str,
         limit: Option<usize>,
         offset: Option<usize>,
+        df_name: Option<&str>,
     ) -> anyhow::Result<Value> {
         let limit_val = limit.unwrap_or(10);
         let offset_val = offset.unwrap_or(0);
+        let name_val = df_name.unwrap_or("df");
         let url = format!(
-            "{}/session/{}/preview?limit={}&offset={}",
-            self.base_url, session_id, limit_val, offset_val
+            "{}/session/{}/preview?limit={}&offset={}&df_name={}",
+            self.base_url, session_id, limit_val, offset_val, name_val
         );
         let resp = self.client.get(&url).send().await?;
         if !resp.status().is_success() {

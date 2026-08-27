@@ -2,7 +2,7 @@
 import type { StepResult } from '../../../../types'
 import { PlotVisualizer } from '../../../training/components/PlotVisualizer'
 import { hasAnyPlot } from '../../../../shared/utils/plotUtils'
-import { LuLoaderCircle, LuCircleCheck, LuCircleAlert, LuActivity } from 'react-icons/lu'
+import { LuLoaderCircle, LuCircleCheck, LuCircleAlert, LuActivity, LuTerminal } from 'react-icons/lu'
 
 export interface StepResultSectionProps {
   result: StepResult | null
@@ -116,54 +116,75 @@ export function StepResultSection({ result, running, status }: StepResultSection
         </div>
       )}
 
-      {/* Stdout Output */}
-      {result.success && result.stdout && (
-        <pre style={{
-          margin: 0,
-          fontSize: '12px',
-          color: 'var(--color-success)',
-          fontFamily: 'GeistMono Variable, monospace',
-          whiteSpace: 'pre-wrap',
-        }}>
-          {result.stdout}
-        </pre>
-      )}
-
-      {/* Stderr Error Output */}
-      {!result.success && (
-        <div style={{ marginTop: '8px' }}>
-          <div style={{
+      {/* Cell Output / Terminal Console (stdout & stderr) */}
+      <div style={{ marginTop: '12px' }}>
+        <div
+          style={{
             fontSize: '11px',
             fontWeight: 600,
-            color: 'var(--color-error)',
+            color: 'var(--color-text-tertiary)',
             textTransform: 'uppercase',
             letterSpacing: '0.05em',
             marginBottom: '6px',
             display: 'flex',
             alignItems: 'center',
-            gap: '6px',
-          }}>
-            <LuCircleAlert className="w-3.5 h-3.5" />
-            <span>Terminal Error Output</span>
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <LuTerminal size={14} style={{ color: result.success ? 'var(--color-primary)' : 'var(--color-error)' }} />
+            <span>Cell Output / Terminal</span>
           </div>
-          <pre style={{
-            margin: 0,
-            padding: '10px 14px',
+        </div>
+
+        <div
+          style={{
+            backgroundColor: 'var(--color-surface-raised)',
+            border: result.success ? '1px solid var(--color-border)' : '1px solid var(--color-error)',
             borderRadius: '8px',
-            backgroundColor: 'var(--color-surface)',
-            border: '1px solid var(--color-error)',
-            fontSize: '12px',
-            color: 'var(--color-error)',
-            fontFamily: 'GeistMono Variable, monospace',
-            whiteSpace: 'pre-wrap',
-            wordBreak: 'break-word',
+            padding: '10px 14px',
             maxHeight: '300px',
             overflowY: 'auto',
-          }}>
-            {result.stderr || 'Eksekusi step gagal tanpa pesan stderr spesifik. Periksa log terminal python sidecar.'}
-          </pre>
+            fontFamily: 'GeistMono Variable, Consolas, Monaco, monospace',
+            fontSize: '12px',
+            lineHeight: '1.6',
+          }}
+        >
+          {result.stdout ? (
+            <pre
+              style={{
+                margin: 0,
+                color: 'var(--color-text-primary)',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+                fontFamily: 'inherit',
+              }}
+            >
+              {result.stdout}
+            </pre>
+          ) : !result.stderr ? (
+            <div style={{ color: 'var(--color-text-tertiary)', fontStyle: 'italic' }}>
+              Eksekusi selesai (tidak ada output print/stdout).
+            </div>
+          ) : null}
+
+          {result.stderr && (
+            <pre
+              style={{
+                margin: result.stdout ? '8px 0 0 0' : 0,
+                paddingTop: result.stdout ? '8px' : 0,
+                borderTop: result.stdout ? '1px dashed var(--color-error)' : 'none',
+                color: 'var(--color-error)',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+                fontFamily: 'inherit',
+              }}
+            >
+              {result.stderr}
+            </pre>
+          )}
         </div>
-      )}
+      </div>
     </div>
   )
 }

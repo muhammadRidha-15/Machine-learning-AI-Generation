@@ -65,10 +65,10 @@ async def get_df_state(session_id: str):
 
 
 @router.get("/{session_id}/preview")
-async def get_df_preview(session_id: str, limit: int = 10, offset: int = 0):
+async def get_df_preview(session_id: str, limit: int = 10, offset: int = 0, df_name: str = "df"):
     """Get realtime DataFrame preview for session after execution steps."""
     try:
-        preview = execution_engine.get_session_preview(session_id, limit=limit, offset=offset)
+        preview = execution_engine.get_session_preview(session_id, limit=limit, offset=offset, df_name=df_name)
         if preview is None:
             raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
         return preview

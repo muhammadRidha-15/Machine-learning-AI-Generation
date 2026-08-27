@@ -105,18 +105,20 @@ export function StepActionBar({
       {/* Action buttons — Run / Decision */}
       {!fullEditMode && (
         <div style={{ display: 'flex', gap: '8px', marginLeft: 'auto', alignItems: 'center', flexShrink: 0 }}>
-          {!isLoadData && !result && !decided && (
+          {/* Tombol Run Kode (Jupyter Cell Run) */}
+          {!decided && (
             <button
               onClick={onRunStep}
               disabled={running || isLoading}
-              onMouseEnter={(e) => { if (!running && !isLoading) e.currentTarget.style.backgroundColor = 'var(--color-primary-hover)' }}
-              onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'var(--color-primary)'}
+              title="Jalankan kode Python di kernel (Jupyter Notebook cell run)"
+              onMouseEnter={(e) => { if (!running && !isLoading) e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)' }}
+              onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
               style={{
-                padding: '7px 18px',
+                padding: '7px 14px',
                 borderRadius: '8px',
-                border: 'none',
-                backgroundColor: 'var(--color-primary)',
-                color: 'white',
+                border: '1px solid var(--color-primary)',
+                backgroundColor: 'transparent',
+                color: 'var(--color-primary)',
                 fontSize: '13px',
                 fontWeight: 500,
                 cursor: (running || isLoading) ? 'not-allowed' : 'pointer',
@@ -133,20 +135,25 @@ export function StepActionBar({
               {running ? (
                 <>
                   <LuLoaderCircle size={14} className="animate-spin" style={{ display: 'inline-block', animation: 'spin 1s linear infinite' }} />
-                  <span>Berjalan...</span>
+                  <span>Mengeksekusi...</span>
                 </>
               ) : (
                 <>
                   <LuPlay size={14} />
-                  <span>Jalankan Step</span>
+                  <span>Jalankan Kode</span>
                 </>
               )}
             </button>
           )}
+
+          {/* Tombol Setujui & Lanjutkan */}
           {!decided && (result || isLoadData) && (
             <button
               onClick={onApproveStep}
               disabled={isLoading || (Boolean(result) && !result?.success)}
+              title="Setujui hasil step ini dan buka step berikutnya"
+              onMouseEnter={(e) => { if (!isLoading && (!result || result.success)) e.currentTarget.style.opacity = '0.9' }}
+              onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
               style={{
                 padding: '7px 18px',
                 borderRadius: '8px',
@@ -157,10 +164,10 @@ export function StepActionBar({
                 fontWeight: 500,
                 cursor: (isLoading || (result && !result.success)) ? 'not-allowed' : 'pointer',
                 fontFamily: 'inherit',
-                transition: 'background-color 150ms ease-out',
+                transition: 'all 150ms ease-out',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '4px',
+                gap: '6px',
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
               }}

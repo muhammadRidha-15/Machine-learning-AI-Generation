@@ -6,6 +6,7 @@
  */
 
 import { tauriInvoke } from '../shared/utils/tauri'
+import { generateLoadDataScript } from '../stores/pipeline/datasetSlice'
 import type {
   CustomStepAnalysisResult,
   PlannedStep,
@@ -45,15 +46,7 @@ export const PipelineOrchestrator = {
       if (secondaryFiles.length > 0) {
         const loadStep = finalSteps.find((s) => s.step_type === 'load_data')
         if (loadStep) {
-          const cleanPrimaryPath = (csvPath || '').replace(/\\/g, '/')
-          let script = loadStep.generated_script || `import pandas as pd\n\ndf = pd.read_csv(r"${cleanPrimaryPath}")`
-          secondaryFiles.forEach((file, idx) => {
-            const varName = `df${idx + 2}`
-            if (!script.includes(varName)) {
-              const cleanSecPath = file.filePath.replace(/\\/g, '/')
-              script += `\n${varName} = pd.read_csv(r"${cleanSecPath}")\nprint(f"Dataset sekunder (${varName}) berhasil di-load: {${varName}.shape[0]} baris, {${varName}.shape[1]} kolom")`
-            }
-          })
+          const script = generateLoadDataScript(csvPath, secondaryFiles)
           loadStep.generated_script = script
 
           try {
@@ -64,45 +57,6 @@ export const PipelineOrchestrator = {
           } catch (e) {
             console.error('Gagal update script load_data ke DB:', e)
           }
-        }
-
-        const hasMerge = finalSteps.some((s) => s.step_type === 'merge_data')
-        if (!hasMerge) {
-          const loadIdx = finalSteps.findIndex((s) => s.step_type === 'load_data')
-          const insertPos = loadIdx >= 0 ? loadIdx + 1 : 0
-          const mergeLines = secondaryFiles
-            .map((_, idx) => `df = pd.merge(df, df${idx + 2}, how='inner')`)
-            .join('\n')
-          const mergeScript = `import pandas as pd\n\n# Dynamic merge dataset utama (df) dan sekunder\n# Menghindari duplikasi kolom dan suffix explosion\n${mergeLines}\nprint(f"Dataset gabungan baru: {df.shape[0]} baris, {df.shape[1]} kolom")`
-
-          try {
-            const insertedMerge = await tauriInvoke<PlannedStep>('cmd_insert_step', {
-              stepType: 'merge_data',
-              stepName: 'Penggabungan Dataset (Merge)',
-              targetPosition: insertPos,
-              reason: 'Menggabungkan dataset utama (df) dan dataset sekunder menjadi satu data utuh agar seluruh informasi terintegrasi.',
-            })
-
-            if (insertedMerge && insertedMerge.id) {
-              await tauriInvoke('cmd_save_step_script', {
-                stepId: insertedMerge.id,
-                script: mergeScript,
-              })
-
-              const mergeStep: PlannedStep = {
-                ...insertedMerge,
-                status: 'pending',
-                generated_script: mergeScript,
-              }
-              finalSteps.splice(insertPos, 0, mergeStep)
-            }
-          } catch (e) {
-            console.error('Gagal menyisipkan step merge_data ke DB:', e)
-          }
-
-          finalSteps.forEach((s, idx) => {
-            s.step_order = idx
-          })
         }
       }
 
@@ -117,6 +71,7 @@ export const PipelineOrchestrator = {
   async runStep(
     stepId: string,
     stepType: string,
+    get: StoreGetter,
     set: StoreSetter,
   ): Promise<StepResult | null> {
     set({ isLoading: true, error: null })
@@ -142,6 +97,13 @@ export const PipelineOrchestrator = {
             : s,
         ),
       }))
+
+      if (!result.success) {
+        const stepName = get().plannedSteps.find((s) => s.id === stepId)?.step_name || 'Step'
+        const errMsg = result.stderr || 'Execution failed.'
+        void get().sendChat(`Terjadi error pada step '${stepName}': ${errMsg}. Mohon berikan perbaikan kode atau langkah tambahan yang diperlukan.`)
+      }
+
       return result
     } catch (e) {
       const errStr = String(e)

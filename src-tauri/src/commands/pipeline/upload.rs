@@ -62,3 +62,42 @@ pub async fn cmd_upload_csv(
 
     Ok(profile)
 }
+
+#[tauri::command]
+pub async fn cmd_profile_secondary_csv(
+    path: String,
+    state: State<'_, AppState>,
+) -> Result<DatasetProfile, String> {
+    let metadata = std::fs::metadata(&path)
+        .map_err(|e| format!("File tidak ditemukan: {}", e))?;
+
+    if !path.to_lowercase().ends_with(".csv") {
+        return Err("File harus berekstensi .csv".to_string());
+    }
+
+    if metadata.len() > 50 * 1024 * 1024 {
+        return Err("File terlalu besar (maksimal 50MB)".to_string());
+    }
+
+    let _ = state.session.add_secondary_csv(path.clone());
+
+    state.python_client.ensure_alive().await.map_err(|e| e.to_string())?;
+
+    let raw = state.python_client
+        .profile_dataset(&path)
+        .await
+        .map_err(|profile_err| format!("Profiling secondary gagal: {}", profile_err))?;
+
+    let profile: DatasetProfile = serde_json::from_value(raw)
+        .map_err(|e| format!("Parse profil gagal: {}", e))?;
+
+    Ok(profile)
+}
+
+#[tauri::command]
+pub async fn cmd_sync_secondary_csvs(
+    paths: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    state.session.set_secondary_csvs(paths)
+}

@@ -1,7 +1,7 @@
-export interface MultiFileDropPayload {
+export interface SecondaryFile {
   filePath: string
   fileName: string
-  suggestedVarName: string
+  varName: string
 }
 
 // ─── Utility Types ────────────────────────────────────────────────────────
@@ -24,6 +24,7 @@ export interface DatasetProfile {
   sample: Record<string, unknown>[]
   problem_type: 'classification' | 'regression' | 'clustering' | null
   target_candidates: string[]
+  secondary_profiles?: Record<string, DatasetProfile>
 }
 
 // ─── Pipeline ─────────────────────────────────────────────────────────────
@@ -225,6 +226,8 @@ export interface ChatResult {
   technique: string | null
   step_name?: string | null
   target_position?: number | null
+  generated_script?: string | null
+  instruction?: string | null
 }
 
 export interface ChatProposal {
@@ -234,6 +237,8 @@ export interface ChatProposal {
   technique: string | null
   step_name?: string | null
   target_position?: number | null
+  generated_script?: string | null
+  instruction?: string | null
   intent: 'regenerate_step' | 'objective_change' | 'add_step' | 'delete_step'
 }
 

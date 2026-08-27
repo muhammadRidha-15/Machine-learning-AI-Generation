@@ -307,32 +307,6 @@ pub async fn cmd_plan_pipeline(
         load_step.generated_script = Some(load_script);
     }
 
-    if !sec_files.is_empty() && !planned_steps.iter().any(|s| s.step_type == "merge_data") {
-        let merge_lines = sec_files
-            .iter()
-            .enumerate()
-            .map(|(idx, _)| format!("df = pd.merge(df, df{}, how='inner')", idx + 2))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let merge_script = format!(
-            "import pandas as pd\n\n# Dynamic merge dataset utama (df) dan sekunder\n# Menghindari duplikasi kolom dan suffix explosion\n{}\nprint(f\"Dataset gabungan baru: {{df.shape[0]}} baris, {{df.shape[1]}} kolom\")",
-            merge_lines
-        );
-
-        let load_idx = planned_steps.iter().position(|s| s.step_type == "load_data").unwrap_or(0);
-        planned_steps.insert(load_idx + 1, PlannedStep {
-            id: Uuid::new_v4().to_string(),
-            step_type: "merge_data".to_string(),
-            step_name: "Penggabungan Dataset (Merge)".to_string(),
-            step_order: (load_idx + 1) as i32,
-            reason: "Menggabungkan dataset utama (df) dan dataset sekunder menjadi satu data utuh agar seluruh informasi terintegrasi.".to_string(),
-            recommended_technique: Some("pd.merge".to_string()),
-            technique_reason: Some("Menggabungkan DataFrame berdasarkan kolom yang bersesuaian.".to_string()),
-            generated_script: Some(merge_script),
-            parameters: None,
-        });
-    }
-
     for (idx, step) in planned_steps.iter_mut().enumerate() {
         step.step_order = idx as i32;
     }

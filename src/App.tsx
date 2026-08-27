@@ -207,7 +207,7 @@ export default function App() {
                 }}
               >
                 {activeSidebarTab === 'files' && (
-                  <FilesView />
+                  <FilesView onSelectPreviewTab={() => handleSelectSidebarTab('preview')} />
                 )}
 
                 {activeSidebarTab === 'preview' && (

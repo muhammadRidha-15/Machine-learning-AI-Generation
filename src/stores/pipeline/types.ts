@@ -16,7 +16,7 @@ import type {
   RecommendedAlgorithm,
   DatasetAlgorithmCandidate,
   CustomStepAnalysisResult,
-  MultiFileDropPayload,
+  SecondaryFile,
 } from '../../types'
 
 export interface NavigationSlice {
@@ -27,22 +27,22 @@ export interface NavigationSlice {
 export interface DatasetSlice {
   csvPath: string | null
   datasetProfile: DatasetProfile | null
-  secondaryFiles: { filePath: string; fileName: string }[]
+  secondaryFiles: SecondaryFile[]
+  selectedPreviewVar: string
+  setSelectedPreviewVar: (varName: string) => void
   targetColumn: string | null
   targetColumns: string[]
   objective: string
   goalMode: GoalMode | null
   objectiveExplanation: string | null
   isInterpretingObjective: boolean
-  multiFileModalState: MultiFileDropPayload | null
   setTargetColumn: (col: string) => void
   setObjective: (val: string) => void
   uploadCSV: (path: string) => Promise<void>
-  addSecondaryFile: (filePath: string) => void
+  addSecondaryFile: (filePath: string, config?: Partial<SecondaryFile>) => void
+  updateSecondaryFile: (filePath: string, config: Partial<SecondaryFile>) => void
   removeSecondaryFile: (filePath: string) => void
   interpretObjective: (objective: string) => Promise<void>
-  setMultiFileModalState: (payload: MultiFileDropPayload | null) => void
-  confirmMultiFileIngestion: (payload: { filePath: string; varName: string; mode: 'merge' | 'separate' }) => Promise<void>
 }
 
 export interface SessionSlice {

@@ -215,8 +215,10 @@ export function ChatPanel() {
                 const steps = usePipelineStore.getState().steps
                 await usePipelineStore.getState().insertStep({
                   step_type: pendingProposal.step_type || 'custom',
-                  step_name: pendingProposal.step_name || 'Step Baru',
+                  step_name: pendingProposal.step_name || 'Penyesuaian Custom Data',
                   target_position: pendingProposal.target_position ?? steps.length,
+                  generated_script: pendingProposal.generated_script || undefined,
+                  reason: pendingProposal.instruction || undefined,
                 })
               } else if (pendingProposal.intent === 'delete_step' && pendingProposal.step_id) {
                 await usePipelineStore.getState().deleteStep(pendingProposal.step_id)

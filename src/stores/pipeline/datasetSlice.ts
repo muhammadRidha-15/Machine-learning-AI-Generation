@@ -1,7 +1,18 @@
 import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
-import type { DatasetProfile, ObjectiveResult } from '../../types'
+import type { DatasetProfile, ObjectiveResult, SecondaryFile } from '../../types'
 import type { DatasetSlice, PipelineStore } from './types'
+
+export const generateLoadDataScript = (primaryCsvPath: string | null, secondaryFiles: SecondaryFile[]) => {
+  const cleanPrimary = (primaryCsvPath || '').replace(/\\/g, '/')
+  let script = `import pandas as pd\n\ndf = pd.read_csv(r"${cleanPrimary}")\nprint(f"Dataset utama (df) berhasil di-load: {df.shape[0]} baris, {df.shape[1]} kolom")`
+  secondaryFiles.forEach((file) => {
+    const cleanSec = file.filePath.replace(/\\/g, '/')
+    const varName = file.varName || 'df2'
+    script += `\n\n# Load ${file.fileName} (${varName})\n${varName} = pd.read_csv(r"${cleanSec}")\nprint(f"Dataset sekunder (${varName}) berhasil di-load: {${varName}.shape[0]} baris, {${varName}.shape[1]} kolom")`
+  })
+  return script
+}
 
 export const createDatasetSlice: StateCreator<
   PipelineStore,
@@ -12,83 +23,88 @@ export const createDatasetSlice: StateCreator<
   csvPath: null,
   datasetProfile: null,
   secondaryFiles: [],
+  selectedPreviewVar: 'df',
+  setSelectedPreviewVar: (varName) => set({ selectedPreviewVar: varName }),
   targetColumn: null,
   targetColumns: [],
   objective: '',
   goalMode: null,
   objectiveExplanation: null,
   isInterpretingObjective: false,
-  multiFileModalState: null,
   setTargetColumn: (col) => set({ targetColumn: col }),
   setObjective: (val) => set({ objective: val }),
-  setMultiFileModalState: (payload) => set({ multiFileModalState: payload }),
 
-  addSecondaryFile: (filePath: string) => {
+  addSecondaryFile: (filePath: string, config) => {
     const fileName = filePath.split(/[/\\]/).pop() || 'secondary.csv'
+    let assignedVarName = ''
     set((state) => {
       if (state.secondaryFiles.some((f) => f.filePath === filePath) || filePath === state.csvPath) {
         return state
       }
+      const nextIdx = state.secondaryFiles.length + 2
+      const defaultVar = `df${nextIdx}`
+      assignedVarName = config?.varName || defaultVar
+      const newFile: SecondaryFile = {
+        filePath,
+        fileName,
+        varName: assignedVarName,
+      }
+      const updatedSecFiles = [...state.secondaryFiles, newFile]
+
+      const loadStep = state.plannedSteps.find((s) => s.step_type === 'load_data')
+      if (loadStep) {
+        const updatedScript = generateLoadDataScript(state.csvPath, updatedSecFiles)
+        void state.saveStepScript(loadStep.id, updatedScript)
+      }
+
       return {
-        secondaryFiles: [...state.secondaryFiles, { filePath, fileName }],
+        secondaryFiles: updatedSecFiles,
       }
     })
+
+    if (!assignedVarName) return
+
+    // Auto-profile secondary CSV so preview is immediately available before kernel step execution
+    void tauriInvoke<DatasetProfile>('cmd_profile_secondary_csv', { path: filePath })
+      .then((secProf) => {
+        set((state) => {
+          if (!state.datasetProfile) return state
+          const existingSecProfiles = state.datasetProfile.secondary_profiles || {}
+          return {
+            datasetProfile: {
+              ...state.datasetProfile,
+              secondary_profiles: {
+                ...existingSecProfiles,
+                [assignedVarName]: secProf,
+              },
+            },
+          }
+        })
+      })
+      .catch((err) => {
+        console.warn('Auto profile secondary CSV failed:', err)
+      })
   },
 
-  removeSecondaryFile: (filePath: string) => {
+  updateSecondaryFile: (filePath: string, config) => {
     set((state) => ({
-      secondaryFiles: state.secondaryFiles.filter((f) => f.filePath !== filePath),
+      secondaryFiles: state.secondaryFiles.map((f) =>
+        f.filePath === filePath ? { ...f, ...config } : f
+      ),
     }))
   },
 
-  confirmMultiFileIngestion: async ({ filePath, varName, mode }) => {
-    const fileName = filePath.split(/[/\\]/).pop() || 'secondary.csv'
-    const { plannedSteps, saveStepScript, insertStep, objective, interpretObjective } = get()
-
-    // Ensure secondaryFiles list is updated in state
+  removeSecondaryFile: (filePath: string) => {
     set((state) => {
-      const exists = state.secondaryFiles.some((f) => f.filePath === filePath)
-      if (exists) return state
-      return {
-        secondaryFiles: [...state.secondaryFiles, { filePath, fileName }],
+      const updatedSecFiles = state.secondaryFiles.filter((f) => f.filePath !== filePath)
+      const loadStep = state.plannedSteps.find((s) => s.step_type === 'load_data')
+      if (loadStep) {
+        const updatedScript = generateLoadDataScript(state.csvPath, updatedSecFiles)
+        void state.saveStepScript(loadStep.id, updatedScript)
       }
+      void tauriInvoke('cmd_sync_secondary_csvs', { paths: updatedSecFiles.map((f) => f.filePath) })
+      return { secondaryFiles: updatedSecFiles }
     })
-
-    const loadStep = plannedSteps.find((s) => s.step_type === 'load_data')
-
-    // If pipeline is already planned (plannedSteps exists with backend steps)
-    if (loadStep) {
-      const cleanPrimaryPath = (get().csvPath || '').replace(/\\/g, '/')
-      const currentScript = loadStep.generated_script || `import pandas as pd\n\ndf = pd.read_csv(r"${cleanPrimaryPath}")`
-      const cleanSecPath = filePath.replace(/\\/g, '/')
-      const appendLine = `\n${varName} = pd.read_csv(r"${cleanSecPath}")\nprint(f"Dataset sekunder (${varName}) berhasil di-load: {${varName}.shape[0]} baris, {${varName}.shape[1]} kolom")`
-      const updatedScript = currentScript.includes(varName)
-        ? currentScript
-        : currentScript + appendLine
-
-      await saveStepScript(loadStep.id, updatedScript)
-
-      if (mode === 'merge') {
-        const existingMerge = plannedSteps.find((s) => s.step_type === 'merge_data')
-        if (!existingMerge) {
-          const mergeScript = `import pandas as pd\n\n# Dynamic merge dataset utama (df) dan sekunder (${varName})\n# Menghindari duplikasi kolom dan suffix explosion\ndf = pd.merge(df, ${varName}, how='inner')\nprint(f"Dataset gabungan baru: {df.shape[0]} baris, {df.shape[1]} kolom")`
-          const mergeReason = `Menggabungkan dataset utama (df) dan dataset sekunder (${varName}) menjadi satu data utuh agar seluruh informasi terintegrasi.`
-
-          await insertStep({
-            step_type: 'merge_data',
-            step_name: 'Penggabungan Dataset (Merge)',
-            target_position: 1,
-            reason: mergeReason,
-            generated_script: mergeScript,
-          })
-        }
-      }
-    }
-
-    // Auto re-interpret objective if user already specified an objective
-    if (objective && objective.trim().length > 0) {
-      void interpretObjective(objective)
-    }
   },
 
   uploadCSV: async (path) => {
@@ -102,6 +118,7 @@ export const createDatasetSlice: StateCreator<
         csvPath: path,
         datasetProfile: profile,
         secondaryFiles: [],
+        selectedPreviewVar: 'df',
         targetColumn: initialTarget,
         targetColumns: initialTargets,
         objective: '',

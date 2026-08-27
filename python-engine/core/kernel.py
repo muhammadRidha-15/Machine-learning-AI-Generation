@@ -268,21 +268,33 @@ class PythonKernel:
         if df is None or not isinstance(df, pd.DataFrame):
             return None
 
-        return build_profile(df)
+        profile = build_profile(df)
 
-    def get_preview(self, limit: int = 10, offset: int = 0) -> Optional[Dict[str, Any]]:
+        secondary_profiles = {}
+        for var_name, var_val in self.globals_dict.items():
+            if var_name != 'df' and isinstance(var_val, pd.DataFrame) and not var_name.startswith('_') and not var_name.startswith('X_') and not var_name.startswith('y_'):
+                try:
+                    secondary_profiles[var_name] = build_profile(var_val)
+                except Exception:
+                    pass
+
+        profile['secondary_profiles'] = secondary_profiles
+        return profile
+
+    def get_preview(self, limit: int = 10, offset: int = 0, df_name: str = "df") -> Optional[Dict[str, Any]]:
         """
         Extract real-time DataFrame preview rows without writing to disk.
 
         Args:
             limit: Maximum number of rows to return (default 10)
             offset: Starting row index (default 0)
+            df_name: Name of the DataFrame variable in kernel (default "df")
 
         Returns:
             Dict containing shape, columns, dtypes, total_rows, total_columns, data sample rows
             None if df is not available.
         """
-        df = self.globals_dict.get('df')
+        df = self.globals_dict.get(df_name)
 
         if df is None or not isinstance(df, pd.DataFrame):
             return None

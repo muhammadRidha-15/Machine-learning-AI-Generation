@@ -37,10 +37,12 @@ JSON RESPONSE SCHEMA:
   "message": "<see MESSAGE RULES below>",
   "proposed_action": "A short, actionable summary of the pipeline change (null if intent=chat).",
   "step_id": "The step ID if intent=regenerate_step or delete_step (null otherwise).",
-  "step_type": "The step type if intent=add_step or regenerate_step (null otherwise).",
+  "step_type": "The step type if intent=add_step or regenerate_step (use 'custom' for custom data manipulations/concat/merge, null otherwise).",
   "technique": "The specific technique name requested by the user (null if none).",
-  "step_name": "A descriptive step name in English if intent=add_step (null otherwise).",
-  "target_position": null
+  "step_name": "A descriptive step name in English/Indonesian if intent=add_step (null otherwise).",
+  "target_position": null,
+  "instruction": "Brief instruction summary if intent=add_step and step_type='custom' (null otherwise).",
+  "generated_script": "Complete, valid executable Python code snippet if intent=add_step and user requested custom data manipulation e.g. pd.concat([df, df2]), filter, etc. (null otherwise)."
 }
 
 ---

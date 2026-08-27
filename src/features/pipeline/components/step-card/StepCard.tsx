@@ -111,6 +111,7 @@ export function StepCard(props: StepCardProps) {
       {!locked && (
         <StepDataPreview
           sampleData={p.sampleData}
+          secondaryProfiles={p.secondaryProfiles}
           visible={p.previewVisible}
           onToggle={() => p.setPreviewVisible(v => !v)}
         />

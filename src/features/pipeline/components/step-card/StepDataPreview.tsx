@@ -1,19 +1,34 @@
-import { LuTable, LuChevronDown, LuChevronUp } from 'react-icons/lu'
+import { useState } from 'react'
+import { LuTable, LuChevronDown, LuChevronUp, LuFileSpreadsheet } from 'react-icons/lu'
+import type { DatasetProfile } from '../../../../types'
 
 interface StepDataPreviewProps {
   sampleData: Record<string, unknown>[]
+  secondaryProfiles?: Record<string, DatasetProfile>
   visible: boolean
   onToggle: () => void
 }
 
 export function StepDataPreview({
   sampleData,
+  secondaryProfiles,
   visible,
   onToggle,
 }: StepDataPreviewProps) {
-  if (sampleData.length === 0) return null
+  const [selectedDf, setSelectedDf] = useState<string>('df')
 
-  const sampleColumns = Object.keys(sampleData[0])
+  if (sampleData.length === 0 && (!secondaryProfiles || Object.keys(secondaryProfiles).length === 0)) {
+    return null
+  }
+
+  const activeSampleData =
+    selectedDf === 'df'
+      ? sampleData
+      : secondaryProfiles?.[selectedDf]?.sample ?? []
+
+  const activeColumns = activeSampleData.length > 0 ? Object.keys(activeSampleData[0]) : []
+
+  const hasSecondary = secondaryProfiles && Object.keys(secondaryProfiles).length > 0
 
   return (
     <div style={{ borderBottom: '1px solid var(--color-border)' }}>
@@ -30,7 +45,7 @@ export function StepDataPreview({
       >
         <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '6px' }}>
           <LuTable size={16} />
-          Preview Data (5 baris)
+          Preview Data (5 baris) {hasSecondary && <span style={{ fontSize: '11px', color: 'var(--color-primary)', fontWeight: 600 }}>• Multi-DataFrame</span>}
           {!visible && (
             <span style={{
               fontSize: '10px',
@@ -50,45 +65,104 @@ export function StepDataPreview({
       </div>
 
       {visible && (
-        <div style={{ overflowX: 'auto', maxHeight: '200px', padding: '12px 20px' }}>
-          <table style={{
-            width: '100%',
-            borderCollapse: 'collapse',
-            fontSize: '11px',
-            fontFamily: 'GeistMono Variable, monospace',
-            textAlign: 'left',
-          }}>
-            <thead>
-              <tr>
-                {sampleColumns.map((col) => (
-                  <th key={col} style={{
-                    padding: '6px 10px',
-                    borderBottom: '1px solid var(--color-border)',
-                    color: 'var(--color-text-secondary)',
-                    whiteSpace: 'nowrap',
-                  }}>
-                    {col}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {sampleData.map((row, rowIndex) => (
-                <tr key={rowIndex}>
-                  {sampleColumns.map((col) => (
-                    <td key={col} style={{
-                      padding: '6px 10px',
-                      borderBottom: '1px solid var(--color-border)',
-                      color: 'var(--color-text-primary)',
-                      whiteSpace: 'nowrap',
-                    }}>
-                      {String(row[col] ?? '')}
-                    </td>
-                  ))}
-                </tr>
+        <div style={{ padding: '12px 20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {/* DataFrame Tabs if secondary dataframes exist */}
+          {hasSecondary && (
+            <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button
+                onClick={(e) => { e.stopPropagation(); setSelectedDf('df') }}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '6px',
+                  border: `1px solid ${selectedDf === 'df' ? 'var(--color-primary)' : 'var(--color-border)'}`,
+                  backgroundColor: selectedDf === 'df' ? 'var(--color-primary-subtle)' : 'var(--color-surface)',
+                  color: selectedDf === 'df' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  fontFamily: 'monospace',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                }}
+              >
+                <LuFileSpreadsheet size={13} />
+                df (Utama)
+              </button>
+
+              {Object.entries(secondaryProfiles).map(([varName, prof]) => (
+                <button
+                  key={varName}
+                  onClick={(e) => { e.stopPropagation(); setSelectedDf(varName) }}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: `1px solid ${selectedDf === varName ? 'var(--color-primary)' : 'var(--color-border)'}`,
+                    backgroundColor: selectedDf === varName ? 'var(--color-primary-subtle)' : 'var(--color-surface)',
+                    color: selectedDf === varName ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    fontFamily: 'monospace',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                  }}
+                >
+                  <LuFileSpreadsheet size={13} />
+                  {varName} ({prof.shape[0]} × {prof.shape[1]})
+                </button>
               ))}
-            </tbody>
-          </table>
+            </div>
+          )}
+
+          {/* Table Preview */}
+          <div style={{ overflowX: 'auto', maxHeight: '200px' }}>
+            {activeColumns.length === 0 ? (
+              <p style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', margin: 0 }}>
+                Dataframe <code style={{ color: 'var(--color-primary)' }}>{selectedDf}</code> belum memuat baris sampel.
+              </p>
+            ) : (
+              <table style={{
+                width: '100%',
+                borderCollapse: 'collapse',
+                fontSize: '11px',
+                fontFamily: 'GeistMono Variable, monospace',
+                textAlign: 'left',
+              }}>
+                <thead>
+                  <tr>
+                    {activeColumns.map((col) => (
+                      <th key={col} style={{
+                        padding: '6px 10px',
+                        borderBottom: '1px solid var(--color-border)',
+                        color: 'var(--color-text-secondary)',
+                        whiteSpace: 'nowrap',
+                      }}>
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {activeSampleData.map((row, rowIndex) => (
+                    <tr key={rowIndex}>
+                      {activeColumns.map((col) => (
+                        <td key={col} style={{
+                          padding: '6px 10px',
+                          borderBottom: '1px solid var(--color-border)',
+                          color: 'var(--color-text-primary)',
+                          whiteSpace: 'nowrap',
+                        }}>
+                          {String(row[col] ?? '')}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         </div>
       )}
     </div>

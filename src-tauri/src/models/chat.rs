@@ -25,6 +25,8 @@ pub struct ChatResult {
     pub technique: Option<String>,
     pub step_name: Option<String>,
     pub target_position: Option<i32>,
+    pub generated_script: Option<String>,
+    pub instruction: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

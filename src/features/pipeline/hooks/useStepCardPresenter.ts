@@ -124,6 +124,11 @@ export function useStepCardPresenter({
 
   async function handleRun() {
     if (locked) return
+    if (isSingleEditing && singleScript.trim()) {
+      await saveStepScript(step.id, singleScript)
+      setScript(singleScript)
+      setIsSingleEditing(false)
+    }
     if (step.step_type === 'custom') {
       const targetScript = script || (fullEditMode ? fullEditScript : singleScript) || ''
       await analyzeCustomStep(step.id, step.step_name, targetScript, step.reason)
@@ -155,6 +160,11 @@ export function useStepCardPresenter({
 
   async function handleRerun() {
     if (locked) return
+    if (isSingleEditing && singleScript.trim()) {
+      await saveStepScript(step.id, singleScript)
+      setScript(singleScript)
+      setIsSingleEditing(false)
+    }
     setRunning(true)
     const r = await runStep(step.id, step.step_type)
     if (r) {
@@ -270,6 +280,7 @@ export function useStepCardPresenter({
       }[currentStatus] || 'Menunggu'
 
   const sampleData = result?.new_profile?.sample ?? []
+  const secondaryProfiles = result?.new_profile?.secondary_profiles
   const explanationText = result?.explanation || step.reason || null
   const editedScript = fullEditMode ? fullEditScript : singleScript
 
@@ -300,6 +311,7 @@ export function useStepCardPresenter({
     statusColor,
     statusLabel,
     sampleData,
+    secondaryProfiles,
     explanationText,
     handleRun,
     handleApprove,

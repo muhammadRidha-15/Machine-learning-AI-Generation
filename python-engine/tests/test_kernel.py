@@ -152,6 +152,14 @@ class TestKernelPreview:
         assert len(preview["data"]) == 3
         assert "age" in preview["columns"]
 
+    def test_get_preview_secondary_df(self, kernel):
+        import pandas as pd
+        kernel.globals_dict["df2"] = pd.DataFrame({"col_a": [1, 2], "col_b": ["x", "y"]})
+        preview = kernel.get_preview(limit=2, offset=0, df_name="df2")
+        assert preview is not None
+        assert preview["shape"] == [2, 2]
+        assert "col_a" in preview["columns"]
+
     def test_get_preview_none_df(self, kernel):
         kernel.globals_dict["df"] = None
         assert kernel.get_preview() is None

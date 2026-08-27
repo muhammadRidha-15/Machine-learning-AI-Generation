@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react'
 import { save } from '@tauri-apps/plugin-dialog'
 import { tauriInvoke } from '../../../shared/utils/tauri'
 import { usePipelineStore } from '../../../stores/pipeline'
+import { generateLoadDataScript } from '../../../stores/pipeline/datasetSlice'
 import { StepCard } from './step-card/StepCard'
 import { LuPlay, LuLoaderCircle, LuPencil, LuDownload } from 'react-icons/lu'
 import type { PlannedStep } from '../../../types'
@@ -9,7 +10,6 @@ import { AlgorithmWarningModal } from './AlgorithmWarningModal'
 import { AlgorithmConfirmationModal } from './AlgorithmConfirmationModal'
 import { AddCustomStepButton } from './step-manipulation/AddCustomStepButton'
 import { CustomStepReviewModal } from './CustomStepReviewModal'
-import { MultiFileModal } from '../../upload/components/MultiFileModal'
 import { FullEditorView } from './full-edit/FullEditorView'
 
 export function PipelinePanel() {
@@ -68,13 +68,7 @@ export function PipelinePanel() {
   const initialLoadStep = useMemo<PlannedStep | null>(() => {
     if (!datasetProfile) return null
     const [rows, cols] = datasetProfile.shape
-    let script = `import pandas as pd\n\ndf = pd.read_csv(r"${csvPath || ''}")`
-    if (secondaryFiles.length > 0) {
-      secondaryFiles.forEach((file, idx) => {
-        const varName = `df${idx + 2}`
-        script += `\n${varName} = pd.read_csv(r"${file.filePath}")`
-      })
-    }
+    const script = generateLoadDataScript(csvPath, secondaryFiles)
     return {
       id: 'step-load-data-initial',
       step_type: 'load_data',
@@ -267,7 +261,6 @@ export function PipelinePanel() {
             planMode={planMode === 'auto' ? 'auto' : 'manual'}
           />
         </div>
-        <MultiFileModal />
       </div>
     )
   }
@@ -363,7 +356,6 @@ export function PipelinePanel() {
       })}
       <AddCustomStepButton />
       <CustomStepReviewModal />
-      <MultiFileModal />
     </div>
   )
 }

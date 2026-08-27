@@ -19,21 +19,17 @@ export function StepCardHeader({
   statusLabel,
   isSuccess,
 }: StepCardHeaderProps) {
-  const setMultiFileModalState = usePipelineStore((s) => s.setMultiFileModalState)
+  const addSecondaryFile = usePipelineStore((s) => s.addSecondaryFile)
 
   const handleAddSecondaryFile = async () => {
     try {
       const selected = await open({
-        multiple: false,
+        multiple: true,
         filters: [{ name: 'CSV', extensions: ['csv'] }],
       })
-      if (selected && typeof selected === 'string') {
-        const fileName = selected.split(/[/\\]/).pop() || 'dataset2.csv'
-        setMultiFileModalState({
-          filePath: selected,
-          fileName,
-          suggestedVarName: 'df2',
-        })
+      if (selected) {
+        const paths = Array.isArray(selected) ? selected : [selected]
+        paths.forEach((path) => addSecondaryFile(path))
       }
     } catch (err) {
       console.error('Pick file error:', err)

@@ -46,8 +46,23 @@ def free_port_if_occupied(port: int = 47821):
 
 
 if __name__ == "__main__":
+    import signal
+    import uvicorn
+    
     free_port_if_occupied(47821)
     print('MLFlow Studio Python Engine Berjalan (Port 47821)...')
-    import uvicorn
-    uvicorn.run(app, host="127.0.0.1", port=47821, log_level="warning", reload=False, workers=1)
+    
+    config = uvicorn.Config(app, host="127.0.0.1", port=47821, log_level="warning", reload=False)
+    server = uvicorn.Server(config)
+    
+    def signal_handler(sig, frame):
+        server.should_exit = True
+    
+    signal.signal(signal.SIGINT, signal_handler)
+    signal.signal(signal.SIGTERM, signal_handler)
+    
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        pass
 

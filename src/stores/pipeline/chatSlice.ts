@@ -54,6 +54,8 @@ export const createChatSlice: StateCreator<
             technique: result.technique,
             step_name: result.step_name,
             target_position: result.target_position,
+            generated_script: result.generated_script,
+            instruction: result.instruction,
             intent: result.intent as 'regenerate_step' | 'objective_change' | 'add_step' | 'delete_step',
           }
         })

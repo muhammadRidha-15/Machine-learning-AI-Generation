@@ -37,35 +37,18 @@ pub async fn cmd_run_step(
         let sec_files = state.session.get_secondary_csvs().unwrap_or_default();
         let clean_primary = csv_path.replace('\\', "/");
         let mut load_script = format!(
-            "import pandas as pd\n\ndf = pd.read_csv(r\"{}\")\nprint(f\"Dataset berhasil di-load: {{df.shape[0]}} baris, {{df.shape[1]}} kolom\")",
+            "import pandas as pd\n\ndf = pd.read_csv(r\"{}\")\nprint(f\"Dataset utama (df) berhasil di-load: {{df.shape[0]}} baris, {{df.shape[1]}} kolom\")",
             clean_primary
         );
         for (idx, sec_path) in sec_files.iter().enumerate() {
             let var_name = format!("df{}", idx + 2);
             let clean_sec = sec_path.replace('\\', "/");
             load_script.push_str(&format!(
-                "\n{} = pd.read_csv(r\"{}\")\nprint(f\"Dataset sekunder ({}) berhasil di-load: {{{}.shape[0]}} baris, {{{}.shape[1]}} kolom\")",
-                var_name, clean_sec, var_name, var_name, var_name
+                "\n\n# Load {}\n{} = pd.read_csv(r\"{}\")\nprint(f\"Dataset sekunder ({}) berhasil di-load: {{{}.shape[0]}} baris, {{{}.shape[1]}} kolom\")",
+                var_name, var_name, clean_sec, var_name, var_name, var_name
             ));
         }
         (load_script, Some("Memuat dataset ke memory kernel.".to_string()), "system".to_string(), None)
-    } else if step_type == "merge_data" {
-        let sec_files = state.session.get_secondary_csvs().unwrap_or_default();
-        let merge_lines = if sec_files.is_empty() {
-            "df = pd.merge(df, df2, how='inner')".to_string()
-        } else {
-            sec_files
-                .iter()
-                .enumerate()
-                .map(|(idx, _)| format!("df = pd.merge(df, df{}, how='inner')", idx + 2))
-                .collect::<Vec<_>>()
-                .join("\n")
-        };
-        let merge_script = format!(
-            "import pandas as pd\n\n# Dynamic merge dataset utama (df) dan sekunder\n# Menghindari duplikasi kolom dan suffix explosion\n{}\nprint(f\"Dataset gabungan baru: {{df.shape[0]}} baris, {{df.shape[1]}} kolom\")",
-            merge_lines
-        );
-        (merge_script, Some("Menggabungkan dataset utama (df) dan dataset sekunder.".to_string()), "system".to_string(), None)
     } else {
         let profile_json = serde_json::to_string_pretty(&profile)
             .unwrap_or_default();
@@ -375,13 +358,14 @@ pub async fn cmd_run_step(
 pub async fn cmd_get_session_preview(
     limit: Option<usize>,
     offset: Option<usize>,
+    df_name: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
     let session_id = state.session.get_python_session_id()?
         .ok_or_else(|| "Belum ada Python session aktif".to_string())?;
 
     state.python_client
-        .get_session_preview(&session_id, limit, offset)
+        .get_session_preview(&session_id, limit, offset, df_name.as_deref())
         .await
         .map_err(|e| format!("Gagal mengambil session preview: {}", e))
 }

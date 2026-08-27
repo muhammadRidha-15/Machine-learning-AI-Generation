@@ -1,47 +1,42 @@
 // filepath: src/shared/components/FilesView.tsx
 import { open } from '@tauri-apps/plugin-dialog'
-import { LuFileText, LuFileSpreadsheet, LuPlus, LuTrash2, LuPlay } from 'react-icons/lu'
+import { LuFileText, LuFileSpreadsheet, LuPlus, LuTrash2, LuEye } from 'react-icons/lu'
 import { usePipelineStore } from '../../stores/pipeline'
 import { CSVUploader } from '../../features/upload/components/CSVUploader'
 import { LABEL_STYLE } from '../constants'
 
-export function FilesView() {
+interface FilesViewProps {
+  onSelectPreviewTab?: () => void
+}
+
+export function FilesView({ onSelectPreviewTab }: FilesViewProps) {
   const csvPath = usePipelineStore((s) => s.csvPath)
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const secondaryFiles = usePipelineStore((s) => s.secondaryFiles)
   const addSecondaryFile = usePipelineStore((s) => s.addSecondaryFile)
   const removeSecondaryFile = usePipelineStore((s) => s.removeSecondaryFile)
-  const plannedSteps = usePipelineStore((s) => s.plannedSteps)
-  const setMultiFileModalState = usePipelineStore((s) => s.setMultiFileModalState)
+  const setSelectedPreviewVar = usePipelineStore((s) => s.setSelectedPreviewVar)
 
   const filename = csvPath ? csvPath.split(/[/\\]/).pop() || 'dataset.csv' : 'dataset.csv'
 
   const handlePickSecondaryFile = async () => {
     try {
       const selected = await open({
-        multiple: false,
+        multiple: true,
         filters: [{ name: 'CSV', extensions: ['csv'] }],
       })
-      if (selected && typeof selected === 'string') {
-        addSecondaryFile(selected)
+      if (selected) {
+        const paths = Array.isArray(selected) ? selected : [selected]
+        paths.forEach((path) => addSecondaryFile(path))
       }
     } catch (err) {
       console.error('Pick secondary file error:', err)
     }
   }
 
-  const handleLoadSecondaryToStep = (file: { filePath: string; fileName: string }) => {
-    const loadStep = plannedSteps.find((s) => s.step_type === 'load_data')
-    const loadScript = loadStep?.generated_script || ''
-    let count = 2
-    while (loadScript.includes(`df${count}`)) {
-      count++
-    }
-    setMultiFileModalState({
-      filePath: file.filePath,
-      fileName: file.fileName,
-      suggestedVarName: `df${count}`,
-    })
+  const handleOpenPreview = (varName: string) => {
+    setSelectedPreviewVar(varName)
+    onSelectPreviewTab?.()
   }
 
   if (!datasetProfile) {
@@ -95,14 +90,35 @@ export function FilesView() {
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
               }}
-              title={filename}
+              title={csvPath || ''}
             >
               {filename}
             </div>
             <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginTop: '2px' }}>
-              {datasetProfile.shape[0].toLocaleString()} baris × {datasetProfile.shape[1]} kolom
+              {datasetProfile.shape[0].toLocaleString()} baris × {datasetProfile.shape[1]} kolom (df)
             </div>
           </div>
+          {onSelectPreviewTab && (
+            <button
+              onClick={() => handleOpenPreview('df')}
+              title="Lihat Pratinjau Data"
+              style={{
+                background: 'none',
+                border: '1px solid var(--color-border)',
+                borderRadius: '6px',
+                color: 'var(--color-text-secondary)',
+                fontSize: '11px',
+                padding: '4px 8px',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+            >
+              <LuEye size={13} />
+              Pratinjau
+            </button>
+          )}
         </div>
       </section>
 
@@ -147,73 +163,83 @@ export function FilesView() {
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            {secondaryFiles.map((file) => (
-              <div
-                key={file.filePath}
-                style={{
-                  backgroundColor: 'var(--color-surface)',
-                  border: '1px solid var(--color-border)',
-                  borderRadius: '8px',
-                  padding: '8px 10px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  transition: 'all 120ms ease-out',
-                }}
-              >
-                <LuFileSpreadsheet style={{ color: 'var(--color-primary)', fontSize: '15px', flexShrink: 0 }} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontSize: '12px',
-                      fontWeight: 500,
-                      color: 'var(--color-text-primary)',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                    title={file.fileName}
-                  >
-                    {file.fileName}
-                  </div>
-                </div>
-                <button
-                  onClick={() => handleLoadSecondaryToStep(file)}
-                  title="Load file ke Step Import Data"
+            {secondaryFiles.map((file) => {
+              const secProf = datasetProfile?.secondary_profiles?.[file.varName]
+              const infoStr = secProf
+                ? `${file.varName || 'df2'} • ${secProf.shape[0].toLocaleString()} baris × ${secProf.shape[1]} kolom`
+                : (file.varName || 'df2')
+              return (
+                <div
+                  key={file.filePath}
                   style={{
-                    background: 'none',
-                    border: '1px solid var(--color-primary)',
-                    borderRadius: '4px',
-                    color: 'var(--color-primary)',
-                    padding: '2px 6px',
-                    fontSize: '10px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
+                    backgroundColor: 'var(--color-surface)',
+                    border: '1px solid var(--color-border)',
+                    borderRadius: '8px',
+                    padding: '8px 10px',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '2px',
+                    gap: '8px',
+                    transition: 'all 120ms ease-out',
                   }}
                 >
-                  <LuPlay size={10} />
-                  Load
-                </button>
-                <button
-                  onClick={() => removeSecondaryFile(file.filePath)}
-                  title="Hapus dari storage sementara"
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--color-text-tertiary)',
-                    cursor: 'pointer',
-                    padding: '2px',
-                    borderRadius: '4px',
-                    display: 'flex',
-                  }}
-                >
-                  <LuTrash2 size={13} />
-                </button>
-              </div>
-            ))}
+                  <LuFileSpreadsheet style={{ color: 'var(--color-primary)', fontSize: '15px', flexShrink: 0 }} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontSize: '12px',
+                        fontWeight: 500,
+                        color: 'var(--color-text-primary)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={file.fileName}
+                    >
+                      {file.fileName}
+                    </div>
+                    <div style={{ fontSize: '10px', color: 'var(--color-text-tertiary)', marginTop: '1px', fontFamily: 'monospace' }}>
+                      {infoStr}
+                    </div>
+                  </div>
+                  {onSelectPreviewTab && (
+                    <button
+                      onClick={() => handleOpenPreview(file.varName)}
+                      title={`Lihat Pratinjau ${file.varName}`}
+                      style={{
+                        background: 'none',
+                        border: '1px solid var(--color-border)',
+                        borderRadius: '6px',
+                        color: 'var(--color-text-secondary)',
+                        fontSize: '11px',
+                        padding: '3px 7px',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <LuEye size={12} />
+                      Pratinjau
+                    </button>
+                  )}
+                  <button
+                    onClick={() => removeSecondaryFile(file.filePath)}
+                    title="Hapus dari storage sementara"
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--color-text-tertiary)',
+                      cursor: 'pointer',
+                      padding: '4px',
+                      borderRadius: '4px',
+                      display: 'flex',
+                    }}
+                  >
+                    <LuTrash2 size={13} />
+                  </button>
+                </div>
+              )
+            })}
           </div>
         )}
       </section>

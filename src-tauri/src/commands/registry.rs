@@ -8,6 +8,8 @@ pub fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::cmd_ping_sidecar,
         // Pipeline commands
         crate::commands::pipeline::upload::cmd_upload_csv,
+        crate::commands::pipeline::upload::cmd_profile_secondary_csv,
+        crate::commands::pipeline::upload::cmd_sync_secondary_csvs,
         crate::commands::pipeline::objective::cmd_interpret_objective,
         crate::commands::pipeline::planning::cmd_plan_pipeline,
         crate::commands::pipeline::execution::cmd_run_step,

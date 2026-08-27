@@ -1,3 +1,4 @@
+import type { DatasetProfile as DatasetProfileType } from '../../types'
 import { usePipelineStore } from '../../stores/pipeline'
 import { SidebarPlotPreview } from '../../features/training/components/SidebarPlotPreview'
 
@@ -28,8 +29,13 @@ function MissingBar({ ratio }: { ratio: number }) {
   )
 }
 
-export function DatasetProfile() {
-  const profile = usePipelineStore(s => s.datasetProfile)
+interface DatasetProfileProps {
+  profile?: DatasetProfileType | null
+}
+
+export function DatasetProfile({ profile: customProfile }: DatasetProfileProps) {
+  const defaultProfile = usePipelineStore(s => s.datasetProfile)
+  const profile = customProfile !== undefined ? customProfile : defaultProfile
 
   if (!profile) return null
 
