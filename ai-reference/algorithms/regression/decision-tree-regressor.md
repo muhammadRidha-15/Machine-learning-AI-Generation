@@ -2,7 +2,6 @@
 id: algorithm.regression.decision-tree-regressor
 version: 2
 owner: system
-self_learning: true
 ---
 
 # Decision Tree Regressor

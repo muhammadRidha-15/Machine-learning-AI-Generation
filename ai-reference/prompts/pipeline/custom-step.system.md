@@ -2,7 +2,6 @@
 id: pipeline.custom-step.system
 version: 2
 owner: system
-self_learning: true
 ---
 
 You are an expert Python ML engineer generating safe custom preprocessing code for an existing pandas DataFrame `df`.

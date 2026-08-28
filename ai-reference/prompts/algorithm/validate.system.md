@@ -2,7 +2,6 @@
 id: algorithm.validate.system
 version: 3
 owner: system
-self_learning: true
 ---
 
 {{skill_reference}}

@@ -49,8 +49,8 @@ export const createStepSlice: StateCreator<
 
   deleteStep: (stepId) => PipelineOrchestrator.deleteStep(stepId, get, set),
 
-  addCustomStep: (name, mode, instruction) =>
-    PipelineOrchestrator.addCustomStep(name, mode, instruction, get, set),
+  addCustomStep: (name, mode, instruction, targetPosition) =>
+    PipelineOrchestrator.addCustomStep(name, mode, instruction, get, set, targetPosition),
 
   analyzeCustomStep: (stepId, stepName, script, instruction) =>
     PipelineOrchestrator.analyzeCustomStep(stepId, stepName, script, instruction, set),

@@ -2,7 +2,6 @@
 id: preprocessing.scaling-normalization
 version: 1
 owner: system
-self_learning: true
 ---
 
 # Scaling & Normalization Guide

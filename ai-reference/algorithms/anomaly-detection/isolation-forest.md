@@ -2,7 +2,6 @@
 id: algorithm.anomaly-detection.isolation-forest
 version: 1
 owner: system
-self_learning: true
 ---
 
 # Isolation Forest Anomaly Detection

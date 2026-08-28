@@ -62,6 +62,9 @@ export function useStepCardPresenter({
   const [isSingleEditing, setIsSingleEditing] = useState(false)
   const [singleScript, setSingleScript] = useState('')
 
+  const regeneratingStepId = usePipelineStore((s) => s.regeneratingStepId)
+  const isCurrentlyRegenerating = isRegenerating || (regeneratingStepId === step.id)
+
   const {
     approveStep,
     skipStep,
@@ -78,7 +81,7 @@ export function useStepCardPresenter({
     setResult(step.execution_result ?? null)
     setDecided(Boolean(step.user_decision))
     setRunning(step.status === 'running')
-    if (fullEditMode) {
+    if (fullEditMode || Boolean(step.generated_script)) {
       setScriptVisible(true)
     }
 
@@ -212,7 +215,7 @@ export function useStepCardPresenter({
   }
 
   async function handleApplyParameters(updatedParams: Record<string, any>) {
-    const regResult = await regenerateStep(step.id, step.step_type, appliedTechnique || selectedTechnique, updatedParams)
+    const regResult = await regenerateStep(step.id, step.step_type, appliedTechnique || selectedTechnique, undefined, updatedParams)
     if (regResult?.parameters && regResult.parameters.length > 0) {
       setParameters(regResult.parameters)
     } else {
@@ -303,7 +306,7 @@ export function useStepCardPresenter({
     setSelectedTechnique,
     pendingTechnique,
     setPendingTechnique,
-    isRegenerating,
+    isRegenerating: isCurrentlyRegenerating,
     parameters,
     isSingleEditing,
     editedScript,

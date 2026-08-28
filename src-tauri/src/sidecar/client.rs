@@ -142,6 +142,18 @@ impl PythonSidecarClient {
         Ok(body)
     }
 
+    pub async fn reset_session_kernel(&self, session_id: &str) -> anyhow::Result<Value> {
+        let url = format!("{}/session/{}/reset", self.base_url, session_id);
+        let resp = self.client.post(&url).send().await?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(anyhow::anyhow!("Reset session failed ({}): {}", status, body));
+        }
+        let body: Value = resp.json().await?;
+        Ok(body)
+    }
+
     /// Create new Python kernel session
     pub async fn create_session(&self, csv_path: &str) -> anyhow::Result<(String, Value)> {
         self.ensure_alive().await?;

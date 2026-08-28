@@ -2,7 +2,6 @@
 id: algorithm.recommend.user
 version: 2
 owner: user
-self_learning: true
 ---
 
 Analisis dataset profile dan tentukan 1 algoritma ML terbaik untuk objective berikut.

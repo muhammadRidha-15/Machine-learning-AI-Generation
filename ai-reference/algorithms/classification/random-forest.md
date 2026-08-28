@@ -2,7 +2,6 @@
 id: algorithm.classification.random-forest
 version: 2
 owner: system
-self_learning: true
 ---
 
 # Random Forest Classifier

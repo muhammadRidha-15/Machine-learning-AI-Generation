@@ -2,7 +2,6 @@
 id: algorithm.validate.user
 version: 2
 owner: user
-self_learning: true
 ---
 
 Validate whether algorithm '{{algorithm}}' is suitable for this dataset profile.

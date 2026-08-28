@@ -2,7 +2,6 @@
 id: preprocessing.datetime-text
 version: 1
 owner: system
-self_learning: true
 ---
 
 # Datetime & Text Guide

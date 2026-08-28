@@ -14,6 +14,7 @@ pub fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::pipeline::planning::cmd_plan_pipeline,
         crate::commands::pipeline::execution::cmd_run_step,
         crate::commands::pipeline::execution::cmd_get_session_preview,
+        crate::commands::pipeline::execution::cmd_reset_session_kernel,
         crate::commands::pipeline::decisions::cmd_approve_step,
         crate::commands::pipeline::decisions::cmd_skip_step,
         crate::commands::pipeline::algorithm::cmd_recommend_algorithm,

@@ -2,7 +2,6 @@
 id: pipeline.run-step.system
 version: 2
 owner: system
-self_learning: true
 ---
 
 {{skill_reference}}

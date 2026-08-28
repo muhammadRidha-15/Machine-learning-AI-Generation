@@ -2,7 +2,6 @@
 id: algorithm.recommendation.collaborative-filtering
 version: 1
 owner: system
-self_learning: true
 ---
 
 # Collaborative Filtering Recommendation

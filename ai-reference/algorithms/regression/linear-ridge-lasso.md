@@ -2,7 +2,6 @@
 id: algorithm.regression.linear-ridge-lasso
 version: 2
 owner: system
-self_learning: true
 ---
 
 # Linear, Ridge & Lasso Regression

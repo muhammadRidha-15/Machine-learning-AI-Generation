@@ -9,6 +9,7 @@ import type { PlannedStep } from '../../../types'
 import { AlgorithmWarningModal } from './AlgorithmWarningModal'
 import { AlgorithmConfirmationModal } from './AlgorithmConfirmationModal'
 import { AddCustomStepButton } from './step-manipulation/AddCustomStepButton'
+import { InsertStepInlineButton } from './step-manipulation/InsertStepInlineButton'
 import { CustomStepReviewModal } from './CustomStepReviewModal'
 import { FullEditorView } from './full-edit/FullEditorView'
 
@@ -95,79 +96,97 @@ export function PipelinePanel() {
     }
   }, [datasetProfile, csvPath, secondaryFiles])
 
-  if (plannedSteps.length === 0) {
-    if (!datasetProfile || !initialLoadStep) return null
+  const hasFullPipeline = plannedSteps.some((s) => s.step_type === 'model_training')
+  const displaySteps = plannedSteps.length > 0 ? plannedSteps : (initialLoadStep ? [initialLoadStep] : [])
 
-    const effectiveTargets =
-      goalMode === 'whole_data' || datasetProfile.problem_type === 'clustering'
-        ? []
-        : targetColumns.length > 0
-        ? targetColumns
-        : targetColumn
-        ? [targetColumn]
-        : datasetProfile.target_candidates ?? []
+  const effectiveTargets =
+    goalMode === 'whole_data' || datasetProfile?.problem_type === 'clustering'
+      ? []
+      : targetColumns.length > 0
+      ? targetColumns
+      : targetColumn
+      ? [targetColumn]
+      : datasetProfile?.target_candidates ?? []
 
-    const effectiveAlgorithm = planMode === 'auto' ? recommendation?.algorithm ?? null : algorithm
-    const hasAlgorithm = Boolean(effectiveAlgorithm)
-    const canStart = hasAlgorithm
+  const effectiveAlgorithm = planMode === 'auto' ? recommendation?.algorithm ?? null : algorithm
+  const hasAlgorithm = Boolean(effectiveAlgorithm)
+  const canStart = hasAlgorithm
 
-    const startPipeline = () => {
-      if (effectiveAlgorithm) {
-        setSelectedAlgorithm(effectiveAlgorithm)
-      }
-      void planPipeline(effectiveTargets, objective)
+  const startPipeline = () => {
+    if (effectiveAlgorithm) {
+      setSelectedAlgorithm(effectiveAlgorithm)
     }
+    void planPipeline(effectiveTargets, objective)
+  }
 
-    const handleStart = async () => {
-      if (!canStart || !effectiveAlgorithm) return
+  const handleStart = async () => {
+    if (!canStart || !effectiveAlgorithm) return
 
-      if (planMode === 'manual') {
-        const isValid = await validateAlgorithm(effectiveAlgorithm)
-        if (!isValid) {
-          setIsWarningModalOpen(true)
-          return
-        }
-      }
-
-      if (!isAlgorithmLocked) {
-        setIsConfirmModalOpen(true)
+    if (planMode === 'manual') {
+      const isValid = await validateAlgorithm(effectiveAlgorithm)
+      if (!isValid) {
+        setIsWarningModalOpen(true)
         return
       }
-
-      startPipeline()
     }
 
-    const handleConfirmLockAndStart = () => {
-      lockAlgorithm()
-      setIsConfirmModalOpen(false)
-      startPipeline()
+    if (!isAlgorithmLocked) {
+      setIsConfirmModalOpen(true)
+      return
     }
 
-    const handleKeepChoice = () => {
-      overrideWarning()
-      setIsWarningModalOpen(false)
-      if (!isAlgorithmLocked) {
-        setIsConfirmModalOpen(true)
-        return
-      }
-      startPipeline()
-    }
+    startPipeline()
+  }
 
-    const handleSwitchToRecommended = () => {
-      if (recommendation) {
-        setSelectedAlgorithm(recommendation.algorithm)
-      }
-      setIsWarningModalOpen(false)
-      if (!isAlgorithmLocked) {
-        setIsConfirmModalOpen(true)
-        return
-      }
-      startPipeline()
+  const handleConfirmLockAndStart = () => {
+    lockAlgorithm()
+    setIsConfirmModalOpen(false)
+    startPipeline()
+  }
+
+  const handleKeepChoice = () => {
+    overrideWarning()
+    setIsWarningModalOpen(false)
+    if (!isAlgorithmLocked) {
+      setIsConfirmModalOpen(true)
+      return
     }
+    startPipeline()
+  }
+
+  const handleSwitchToRecommended = () => {
+    if (recommendation) {
+      setSelectedAlgorithm(recommendation.algorithm)
+    }
+    setIsWarningModalOpen(false)
+    if (!isAlgorithmLocked) {
+      setIsConfirmModalOpen(true)
+      return
+    }
+    startPipeline()
+  }
+
+  const isStepLocked = (steps: PlannedStep[], index: number) => {
+    if (index === 0) return false
+    const prev = steps[index - 1]
+    return !prev.user_decision && !prev.generated_script && prev.status !== 'success'
+  }
+
+  if (!hasFullPipeline) {
+    if (!datasetProfile || displaySteps.length === 0) return null
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <StepCard step={initialLoadStep} locked={false} />
+        {displaySteps.map((step, index) => {
+          const isLocked = isStepLocked(displaySteps, index)
+          const showInlineInsert = index > 0
+          return (
+            <div key={step.id} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {showInlineInsert && <InsertStepInlineButton targetPosition={index} />}
+              <StepCard step={step} locked={isLocked} />
+            </div>
+          )
+        })}
 
         <div
           style={{
@@ -345,13 +364,16 @@ export function PipelinePanel() {
       </div>
 
       {plannedSteps.map((step, index) => {
-        const isLocked = index > 0 && !plannedSteps[index - 1].user_decision
+        const isLocked = isStepLocked(plannedSteps, index)
+        const showInlineInsert = index > 0
         return (
-          <StepCard
-            key={step.id}
-            step={step}
-            locked={isLocked}
-          />
+          <div key={step.id} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {showInlineInsert && <InsertStepInlineButton targetPosition={index} />}
+            <StepCard
+              step={step}
+              locked={isLocked}
+            />
+          </div>
         )
       })}
       <AddCustomStepButton />

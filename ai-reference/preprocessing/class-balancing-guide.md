@@ -2,7 +2,6 @@
 id: preprocessing.class-balancing
 version: 1
 owner: system
-self_learning: true
 ---
 
 # Class Balancing Guide

@@ -2,7 +2,6 @@
 id: algorithm.classification.decision-tree
 version: 2
 owner: system
-self_learning: true
 ---
 
 # Decision Tree Classifier

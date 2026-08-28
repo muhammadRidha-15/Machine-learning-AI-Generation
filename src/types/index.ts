@@ -239,7 +239,7 @@ export interface ChatProposal {
   target_position?: number | null
   generated_script?: string | null
   instruction?: string | null
-  intent: 'regenerate_step' | 'objective_change' | 'add_step' | 'delete_step'
+  intent: 'regenerate_step' | 'modify_step' | 'objective_change' | 'add_step' | 'delete_step'
 }
 
 export interface RegenerateResult {

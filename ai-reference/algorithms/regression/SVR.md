@@ -2,7 +2,6 @@
 id: algorithm.regression.svr
 version: 2
 owner: system
-self_learning: true
 ---
 
 # Support Vector Regressor (SVR)

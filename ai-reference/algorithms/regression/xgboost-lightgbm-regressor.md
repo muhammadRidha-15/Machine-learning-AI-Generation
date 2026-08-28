@@ -2,7 +2,6 @@
 id: algorithm.regression.xgboost-lightgbm-regressor
 version: 2
 owner: system
-self_learning: true
 ---
 
 # XGBoost & LightGBM Regressor

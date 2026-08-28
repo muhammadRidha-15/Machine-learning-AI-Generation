@@ -48,6 +48,18 @@ async def execute_step(session_id: str, request: ExecuteStepRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.post("/{session_id}/reset")
+async def reset_session(session_id: str):
+    """Reset persistent session kernel state back to initial dataset load."""
+    try:
+        result = execution_engine.reset_session(session_id)
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.get("/{session_id}/state")
 async def get_df_state(session_id: str):
     """Get current DataFrame metadata."""

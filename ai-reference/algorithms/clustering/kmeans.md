@@ -2,7 +2,6 @@
 id: algorithm.clustering.kmeans
 version: 2
 owner: system
-self_learning: true
 ---
 
 # K-Means & MiniBatch K-Means Clustering

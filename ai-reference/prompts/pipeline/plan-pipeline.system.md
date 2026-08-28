@@ -2,7 +2,6 @@
 id: pipeline.plan-pipeline.system
 version: 2
 owner: system
-self_learning: true
 ---
 
 {{skill_reference}}

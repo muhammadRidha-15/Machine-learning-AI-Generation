@@ -104,7 +104,28 @@ class SessionManager:
             result['new_profile'] = None
         
         return result
-    
+
+    def reset_session(self, session_id: str) -> dict:
+        """
+        Reset kernel DataFrame state back to initial CSV load.
+
+        Args:
+            session_id: Session identifier
+
+        Returns:
+            Reset dataset metadata profile
+
+        Raises:
+            ValueError: If session not found
+        """
+        with self._lock:
+            kernel = self.sessions.get(session_id)
+            if not kernel:
+                raise ValueError(f"Session {session_id} not found")
+
+        kernel.reset()
+        return kernel.get_metadata() or {}
+
     def export_csv(self, session_id: str, output_path: str) -> str:
         """
         Export session DataFrame to CSV (on-demand).

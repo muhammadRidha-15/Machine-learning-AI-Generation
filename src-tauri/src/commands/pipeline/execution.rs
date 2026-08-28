@@ -388,3 +388,13 @@ pub async fn cmd_get_session_preview(
         .await
         .map_err(|e| format!("Gagal mengambil session preview: {}", e))
 }
+
+#[tauri::command]
+pub async fn cmd_reset_session_kernel(
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    if let Ok(Some(sid)) = state.session.get_python_session_id() {
+        let _ = state.python_client.reset_session_kernel(&sid).await;
+    }
+    Ok(())
+}

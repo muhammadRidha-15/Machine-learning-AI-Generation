@@ -2,7 +2,6 @@
 id: preprocessing.categorical-encoding
 version: 1
 owner: system
-self_learning: true
 ---
 
 # Categorical Encoding Guide

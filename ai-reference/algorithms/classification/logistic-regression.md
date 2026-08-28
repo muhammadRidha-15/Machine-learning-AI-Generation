@@ -2,7 +2,6 @@
 id: algorithm.classification.logistic-regression
 version: 2
 owner: system
-self_learning: true
 ---
 
 # Logistic Regression

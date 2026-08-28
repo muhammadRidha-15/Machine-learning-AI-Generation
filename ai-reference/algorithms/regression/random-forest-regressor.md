@@ -2,7 +2,6 @@
 id: algorithm.regression.random-forest-regressor
 version: 2
 owner: system
-self_learning: true
 ---
 
 # Random Forest Regressor

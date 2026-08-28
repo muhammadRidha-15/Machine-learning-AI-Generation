@@ -2,7 +2,6 @@
 id: preprocessing.dimensionality-reduction
 version: 1
 owner: system
-self_learning: true
 ---
 
 # Dimensionality Reduction Guide

@@ -43,6 +43,15 @@ class ExecutionEngine:
 
         return self.session_manager.execute_step(session_id, code, target_column)
 
+    def reset_session(self, session_id: str) -> Dict[str, Any]:
+        """Reset persistent session kernel state back to initial dataset."""
+        profile = self.session_manager.reset_session(session_id)
+        return {
+            "success": True,
+            "message": "Kernel session reset to initial state",
+            "profile": profile,
+        }
+
     def execute_sandbox_step(
         self, script: str, csv_path: str, timeout: int = 30
     ) -> Dict[str, Any]:

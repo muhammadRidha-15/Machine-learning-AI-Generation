@@ -2,7 +2,6 @@
 id: algorithm.timeseries.prophet
 version: 1
 owner: system
-self_learning: true
 ---
 
 # Prophet (Meta) Time Series

@@ -2,7 +2,6 @@
 id: algorithm.classification.knn
 version: 2
 owner: system
-self_learning: true
 ---
 
 # K-Nearest Neighbors (KNN) Classifier

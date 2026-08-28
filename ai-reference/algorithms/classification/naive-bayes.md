@@ -2,7 +2,6 @@
 id: algorithm.classification.naive-bayes
 version: 2
 owner: system
-self_learning: true
 ---
 
 # Naive Bayes Classifier

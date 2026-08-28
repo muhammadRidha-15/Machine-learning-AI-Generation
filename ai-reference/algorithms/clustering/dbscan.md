@@ -2,7 +2,6 @@
 id: algorithm.clustering.dbscan
 version: 2
 owner: system
-self_learning: true
 ---
 
 # DBSCAN Clustering

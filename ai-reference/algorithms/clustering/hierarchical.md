@@ -2,7 +2,6 @@
 id: algorithm.clustering.hierarchical
 version: 2
 owner: system
-self_learning: true
 ---
 
 # Hierarchical / Agglomerative Clustering

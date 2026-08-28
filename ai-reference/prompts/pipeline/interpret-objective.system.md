@@ -2,7 +2,6 @@
 id: pipeline.interpret-objective.system
 version: 2
 owner: system
-self_learning: true
 ---
 
 {{skill_reference}}

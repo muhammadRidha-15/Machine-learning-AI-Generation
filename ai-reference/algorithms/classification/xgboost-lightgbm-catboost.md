@@ -2,7 +2,6 @@
 id: algorithm.classification.xgboost-lightgbm
 version: 2
 owner: system
-self_learning: true
 ---
 
 # XGBoost / LightGBM / CatBoost Classifier

@@ -2,7 +2,6 @@
 id: algorithm.deep-learning.mlp
 version: 1
 owner: system
-self_learning: true
 ---
 
 # Multi-Layer Perceptron (MLP) / Neural Network

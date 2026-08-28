@@ -2,7 +2,6 @@
 id: algorithm.classification.svm
 version: 2
 owner: system
-self_learning: true
 ---
 
 # Support Vector Machine (SVM) Classifier

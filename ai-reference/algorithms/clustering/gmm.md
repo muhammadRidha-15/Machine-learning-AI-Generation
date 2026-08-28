@@ -2,7 +2,6 @@
 id: algorithm.clustering.gmm
 version: 2
 owner: system
-self_learning: true
 ---
 
 # Gaussian Mixture Models (GMM)

@@ -336,6 +336,17 @@ class PythonKernel:
         df.to_csv(output_path, index=False)
         return output_path
     
+    def reset(self) -> None:
+        """Reset DataFrame and kernel state back to initial CSV load."""
+        self.last_activity = datetime.now()
+        self._df_checkpoint = None
+        self.code_history.clear()
+        self.globals_dict = {
+            'pd': pd,
+            'np': np,
+            'df': read_csv_robust(self.csv_path),
+        }
+
     def cleanup(self) -> None:
         """Free memory resources."""
         self.globals_dict.clear()

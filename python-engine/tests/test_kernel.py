@@ -163,3 +163,13 @@ class TestKernelPreview:
     def test_get_preview_none_df(self, kernel):
         kernel.globals_dict["df"] = None
         assert kernel.get_preview() is None
+
+    def test_kernel_reset(self, kernel):
+        # Mutate kernel DataFrame by adding a new column
+        kernel.execute("df['extra'] = 999")
+        assert "extra" in kernel.globals_dict["df"].columns
+
+        # Reset kernel to initial CSV state
+        kernel.reset()
+        assert "extra" not in kernel.globals_dict["df"].columns
+        assert len(kernel.globals_dict["df"]) == 10

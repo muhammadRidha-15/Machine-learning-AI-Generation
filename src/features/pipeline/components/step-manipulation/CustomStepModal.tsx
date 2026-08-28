@@ -4,9 +4,10 @@ import { usePipelineStore } from '../../../../stores/pipeline'
 
 interface CustomStepModalProps {
   onClose: () => void
+  targetPosition?: number
 }
 
-export function CustomStepModal({ onClose }: CustomStepModalProps) {
+export function CustomStepModal({ onClose, targetPosition }: CustomStepModalProps) {
   const [name, setName] = useState('')
   const [mode, setMode] = useState<'custom' | 'ai_generate'>('custom')
   const [prompt, setPrompt] = useState('')
@@ -18,7 +19,7 @@ export function CustomStepModal({ onClose }: CustomStepModalProps) {
     if (!name.trim() || isLoading) return
     if (mode === 'ai_generate' && !prompt.trim()) return
 
-    await addCustomStep(name.trim(), mode, prompt.trim())
+    await addCustomStep(name.trim(), mode, prompt.trim(), targetPosition)
     onClose()
   }
 

@@ -5,7 +5,8 @@ use crate::ai::prompt_engine::{read_preprocessing_guide, render_prompt};
 use crate::ai::router::TaskType;
 use crate::models::{CustomStepAnalysisResult, PlannedStep, SessionInfo, StepParameter};
 use crate::state::AppState;
-use tauri::State;
+use crate::workspace::resolve_optimal_step_position_with_context;
+use tauri::{Emitter, State};
 
 use uuid::Uuid;
 
@@ -43,6 +44,36 @@ pub async fn cmd_insert_step(
 
     let session = get_or_create_active_session(&state)?;
 
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let existing_steps = db.get_session_steps(&session.id).unwrap_or_default();
+
+    let is_load_or_merge = step_type == "load_data" || step_type == "merge_data";
+    let safe_target_position = if !is_load_or_merge {
+        let optimal = resolve_optimal_step_position_with_context(
+            &existing_steps,
+            &step_type,
+            Some(&step_name),
+            reason.as_deref(),
+        ) as i32;
+        let min_pos = if existing_steps.iter().any(|s| s.step_type == "merge_data") {
+            2
+        } else if existing_steps.iter().any(|s| s.step_type == "load_data") {
+            1
+        } else {
+            0
+        };
+
+        if target_position < min_pos {
+            optimal
+        } else {
+            target_position
+        }
+    } else if step_type == "load_data" {
+        0
+    } else {
+        target_position
+    };
+
     let step_reason = reason.filter(|r| !r.trim().is_empty()).unwrap_or_else(|| match step_type.as_str() {
         "merge_data" => "Menggabungkan dataset utama (df) dan dataset sekunder menjadi satu dataset utuh.".to_string(),
         "load_data" => "Memuat file dataset ke dalam memory untuk diproses.".to_string(),
@@ -53,7 +84,7 @@ pub async fn cmd_insert_step(
         id: Uuid::new_v4().to_string(),
         step_type,
         step_name,
-        step_order: target_position,
+        step_order: safe_target_position,
         reason: step_reason,
         recommended_technique: None,
         technique_reason: None,
@@ -61,8 +92,7 @@ pub async fn cmd_insert_step(
         parameters: None,
     };
 
-    let db = state.db.lock().map_err(|e| e.to_string())?;
-    db.insert_step_at_position(&session.id, &step, target_position)
+    db.insert_step_at_position(&session.id, &step, safe_target_position)
         .map_err(|e| format!("Gagal menyisipkan step: {}", e))?;
     Ok(step)
 }
@@ -271,6 +301,7 @@ pub async fn cmd_analyze_custom_step(
 pub async fn cmd_save_step_script(
     step_id: String,
     script: String,
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Option<Vec<StepParameter>>, String> {
     let db = state.db.lock().map_err(|e| e.to_string())?;
@@ -312,8 +343,17 @@ pub async fn cmd_save_step_script(
             }
         }
         let _ = db.save_step_parameters(&step_id, &parameters);
+        app.emit("step:script_ready", serde_json::json!({
+            "step_id": step_id,
+            "script": script,
+            "parameters": parameters,
+        })).ok();
         Ok(Some(parameters))
     } else {
+        app.emit("step:script_ready", serde_json::json!({
+            "step_id": step_id,
+            "script": script,
+        })).ok();
         Ok(None)
     }
 }

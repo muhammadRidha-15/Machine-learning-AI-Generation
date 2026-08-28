@@ -2,7 +2,6 @@
 id: pipeline.run-step.user
 version: 2
 owner: user
-self_learning: true
 ---
 
 Dataset profile:

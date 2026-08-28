@@ -2,7 +2,6 @@
 id: pipeline.custom-step-review.user
 version: 1
 owner: user
-self_learning: true
 ---
 
 Dataset profile:

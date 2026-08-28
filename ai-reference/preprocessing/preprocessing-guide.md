@@ -2,21 +2,14 @@
 id: preprocessing.preprocessing-index
 version: 1
 owner: system
-self_learning: true
----
 
----
 id: preprocessing.preprocessing-index
 version: 1
 owner: system
-self_learning: true
----
 
----
 id: preprocessing.guide-index
 version: 1
 owner: system
-self_learning: true
 ---
 
 # Preprocessing Knowledge Base

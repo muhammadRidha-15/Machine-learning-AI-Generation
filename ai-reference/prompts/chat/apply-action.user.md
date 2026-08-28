@@ -1,8 +1,7 @@
 ---
 id: chat.apply-action.user
-version: 2
+version: 3
 owner: user
-self_learning: true
 ---
 
 Dataset profile:
@@ -13,6 +12,19 @@ Task: Generate Python preprocessing code for step type:
 
 Required technique:
 {{technique}}
+
+{{#if instruction}}
+User instruction / modification request:
+{{instruction}}
+{{/if}}
+
+{{#if existing_script}}
+Existing Python code for this step:
+```python
+{{existing_script}}
+```
+Modify or update the existing code above according to the user instruction while preserving data loading and pipeline integrity.
+{{/if}}
 
 {{#if parameters}}
 User-specified parameters:

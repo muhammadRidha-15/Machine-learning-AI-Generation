@@ -2,7 +2,6 @@
 id: algorithm.timeseries.arima-sarimax
 version: 1
 owner: system
-self_learning: true
 ---
 
 # ARIMA / SARIMAX Time Series

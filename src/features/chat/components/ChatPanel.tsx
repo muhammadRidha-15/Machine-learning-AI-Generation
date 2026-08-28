@@ -209,8 +209,33 @@ export function ChatPanel() {
           <ChatProposalCard
             proposal={pendingProposal}
             onApprove={async () => {
-              if (pendingProposal.intent === 'regenerate_step' && pendingProposal.step_id && pendingProposal.step_type && pendingProposal.technique) {
-                await regenerateStep(pendingProposal.step_id, pendingProposal.step_type, pendingProposal.technique)
+              if ((pendingProposal.intent === 'regenerate_step' || pendingProposal.intent === 'modify_step') && pendingProposal.step_id) {
+                if (pendingProposal.generated_script) {
+                  usePipelineStore.setState({ regeneratingStepId: pendingProposal.step_id })
+                  await new Promise((r) => setTimeout(r, 600))
+                  await usePipelineStore.getState().saveStepScript(pendingProposal.step_id, pendingProposal.generated_script)
+                  usePipelineStore.setState((state) => ({
+                    regeneratingStepId: null,
+                    plannedSteps: state.plannedSteps.map((s) =>
+                      s.id === pendingProposal.step_id
+                        ? {
+                            ...s,
+                            status: 'pending',
+                            generated_script: pendingProposal.generated_script || undefined,
+                            execution_result: undefined,
+                            user_decision: undefined,
+                          }
+                        : s
+                    ),
+                  }))
+                } else {
+                  await regenerateStep(
+                    pendingProposal.step_id,
+                    pendingProposal.step_type || 'custom',
+                    pendingProposal.technique || 'default',
+                    pendingProposal.instruction || undefined
+                  )
+                }
               } else if (pendingProposal.intent === 'add_step') {
                 const steps = usePipelineStore.getState().steps
                 await usePipelineStore.getState().insertStep({

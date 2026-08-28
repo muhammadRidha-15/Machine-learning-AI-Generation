@@ -2,7 +2,6 @@
 id: algorithm.recommend.system
 version: 5
 owner: system
-self_learning: true
 ---
 
 {{skill_reference}}

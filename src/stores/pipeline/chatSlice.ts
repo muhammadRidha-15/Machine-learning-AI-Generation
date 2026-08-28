@@ -11,6 +11,7 @@ export const createChatSlice: StateCreator<
 > = (set, get) => ({
   chatHistory: [],
   pendingProposal: null,
+  regeneratingStepId: null,
 
   sendChat: async (message) => {
     const { plannedSteps, targetColumns, goalMode } = get()
@@ -56,7 +57,7 @@ export const createChatSlice: StateCreator<
             target_position: result.target_position,
             generated_script: result.generated_script,
             instruction: result.instruction,
-            intent: result.intent as 'regenerate_step' | 'objective_change' | 'add_step' | 'delete_step',
+            intent: result.intent as 'regenerate_step' | 'modify_step' | 'objective_change' | 'add_step' | 'delete_step',
           }
         })
       }
@@ -67,10 +68,11 @@ export const createChatSlice: StateCreator<
 
   setPendingProposal: (proposal) => set({ pendingProposal: proposal }),
 
-  regenerateStep: async (stepId, stepType, technique, parameters) => {
+  regenerateStep: async (stepId, stepType, technique, instruction, parameters) => {
+    set({ regeneratingStepId: stepId })
     try {
       const result = await tauriInvoke<RegenerateResult>('cmd_apply_chat_action', {
-        stepId, stepType, technique, parameters,
+        stepId, stepType, technique, instruction, parameters,
       })
       set((state) => ({
         plannedSteps: state.plannedSteps.map((s) =>
@@ -91,6 +93,8 @@ export const createChatSlice: StateCreator<
     } catch (e) {
       set({ error: String(e) })
       return null
+    } finally {
+      set({ regeneratingStepId: null })
     }
   },
 })

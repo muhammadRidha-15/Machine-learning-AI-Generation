@@ -30,9 +30,11 @@ export const PipelineOrchestrator = {
     get: StoreGetter,
     set: StoreSetter,
   ): Promise<void> {
-    set({ isLoading: true, error: null, plannedSteps: [] })
+    set({ isLoading: true, error: null })
     try {
-      const { algorithm, userOverrodeWarning, secondaryFiles, csvPath } = get()
+      const { algorithm, userOverrodeWarning, secondaryFiles, csvPath, plannedSteps: currentPlanned } = get()
+      const customStepsToPreserve = currentPlanned.filter((s) => s.step_type === 'custom')
+
       const steps = await tauriInvoke<PlannedStep[]>('cmd_plan_pipeline', {
         targetColumns,
         objective,
@@ -42,6 +44,18 @@ export const PipelineOrchestrator = {
       })
 
       let finalSteps = steps.map((s) => ({ ...s, status: 'pending' as StepStatus }))
+
+      if (customStepsToPreserve.length > 0) {
+        for (const custStep of customStepsToPreserve) {
+          if (!finalSteps.some((s) => s.id === custStep.id)) {
+            const insertPos = Math.min(custStep.step_order, finalSteps.length)
+            finalSteps.splice(insertPos, 0, custStep)
+          }
+        }
+        finalSteps.forEach((s, idx) => {
+          s.step_order = idx
+        })
+      }
 
       if (secondaryFiles.length > 0) {
         const loadStep = finalSteps.find((s) => s.step_type === 'load_data')
@@ -228,8 +242,33 @@ export const PipelineOrchestrator = {
         })
       }
 
-      const { plannedSteps, steps } = get()
-      const pos = Math.max(0, Math.min(stepData.target_position, plannedSteps.length))
+      let { plannedSteps, steps, csvPath, secondaryFiles, datasetProfile } = get()
+      if (plannedSteps.length === 0 && csvPath) {
+        const loadScript = generateLoadDataScript(csvPath, secondaryFiles)
+        const initialLoad: PlannedStep = {
+          id: 'step-load-data-initial',
+          step_type: 'load_data',
+          step_name: 'Import & Load Data',
+          step_order: 0,
+          reason: 'Memuat file dataset ke dalam memory untuk diproses.',
+          generated_script: loadScript,
+          status: 'success',
+          execution_result: {
+            success: true,
+            stdout: '',
+            stderr: '',
+            output_csv_path: csvPath,
+            new_profile: datasetProfile,
+            execution_time_ms: 0,
+            generated_script: loadScript,
+            provider_used: 'system',
+          },
+        }
+        plannedSteps = [initialLoad]
+      }
+
+      const targetPos = typeof newStep.step_order === 'number' ? newStep.step_order : stepData.target_position
+      const pos = Math.max(1, Math.min(targetPos, plannedSteps.length))
 
       const defaultReason = stepData.step_type === 'merge_data'
         ? 'Menggabungkan dataset utama (df) dan dataset sekunder menjadi satu dataset utuh.'
@@ -250,6 +289,19 @@ export const PipelineOrchestrator = {
       updatedPlanned.forEach((s, idx) => {
         s.step_order = idx
       })
+
+      // Reset kernel session & invalidate subsequent steps if any step after pos was executed
+      const hasExecutedSubsequent = plannedSteps.slice(pos).some((s) => s.execution_result || s.status === 'success' || s.status === 'failed')
+      if (hasExecutedSubsequent) {
+        await tauriInvoke('cmd_reset_session_kernel')
+        updatedPlanned.forEach((s, idx) => {
+          if (idx >= pos && idx !== pos) {
+            s.status = 'pending'
+            s.execution_result = undefined
+            s.user_decision = undefined
+          }
+        })
+      }
 
       const updatedSteps = [...steps]
       updatedSteps.splice(pos, 0, {
@@ -276,9 +328,23 @@ export const PipelineOrchestrator = {
       await tauriInvoke('cmd_delete_step', { stepId })
 
       const { plannedSteps, steps } = get()
+      const delIndex = plannedSteps.findIndex((s) => s.id === stepId)
+      const hasExecutedSubsequent = delIndex !== -1 && plannedSteps.slice(delIndex).some((s) => s.execution_result || s.status === 'success' || s.status === 'failed')
+
       const updatedPlanned = plannedSteps
         .filter((s) => s.id !== stepId)
         .map((s, idx) => ({ ...s, step_order: idx }))
+
+      if (hasExecutedSubsequent) {
+        await tauriInvoke('cmd_reset_session_kernel')
+        updatedPlanned.forEach((s, idx) => {
+          if (idx >= delIndex) {
+            s.status = 'pending'
+            s.execution_result = undefined
+            s.user_decision = undefined
+          }
+        })
+      }
 
       const updatedSteps = steps
         .filter((s) => s.id !== stepId)
@@ -296,16 +362,19 @@ export const PipelineOrchestrator = {
     instruction: string | undefined,
     get: StoreGetter,
     set: StoreSetter,
+    targetPosition?: number,
   ): Promise<void> {
     const { plannedSteps } = get()
+    const pos = typeof targetPosition === 'number' ? targetPosition : plannedSteps.length
     const defaultTemplate = `# Custom Step: ${name}\n# Variabel 'df' (pandas.DataFrame) telah dimuat dari step sebelumnya\n\n# Tulis kode transformasi Anda di sini:\n# contoh: df['new_feature'] = 1\n`
 
     if (mode === 'custom') {
       await get().insertStep({
         step_type: 'custom',
         step_name: name,
-        target_position: plannedSteps.length,
+        target_position: pos,
         generated_script: defaultTemplate,
+        reason: instruction || undefined,
       })
       return
     }
@@ -315,8 +384,9 @@ export const PipelineOrchestrator = {
       const inserted = await get().insertStep({
         step_type: 'custom',
         step_name: name,
-        target_position: plannedSteps.length,
+        target_position: pos,
         generated_script: defaultTemplate,
+        reason: instruction || undefined,
       })
 
       if (!inserted) return

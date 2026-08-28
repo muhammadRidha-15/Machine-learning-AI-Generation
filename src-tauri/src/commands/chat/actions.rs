@@ -12,11 +12,19 @@ pub async fn cmd_apply_chat_action(
     step_id: String,
     step_type: String,
     technique: String,
+    instruction: Option<String>,
     parameters: Option<std::collections::HashMap<String, serde_json::Value>>,
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<RegenerateResult, String> {
     let profile = state.session.require_dataset_profile()?;
+
+    let existing_script = {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        db.get_step_script(&step_id)
+            .unwrap_or(None)
+            .unwrap_or_default()
+    };
 
     let profile_json = serde_json::to_string_pretty(&profile)
         .unwrap_or_default();
@@ -29,6 +37,8 @@ pub async fn cmd_apply_chat_action(
             ("profile_json", profile_json),
             ("step_type", step_type),
             ("technique", technique),
+            ("instruction", instruction.unwrap_or_default()),
+            ("existing_script", existing_script),
             ("parameters", params_str),
         ],
     )?;
