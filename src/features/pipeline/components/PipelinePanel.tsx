@@ -1,17 +1,14 @@
 import { useState, useMemo } from 'react'
-import { save } from '@tauri-apps/plugin-dialog'
-import { tauriInvoke } from '../../../shared/utils/tauri'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { generateLoadDataScript } from '../../../stores/pipeline/datasetSlice'
 import { StepCard } from './step-card/StepCard'
-import { LuPlay, LuLoaderCircle, LuPencil, LuDownload } from 'react-icons/lu'
+import { LuPlay, LuLoaderCircle } from 'react-icons/lu'
 import type { PlannedStep } from '../../../types'
 import { AlgorithmWarningModal } from './AlgorithmWarningModal'
 import { AlgorithmConfirmationModal } from './AlgorithmConfirmationModal'
 import { AddCustomStepButton } from './step-manipulation/AddCustomStepButton'
 import { InsertStepInlineButton } from './step-manipulation/InsertStepInlineButton'
 import { CustomStepReviewModal } from './CustomStepReviewModal'
-import { FullEditorView } from './full-edit/FullEditorView'
 
 export function PipelinePanel() {
   const csvPath = usePipelineStore((s) => s.csvPath)
@@ -24,8 +21,6 @@ export function PipelinePanel() {
   const plannedSteps = usePipelineStore((s) => s.plannedSteps)
   const planPipeline = usePipelineStore((s) => s.planPipeline)
   const isLoading = usePipelineStore((s) => s.isLoading)
-
-  const [isFullEditMode, setIsFullEditMode] = useState(false)
 
   // Plan Mode stores
   const planMode = usePipelineStore((s) => s.planMode)
@@ -40,31 +35,6 @@ export function PipelinePanel() {
 
   const [isWarningModalOpen, setIsWarningModalOpen] = useState(false)
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false)
-
-  const handleDownloadFullScript = async () => {
-    const fullCode = plannedSteps
-      .map((step) => {
-        const header = `# ==========================================\n# STEP: ${step.step_name}\n# ==========================================`
-        const script = (step.generated_script ?? '').trim()
-        return `${header}\n${script}`
-      })
-      .filter((s) => s.trim().length > 0)
-      .join('\n\n')
-
-    if (!fullCode) return
-
-    try {
-      const dest = await save({
-        defaultPath: 'full_pipeline.py',
-        filters: [{ name: 'Python Script', extensions: ['py'] }],
-      })
-      if (dest) {
-        await tauriInvoke('cmd_export_file', { destPath: dest, sourcePath: null, content: fullCode })
-      }
-    } catch (e) {
-      console.error('Failed to export full pipeline script:', e)
-    }
-  }
 
   const initialLoadStep = useMemo<PlannedStep | null>(() => {
     if (!datasetProfile) return null
@@ -96,7 +66,7 @@ export function PipelinePanel() {
     }
   }, [datasetProfile, csvPath, secondaryFiles])
 
-  const hasFullPipeline = plannedSteps.some((s) => s.step_type === 'model_training')
+  const hasFullPipeline = isLoading || plannedSteps.some((s) => s.step_type !== 'load_data')
   const displaySteps = plannedSteps.length > 0 ? plannedSteps : (initialLoadStep ? [initialLoadStep] : [])
 
   const effectiveTargets =
@@ -168,6 +138,8 @@ export function PipelinePanel() {
 
   const isStepLocked = (steps: PlannedStep[], index: number) => {
     if (index === 0) return false
+    const current = steps[index]
+    if (current.generated_script || current.execution_result || current.status === 'success') return false
     const prev = steps[index - 1]
     return !prev.user_decision && !prev.generated_script && prev.status !== 'success'
   }
@@ -284,85 +256,8 @@ export function PipelinePanel() {
     )
   }
 
-  // If Full Edit Mode is active, replace step cards view with FullEditorView
-  if (isFullEditMode) {
-    return (
-      <FullEditorView
-        plannedSteps={plannedSteps}
-        onClose={() => setIsFullEditMode(false)}
-      />
-    )
-  }
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '12px 16px',
-          border: '1px solid var(--color-border)',
-          borderRadius: '12px',
-          backgroundColor: 'var(--color-surface)',
-        }}
-      >
-        <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
-          Pipeline Steps ({plannedSteps.length})
-        </div>
-
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          {plannedSteps.some((s) => Boolean(s.generated_script)) && (
-            <button
-              onClick={handleDownloadFullScript}
-              title="Download seluruh kode Python pipeline (.py)"
-              style={{
-                fontSize: '12px',
-                padding: '6px 12px',
-                borderRadius: '8px',
-                border: '1px solid var(--color-border)',
-                backgroundColor: 'var(--color-ground)',
-                color: 'var(--color-text-secondary)',
-                cursor: 'pointer',
-                fontFamily: 'inherit',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                transition: 'all 150ms ease-out',
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
-              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-ground)')}
-            >
-              <LuDownload size={14} />
-              <span>Download Kode (.py)</span>
-            </button>
-          )}
-
-          <button
-            onClick={() => setIsFullEditMode(true)}
-            style={{
-              fontSize: '12px',
-              padding: '6px 12px',
-              borderRadius: '8px',
-              border: '1px solid var(--color-border)',
-              backgroundColor: 'var(--color-ground)',
-              color: 'var(--color-accent, #C17D3C)',
-              cursor: 'pointer',
-              fontFamily: 'inherit',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              transition: 'all 150ms ease-out',
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
-            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-ground)')}
-          >
-            <LuPencil size={14} />
-            Full Edit Pipeline
-          </button>
-        </div>
-      </div>
-
       {plannedSteps.map((step, index) => {
         const isLocked = isStepLocked(plannedSteps, index)
         const showInlineInsert = index > 0

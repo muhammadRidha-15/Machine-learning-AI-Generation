@@ -1,19 +1,17 @@
 // filepath: src/shared/components/SidebarHeader.tsx
-import { LuFolder, LuTable, LuFilePlus, LuRotateCcw, LuPanelLeftClose } from 'react-icons/lu'
+import { LuFolder, LuTable, LuFilePlus, LuPanelLeftClose, LuLayers } from 'react-icons/lu'
 import { FaRegChartBar } from 'react-icons/fa'
 import type { ActivityBarTab } from './ActivityBar'
 
 interface SidebarHeaderProps {
   activeTab: ActivityBarTab
   onNewFile: () => void
-  onResetWorkspace: () => void
   onToggleLeftPanel: () => void
 }
 
 export function SidebarHeader({
   activeTab,
   onNewFile,
-  onResetWorkspace,
   onToggleLeftPanel,
 }: SidebarHeaderProps) {
   const getHeaderInfo = () => {
@@ -22,6 +20,11 @@ export function SidebarHeader({
         return {
           icon: <LuFolder style={{ fontSize: '14px', color: 'var(--color-primary)' }} />,
           title: 'Files',
+        }
+      case 'pipeline':
+        return {
+          icon: <LuLayers style={{ fontSize: '14px', color: 'var(--color-primary)' }} />,
+          title: 'Step Cards',
         }
       case 'preview':
         return {
@@ -94,30 +97,6 @@ export function SidebarHeader({
             <LuFilePlus style={{ fontSize: '14px' }} />
           </button>
         )}
-        <button
-          onClick={onResetWorkspace}
-          title="Reset Workspace"
-          style={{
-            padding: '4px',
-            borderRadius: '4px',
-            border: 'none',
-            backgroundColor: 'transparent',
-            color: 'var(--color-text-secondary)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
-            e.currentTarget.style.color = 'var(--color-error)'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent'
-            e.currentTarget.style.color = 'var(--color-text-secondary)'
-          }}
-        >
-          <LuRotateCcw style={{ fontSize: '13px' }} />
-        </button>
         <button
           onClick={onToggleLeftPanel}
           title="Tutup Panel Kiri"

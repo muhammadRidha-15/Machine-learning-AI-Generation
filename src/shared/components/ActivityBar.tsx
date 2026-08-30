@@ -5,10 +5,11 @@ import {
   LuSparkles,
   LuPackage,
   LuSettings,
+  LuLayers,
 } from 'react-icons/lu'
 import { FaRegChartBar } from 'react-icons/fa'
 
-export type ActivityBarTab = 'files' | 'preview' | 'graphic'
+export type ActivityBarTab = 'files' | 'pipeline' | 'preview' | 'graphic'
 
 interface ActivityBarProps {
   activeTab: ActivityBarTab
@@ -50,6 +51,29 @@ export function ActivityBar({
             backgroundColor: 'var(--color-primary)',
           }}
         />
+      ) : undefined,
+    },
+    {
+      id: 'pipeline',
+      title: 'Step Cards',
+      icon: <LuLayers style={{ fontSize: '18px' }} />,
+      badge: plannedStepsCount > 0 ? (
+        <span
+          style={{
+            position: 'absolute',
+            top: '4px',
+            right: '4px',
+            backgroundColor: 'var(--color-primary)',
+            color: 'var(--color-text-inverse)',
+            fontSize: '9px',
+            fontWeight: 700,
+            borderRadius: '9999px',
+            padding: '1px 4px',
+            lineHeight: 1,
+          }}
+        >
+          {plannedStepsCount}
+        </span>
       ) : undefined,
     },
     {

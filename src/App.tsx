@@ -1,8 +1,11 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { IoBulbSharp } from 'react-icons/io5'
 import { open } from '@tauri-apps/plugin-dialog'
 import { usePipelineStore } from './stores/pipeline'
+import { generateLoadDataScript } from './stores/pipeline/datasetSlice'
 import { PipelinePanel } from './features/pipeline/components/PipelinePanel'
+import { PipelineToolbar } from './features/pipeline/components/PipelineToolbar'
+import { FullEditorView } from './features/pipeline/components/full-edit/FullEditorView'
 import { ChatPanel } from './features/chat/components/ChatPanel'
 import { SettingsModal } from './features/settings/components/SettingsModal'
 import { useAIStatus, useResizablePanel, useTokenUsage } from './shared/hooks'
@@ -17,11 +20,15 @@ import { SidebarHeader } from './shared/components/SidebarHeader'
 import { FilesView } from './shared/components/FilesView'
 import { DataPreviewView } from './shared/components/DataPreviewView'
 import { GraphicView } from './shared/components/GraphicView'
+import { PipelineOutline } from './shared/components/PipelineOutline'
+import type { PlannedStep } from './types'
 import './App.css'
 
 export default function App() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const plannedSteps = usePipelineStore((s) => s.plannedSteps)
+  const csvPath = usePipelineStore((s) => s.csvPath)
+  const secondaryFiles = usePipelineStore((s) => s.secondaryFiles)
   const targetColumn = usePipelineStore((s) => s.targetColumn)
   const targetColumns = usePipelineStore((s) => s.targetColumns)
   const goalMode = usePipelineStore((s) => s.goalMode)
@@ -36,6 +43,39 @@ export default function App() {
   const [objectiveInput, setObjectiveInput] = useState('')
   const [showTokenBadge, setShowTokenBadge] = useState(true)
   const [activeSidebarTab, setActiveSidebarTab] = useState<ActivityBarTab>('files')
+  const [isFullEditMode, setIsFullEditMode] = useState(false)
+
+  const initialLoadStep = useMemo<PlannedStep | null>(() => {
+    if (!datasetProfile) return null
+    const [rows, cols] = datasetProfile.shape
+    const script = generateLoadDataScript(csvPath, secondaryFiles)
+    return {
+      id: 'step-load-data-initial',
+      step_type: 'load_data',
+      step_name: 'Import & Load Data',
+      step_order: 1,
+      reason: 'Dataset telah dimuat ke memori session.',
+      status: 'success',
+      generated_script: script,
+      execution_result: {
+        success: true,
+        stdout: '',
+        stderr: '',
+        output_csv_path: csvPath,
+        new_profile: datasetProfile,
+        execution_time_ms: 0,
+        generated_script: script,
+        provider_used: 'system',
+        summary: `Dataset berhasil dimuat: ${rows} baris, ${cols} kolom`,
+        rows_before: rows,
+        rows_after: rows,
+        cols_before: cols,
+        cols_after: cols,
+      },
+    }
+  }, [datasetProfile, csvPath, secondaryFiles])
+
+  const displaySteps = plannedSteps.length > 0 ? plannedSteps : (initialLoadStep ? [initialLoadStep] : [])
 
   const handleNewFile = async () => {
     try {
@@ -181,7 +221,7 @@ export default function App() {
           <>
             <div
               style={{
-                width: leftW !== null ? `${leftW}px` : '300px',
+                width: `${leftW}px`,
                 flexShrink: 0,
                 display: 'flex',
                 flexDirection: 'column',
@@ -192,7 +232,6 @@ export default function App() {
               <SidebarHeader
                 activeTab={activeSidebarTab}
                 onNewFile={handleNewFile}
-                onResetWorkspace={resetPipeline}
                 onToggleLeftPanel={toggleLeftPanel}
               />
 
@@ -209,6 +248,8 @@ export default function App() {
                 {activeSidebarTab === 'files' && (
                   <FilesView onSelectPreviewTab={() => handleSelectSidebarTab('preview')} />
                 )}
+
+                {activeSidebarTab === 'pipeline' && <PipelineOutline />}
 
                 {activeSidebarTab === 'preview' && (
                   <DataPreviewView onSelectFilesTab={() => handleSelectSidebarTab('files')} />
@@ -235,51 +276,70 @@ export default function App() {
         {/* ── CENTER PANEL — Pipeline ── */}
         <div style={{
           flex: 1,
-          overflowY: 'auto',
-          padding: '20px 20px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '20px',
           minWidth: 0,
+          height: '100%',
+          overflow: 'hidden',
         }}>
-          {!datasetProfile ? (
-            <div style={{
-              flex: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              minHeight: '300px',
-              textAlign: 'center',
-              color: 'var(--color-text-tertiary)',
-              padding: '40px 24px',
-            }}>
+          {datasetProfile && (
+            <PipelineToolbar
+              displaySteps={displaySteps}
+              onOpenFullEdit={() => setIsFullEditMode(true)}
+            />
+          )}
+
+          <div style={{
+            flex: 1,
+            overflowY: 'auto',
+            padding: '20px 20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '20px',
+          }}>
+            {!datasetProfile ? (
               <div style={{
-                width: '52px',
-                height: '52px',
-                borderRadius: '14px',
-                backgroundColor: 'var(--color-surface)',
-                border: '1px solid var(--color-border)',
+                flex: 1,
                 display: 'flex',
+                flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
-                margin: '0 auto 16px',
+                minHeight: '300px',
+                textAlign: 'center',
+                color: 'var(--color-text-tertiary)',
+                padding: '40px 24px',
               }}>
-                <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
-                  <rect x="3" y="5" width="16" height="3" rx="1.5" fill="var(--color-text-tertiary)" opacity="0.35" />
-                  <rect x="3" y="10" width="12" height="3" rx="1.5" fill="var(--color-text-tertiary)" opacity="0.5" />
-                  <rect x="3" y="15" width="8" height="3" rx="1.5" fill="var(--color-text-tertiary)" opacity="0.7" />
-                </svg>
+                <div style={{
+                  width: '52px',
+                  height: '52px',
+                  borderRadius: '14px',
+                  backgroundColor: 'var(--color-surface)',
+                  border: '1px solid var(--color-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  margin: '0 auto 16px',
+                }}>
+                  <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+                    <rect x="3" y="5" width="16" height="3" rx="1.5" fill="var(--color-text-tertiary)" opacity="0.35" />
+                    <rect x="3" y="10" width="12" height="3" rx="1.5" fill="var(--color-text-tertiary)" opacity="0.5" />
+                    <rect x="3" y="15" width="8" height="3" rx="1.5" fill="var(--color-text-tertiary)" opacity="0.7" />
+                  </svg>
+                </div>
+                <p style={{ fontSize: '14px', fontWeight: 500, color: 'var(--color-text-secondary)', margin: '0 0 6px' }}>
+                  Belum ada dataset
+                </p>
+                <p style={{ fontSize: '13px', margin: 0, lineHeight: 1.6 }}>
+                  Upload file CSV di panel kiri<br />untuk memulai analisis pipeline
+                </p>
               </div>
-              <p style={{ fontSize: '14px', fontWeight: 500, color: 'var(--color-text-secondary)', margin: '0 0 6px' }}>
-                Belum ada dataset
-              </p>
-              <p style={{ fontSize: '13px', margin: 0, lineHeight: 1.6 }}>
-                Upload file CSV di panel kiri<br />untuk memulai analisis pipeline
-              </p>
-            </div>
-          ) : (
-            <>
+            ) : isFullEditMode ? (
+              <FullEditorView
+                plannedSteps={displaySteps}
+                onClose={() => setIsFullEditMode(false)}
+              />
+            ) : (
+              <>
               {/* Konfigurasi */}
               <section>
                 <h2 style={LABEL_STYLE}>Konfigurasi</h2>
@@ -426,8 +486,9 @@ export default function App() {
                 <h2 style={LABEL_STYLE}>Pipeline Steps</h2>
                 <PipelinePanel />
               </section>
-            </>
-          )}
+              </>
+            )}
+          </div>
         </div>
 
         {/* ── RIGHT PANEL — AI Chat ── */}
@@ -441,7 +502,7 @@ export default function App() {
               onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent' }}
             />
 
-            <div style={{ width: rightW !== null ? `${rightW}px` : '350px', flexShrink: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ width: `${rightW}px`, flexShrink: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
               <ChatPanel />
             </div>
           </>

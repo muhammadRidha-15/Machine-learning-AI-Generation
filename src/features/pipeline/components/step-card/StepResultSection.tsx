@@ -1,8 +1,9 @@
 // filepath: src/features/pipeline/components/step-card/StepResultSection.tsx
+import { useState } from 'react'
 import type { StepResult } from '../../../../types'
 import { PlotVisualizer } from '../../../training/components/PlotVisualizer'
 import { hasAnyPlot } from '../../../../shared/utils/plotUtils'
-import { LuLoaderCircle, LuCircleCheck, LuCircleAlert, LuActivity, LuTerminal } from 'react-icons/lu'
+import { LuLoaderCircle, LuCircleCheck, LuCircleAlert, LuActivity, LuTerminal, LuCopy, LuCheck } from 'react-icons/lu'
 
 export interface StepResultSectionProps {
   result: StepResult | null
@@ -11,6 +12,7 @@ export interface StepResultSectionProps {
 }
 
 export function StepResultSection({ result, running, status }: StepResultSectionProps) {
+  const [copied, setCopied] = useState(false)
   const isRunning = running || status === 'running'
 
   if (isRunning) {
@@ -44,6 +46,19 @@ export function StepResultSection({ result, running, status }: StepResultSection
 
   const metricsEntries = result.metrics ? Object.entries(result.metrics) : []
   const hasPlots = hasAnyPlot(result.plots)
+
+  const handleCopyOutput = async () => {
+    if (!result) return
+    const textToCopy = [result.stdout, result.stderr].filter(Boolean).join('\n\n')
+    if (!textToCopy) return
+    try {
+      await navigator.clipboard.writeText(textToCopy)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch (err) {
+      console.error('Failed to copy output:', err)
+    }
+  }
 
   return (
     <div style={{
@@ -135,6 +150,30 @@ export function StepResultSection({ result, running, status }: StepResultSection
             <LuTerminal size={14} style={{ color: result.success ? 'var(--color-primary)' : 'var(--color-error)' }} />
             <span>Cell Output / Terminal</span>
           </div>
+
+          <button
+            onClick={handleCopyOutput}
+            title="Salin output terminal ke clipboard"
+            style={{
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              color: copied ? 'var(--color-success)' : 'var(--color-text-secondary)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '11px',
+              fontWeight: 500,
+              padding: '2px 6px',
+              borderRadius: '4px',
+              transition: 'background-color 150ms ease, color 150ms ease',
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
+            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+          >
+            {copied ? <LuCheck size={13} /> : <LuCopy size={13} />}
+            <span>{copied ? 'Tersalin!' : 'Salin'}</span>
+          </button>
         </div>
 
         <div
@@ -143,7 +182,8 @@ export function StepResultSection({ result, running, status }: StepResultSection
             border: result.success ? '1px solid var(--color-border)' : '1px solid var(--color-error)',
             borderRadius: '8px',
             padding: '10px 14px',
-            maxHeight: '300px',
+            maxHeight: '480px',
+            overflowX: 'auto',
             overflowY: 'auto',
             fontFamily: 'GeistMono Variable, Consolas, Monaco, monospace',
             fontSize: '12px',
@@ -155,8 +195,7 @@ export function StepResultSection({ result, running, status }: StepResultSection
               style={{
                 margin: 0,
                 color: 'var(--color-text-primary)',
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
+                whiteSpace: 'pre',
                 fontFamily: 'inherit',
               }}
             >
