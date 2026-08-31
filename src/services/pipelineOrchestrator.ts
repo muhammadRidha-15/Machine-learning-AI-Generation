@@ -216,6 +216,41 @@ export const PipelineOrchestrator = {
     }
   },
 
+  async runAllSteps(
+    get: StoreGetter,
+    set: StoreSetter,
+  ): Promise<void> {
+    const { plannedSteps, runStep } = get()
+    if (plannedSteps.length === 0) return
+
+    set({ isLoading: true, error: null })
+
+    try {
+      for (let i = 0; i < plannedSteps.length; i++) {
+        const currentSteps = get().plannedSteps
+        const step = currentSteps[i]
+        if (!step) break
+
+        if (step.user_decision === 'skipped' || step.status === 'skipped') {
+          continue
+        }
+
+        const result = await runStep(step.id, step.step_type)
+        if (!result || !result.success) {
+          set({
+            error: `Eksekusi otomatis terhenti di step "${step.step_name}".`,
+            isLoading: false,
+          })
+          return
+        }
+      }
+    } catch (e) {
+      set({ error: String(e) })
+    } finally {
+      set({ isLoading: false })
+    }
+  },
+
   async insertStep(
     stepData: {
       step_type: string

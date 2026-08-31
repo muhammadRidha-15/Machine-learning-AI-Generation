@@ -21,6 +21,14 @@ impl Database {
         Ok(())
     }
 
+    pub fn update_session_accuracy(&self, session_id: &str, accuracy: f64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE sessions SET final_accuracy = ?1 WHERE id = ?2",
+            params![accuracy, session_id],
+        )?;
+        Ok(())
+    }
+
     pub fn list_sessions(&self) -> Result<Vec<SessionInfo>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, dataset_name FROM sessions ORDER BY created_at DESC",
@@ -50,6 +58,23 @@ impl Database {
             let path: Option<String> = row.get(1)?;
             let algo: Option<String> = row.get(2)?;
             Ok(Some((name, path, algo)))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn get_session_details(&self, session_id: &str) -> Result<Option<(String, Option<String>, Option<String>, Option<f64>)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT dataset_name, dataset_path, algorithm, final_accuracy FROM sessions WHERE id = ?1",
+        )?;
+        let mut rows = stmt.query(params![session_id])?;
+
+        if let Some(row) = rows.next()? {
+            let name: String = row.get(0)?;
+            let path: Option<String> = row.get(1)?;
+            let algo: Option<String> = row.get(2)?;
+            let acc: Option<f64> = row.get(3)?;
+            Ok(Some((name, path, algo, acc)))
         } else {
             Ok(None)
         }

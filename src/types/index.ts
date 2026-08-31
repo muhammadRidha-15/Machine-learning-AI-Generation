@@ -174,9 +174,47 @@ export interface ChatMessage {
 export type AIProvider = 'antigravity' | 'gemini' | '9router'
 
 export interface MemoryStats {
-  procedural: number
-  episodic: number
-  failures: number
+  procedural_count: number
+  user_created_steps_count: number
+  episodic_count: number
+  failure_count: number
+  pending_patches_count: number
+  chat_context_count: number
+}
+
+export interface PromptPatch {
+  id: number
+  created_at: string
+  target_file: string
+  patch_type: string
+  reasoning: string
+  original_snippet?: string | null
+  proposed_snippet: string
+  status: string
+  reviewed_at?: string | null
+}
+
+export interface ChatContextSnippet {
+  id: number
+  context_type: string
+  context_key: string
+  context_value: string
+  relevance_score: number
+  updated_at: string
+}
+
+export interface EpisodicMemoryRecord {
+  id: number
+  created_at: string
+  session_id?: string | null
+  dataset_name: string
+  dataset_hash?: string | null
+  problem_type: string
+  algorithm?: string | null
+  steps_taken: string
+  final_accuracy?: number | null
+  final_score_metric?: string | null
+  user_feedback?: string | null
 }
 
 // ─── UI State ─────────────────────────────────────────────────────────────

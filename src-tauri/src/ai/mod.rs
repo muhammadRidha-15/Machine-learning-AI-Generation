@@ -1,6 +1,9 @@
 pub mod antigravity;
+pub mod chat_memory;
 pub mod gemini;
+pub mod memory_retriever;
 pub mod parser;
 pub mod prompt_engine;
 pub mod router;
 pub mod router9_client;
+pub mod self_learning;

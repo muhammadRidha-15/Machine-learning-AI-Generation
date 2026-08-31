@@ -4,7 +4,8 @@ use tauri::{AppHandle, Emitter, State};
 use crate::state::AppState;
 use crate::models::{DatasetProfile, StepResult};
 use crate::ai::parser::parse_code_response;
-use crate::ai::prompt_engine::{render_prompt, render_step_prompt};
+use crate::ai::prompt_engine::{render_prompt, render_step_prompt_with_memory};
+use crate::ai::memory_retriever::{format_memories_for_prompt, retrieve_relevant_memories};
 use crate::ai::router::TaskType;
 
 
@@ -98,7 +99,18 @@ pub async fn cmd_run_step(
             }
         };
 
-        let system_prompt = render_step_prompt("pipeline/run-step.system.md", &step_type, &[])?;
+        // Phase 5: Retrieval memori relevan sebelum penulisan kode step
+        let memory_text = if let Ok(db) = state.db.lock() {
+            let problem_type = profile.problem_type.as_deref().unwrap_or("classification");
+            let memories = retrieve_relevant_memories(
+                &db, problem_type, Some(&step_type), Some(&profile), &[]
+            );
+            format_memories_for_prompt(&memories)
+        } else {
+            String::new()
+        };
+
+        let system_prompt = render_step_prompt_with_memory("pipeline/run-step.system.md", &step_type, &[], &memory_text)?;
         let user_prompt = render_prompt(
             "pipeline/run-step.user.md",
             &[
@@ -320,6 +332,25 @@ pub async fn cmd_run_step(
 
     let success = exec_raw["success"].as_bool()
         .unwrap_or_else(|| exec_raw["status"].as_str() == Some("success") || exec_raw.get("metrics").is_some());
+
+    if step_type == "training" && success {
+        if let Some(metrics) = exec_raw.get("metrics") {
+            let score = metrics.get("accuracy")
+                .or_else(|| metrics.get("r2"))
+                .or_else(|| metrics.get("f1"))
+                .or_else(|| metrics.get("val_accuracy"))
+                .or_else(|| metrics.get("roc_auc"))
+                .and_then(|v| v.as_f64());
+
+            if let Some(acc) = score {
+                if let Ok(Some(session)) = state.session.get_current_session() {
+                    if let Ok(db) = state.db.lock() {
+                        let _ = db.update_session_accuracy(&session.id, acc);
+                    }
+                }
+            }
+        }
+    }
     let stdout = exec_raw["stdout"].as_str().unwrap_or("").to_string();
     let mut stderr = exec_raw["stderr"].as_str().unwrap_or("").to_string();
     if stderr.trim().is_empty() && !success {
@@ -343,6 +374,19 @@ pub async fn cmd_run_step(
         let status = if success { "success" } else { "failed" };
         db.update_step_status(&step_id, status)
             .map_err(|e| format!("Gagal update step final status: {}", e))?;
+    }
+
+    // Phase 5: Run Auto-Post-Mortem failure diagnosis jika eksekusi gagal
+    if !success {
+        let current_session_id = state.session.get_current_session().ok().flatten().map(|s| s.id);
+        let _ = crate::ai::self_learning::diagnose_execution_failure(
+            &app,
+            &state,
+            &step_type,
+            &script,
+            &stderr,
+            current_session_id.as_deref(),
+        ).await;
     }
 
     let new_profile: Option<DatasetProfile> = if success {

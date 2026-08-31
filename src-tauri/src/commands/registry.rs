@@ -28,6 +28,7 @@ pub fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::pipeline::export::cmd_export_file,
         crate::commands::pipeline::export::cmd_export_dataset_from_session,
         crate::commands::pipeline::export::cmd_end_python_session,
+        crate::commands::pipeline::export::cmd_finalize_session,
         crate::commands::pipeline::session::cmd_list_sessions,
         crate::commands::pipeline::session::cmd_load_session,
         // Chat commands
@@ -45,6 +46,16 @@ pub fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::settings::cmd_set_active_provider,
         crate::commands::settings::cmd_has_9router_key,
         crate::commands::settings::cmd_get_active_model,
+        // Memory commands (Phase 5)
+        crate::commands::memory::cmd_get_memory_stats,
+        crate::commands::memory::cmd_get_episodic_memories,
+        crate::commands::memory::cmd_query_relevant_memories,
+        crate::commands::memory::cmd_get_pending_prompt_patches,
+        crate::commands::memory::cmd_review_prompt_patch,
+        crate::commands::memory::cmd_clear_memory,
+        crate::commands::memory::cmd_save_custom_step_to_memory,
+        crate::commands::memory::cmd_get_chat_context,
+        crate::commands::memory::cmd_upsert_chat_context,
         // Token usage commands
         crate::commands::token::cmd_get_token_usage,
         crate::commands::token::cmd_reset_token_usage,

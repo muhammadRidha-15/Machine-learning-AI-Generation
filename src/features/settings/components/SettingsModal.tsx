@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { tauriInvoke } from '../../../shared/utils/tauri'
 import { LuSettings, LuX, LuCheck, LuCircleAlert, LuRefreshCw } from 'react-icons/lu'
+import { MemorySettingsSection } from './MemorySettingsSection'
 
 interface SettingsModalProps {
   isOpen: boolean
@@ -348,6 +349,11 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
               Terhubung ke 9Router!
             </div>
           )}
+
+          {/* Section Phase 5: Memory & Self Learning */}
+          <div style={{ marginTop: '20px' }}>
+            <MemorySettingsSection />
+          </div>
         </div>
 
         {/* Footer Actions */}

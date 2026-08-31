@@ -4,7 +4,8 @@ use tauri::State;
 use crate::state::AppState;
 use crate::models::{PlannedStep, RawPlannedStep};
 use crate::ai::parser::extract_json;
-use crate::ai::prompt_engine::{render_prompt, render_step_prompt};
+use crate::ai::prompt_engine::{render_prompt, render_step_prompt_with_memory};
+use crate::ai::memory_retriever::{format_memories_for_prompt, retrieve_relevant_memories};
 use crate::ai::router::TaskType;
 
 use uuid::Uuid;
@@ -188,22 +189,57 @@ pub async fn cmd_plan_pipeline(
 
     let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
 
-    if let Some(target_col) = target_columns.first() {
+    let mut resolved_targets = target_columns;
+    if resolved_targets.is_empty() {
+        let prob_type = profile.problem_type.as_deref().unwrap_or("classification");
+        if prob_type != "clustering" && prob_type != "unsupervised" {
+            if let Ok(Some(existing_target)) = state.session.get_target_column() {
+                resolved_targets.push(existing_target);
+            } else if let Some(first_candidate) = profile.target_candidates.first() {
+                resolved_targets.push(first_candidate.clone());
+            }
+        }
+    }
+
+    if let Some(target_col) = resolved_targets.first() {
         let _ = state.session.set_target_column(target_col.clone());
     }
-    let target_columns_text = if target_columns.is_empty() {
+    let target_columns_text = if resolved_targets.is_empty() {
         "none (whole data analysis)".to_string()
     } else {
-        target_columns.join(", ")
+        resolved_targets.join(", ")
     };
 
-    let system_prompt = render_step_prompt("pipeline/plan-pipeline.system.md", "overview", &[])?;
+    // Phase 5: Retrieval memori relevan sebelum planning
+    let memory_text = if let Ok(db) = state.db.lock() {
+        let prob_type = profile.problem_type.as_deref().unwrap_or("classification");
+        let memories = retrieve_relevant_memories(
+            &db, prob_type, Some("overview"), Some(&profile), &[]
+        );
+        format_memories_for_prompt(&memories)
+    } else {
+        String::new()
+    };
+
+    let effective_objective = if objective.trim().is_empty() {
+        if resolved_targets.is_empty() {
+            "Analisis dataset dan bangun model Machine Learning yang optimal.".to_string()
+        } else {
+            format!("Prediksi target kolom: {}", resolved_targets.join(", "))
+        }
+    } else {
+        objective
+    };
+
+    let system_prompt = render_step_prompt_with_memory(
+        "pipeline/plan-pipeline.system.md", "overview", &[], &memory_text
+    )?;
     let user_prompt = render_prompt(
         "pipeline/plan-pipeline.user.md",
         &[
             ("dataset_profile", profile_json.clone()),
             ("profile_json", profile_json),
-            ("objective", objective),
+            ("objective", effective_objective),
             ("target_columns", target_columns_text),
         ],
     )?;

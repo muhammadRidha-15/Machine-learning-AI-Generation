@@ -52,6 +52,13 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
       })
       if (dest) {
         await tauriInvoke('cmd_export_file', { destPath: dest, sourcePath: null, content: fullCode })
+        try {
+          await tauriInvoke('cmd_finalize_session', { userFeedback: 'positive', notes: 'Export full pipeline script' })
+          const loadMemoryStats = usePipelineStore.getState().loadMemoryStats
+          void loadMemoryStats()
+        } catch (err) {
+          console.warn('Finalize session on export failed:', err)
+        }
       }
     } catch (e) {
       console.error('Failed to export full pipeline script:', e)

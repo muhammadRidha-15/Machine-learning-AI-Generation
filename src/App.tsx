@@ -8,6 +8,7 @@ import { PipelineToolbar } from './features/pipeline/components/PipelineToolbar'
 import { FullEditorView } from './features/pipeline/components/full-edit/FullEditorView'
 import { ChatPanel } from './features/chat/components/ChatPanel'
 import { SettingsModal } from './features/settings/components/SettingsModal'
+import { PromptPatchReviewModal } from './features/memory/PromptPatchReviewModal'
 import { useAIStatus, useResizablePanel, useTokenUsage } from './shared/hooks'
 import { TokenBadge } from './shared/components/TokenBadge'
 import { MenuBar } from './shared/components/MenuBar'
@@ -519,6 +520,8 @@ export default function App() {
         isOpen={libraryModalOpen}
         onClose={() => setLibraryModalOpen(false)}
       />
+
+      <PromptPatchReviewModal />
     </div>
   )
 }

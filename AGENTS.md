@@ -7,6 +7,7 @@
 
 1. `C:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` — status milestone, next action, struktur codebase, keputusan locked
 2. `C:\Obsidian\Project1\SkripsiML\File_Structure.md` — aturan folder, line limits, naming conventions, import/export rules
+3. `C:\Obsidian\Project1\SkripsiML\Tickets` - terdapat beberapa pecahan rencana atau plan yang ingin diselesaikan 
 
 > Jangan generate atau edit kode APAPUN sebelum kedua file di atas dibaca.
 

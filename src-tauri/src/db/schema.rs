@@ -1,6 +1,7 @@
 pub const CREATE_TABLES: &str = "
 PRAGMA journal_mode=WAL;
 
+-- ─── Core: Sessions ──────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS sessions (
     id              TEXT PRIMARY KEY,
     created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -14,6 +15,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     export_path     TEXT
 );
 
+-- ─── Core: Pipeline ──────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS pipeline_steps (
     id               TEXT PRIMARY KEY,
     session_id       TEXT REFERENCES sessions(id),
@@ -44,46 +46,7 @@ CREATE TABLE IF NOT EXISTS step_parameters (
     PRIMARY KEY (step_id, param_key)
 );
 
-CREATE TABLE IF NOT EXISTS episodic_memory (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
-    session_id      TEXT REFERENCES sessions(id),
-    dataset_profile TEXT,
-    problem_type    TEXT,
-    algorithm       TEXT,
-    steps_taken     TEXT,
-    final_accuracy  REAL,
-    user_feedback   TEXT,
-    notes           TEXT
-);
-
-CREATE TABLE IF NOT EXISTS procedural_memory (
-    id                INTEGER PRIMARY KEY AUTOINCREMENT,
-    created_at        DATETIME DEFAULT CURRENT_TIMESTAMP,
-    step_type         TEXT NOT NULL,
-    step_name         TEXT,
-    trigger_condition TEXT,
-    python_script     TEXT NOT NULL,
-    guide_md          TEXT,
-    success_count     INTEGER DEFAULT 1,
-    last_used         DATETIME,
-    avg_accuracy      REAL,
-    tags              TEXT
-);
-
-CREATE TABLE IF NOT EXISTS failure_memory (
-    id                INTEGER PRIMARY KEY AUTOINCREMENT,
-    created_at        DATETIME DEFAULT CURRENT_TIMESTAMP,
-    session_id        TEXT REFERENCES sessions(id),
-    step_type         TEXT NOT NULL,
-    trigger_condition TEXT,
-    failed_script     TEXT,
-    error_type        TEXT,
-    error_message     TEXT,
-    resolution        TEXT,
-    dataset_profile   TEXT
-);
-
+-- ─── Core: Chat ───────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS chat_history (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id      TEXT REFERENCES sessions(id),
@@ -94,6 +57,7 @@ CREATE TABLE IF NOT EXISTS chat_history (
     provider_used   TEXT
 );
 
+-- ─── Core: AI Config ─────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS ai_config (
     id           INTEGER PRIMARY KEY,
     provider     TEXT UNIQUE,
@@ -104,16 +68,126 @@ CREATE TABLE IF NOT EXISTS ai_config (
     total_calls  INTEGER DEFAULT 0
 );
 
-CREATE INDEX IF NOT EXISTS idx_steps_session
-    ON pipeline_steps(session_id);
-CREATE INDEX IF NOT EXISTS idx_procedural_step_type
-    ON procedural_memory(step_type);
-CREATE INDEX IF NOT EXISTS idx_failure_step_type
-    ON failure_memory(step_type);
-CREATE INDEX IF NOT EXISTS idx_chat_session
-    ON chat_history(session_id);
+-- ─── Phase 5: Memory Layer ────────────────────────────────────────────────────
+--
+-- Episodic Memory: Merekam ringkasan eksperimen ML lengkap per sesi.
+-- Digunakan untuk menemukan pola keberhasilan lintas sesi dan dataset serupa.
+--
+CREATE TABLE IF NOT EXISTS episodic_memory (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at         DATETIME DEFAULT CURRENT_TIMESTAMP,
+    session_id         TEXT REFERENCES sessions(id) ON DELETE CASCADE,
+    dataset_name       TEXT NOT NULL,
+    dataset_hash       TEXT,
+    dataset_profile    TEXT NOT NULL,
+    problem_type       TEXT NOT NULL,
+    algorithm          TEXT,
+    steps_taken        TEXT NOT NULL,
+    final_accuracy     REAL,
+    final_score_metric TEXT,
+    user_feedback      TEXT,
+    notes              TEXT
+);
 
+--
+-- Procedural Memory: Menyimpan script Python yang terbukti berhasil.
+-- is_user_created = 1 berarti step ini dibuat/dimodifikasi langsung oleh user
+-- dan diprioritaskan saat retrieval pada dataset serupa.
+--
+CREATE TABLE IF NOT EXISTS procedural_memory (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at        DATETIME DEFAULT CURRENT_TIMESTAMP,
+    step_type         TEXT NOT NULL,
+    step_name         TEXT,
+    trigger_condition TEXT NOT NULL,
+    dataset_pattern   TEXT,
+    python_script     TEXT NOT NULL,
+    success_count     INTEGER DEFAULT 1,
+    avg_improvement   REAL,
+    last_used         DATETIME DEFAULT CURRENT_TIMESTAMP,
+    is_user_created   INTEGER DEFAULT 0,
+    source_session_id TEXT
+);
+
+--
+-- Failure Memory: Mencatat eror runtime Python beserta diagnosisnya.
+-- Digunakan sebagai peringatan saat AI merencanakan step serupa di masa depan.
+--
+CREATE TABLE IF NOT EXISTS failure_memory (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at       DATETIME DEFAULT CURRENT_TIMESTAMP,
+    session_id       TEXT REFERENCES sessions(id) ON DELETE SET NULL,
+    step_type        TEXT NOT NULL,
+    trigger_condition TEXT,
+    failed_script    TEXT NOT NULL,
+    error_type       TEXT NOT NULL,
+    error_message    TEXT NOT NULL,
+    resolution       TEXT,
+    dataset_profile  TEXT,
+    occurrence_count INTEGER DEFAULT 1
+);
+
+--
+-- Prompt Patches: Draf usulan perubahan system prompt oleh AI.
+-- Hanya diterapkan setelah persetujuan eksplisit dari user (Human-in-the-Loop).
+-- Status: 'pending' | 'approved' | 'rejected'
+--
+CREATE TABLE IF NOT EXISTS prompt_patches (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at       DATETIME DEFAULT CURRENT_TIMESTAMP,
+    target_file      TEXT NOT NULL,
+    patch_type       TEXT NOT NULL,
+    reasoning        TEXT NOT NULL,
+    original_snippet TEXT,
+    proposed_snippet TEXT NOT NULL,
+    status           TEXT DEFAULT 'pending',
+    reviewed_at      DATETIME
+);
+
+--
+-- Chat Context Memory (Mem0-like): Menyimpan preferensi dan konteks user
+-- yang diekstrak dari percakapan chat. Diambil kembali saat AI Chat menjawab
+-- agar respons tetap relevan dengan konteks user lintas sesi.
+-- relevance_score: skor relevansi yang berkurang seiring waktu (decay).
+--
+CREATE TABLE IF NOT EXISTS chat_context_memory (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
+    context_type    TEXT NOT NULL,
+    context_key     TEXT NOT NULL UNIQUE,
+    context_value   TEXT NOT NULL,
+    relevance_score REAL DEFAULT 1.0,
+    session_id      TEXT
+);
+
+-- ─── Seed: AI Config ─────────────────────────────────────────────────────────
 INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('antigravity', 0);
 INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('gemini', 0);
 INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('9router', 1);
+";
+
+pub const CREATE_INDEXES: &str = "
+CREATE INDEX IF NOT EXISTS idx_steps_session
+    ON pipeline_steps(session_id);
+CREATE INDEX IF NOT EXISTS idx_chat_session
+    ON chat_history(session_id);
+
+CREATE INDEX IF NOT EXISTS idx_episodic_problem_type
+    ON episodic_memory(problem_type);
+CREATE INDEX IF NOT EXISTS idx_episodic_hash
+    ON episodic_memory(dataset_hash);
+
+CREATE INDEX IF NOT EXISTS idx_procedural_step_type
+    ON procedural_memory(step_type);
+CREATE INDEX IF NOT EXISTS idx_procedural_user_created
+    ON procedural_memory(is_user_created);
+
+CREATE INDEX IF NOT EXISTS idx_failure_step_error
+    ON failure_memory(step_type, error_type);
+
+CREATE INDEX IF NOT EXISTS idx_chat_context_type
+    ON chat_context_memory(context_type);
+CREATE INDEX IF NOT EXISTS idx_chat_context_key
+    ON chat_context_memory(context_key);
 ";

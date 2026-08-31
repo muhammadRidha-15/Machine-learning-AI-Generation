@@ -45,12 +45,12 @@ pub fn run() {
                 let db = app_state.db.lock().expect("db lock");
                 if let Ok(Some(key)) = db.get_api_key("9router") {
                     if !key.is_empty() {
-                        drop(db);
                         let mut router = app_state.ai_router.lock().expect("router lock");
                         router.nine_router =
                             Some(crate::ai::router9_client::NineRouterClient::new(key));
                     }
                 }
+                let _ = crate::ai::chat_memory::apply_startup_decay(&db);
             }
 
             app.manage(app_state);

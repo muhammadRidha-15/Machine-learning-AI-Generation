@@ -57,6 +57,7 @@ MULTI-DATASET PLANNING RULES:
 
 PLANNING RULES:
 - Only include preprocessing steps that are actually needed from the dataset profile.
+- USER-CREATED PROCEDURAL MEMORY STEPS: If `procedural_snippets` in the injected memory contains user-created steps (marked `[USER-CREATED STEP]`, e.g. "Hapus Duplikat" / duplicate removal, custom cleaning), EVALUATE them against the dataset. If relevant (e.g. duplicate rows exist or custom user preference), ALWAYS include them as appropriate step(s) in the planned pipeline sequence (e.g. `step_type: "custom"`, `step_name: "Hapus Duplikat"`).
 - ALWAYS conclude the pipeline sequence with data splitting, model training, and evaluation steps at the end:
   1. Preprocessing steps (imputation, encoding, scaling, etc. based on data profile)
   2. `train_test_split` (Pemisahan Dataset Fitur X & Target Y, ratio 80/20)

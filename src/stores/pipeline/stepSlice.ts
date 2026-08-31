@@ -45,6 +45,8 @@ export const createStepSlice: StateCreator<
 
   rerunStepAndCascade: (stepId) => PipelineOrchestrator.rerunStepAndCascade(stepId, get, set),
 
+  runAllSteps: () => PipelineOrchestrator.runAllSteps(get, set),
+
   insertStep: (stepData) => PipelineOrchestrator.insertStep(stepData, get, set),
 
   deleteStep: (stepId) => PipelineOrchestrator.deleteStep(stepId, get, set),

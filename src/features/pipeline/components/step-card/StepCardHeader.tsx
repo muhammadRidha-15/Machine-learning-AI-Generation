@@ -2,6 +2,7 @@ import { LuLock, LuPin, LuFilePlus } from 'react-icons/lu'
 import { open } from '@tauri-apps/plugin-dialog'
 import type { PlannedStep } from '../../../../types'
 import { DeleteStepButton } from '../step-manipulation/DeleteStepButton'
+import { StepMemoryBadge } from '../StepMemoryBadge'
 import { usePipelineStore } from '../../../../stores/pipeline'
 
 interface StepCardHeaderProps {
@@ -53,6 +54,10 @@ export function StepCardHeader({
           <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)' }}>
             {step.step_type}
           </span>
+          <StepMemoryBadge
+            memoryUsed={step.reason?.toLowerCase().includes('memori') ? step.step_type : null}
+            isUserCreated={step.step_type === 'custom' || step.step_type === 'custom_transformation'}
+          />
         </div>
         {step.reason && (
           <div style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', fontStyle: 'italic', marginTop: '2px' }}>

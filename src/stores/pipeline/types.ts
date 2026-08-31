@@ -8,6 +8,8 @@ import type {
   ChatMessage,
   AIProvider,
   MemoryStats,
+  PromptPatch,
+  ChatContextSnippet,
   AppView,
   GoalMode,
   ChatProposal,
@@ -89,6 +91,7 @@ export interface StepSlice {
   approveStep: (stepId: string) => Promise<void>
   skipStep: (stepId: string) => Promise<void>
   rerunStepAndCascade: (stepId: string) => Promise<void>
+  runAllSteps: () => Promise<void>
   insertStep: (stepData: { step_type: string; step_name: string; target_position: number; generated_script?: string; reason?: string }) => Promise<PlannedStep | null>
   deleteStep: (stepId: string) => Promise<void>
   addCustomStep: (name: string, mode: 'custom' | 'ai_generate', instruction?: string, targetPosition?: number) => Promise<void>
@@ -120,7 +123,15 @@ export interface ProviderSlice {
 
 export interface MemorySlice {
   memoryStats: MemoryStats | null
+  pendingPatches: PromptPatch[]
+  activeChatContexts: ChatContextSnippet[]
+  isPatchModalOpen: boolean
   loadMemoryStats: () => Promise<void>
+  fetchPendingPatches: () => Promise<void>
+  reviewPromptPatch: (patchId: number, approved: boolean) => Promise<void>
+  fetchChatContexts: (keywords?: string[]) => Promise<void>
+  clearMemory: (memoryType: string) => Promise<void>
+  setPatchModalOpen: (open: boolean) => void
 }
 
 export type PipelineStore = NavigationSlice &

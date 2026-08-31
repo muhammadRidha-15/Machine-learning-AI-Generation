@@ -1,6 +1,6 @@
 import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
-import type { MemoryStats } from '../../types'
+import type { MemoryStats, PromptPatch, ChatContextSnippet } from '../../types'
 import type { MemorySlice, PipelineStore } from './types'
 
 export const createMemorySlice: StateCreator<
@@ -8,14 +8,62 @@ export const createMemorySlice: StateCreator<
   [],
   [],
   MemorySlice
-> = (set) => ({
+> = (set, get) => ({
   memoryStats: null,
+  pendingPatches: [],
+  activeChatContexts: [],
+  isPatchModalOpen: false,
 
   loadMemoryStats: async () => {
     try {
       const stats = await tauriInvoke<MemoryStats>('cmd_get_memory_stats')
       set({ memoryStats: stats })
-    } catch {
+    } catch (e) {
+      console.error('Failed to load memory stats:', e)
     }
   },
+
+  fetchPendingPatches: async () => {
+    try {
+      const patches = await tauriInvoke<PromptPatch[]>('cmd_get_pending_prompt_patches')
+      set({ pendingPatches: patches })
+    } catch (e) {
+      console.error('Failed to fetch pending prompt patches:', e)
+    }
+  },
+
+  reviewPromptPatch: async (patchId: number, approved: boolean) => {
+    try {
+      await tauriInvoke('cmd_review_prompt_patch', { patchId, approved })
+      await get().fetchPendingPatches()
+      await get().loadMemoryStats()
+    } catch (e) {
+      console.error('Failed to review prompt patch:', e)
+    }
+  },
+
+  fetchChatContexts: async (keywords: string[] = []) => {
+    try {
+      const contexts = await tauriInvoke<ChatContextSnippet[]>('cmd_get_chat_context', {
+        queryKeywords: keywords,
+        limit: 5,
+      })
+      set({ activeChatContexts: contexts })
+    } catch (e) {
+      console.error('Failed to fetch chat contexts:', e)
+    }
+  },
+
+  clearMemory: async (memoryType: string) => {
+    try {
+      await tauriInvoke('cmd_clear_memory', { memoryType })
+      await get().loadMemoryStats()
+      await get().fetchPendingPatches()
+      await get().fetchChatContexts()
+    } catch (e) {
+      console.error('Failed to clear memory:', e)
+    }
+  },
+
+  setPatchModalOpen: (open: boolean) => set({ isPatchModalOpen: open }),
 })

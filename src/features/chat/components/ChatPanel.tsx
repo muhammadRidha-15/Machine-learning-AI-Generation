@@ -6,6 +6,7 @@ import { ChatTypingIndicator } from './chat/ChatTypingIndicator'
 import { ChatProposalCard } from './chat/ChatProposalCard'
 import { ChatScrollButton } from './chat/ChatScrollButton'
 import { ChatInputArea } from './chat/ChatInputArea'
+import { ChatMemoryIndicator } from './ChatMemoryIndicator'
 
 export function ChatPanel() {
   const [sending, setSending] = useState(false)
@@ -125,32 +126,36 @@ export function ChatPanel() {
         borderBottom: '1px solid var(--color-border)',
         display: 'flex',
         alignItems: 'center',
-        gap: '8px',
+        justifyContent: 'space-between',
         flexShrink: 0,
         backgroundColor: 'var(--color-surface)',
       }}>
-        <div style={{
-          width: '28px',
-          height: '28px',
-          borderRadius: '8px',
-          backgroundColor: 'var(--color-primary-subtle)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexShrink: 0,
-        }}>
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path d="M7 1C3.686 1 1 3.358 1 6.25c0 1.37.563 2.614 1.484 3.538L2 12l2.45-1.05C5.2 11.3 6.08 11.5 7 11.5c3.314 0 6-2.358 6-5.25S10.314 1 7 1z" fill="var(--color-primary)" />
-          </svg>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{
+            width: '28px',
+            height: '28px',
+            borderRadius: '8px',
+            backgroundColor: 'var(--color-primary-subtle)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M7 1C3.686 1 1 3.358 1 6.25c0 1.37.563 2.614 1.484 3.538L2 12l2.45-1.05C5.2 11.3 6.08 11.5 7 11.5c3.314 0 6-2.358 6-5.25S10.314 1 7 1z" fill="var(--color-primary)" />
+            </svg>
+          </div>
+          <div>
+            <h3 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0, lineHeight: 1.2 }}>
+              AI Assistant
+            </h3>
+            <p style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', margin: 0, marginTop: '1px' }}>
+              9Router · {activeModel}
+            </p>
+          </div>
         </div>
-        <div>
-          <h3 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0, lineHeight: 1.2 }}>
-            AI Assistant
-          </h3>
-          <p style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', margin: 0, marginTop: '1px' }}>
-            9Router · {activeModel}
-          </p>
-        </div>
+
+        <ChatMemoryIndicator />
       </div>
 
       {/* Messages — posisi relative untuk tombol scroll */}

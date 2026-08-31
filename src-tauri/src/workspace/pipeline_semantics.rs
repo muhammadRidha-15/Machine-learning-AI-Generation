@@ -8,17 +8,16 @@
 //! secara otomatis menentukan lokasi terbaik untuk *Custom Step* atau *Standard Step*
 //! berdasarkan konteks instruksi pengguna (misal: "setelah drop_irrelevant", "print dataset").
 //!
-//! ### Hirarki Urutan Standar ML (Prioritas 0 s/d 9):
+//! ### Hirarki Urutan Standar ML (Prioritas 0 s/d 8):
 //! - **0: DataIngestion** -> `load_data` (Harus selalu langkah pertama)
-//! - **1: DataMerging** -> `merge_data` (Penggabungan multi-dataset)
-//! - **2: DataCleaning** -> Pembersihan data, buang kolom (`drop`), imputasi `missing_values`, `outlier_handling`
-//! - **3: FeatureTransformation** -> `encoding` kategorikal, pengolahan `datetime_text`
-//! - **4: FeatureEngineering** -> Rekayasa fitur baru, reduksi dimensi `dimensionality_reduction` (PCA)
-//! - **5: Scaling** -> Normalisasi & standardisasi angka `scaling`
-//! - **6: ClassBalancing** -> Penanganan data tidak seimbang `class_balancing` (SMOTE)
-//! - **7: CustomProcessing** -> Langkah kustom pengguna, inspeksi data, cetak (`print df`)
-//! - **8: ModelTraining** -> Pelatihan algoritma `model_training`
-//! - **9: ModelEvaluation** -> Evaluasi dan visualisasi hasil `evaluation`
+//! - **1: DataCleaning** -> Pembersihan data, buang kolom (`drop`), imputasi `missing_values`, `outlier_handling`
+//! - **2: FeatureTransformation** -> `encoding` kategorikal, pengolahan `datetime_text`
+//! - **3: FeatureEngineering** -> Rekayasa fitur baru, reduksi dimensi `dimensionality_reduction` (PCA)
+//! - **4: Scaling** -> Normalisasi & standardisasi angka `scaling`
+//! - **5: ClassBalancing** -> Penanganan data tidak seimbang `class_balancing` (SMOTE)
+//! - **6: CustomProcessing** -> Langkah kustom pengguna, inspeksi data, cetak (`print df`)
+//! - **7: ModelTraining** -> Pelatihan algoritma `model_training`
+//! - **8: ModelEvaluation** -> Evaluasi dan visualisasi hasil `evaluation`
 
 use crate::models::PlannedStep;
 
@@ -28,32 +27,29 @@ use crate::models::PlannedStep;
 pub enum StepCategoryRank {
     /// Rank 0: Pemuatan Dataset Utama (`load_data`)
     DataIngestion = 0,
-    /// Rank 1: Penggabungan Dataset Sekunder (`merge_data`)
-    DataMerging = 1,
-    /// Rank 2: Pembersihan Data, Imputasi, Drop Kolom (`imputation`, `outlier_handling`)
-    DataCleaning = 2,
-    /// Rank 3: Transformasi Fitur & Encoding (`encoding`, `datetime_text`)
-    FeatureTransformation = 3,
-    /// Rank 4: Rekayasa Fitur & Reduksi Dimensi (`feature_engineering`, `dimensionality_reduction`)
-    FeatureEngineering = 4,
-    /// Rank 5: Skaling & Normalisasi (`scaling`)
-    Scaling = 5,
-    /// Rank 6: Penyeimbangan Kelas (`class_balancing`)
-    ClassBalancing = 6,
-    /// Rank 7: Eksekusi Kustom / Inspeksi Data (`custom`, `print df`)
-    CustomProcessing = 7,
-    /// Rank 8: Pelatihan Model ML (`model_training`)
-    ModelTraining = 8,
-    /// Rank 9: Evaluasi & Metrik Model (`evaluation`)
-    ModelEvaluation = 9,
+    /// Rank 1: Pembersihan Data, Imputasi, Drop Kolom (`imputation`, `outlier_handling`)
+    DataCleaning = 1,
+    /// Rank 2: Transformasi Fitur & Encoding (`encoding`, `datetime_text`)
+    FeatureTransformation = 2,
+    /// Rank 3: Rekayasa Fitur & Reduksi Dimensi (`feature_engineering`, `dimensionality_reduction`)
+    FeatureEngineering = 3,
+    /// Rank 4: Skaling & Normalisasi (`scaling`)
+    Scaling = 4,
+    /// Rank 5: Penyeimbangan Kelas (`class_balancing`)
+    ClassBalancing = 5,
+    /// Rank 6: Eksekusi Kustom / Inspeksi Data (`custom`, `print df`)
+    CustomProcessing = 6,
+    /// Rank 7: Pelatihan Model ML (`model_training`)
+    ModelTraining = 7,
+    /// Rank 8: Evaluasi & Metrik Model (`evaluation`)
+    ModelEvaluation = 8,
 }
 
 impl StepCategoryRank {
     /// Menentukan Rank berdasarkan kata kunci `step_type` bawaan.
     pub fn from_step_type(step_type: &str) -> Self {
         match step_type.trim().to_lowercase().as_str() {
-            "load_data" => Self::DataIngestion,
-            "merge_data" => Self::DataMerging,
+            "load_data" | "merge_data" => Self::DataIngestion,
             "imputation" | "outlier_handling" | "missing_values" | "drop_columns" => Self::DataCleaning,
             "encoding" | "categorical_encoding" | "datetime_text" => Self::FeatureTransformation,
             "feature_engineering" | "dimensionality_reduction" => Self::FeatureEngineering,
@@ -217,13 +213,13 @@ pub fn resolve_optimal_step_position_with_context(
         return 0;
     }
 
-    // Batas minimum wajib: harus setelah seluruh langkah DataIngestion dan DataMerging
+    // Batas minimum wajib: harus setelah seluruh langkah DataIngestion
     let min_position = existing_steps
         .iter()
         .enumerate()
         .filter(|(_, s)| {
             let rank = StepCategoryRank::from_step_type(&s.step_type);
-            rank == StepCategoryRank::DataIngestion || rank == StepCategoryRank::DataMerging
+            rank == StepCategoryRank::DataIngestion
         })
         .map(|(idx, _)| idx + 1)
         .max()
@@ -306,16 +302,15 @@ mod tests {
     }
 
     #[test]
-    fn test_never_places_before_load_or_merge_data() {
+    fn test_never_places_before_load_data() {
         let steps = vec![
             make_step("load_data", "Import Data Utama", 0),
-            make_step("merge_data", "Penggabungan Dataset", 1),
-            make_step("model_training", "Pelatihan Model", 2),
+            make_step("model_training", "Pelatihan Model", 1),
         ];
 
-        // Langkah apapun tidak boleh ditempatkan di indeks 0 atau 1
-        assert_eq!(resolve_optimal_step_position(&steps, "imputation"), 2);
-        assert_eq!(resolve_optimal_step_position(&steps, "scaling"), 2);
+        // Langkah apapun tidak boleh ditempatkan di indeks 0
+        assert_eq!(resolve_optimal_step_position(&steps, "imputation"), 1);
+        assert_eq!(resolve_optimal_step_position(&steps, "scaling"), 1);
     }
 
     #[test]

@@ -15,10 +15,22 @@ pub fn render_prompt(relative_path: &str, vars: &[(&str, String)]) -> Result<Str
 /// Composite helper to render step system prompts.
 /// Automatically resolves skill reference and preprocessing guide for the given `step_type`
 /// and injects them into the `skill_reference` template variable alongside `extra_vars`.
+/// Memory context (jika ada) diinjeksikan otomatis ke variabel `memory_context`.
 pub fn render_step_prompt(
     relative_path: &str,
     step_type: &str,
     extra_vars: &[(&str, String)],
+) -> Result<String, String> {
+    render_step_prompt_with_memory(relative_path, step_type, extra_vars, "")
+}
+
+/// Dynamic Prompt Injection dengan Memory Context (Phase 5 — RAG-like).
+/// Menyuntikkan `memory_formatted` ke dalam placeholder `{{memory_context}}`.
+pub fn render_step_prompt_with_memory(
+    relative_path: &str,
+    step_type: &str,
+    extra_vars: &[(&str, String)],
+    memory_formatted: &str,
 ) -> Result<String, String> {
     let skill_content = read_skill(step_type);
     let preprocessing_guide = read_preprocessing_guide(step_type);
@@ -31,13 +43,22 @@ pub fn render_step_prompt(
         format!("{}\n\n---\n\n{}", skill_content, preprocessing_guide)
     };
 
-    let mut vars = Vec::with_capacity(extra_vars.len() + 1);
+    let mut vars = Vec::with_capacity(extra_vars.len() + 2);
     vars.push(("skill_reference", skill_reference));
+    vars.push(("memory_context", memory_formatted.to_string()));
+
     for (k, v) in extra_vars {
         vars.push((*k, v.clone()));
     }
 
-    render_prompt(relative_path, &vars)
+    let result = render_prompt(relative_path, &vars)?;
+
+    // Fallback append jika template tidak punya {{memory_context}} placeholder
+    if !memory_formatted.is_empty() && !result.contains("RIWAYAT MEMORI") {
+        Ok(format!("{}\n{}", result, memory_formatted))
+    } else {
+        Ok(result)
+    }
 }
 
 /// Load raw Markdown prompt content by relative path, stripping frontmatter if present.
