@@ -65,7 +65,7 @@ pub async fn cmd_finalize_session(
     let profile_json = serde_json::to_string(&profile).unwrap_or_default();
     let dataset_hash = crate::ai::memory_retriever::calculate_dataset_structural_hash(&profile);
 
-    let (steps_json, final_accuracy, algorithm, custom_steps) = {
+    let (steps_json, final_accuracy, algorithm, approved_steps) = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
         let steps = db.get_session_steps(&session.id).map_err(|e| e.to_string())?;
         let steps_json = serde_json::to_string(&steps).unwrap_or_default();
@@ -90,11 +90,19 @@ pub async fn cmd_finalize_session(
             }
         }
 
-        let custom_steps: Vec<_> = steps.into_iter()
-            .filter(|s| s.step_type == "custom" || s.step_type == "custom_transformation")
+        let approved_steps: Vec<_> = steps.into_iter()
+            .filter(|s| {
+                let is_excluded = matches!(
+                    s.step_type.as_str(),
+                    "load_data" | "training" | "evaluation" | "download_model"
+                );
+                !is_excluded
+                    && (s.user_decision.as_deref() == Some("approved") || s.reason.contains("User decision: Some(\"approved\")") || s.reason.contains("User decision: Some(approved)"))
+                    && s.generated_script.as_ref().map(|sc| !sc.trim().is_empty()).unwrap_or(false)
+            })
             .collect();
 
-        (steps_json, final_acc, algo, custom_steps)
+        (steps_json, final_acc, algo, approved_steps)
     };
 
     let db = state.db.lock().map_err(|e| e.to_string())?;
@@ -110,18 +118,21 @@ pub async fn cmd_finalize_session(
         Some("accuracy"),
     ).map_err(|e| format!("Gagal menyimpan episodic memory: {}", e))?;
 
-    for c_step in custom_steps {
-        if let Some(script) = c_step.generated_script {
+    for step in approved_steps {
+        if let Some(script) = step.generated_script {
             if !script.trim().is_empty() {
+                let is_user_created = step.step_type == "custom"
+                    || step.step_type == "custom_transformation";
+
                 let input = crate::models::SaveCustomStepInput {
-                    step_type: c_step.step_type.clone(),
-                    step_name: c_step.step_name.clone(),
+                    step_type: step.step_type.clone(),
+                    step_name: step.step_name.clone(),
                     python_script: script,
-                    trigger_condition: c_step.reason.clone(),
+                    trigger_condition: step.reason.clone(),
                     dataset_pattern: None,
                     score_improvement: final_accuracy.unwrap_or(0.01),
                     session_id: session.id.clone(),
-                    is_user_created: true,
+                    is_user_created,
                 };
                 let _ = crate::ai::self_learning::save_user_step_on_improvement(&db, &input);
             }

@@ -93,6 +93,7 @@ pub async fn cmd_send_chat(
                 step_name: s.step_name.clone(),
                 step_order: i as i32,
                 reason: String::new(),
+                user_decision: None,
                 recommended_technique: None,
                 technique_reason: None,
                 generated_script: None,

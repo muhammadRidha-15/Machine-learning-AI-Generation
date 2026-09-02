@@ -2,6 +2,7 @@
 
 use tauri::State;
 use crate::state::AppState;
+use crate::models::memory::SaveCustomStepInput;
 
 #[tauri::command]
 pub async fn cmd_approve_step(
@@ -11,6 +12,41 @@ pub async fn cmd_approve_step(
     let db = state.db.lock().map_err(|e| e.to_string())?;
     db.update_step_decision(&step_id, "approved")
         .map_err(|e| format!("Gagal update step: {}", e))?;
+
+    // Auto-save step yang di-approve ke procedural_memory
+    if let Ok(Some(session)) = state.session.get_current_session() {
+        if let Ok(steps) = db.get_session_steps(&session.id) {
+            if let Some(step) = steps.into_iter().find(|s| s.id == step_id) {
+                let excluded = matches!(
+                    step.step_type.as_str(),
+                    "load_data" | "training" | "evaluation" | "download_model"
+                );
+
+                if !excluded {
+                    if let Some(ref script) = step.generated_script {
+                        if !script.trim().is_empty() {
+                            let is_user_created = step.step_type == "custom"
+                                || step.step_type == "custom_transformation";
+
+                            let input = SaveCustomStepInput {
+                                step_type: step.step_type,
+                                step_name: step.step_name,
+                                python_script: script.clone(),
+                                trigger_condition: step.reason,
+                                dataset_pattern: None,
+                                score_improvement: 0.01,
+                                session_id: session.id,
+                                is_user_created,
+                            };
+
+                            let _ = db.upsert_procedural_memory(&input);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Ok(())
 }
 

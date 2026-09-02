@@ -42,3 +42,9 @@ impl Database {
         Ok(Database { conn })
     }
 }
+
+impl Drop for Database {
+    fn drop(&mut self) {
+        let _ = self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+    }
+}

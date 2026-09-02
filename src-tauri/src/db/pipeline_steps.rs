@@ -131,6 +131,7 @@ impl Database {
                 step_name: row.get(2)?,
                 step_order: row.get(3)?,
                 reason: format!("Status: {}, User decision: {:?}", status, row.get::<_, Option<String>>(5)?.unwrap_or_default()),
+                user_decision: row.get(5)?,
                 recommended_technique: None,
                 technique_reason: None,
                 generated_script: script,

@@ -43,6 +43,8 @@ pub enum StepCategoryRank {
     ModelTraining = 7,
     /// Rank 8: Evaluasi & Metrik Model (`evaluation`)
     ModelEvaluation = 8,
+    /// Rank 9: Ekspor & Unduh Model ML (`download_model`)
+    ModelExport = 9,
 }
 
 impl StepCategoryRank {
@@ -57,6 +59,7 @@ impl StepCategoryRank {
             "class_balancing" => Self::ClassBalancing,
             "model_training" | "training" => Self::ModelTraining,
             "evaluation" | "model_evaluation" => Self::ModelEvaluation,
+            "download_model" => Self::ModelExport,
             _ => Self::CustomProcessing,
         }
     }
@@ -273,6 +276,7 @@ mod tests {
             step_name: step_name.to_string(),
             step_order: order,
             reason: String::new(),
+            user_decision: None,
             recommended_technique: None,
             technique_reason: None,
             generated_script: None,

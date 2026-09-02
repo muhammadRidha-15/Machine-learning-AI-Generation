@@ -1,35 +1,34 @@
-import { LuDownload, LuPlay, LuChevronRight, LuLoaderCircle, LuCheck } from 'react-icons/lu'
+import { LuDownload, LuPlay, LuChevronRight, LuLoaderCircle } from 'react-icons/lu'
 import type { StepResult } from '../../../../types'
 
 interface StepActionBarProps {
   stepType?: string
   script: string | null
   result: StepResult | null
-  decided: boolean
+  canRunStep?: boolean
   running: boolean
   isLoading: boolean
   fullEditMode?: boolean
   onDownloadDataset: () => void
   onRequestCascade: () => void
   onRunStep: () => void
-  onSkipStep?: () => void
-  onApproveStep: () => void
 }
 
 export function StepActionBar({
   stepType,
   script,
   result,
-  decided,
+  canRunStep = true,
   running,
   isLoading,
   fullEditMode = false,
   onDownloadDataset,
   onRequestCascade,
   onRunStep,
-  onApproveStep,
 }: StepActionBarProps) {
   const isLoadData = stepType === 'load_data'
+  const isDownloadModel = stepType === 'download_model'
+
   return (
     <div style={{
       padding: '12px 20px',
@@ -41,8 +40,39 @@ export function StepActionBar({
       flexWrap: 'wrap',
       gap: '10px',
     }}>
+      {/* Download Model Special Button */}
+      {isDownloadModel && !fullEditMode && (
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <button
+            onClick={onDownloadDataset}
+            title="Download file model terlatih (.joblib)"
+            onMouseEnter={(e) => e.currentTarget.style.opacity = '0.9'}
+            onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
+            style={{
+              fontSize: '13px',
+              padding: '8px 16px',
+              borderRadius: '8px',
+              border: 'none',
+              backgroundColor: 'var(--color-primary)',
+              color: 'white',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              fontWeight: 500,
+              whiteSpace: 'nowrap',
+              transition: 'all 150ms ease-out',
+            }}
+          >
+            <LuDownload size={15} />
+            <span>Unduh Model Terlatih (.joblib)</span>
+          </button>
+        </div>
+      )}
+
       {/* Download & Cascade buttons */}
-      {!fullEditMode && <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+      {!fullEditMode && !isDownloadModel && <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
         {result?.success && (
           <button
             onClick={onDownloadDataset}
@@ -102,85 +132,55 @@ export function StepActionBar({
         )}
       </div>}
 
-      {/* Action buttons — Run / Decision */}
-      {!fullEditMode && (
+      {/* Action buttons — Run */}
+      {!fullEditMode && !isLoadData && !isDownloadModel && (
         <div style={{ display: 'flex', gap: '8px', marginLeft: 'auto', alignItems: 'center', flexShrink: 0 }}>
-          {/* Tombol Run Kode (Jupyter Cell Run) */}
-          {!decided && (
-            <button
-              onClick={onRunStep}
-              disabled={running || isLoading}
-              title="Jalankan kode Python di kernel (Jupyter Notebook cell run)"
-              onMouseEnter={(e) => { if (!running && !isLoading) e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)' }}
-              onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-              style={{
-                padding: '7px 14px',
-                borderRadius: '8px',
-                border: '1px solid var(--color-primary)',
-                backgroundColor: 'transparent',
-                color: 'var(--color-primary)',
-                fontSize: '13px',
-                fontWeight: 500,
-                cursor: (running || isLoading) ? 'not-allowed' : 'pointer',
-                fontFamily: 'inherit',
-                opacity: (running || isLoading) ? 0.7 : 1,
-                transition: 'all 150ms ease-out',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-              }}
-            >
-              {running ? (
-                <>
-                  <LuLoaderCircle size={14} className="animate-spin" style={{ display: 'inline-block', animation: 'spin 1s linear infinite' }} />
-                  <span>Mengeksekusi...</span>
-                </>
-              ) : (
-                <>
-                  <LuPlay size={14} />
-                  <span>Jalankan Kode</span>
-                </>
-              )}
-            </button>
-          )}
-
-          {/* Tombol Setujui & Lanjutkan */}
-          {!decided && (result || isLoadData) && (
-            <button
-              onClick={onApproveStep}
-              disabled={isLoading || (Boolean(result) && !result?.success)}
-              title="Setujui hasil step ini dan buka step berikutnya"
-              onMouseEnter={(e) => { if (!isLoading && (!result || result.success)) e.currentTarget.style.opacity = '0.9' }}
-              onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
-              style={{
-                padding: '7px 18px',
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: (result && !result.success) ? 'var(--color-border)' : 'var(--color-primary)',
-                color: (result && !result.success) ? 'var(--color-text-tertiary)' : 'white',
-                fontSize: '13px',
-                fontWeight: 500,
-                cursor: (isLoading || (result && !result.success)) ? 'not-allowed' : 'pointer',
-                fontFamily: 'inherit',
-                transition: 'all 150ms ease-out',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-              }}
-            >
-              <LuCheck size={14} />
-              <span>Lanjutkan</span>
-            </button>
-          )}
-          {decided && (
-            <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', alignSelf: 'center', whiteSpace: 'nowrap' }}>
-              Keputusan dicatat
-            </span>
-          )}
+          {/* Tombol Run Kode (Hanya aktif jika step sebelumnya sudah sukses) */}
+          <button
+            onClick={onRunStep}
+            disabled={!canRunStep || running || isLoading}
+            title={
+              !canRunStep
+                ? 'Jalankan step sebelumnya terlebih dahulu'
+                : 'Jalankan kode Python di kernel'
+            }
+            onMouseEnter={(e) => {
+              if (canRunStep && !running && !isLoading) {
+                e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
+              }
+            }}
+            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+            style={{
+              padding: '7px 14px',
+              borderRadius: '8px',
+              border: '1px solid var(--color-primary)',
+              backgroundColor: 'transparent',
+              color: 'var(--color-primary)',
+              fontSize: '13px',
+              fontWeight: 500,
+              cursor: (!canRunStep || running || isLoading) ? 'not-allowed' : 'pointer',
+              fontFamily: 'inherit',
+              opacity: (!canRunStep || running || isLoading) ? 0.45 : 1,
+              transition: 'all 150ms ease-out',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+            }}
+          >
+            {running ? (
+              <>
+                <LuLoaderCircle size={14} className="animate-spin" style={{ display: 'inline-block', animation: 'spin 1s linear infinite' }} />
+                <span>Mengeksekusi...</span>
+              </>
+            ) : (
+              <>
+                <LuPlay size={14} />
+                <span>{result?.success ? 'Jalankan Ulang' : 'Jalankan Kode'}</span>
+              </>
+            )}
+          </button>
         </div>
       )}
     </div>

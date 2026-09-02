@@ -61,6 +61,20 @@ pub fn run() {
                 let _ = crate::commands::settings::auto_select_model(&s).await;
             });
 
+            // Periodic WAL Checkpoint (setiap 3 menit)
+            let checkpoint_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let mut interval = tokio::time::interval(std::time::Duration::from_secs(180));
+                loop {
+                    interval.tick().await;
+                    if let Some(s) = checkpoint_handle.try_state::<AppState>() {
+                        if let Ok(db) = s.db.lock() {
+                            let _ = db.conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);");
+                        }
+                    }
+                }
+            });
+
             Ok(())
         })
         .plugin(tauri_plugin_opener::init())

@@ -25,6 +25,34 @@ pub async fn cmd_upload_csv(
 
     state.python_client.ensure_alive().await.map_err(|e| e.to_string())?;
 
+    // Phase 5: Partial Finalize sesi lama jika ada langkah yang memiliki generated_script
+    if let Ok(Some(old_session)) = state.session.get_current_session() {
+        if let Ok(db) = state.db.lock() {
+            if let Ok(steps) = db.get_session_steps(&old_session.id) {
+                let executed: Vec<_> = steps.into_iter().filter(|s| s.generated_script.is_some()).collect();
+                if !executed.is_empty() {
+                    let steps_json = serde_json::to_string(&executed).unwrap_or_default();
+                    let old_profile = state.session.get_dataset_profile().ok().flatten();
+                    let old_profile_json = old_profile.as_ref().map(|p| serde_json::to_string(p).unwrap_or_default()).unwrap_or_default();
+                    let old_hash = old_profile.as_ref().map(|p| crate::ai::memory_retriever::calculate_dataset_structural_hash(p));
+                    let old_prob_type = old_profile.as_ref().and_then(|p| p.problem_type.clone()).unwrap_or_else(|| "classification".into());
+
+                    let _ = db.save_episodic_memory(
+                        &old_session.id,
+                        &old_session.dataset_name,
+                        old_hash.as_deref(),
+                        &old_profile_json,
+                        &old_prob_type,
+                        None,
+                        &steps_json,
+                        None,
+                        Some("accuracy"),
+                    );
+                }
+            }
+        }
+    }
+
     let (python_sid, profile) = match state.python_client.create_session(&path).await {
         Ok((sid, raw)) => {
             let prof: DatasetProfile = serde_json::from_value(raw)

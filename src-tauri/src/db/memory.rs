@@ -113,44 +113,50 @@ impl Database {
 
 impl Database {
     /// Menyimpan script Python yang terbukti berhasil.
-    /// Jika step dengan step_name yang sama sudah ada, lakukan upsert:
-    /// update script + increment success_count.
+    /// Jika kombinasi step_type + python_script sudah ada, lakukan update increment success_count.
+    /// Jika script berbeda (walau nama sama), buat baris rekaman baru (INSERT) agar history tidak tertimpa.
     pub fn upsert_procedural_memory(
         &self,
         input: &SaveCustomStepInput,
     ) -> Result<i64> {
-        self.conn.execute(
-            "INSERT INTO procedural_memory
-             (step_type, step_name, trigger_condition, dataset_pattern,
-              python_script, success_count, avg_improvement, last_used,
-              is_user_created, source_session_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, CURRENT_TIMESTAMP, ?7, ?8)
-             ON CONFLICT(id) DO NOTHING",
-            params![
-                input.step_type, input.step_name, input.trigger_condition,
-                input.dataset_pattern, input.python_script, input.score_improvement,
-                1i64, input.session_id
-            ],
-        )?;
+        let existing: Option<(i64, i32)> = self.conn.query_row(
+            "SELECT id, success_count FROM procedural_memory
+             WHERE step_type = ?1 AND python_script = ?2 LIMIT 1",
+            params![input.step_type, input.python_script],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        ).ok();
 
-        // Jika step_name sudah ada → update dan increment
-        self.conn.execute(
-            "UPDATE procedural_memory
-             SET python_script     = ?1,
-                 avg_improvement   = ?2,
-                 success_count     = success_count + 1,
-                 last_used         = CURRENT_TIMESTAMP,
-                 is_user_created   = ?3
-             WHERE step_name = ?4 AND step_type = ?5
-               AND created_at < CURRENT_TIMESTAMP",
-            params![
-                input.python_script, input.score_improvement,
-                input.is_user_created as i64,
-                input.step_name, input.step_type
-            ],
-        )?;
-
-        Ok(self.conn.last_insert_rowid())
+        if let Some((id, count)) = existing {
+            self.conn.execute(
+                "UPDATE procedural_memory
+                 SET success_count   = ?1,
+                     avg_improvement = COALESCE(?2, avg_improvement),
+                     last_used       = CURRENT_TIMESTAMP,
+                     is_user_created = ?3
+                 WHERE id = ?4",
+                params![
+                    count + 1,
+                    input.score_improvement,
+                    input.is_user_created as i64,
+                    id
+                ],
+            )?;
+            Ok(id)
+        } else {
+            self.conn.execute(
+                "INSERT INTO procedural_memory
+                 (step_type, step_name, trigger_condition, dataset_pattern,
+                  python_script, success_count, avg_improvement, last_used,
+                  is_user_created, source_session_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, CURRENT_TIMESTAMP, ?7, ?8)",
+                params![
+                    input.step_type, input.step_name, input.trigger_condition,
+                    input.dataset_pattern, input.python_script, input.score_improvement,
+                    input.is_user_created as i64, input.session_id
+                ],
+            )?;
+            Ok(self.conn.last_insert_rowid())
+        }
     }
 
     /// Mengambil script prosedural yang relevan berdasarkan step_type.
@@ -530,24 +536,28 @@ impl Database {
     }
 
     /// Menghapus semua entri di satu tipe memori tertentu.
-    /// memory_type: "procedural" | "episodic" | "failure" | "chat_context" | "all"
+    /// memory_type: "procedural" | "episodic" | "failure" | "chat_context" | "patches" | "all"
     pub fn clear_memory(&self, memory_type: &str) -> Result<()> {
         match memory_type {
             "procedural"   => { self.conn.execute("DELETE FROM procedural_memory", [])?; }
             "episodic"     => { self.conn.execute("DELETE FROM episodic_memory", [])?; }
             "failure"      => { self.conn.execute("DELETE FROM failure_memory", [])?; }
             "chat_context" => { self.conn.execute("DELETE FROM chat_context_memory", [])?; }
+            "patches"      => { self.conn.execute("DELETE FROM prompt_patches", [])?; }
             "all" => {
                 self.conn.execute_batch(
                     "DELETE FROM procedural_memory;
                      DELETE FROM episodic_memory;
                      DELETE FROM failure_memory;
                      DELETE FROM prompt_patches;
-                     DELETE FROM chat_context_memory;"
+                     DELETE FROM chat_context_memory;
+                     DELETE FROM sqlite_sequence WHERE name IN ('procedural_memory', 'episodic_memory', 'failure_memory', 'prompt_patches', 'chat_context_memory');"
                 )?;
             }
             _ => {}
         }
+        let _ = self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        let _ = self.conn.execute_batch("VACUUM;");
         Ok(())
     }
 }

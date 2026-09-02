@@ -26,6 +26,7 @@ pub struct PlannedStep {
     pub step_name: String,
     pub step_order: i32,
     pub reason: String,
+    pub user_decision: Option<String>,
     pub recommended_technique: Option<String>,
     pub technique_reason: Option<String>,
     pub generated_script: Option<String>,

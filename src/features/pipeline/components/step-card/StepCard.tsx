@@ -122,14 +122,13 @@ export function StepCard(props: StepCardProps) {
           stepType={step.step_type}
           script={p.script}
           result={p.result}
-          decided={p.decided}
+          canRunStep={!locked}
           running={p.running}
           isLoading={p.isLoading}
           onDownloadDataset={p.handleDownloadDataset}
           onRequestCascade={() => p.setShowCascadeDialog(true)}
           fullEditMode={fullEditMode}
           onRunStep={p.handleRun}
-          onApproveStep={p.handleApprove}
         />
       )}
 

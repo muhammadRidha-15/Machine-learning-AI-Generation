@@ -124,28 +124,33 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
       <div
         style={{
           width: '100%',
-          maxWidth: '480px',
+          maxWidth: '680px',
+          maxHeight: '85vh',
+          display: 'flex',
+          flexDirection: 'column',
           backgroundColor: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
           borderRadius: '16px',
-          padding: '24px',
           boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)',
+          overflow: 'hidden',
         }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div
           style={{
+            padding: '20px 24px',
+            borderBottom: '1px solid var(--color-border)',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            marginBottom: '20px',
+            backgroundColor: 'var(--color-surface)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <LuSettings size={20} color="var(--color-primary)" />
-            <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
-              Pengaturan 9Router AI
+            <h2 style={{ fontSize: '17px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
+              Pengaturan Aplikasi & AI
             </h2>
           </div>
           <button
@@ -160,14 +165,23 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
               padding: '4px',
               display: 'flex',
               alignItems: 'center',
+              borderRadius: '6px',
             }}
           >
             <LuX size={20} />
           </button>
         </div>
 
-        {/* Content */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        {/* Content (Scrollable) */}
+        <div
+          style={{
+            padding: '24px',
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '20px',
+          }}
+        >
           <div>
             <label
               style={{
@@ -351,7 +365,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
           )}
 
           {/* Section Phase 5: Memory & Self Learning */}
-          <div style={{ marginTop: '20px' }}>
+          <div style={{ marginTop: '8px' }}>
             <MemorySettingsSection />
           </div>
         </div>
@@ -359,10 +373,12 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
         {/* Footer Actions */}
         <div
           style={{
+            padding: '16px 24px',
+            borderTop: '1px solid var(--color-border)',
             display: 'flex',
             justifyContent: 'flex-end',
             gap: '10px',
-            marginTop: '24px',
+            backgroundColor: 'var(--color-surface)',
           }}
         >
           <button

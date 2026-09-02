@@ -85,6 +85,7 @@ fn make_plot_step(def: &PlotStepDef, order: i32) -> PlannedStep {
         step_name: def.step_name.to_string(),
         step_order: order,
         reason: def.reason.to_string(),
+        user_decision: None,
         recommended_technique: Some(def.technique.to_string()),
         technique_reason: Some(def.technique_reason.to_string()),
         generated_script: None,
@@ -263,6 +264,7 @@ pub async fn cmd_plan_pipeline(
             step_name: step.step_name,
             step_order: (idx + 1) as i32,
             reason: step.reason,
+            user_decision: None,
             recommended_technique: rec_tech,
             technique_reason: rec_reason,
             generated_script: None,
@@ -281,6 +283,7 @@ pub async fn cmd_plan_pipeline(
             step_name: "Pemisahan Fitur X & Target Y (Train/Test Split)".to_string(),
             step_order: (planned_steps.len() + 1) as i32,
             reason: "Pemisahan dataset menjadi 80% train dan 20% test untuk evaluasi objektif tanpa data leakage.".to_string(),
+            user_decision: None,
             recommended_technique: Some("train/test split (80/20)".to_string()),
             technique_reason: Some("Train/test split rasio 80:20 standar untuk evaluasi generasi generalisasi model.".to_string()),
             generated_script: None,
@@ -300,6 +303,7 @@ pub async fn cmd_plan_pipeline(
             step_name: "Pelatihan Model Machine Learning".to_string(),
             step_order: (planned_steps.len() + 1) as i32,
             reason: format!("Melatih algoritma {} pada data pelatihan yang sudah ter-preprocess.", alg_name),
+            user_decision: None,
             recommended_technique: Some(alg_name),
             technique_reason: Some("Algoritma terpilih diproses pada subset data latih (X_train, y_train).".to_string()),
             generated_script: None,
@@ -314,6 +318,7 @@ pub async fn cmd_plan_pipeline(
             step_name: "Evaluasi Metrik & Visualisasi Performa Model".to_string(),
             step_order: (planned_steps.len() + 1) as i32,
             reason: "Menghitung metrik kuantitatif dan membuat plot visualisasi (Confusion Matrix / Residuals, Feature Importance).".to_string(),
+            user_decision: None,
             recommended_technique: Some("metrics & diagnostic plots".to_string()),
             technique_reason: Some("Evaluasi holistik dengan grafik visual dan metrik presisi.".to_string()),
             generated_script: None,
@@ -329,6 +334,23 @@ pub async fn cmd_plan_pipeline(
             let order = (planned_steps.len() + 1) as i32;
             planned_steps.push(make_plot_step(def, order));
         }
+    }
+
+    // Step Terakhir: Unduh Model ML
+    if !planned_steps.iter().any(|s| s.step_type == "download_model") {
+        let order = (planned_steps.len() + 1) as i32;
+        planned_steps.push(PlannedStep {
+            id: Uuid::new_v4().to_string(),
+            step_type: "download_model".to_string(),
+            step_name: "Unduh Model Terlatih".to_string(),
+            step_order: order,
+            reason: "Menyimpan model Machine Learning (.joblib) beserta transformer ke komputer lokal pengguna.".to_string(),
+            user_decision: None,
+            recommended_technique: Some("Joblib Serialization".to_string()),
+            technique_reason: Some("Menyimpan model scikit-learn, encoder, dan feature names untuk deployment atau inferensi.".to_string()),
+            generated_script: None,
+            parameters: None,
+        });
     }
 
     let sec_files = state.session.get_secondary_csvs().unwrap_or_default();
@@ -355,6 +377,7 @@ pub async fn cmd_plan_pipeline(
             step_name: "Import & Load Data".to_string(),
             step_order: 0,
             reason: "Memuat dataset utama ke dalam memory namespace Python.".to_string(),
+            user_decision: None,
             recommended_technique: Some("pd.read_csv".to_string()),
             technique_reason: Some("Membaca file CSV awal ke DataFrame primary `df`.".to_string()),
             generated_script: Some(load_script),

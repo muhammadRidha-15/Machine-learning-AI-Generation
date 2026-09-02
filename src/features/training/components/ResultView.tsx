@@ -1,6 +1,4 @@
 // filepath: src/features/training/components/ResultView.tsx
-import { useEffect } from 'react'
-import { tauriInvoke } from '../../../shared/utils/tauri'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { ModelEvaluationDashboard, ModelTrainingResult } from './ModelEvaluationDashboard'
 
@@ -15,20 +13,6 @@ export function ResultView({ result, onAskAI, onExport }: ResultViewProps) {
   const goalMode = usePipelineStore((s) => s.goalMode)
   const targetColumn = usePipelineStore((s) => s.targetColumn)
   const sendChat = usePipelineStore((s) => s.sendChat)
-  const loadMemoryStats = usePipelineStore((s) => s.loadMemoryStats)
-
-  // Auto-finalize session into episodic_memory & procedural_memory when model training succeeds
-  useEffect(() => {
-    async function finalize() {
-      try {
-        await tauriInvoke('cmd_finalize_session', { userFeedback: 'positive', notes: 'Auto-finalized after model evaluation' })
-        void loadMemoryStats()
-      } catch (e) {
-        console.warn('Auto finalize session failed:', e)
-      }
-    }
-    void finalize()
-  }, [loadMemoryStats])
 
   const handleAskAI = (context?: string) => {
     if (onAskAI) {

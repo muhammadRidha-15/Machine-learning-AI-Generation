@@ -216,9 +216,13 @@ export function PipelinePanel() {
   const isStepLocked = (steps: PlannedStep[], index: number) => {
     if (index === 0) return false
     const current = steps[index]
-    if (current.generated_script || current.execution_result || current.status === 'success') return false
+    if (current.step_type === 'download_model') {
+      const allPrevFinished = steps.slice(0, index).every((s) => s.status === 'success' || s.execution_result?.success === true)
+      return !allPrevFinished
+    }
     const prev = steps[index - 1]
-    return !prev.user_decision && !prev.generated_script && prev.status !== 'success'
+    const isPrevSuccess = prev.status === 'success' || prev.execution_result?.success === true
+    return !isPrevSuccess
   }
 
   if (!hasFullPipeline) {

@@ -34,3 +34,32 @@ pub async fn train_model(
     let _ = state.session.set_last_training_result(result.clone());
     Ok(result)
 }
+
+#[tauri::command]
+pub async fn cmd_export_trained_model(
+    destination_path: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let last_res = state.session.get_last_training_result()
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "Belum ada model yang dilatih pada sesi ini".to_string())?;
+
+    let model_path = last_res.get("model_path")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "Lokasi file model tidak ditemukan dalam hasil pelatihan".to_string())?;
+
+    let src = std::path::Path::new(model_path);
+    if !src.exists() {
+        return Err(format!("File model artefak tidak ditemukan di {}", model_path));
+    }
+
+    let dest = std::path::Path::new(&destination_path);
+    if let Some(parent) = dest.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+
+    std::fs::copy(src, dest)
+        .map_err(|e| format!("Gagal menyalin model ke {}: {}", destination_path, e))?;
+
+    Ok(format!("Model berhasil disimpan di {}", destination_path))
+}

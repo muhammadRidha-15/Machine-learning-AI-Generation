@@ -142,6 +142,29 @@ pub fn save_user_step_on_improvement(
     Ok(Some(id))
 }
 
+/// Helper eager save untuk custom step yang baru saja berhasil dieksekusi di card step.
+pub fn record_custom_step_success(
+    db: &Database,
+    step_type: &str,
+    step_name: &str,
+    script: &str,
+    reason: &str,
+    session_id: &str,
+) -> Result<i64, String> {
+    let input = SaveCustomStepInput {
+        step_type: step_type.to_string(),
+        step_name: step_name.to_string(),
+        python_script: script.to_string(),
+        trigger_condition: reason.to_string(),
+        dataset_pattern: None,
+        score_improvement: 0.01,
+        session_id: session_id.to_string(),
+        is_user_created: true,
+    };
+    db.upsert_procedural_memory(&input)
+        .map_err(|e| format!("Gagal menyimpan eager procedural memory: {}", e))
+}
+
 // ─── Unit Tests ───────────────────────────────────────────────────────────────
 
 #[cfg(test)]

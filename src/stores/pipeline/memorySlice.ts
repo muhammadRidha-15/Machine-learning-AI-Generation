@@ -57,6 +57,20 @@ export const createMemorySlice: StateCreator<
   clearMemory: async (memoryType: string) => {
     try {
       await tauriInvoke('cmd_clear_memory', { memoryType })
+      if (memoryType === 'all') {
+        set({
+          memoryStats: {
+            procedural_count: 0,
+            user_created_steps_count: 0,
+            episodic_count: 0,
+            failure_count: 0,
+            pending_patches_count: 0,
+            chat_context_count: 0,
+          },
+          pendingPatches: [],
+          activeChatContexts: [],
+        })
+      }
       await get().loadMemoryStats()
       await get().fetchPendingPatches()
       await get().fetchChatContexts()

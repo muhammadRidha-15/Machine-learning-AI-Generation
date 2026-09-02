@@ -66,8 +66,6 @@ export function useStepCardPresenter({
   const isCurrentlyRegenerating = isRegenerating || (regeneratingStepId === step.id)
 
   const {
-    approveStep,
-    skipStep,
     runStep,
     isLoading,
     regenerateStep,
@@ -149,18 +147,6 @@ export function useStepCardPresenter({
     setRunning(false)
   }
 
-  async function handleApprove() {
-    if (locked) return
-    setDecided(true)
-    await approveStep(step.id)
-  }
-
-  async function handleSkip() {
-    if (locked) return
-    setDecided(true)
-    await skipStep(step.id)
-  }
-
   async function handleRerun() {
     if (locked) return
     if (isSingleEditing && singleScript.trim()) {
@@ -182,6 +168,32 @@ export function useStepCardPresenter({
 
   async function handleDownloadDataset() {
     try {
+      if (step.step_type === 'download_model') {
+        const dest = await save({
+          defaultPath: 'model_trained.joblib',
+          filters: [
+            { name: 'Joblib Model Artifact', extensions: ['joblib'] },
+            { name: 'Pickle File', extensions: ['pkl'] },
+            { name: 'All Files', extensions: ['*'] },
+          ],
+        })
+        if (!dest) return
+
+        await tauriInvoke('cmd_export_trained_model', { destinationPath: dest })
+
+        try {
+          await tauriInvoke('cmd_finalize_session', {
+            userFeedback: 'positive',
+            notes: 'Finalized on model export step',
+          })
+          const loadMemoryStats = usePipelineStore.getState().loadMemoryStats
+          void loadMemoryStats()
+        } catch (finalizeErr) {
+          console.warn('Finalize session on download_model failed:', finalizeErr)
+        }
+        return
+      }
+
       const dest = await save({
         defaultPath: `dataset_${step.step_type}.csv`,
         filters: [{ name: 'CSV File', extensions: ['csv'] }],
@@ -194,7 +206,7 @@ export function useStepCardPresenter({
         await tauriInvoke('cmd_export_dataset_from_session', { destPath: dest })
       }
     } catch (e) {
-      console.error('Failed to export dataset:', e)
+      console.error('Failed to export dataset/model:', e)
     }
   }
 
@@ -317,8 +329,6 @@ export function useStepCardPresenter({
     secondaryProfiles,
     explanationText,
     handleRun,
-    handleApprove,
-    handleSkip,
     handleRerun,
     handleDownloadDataset,
     handleConfirmTechniqueChange,

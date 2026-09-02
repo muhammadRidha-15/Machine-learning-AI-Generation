@@ -40,47 +40,129 @@ export function MemorySettingsSection() {
   }
 
   return (
-    <div className="space-y-5 rounded-xl border border-[var-[--color-sage-border,#3D7A5F33)] bg-[var(--color-sage-bg,#3D7A5F0A)] p-5">
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '16px',
+        borderRadius: '12px',
+        border: '1px solid var(--color-border)',
+        backgroundColor: 'var(--color-surface-raised)',
+        padding: '18px',
+      }}
+    >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-[var(--color-sage-border,#3D7A5F22)] pb-4">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#3D7A5F22] text-[#3D7A5F]">
-            <LuBrain className="h-5 w-5" />
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          borderBottom: '1px solid var(--color-border)',
+          paddingBottom: '14px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div
+            style={{
+              width: '36px',
+              height: '36px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: '8px',
+              backgroundColor: 'var(--color-primary-subtle)',
+              color: 'var(--color-primary)',
+              flexShrink: 0,
+            }}
+          >
+            <LuBrain size={20} />
           </div>
           <div>
-            <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-              AI Long-Term Memory & Self-Learning System
+            <h3
+              style={{
+                fontSize: '14px',
+                fontWeight: 600,
+                color: 'var(--color-text-primary)',
+                margin: 0,
+                letterSpacing: '-0.01em',
+              }}
+            >
+              AI Long-Term Memory & Self-Learning
             </h3>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Ingatan lokal jangka panjang, pola kustom user, dan auto-post-mortem.
+            <p
+              style={{
+                fontSize: '12px',
+                color: 'var(--color-text-secondary)',
+                margin: '2px 0 0 0',
+              }}
+            >
+              Ingatan lokal jangka panjang, pola kustom user, dan pencegahan error berulang.
             </p>
           </div>
         </div>
 
         {/* Toggle Opt-In */}
-        <label className="flex items-center gap-2 cursor-pointer select-none text-xs text-gray-600 dark:text-gray-300">
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            cursor: 'pointer',
+            userSelect: 'none',
+            fontSize: '12px',
+            color: 'var(--color-text-secondary)',
+            fontWeight: 500,
+          }}
+        >
           <span>Memori Aktif</span>
           <input
             type="checkbox"
             checked={optIn}
             onChange={(e) => setOptIn(e.target.checked)}
-            className="h-4 w-4 rounded border-gray-300 text-[#3D7A5F] focus:ring-[#3D7A5F]"
+            style={{
+              width: '16px',
+              height: '16px',
+              accentColor: 'var(--color-primary)',
+              cursor: 'pointer',
+            }}
           />
         </label>
       </div>
 
       {/* Banner Pending Prompt Patches */}
       {pendingPatches.length > 0 && (
-        <div className="flex items-center justify-between rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-200">
-          <div className="flex items-center gap-2">
-            <IoSparklesOutline className="h-4 w-4 text-amber-500 animate-pulse" />
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            borderRadius: '8px',
+            border: '1px solid var(--color-warning)',
+            backgroundColor: 'var(--color-warning-subtle)',
+            padding: '12px 14px',
+            fontSize: '12px',
+            color: 'var(--color-warning)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <IoSparklesOutline size={16} color="var(--color-warning)" />
             <span>
               <strong>{pendingPatches.length} Usulan Optimasi Prompt</strong> menunggu review Human-in-the-Loop Anda.
             </span>
           </div>
           <button
             onClick={() => setPatchModalOpen(true)}
-            className="flex items-center gap-1 rounded-md bg-amber-600 px-3 py-1.5 font-medium text-white shadow-sm hover:bg-amber-700 transition-colors"
+            style={{
+              padding: '6px 12px',
+              borderRadius: '6px',
+              backgroundColor: 'var(--color-accent)',
+              color: 'white',
+              border: 'none',
+              fontSize: '12px',
+              fontWeight: 500,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
           >
             Review Patch AI
           </button>
@@ -88,127 +170,330 @@ export function MemorySettingsSection() {
       )}
 
       {/* Statistik Memory Grid */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <div className="rounded-lg border border-gray-200 dark:border-gray-700/60 bg-white dark:bg-gray-800/60 p-3 text-center">
-          <div className="flex justify-center text-[#3D7A5F] mb-1">
-            <IoCodeSlashOutline className="h-4 w-4" />
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(105px, 1fr))',
+          gap: '10px',
+        }}
+      >
+        {/* Prosedural */}
+        <div
+          style={{
+            borderRadius: '8px',
+            border: '1px solid var(--color-border)',
+            backgroundColor: 'var(--color-surface)',
+            padding: '12px 8px',
+            textAlign: 'center',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'center', color: 'var(--color-primary)', marginBottom: '4px' }}>
+            <IoCodeSlashOutline size={18} />
           </div>
-          <div className="text-lg font-bold text-gray-900 dark:text-gray-100">
+          <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
             {memoryStats?.procedural_count ?? 0}
           </div>
-          <div className="text-[11px] text-gray-500 dark:text-gray-400">Prosedural</div>
+          <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>Prosedural</div>
         </div>
 
-        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-center">
-          <div className="flex justify-center text-emerald-600 dark:text-emerald-400 mb-1">
-            <IoCheckmarkCircleOutline className="h-4 w-4" />
+        {/* Step User */}
+        <div
+          style={{
+            borderRadius: '8px',
+            border: '1px solid var(--color-primary)',
+            backgroundColor: 'var(--color-primary-subtle)',
+            padding: '12px 8px',
+            textAlign: 'center',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'center', color: 'var(--color-primary)', marginBottom: '4px' }}>
+            <IoCheckmarkCircleOutline size={18} />
           </div>
-          <div className="text-lg font-bold text-emerald-700 dark:text-emerald-300">
+          <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--color-primary-text)' }}>
             {memoryStats?.user_created_steps_count ?? 0}
           </div>
-          <div className="text-[11px] text-emerald-700 dark:text-emerald-400">Step User</div>
+          <div style={{ fontSize: '11px', color: 'var(--color-primary-text)', fontWeight: 500, marginTop: '2px' }}>
+            Step User
+          </div>
         </div>
 
-        <div className="rounded-lg border border-gray-200 dark:border-gray-700/60 bg-white dark:bg-gray-800/60 p-3 text-center">
-          <div className="flex justify-center text-blue-500 mb-1">
-            <LuBrain className="h-4 w-4" />
+        {/* Eksperimen */}
+        <div
+          style={{
+            borderRadius: '8px',
+            border: '1px solid var(--color-border)',
+            backgroundColor: 'var(--color-surface)',
+            padding: '12px 8px',
+            textAlign: 'center',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'center', color: 'var(--color-info)', marginBottom: '4px' }}>
+            <LuBrain size={18} />
           </div>
-          <div className="text-lg font-bold text-gray-900 dark:text-gray-100">
+          <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
             {memoryStats?.episodic_count ?? 0}
           </div>
-          <div className="text-[11px] text-gray-500 dark:text-gray-400">Eksperimen</div>
+          <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>Eksperimen</div>
         </div>
 
-        <div className="rounded-lg border border-gray-200 dark:border-gray-700/60 bg-white dark:bg-gray-800/60 p-3 text-center">
-          <div className="flex justify-center text-rose-500 mb-1">
-            <IoAlertCircleOutline className="h-4 w-4" />
+        {/* Failure Warning */}
+        <div
+          style={{
+            borderRadius: '8px',
+            border: '1px solid var(--color-border)',
+            backgroundColor: 'var(--color-surface)',
+            padding: '12px 8px',
+            textAlign: 'center',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'center', color: 'var(--color-error)', marginBottom: '4px' }}>
+            <IoAlertCircleOutline size={18} />
           </div>
-          <div className="text-lg font-bold text-gray-900 dark:text-gray-100">
+          <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
             {memoryStats?.failure_count ?? 0}
           </div>
-          <div className="text-[11px] text-gray-500 dark:text-gray-400">Failure Warning</div>
+          <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>Failure Warning</div>
         </div>
 
-        <div className="rounded-lg border border-gray-200 dark:border-gray-700/60 bg-white dark:bg-gray-800/60 p-3 text-center">
-          <div className="flex justify-center text-purple-500 mb-1">
-            <IoChatbubblesOutline className="h-4 w-4" />
+        {/* Chat Context */}
+        <div
+          style={{
+            borderRadius: '8px',
+            border: '1px solid var(--color-border)',
+            backgroundColor: 'var(--color-surface)',
+            padding: '12px 8px',
+            textAlign: 'center',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'center', color: 'var(--color-accent)', marginBottom: '4px' }}>
+            <IoChatbubblesOutline size={18} />
           </div>
-          <div className="text-lg font-bold text-gray-900 dark:text-gray-100">
+          <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
             {memoryStats?.chat_context_count ?? 0}
           </div>
-          <div className="text-[11px] text-gray-500 dark:text-gray-400">Chat Context</div>
+          <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>Chat Context</div>
         </div>
       </div>
 
       {/* Kontrol Hapus Memori */}
-      <div className="border-t border-[var(--color-sage-border,#3D7A5F22)] pt-4">
-        <h4 className="mb-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+      <div
+        style={{
+          borderTop: '1px solid var(--color-border)',
+          paddingTop: '14px',
+        }}
+      >
+        <h4
+          style={{
+            fontSize: '12px',
+            fontWeight: 600,
+            color: 'var(--color-text-secondary)',
+            margin: '0 0 10px 0',
+          }}
+        >
           Manajemen & Pembersihan Cache Memori Lokal
         </h4>
-        <div className="flex flex-wrap items-center gap-2">
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
           <button
             onClick={() => setConfirmClearType('procedural')}
-            className="flex items-center gap-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2.5 py-1 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              borderRadius: '6px',
+              border: '1px solid var(--color-border)',
+              backgroundColor: 'var(--color-surface)',
+              padding: '6px 10px',
+              fontSize: '12px',
+              color: 'var(--color-text-primary)',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+            }}
           >
-            <IoTrashOutline className="h-3.5 w-3.5 text-gray-400" />
-            Hapus Prosedural
+            <IoTrashOutline size={14} color="var(--color-text-tertiary)" />
+            <span>Hapus Prosedural</span>
           </button>
 
           <button
             onClick={() => setConfirmClearType('episodic')}
-            className="flex items-center gap-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2.5 py-1 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              borderRadius: '6px',
+              border: '1px solid var(--color-border)',
+              backgroundColor: 'var(--color-surface)',
+              padding: '6px 10px',
+              fontSize: '12px',
+              color: 'var(--color-text-primary)',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+            }}
           >
-            <IoTrashOutline className="h-3.5 w-3.5 text-gray-400" />
-            Hapus Eksperimen
+            <IoTrashOutline size={14} color="var(--color-text-tertiary)" />
+            <span>Hapus Eksperimen</span>
           </button>
 
           <button
             onClick={() => setConfirmClearType('failure')}
-            className="flex items-center gap-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2.5 py-1 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              borderRadius: '6px',
+              border: '1px solid var(--color-border)',
+              backgroundColor: 'var(--color-surface)',
+              padding: '6px 10px',
+              fontSize: '12px',
+              color: 'var(--color-text-primary)',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+            }}
           >
-            <IoTrashOutline className="h-3.5 w-3.5 text-gray-400" />
-            Hapus Failure Log
+            <IoTrashOutline size={14} color="var(--color-text-tertiary)" />
+            <span>Hapus Failure Log</span>
           </button>
 
           <button
             onClick={() => setConfirmClearType('chat_context')}
-            className="flex items-center gap-1 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2.5 py-1 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              borderRadius: '6px',
+              border: '1px solid var(--color-border)',
+              backgroundColor: 'var(--color-surface)',
+              padding: '6px 10px',
+              fontSize: '12px',
+              color: 'var(--color-text-primary)',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+            }}
           >
-            <IoTrashOutline className="h-3.5 w-3.5 text-gray-400" />
-            Hapus Chat Memory
+            <IoTrashOutline size={14} color="var(--color-text-tertiary)" />
+            <span>Hapus Chat Memory</span>
+          </button>
+
+          <button
+            onClick={() => setConfirmClearType('patches')}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              borderRadius: '6px',
+              border: '1px solid var(--color-border)',
+              backgroundColor: 'var(--color-surface)',
+              padding: '6px 10px',
+              fontSize: '12px',
+              color: 'var(--color-text-primary)',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+            }}
+          >
+            <IoTrashOutline size={14} color="var(--color-text-tertiary)" />
+            <span>Hapus Draf Patch</span>
           </button>
 
           <button
             onClick={() => setConfirmClearType('all')}
-            className="flex items-center gap-1 rounded border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/30 px-2.5 py-1 text-xs text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              borderRadius: '6px',
+              border: '1px solid var(--color-error)',
+              backgroundColor: 'var(--color-error-subtle)',
+              padding: '6px 10px',
+              fontSize: '12px',
+              color: 'var(--color-error)',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+              fontWeight: 500,
+            }}
           >
-            <IoTrashOutline className="h-3.5 w-3.5 text-rose-500" />
-            Hapus Semua Memori
+            <IoTrashOutline size={14} color="var(--color-error)" />
+            <span>Hapus Semua Memori</span>
           </button>
         </div>
       </div>
 
       {/* Modal Konfirmasi Hapus */}
       {confirmClearType && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl dark:bg-gray-800">
-            <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 110,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+            backdropFilter: 'blur(2px)',
+            padding: '16px',
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              borderRadius: '12px',
+              backgroundColor: 'var(--color-surface)',
+              border: '1px solid var(--color-border)',
+              padding: '20px',
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.25)',
+            }}
+          >
+            <h4
+              style={{
+                fontSize: '15px',
+                fontWeight: 600,
+                color: 'var(--color-text-primary)',
+                margin: 0,
+              }}
+            >
               Konfirmasi Pembersihan Memori
             </h4>
-            <p className="mt-2 text-xs text-gray-600 dark:text-gray-300">
+            <p
+              style={{
+                fontSize: '13px',
+                color: 'var(--color-text-secondary)',
+                margin: '10px 0 18px 0',
+                lineHeight: 1.5,
+              }}
+            >
               Apakah Anda yakin ingin menghapus data memori tipe <strong>{confirmClearType}</strong>? Tindakan ini tidak dapat dibatalkan.
             </p>
-            <div className="mt-4 flex justify-end gap-2">
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
               <button
                 onClick={() => setConfirmClearType(null)}
-                className="rounded-md border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
+                style={{
+                  borderRadius: '6px',
+                  border: '1px solid var(--color-border)',
+                  backgroundColor: 'transparent',
+                  padding: '7px 14px',
+                  fontSize: '12px',
+                  fontWeight: 500,
+                  color: 'var(--color-text-secondary)',
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                }}
               >
                 Batal
               </button>
               <button
                 onClick={() => handleClear(confirmClearType)}
                 disabled={isDeleting}
-                className="rounded-md bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                style={{
+                  borderRadius: '6px',
+                  border: 'none',
+                  backgroundColor: 'var(--color-error)',
+                  color: 'white',
+                  padding: '7px 14px',
+                  fontSize: '12px',
+                  fontWeight: 500,
+                  cursor: isDeleting ? 'not-allowed' : 'pointer',
+                  opacity: isDeleting ? 0.7 : 1,
+                  fontFamily: 'inherit',
+                }}
               >
                 {isDeleting ? 'Menghapus...' : 'Ya, Hapus Sekarang'}
               </button>

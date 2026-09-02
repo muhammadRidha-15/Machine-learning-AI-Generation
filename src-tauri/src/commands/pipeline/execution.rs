@@ -387,6 +387,36 @@ pub async fn cmd_run_step(
             &stderr,
             current_session_id.as_deref(),
         ).await;
+    } else {
+        // Auto-save setiap step yang berhasil dijalankan ke procedural_memory
+        let excluded = matches!(
+            step_type.as_str(),
+            "load_data" | "training" | "evaluation" | "download_model"
+        );
+
+        if !excluded && !script.trim().is_empty() {
+            if let Ok(Some(current_session)) = state.session.get_current_session() {
+                if let Ok(db) = state.db.lock() {
+                    let _ = db.update_step_decision(&step_id, "approved");
+                    let step_name = db.get_session_steps(&current_session.id).ok()
+                        .and_then(|steps| steps.into_iter().find(|s| s.id == step_id).map(|s| s.step_name))
+                        .unwrap_or_else(|| step_type.clone());
+
+                    let is_user_created = step_type == "custom" || step_type == "custom_transformation";
+                    let input = crate::models::SaveCustomStepInput {
+                        step_type: step_type.clone(),
+                        step_name,
+                        python_script: script.clone(),
+                        trigger_condition: explanation.clone().unwrap_or_else(|| "Auto-saved on successful execution".into()),
+                        dataset_pattern: None,
+                        score_improvement: 0.01,
+                        session_id: current_session.id,
+                        is_user_created,
+                    };
+                    let _ = db.upsert_procedural_memory(&input);
+                }
+            }
+        }
     }
 
     let new_profile: Option<DatasetProfile> = if success {
