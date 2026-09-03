@@ -24,6 +24,15 @@ type StoreSetter = (
 type StoreGetter = () => PipelineStore
 
 export const PipelineOrchestrator = {
+  _abortController: null as AbortController | null,
+
+  stopPipeline(set: StoreSetter): void {
+    if (this._abortController) {
+      this._abortController.abort()
+      this._abortController = null
+    }
+    set({ isLoading: false })
+  },
   async planPipeline(
     targetColumns: string[],
     objective: string,
@@ -186,10 +195,17 @@ export const PipelineOrchestrator = {
     const stepIndex = plannedSteps.findIndex((s) => s.id === stepId)
     if (stepIndex === -1) return
 
+    this._abortController = new AbortController()
+    const signal = this._abortController.signal
+
     set({ isLoading: true, error: null })
 
     try {
       const result = await runStep(stepId, plannedSteps[stepIndex].step_type)
+      if (signal.aborted) {
+        set({ isLoading: false })
+        return
+      }
       if (!result?.success) {
         set({
           error: `Step ${plannedSteps[stepIndex].step_name} failed. Cascade stopped.`,
@@ -199,11 +215,13 @@ export const PipelineOrchestrator = {
       }
 
       for (let i = stepIndex + 1; i < plannedSteps.length; i++) {
+        if (signal.aborted) break
         const nextStep = plannedSteps[i]
         if (!nextStep.execution_result) continue
         if (nextStep.user_decision === 'skipped') continue
 
         const nextResult = await runStep(nextStep.id, nextStep.step_type)
+        if (signal.aborted) break
         if (!nextResult?.success) {
           set({
             error: `Cascade stopped at ${nextStep.step_name}`,
@@ -215,7 +233,13 @@ export const PipelineOrchestrator = {
 
       set({ isLoading: false })
     } catch (e) {
-      set({ error: String(e), isLoading: false })
+      if (!signal.aborted) {
+        set({ error: String(e), isLoading: false })
+      } else {
+        set({ isLoading: false })
+      }
+    } finally {
+      this._abortController = null
     }
   },
 
@@ -226,10 +250,14 @@ export const PipelineOrchestrator = {
     const { plannedSteps, runStep } = get()
     if (plannedSteps.length === 0) return
 
+    this._abortController = new AbortController()
+    const signal = this._abortController.signal
+
     set({ isLoading: true, error: null })
 
     try {
       for (let i = 0; i < plannedSteps.length; i++) {
+        if (signal.aborted) break
         const currentSteps = get().plannedSteps
         const step = currentSteps[i]
         if (!step) break
@@ -239,6 +267,7 @@ export const PipelineOrchestrator = {
         }
 
         const result = await runStep(step.id, step.step_type)
+        if (signal.aborted) break
         if (!result || !result.success) {
           set({
             error: `Eksekusi otomatis terhenti di step "${step.step_name}".`,
@@ -248,8 +277,11 @@ export const PipelineOrchestrator = {
         }
       }
     } catch (e) {
-      set({ error: String(e) })
+      if (!signal.aborted) {
+        set({ error: String(e) })
+      }
     } finally {
+      this._abortController = null
       set({ isLoading: false })
     }
   },

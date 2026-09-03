@@ -1,6 +1,8 @@
 // filepath: src/features/pipeline/components/PipelineToolbar.tsx
 import { useState } from 'react'
 import { LuPlay, LuLoaderCircle, LuPencil, LuDownload, LuWorkflow } from 'react-icons/lu'
+import { VscDebugRerun } from 'react-icons/vsc'
+import { FaStop } from 'react-icons/fa'
 import { save } from '@tauri-apps/plugin-dialog'
 import { tauriInvoke } from '../../../shared/utils/tauri'
 import { usePipelineStore } from '../../../stores/pipeline'
@@ -13,12 +15,27 @@ interface PipelineToolbarProps {
 
 export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolbarProps) {
   const rerunStepAndCascade = usePipelineStore((s) => s.rerunStepAndCascade)
+  const runAllSteps = usePipelineStore((s) => s.runAllSteps)
+  const stopPipeline = usePipelineStore((s) => s.stopPipeline)
   const isLoading = usePipelineStore((s) => s.isLoading)
   const [isRerunningAll, setIsRerunningAll] = useState(false)
-  const [activeTooltip, setActiveTooltip] = useState<'run' | 'edit' | 'download' | null>(null)
+  const [isAutoRunning, setIsAutoRunning] = useState(false)
+  const [activeTooltip, setActiveTooltip] = useState<'auto_run' | 'run' | 'stop' | 'edit' | 'download' | null>(null)
 
   const hasCode = displaySteps.some((s) => Boolean(s.generated_script?.trim()))
-  const isExecuting = isLoading || isRerunningAll
+  const isExecuting = isLoading || isRerunningAll || isAutoRunning
+
+  const handleAutoRun = async () => {
+    if (displaySteps.length === 0 || isExecuting) return
+    setIsAutoRunning(true)
+    try {
+      await runAllSteps()
+    } catch (e) {
+      console.error('Failed to auto run all pipeline steps:', e)
+    } finally {
+      setIsAutoRunning(false)
+    }
+  }
 
   const handleRerunAll = async () => {
     if (displaySteps.length === 0 || isExecuting) return
@@ -31,6 +48,12 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
     } finally {
       setIsRerunningAll(false)
     }
+  }
+
+  const handleStop = () => {
+    stopPipeline()
+    setIsAutoRunning(false)
+    setIsRerunningAll(false)
   }
 
   const handleDownloadFullScript = async () => {
@@ -113,6 +136,49 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
 
       {/* Right: Icon-Only Action Buttons */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+        {/* Automatic Run Steps Button */}
+        <div style={{ position: 'relative' }}>
+          <button
+            onClick={handleAutoRun}
+            disabled={isExecuting || displaySteps.length === 0}
+            onMouseEnter={() => setActiveTooltip('auto_run')}
+            onMouseLeave={() => setActiveTooltip(null)}
+            style={{
+              width: '28px',
+              height: '28px',
+              borderRadius: '6px',
+              border: 'none',
+              backgroundColor: 'transparent',
+              color: isExecuting
+                ? 'var(--color-text-tertiary)'
+                : 'var(--color-text-secondary)',
+              cursor: isExecuting || displaySteps.length === 0 ? 'not-allowed' : 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              transition: 'all 150ms ease-out',
+              opacity: isExecuting || displaySteps.length === 0 ? 0.4 : 1,
+            }}
+            onMouseOver={(e) => {
+              if (!isExecuting && displaySteps.length > 0) {
+                e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--color-text-primary) 12%, transparent)'
+              }
+            }}
+            onMouseOut={(e) => {
+              e.currentTarget.style.backgroundColor = 'transparent'
+            }}
+          >
+            {isAutoRunning ? (
+              <LuLoaderCircle size={15} style={{ animation: 'spin 1s linear infinite' }} />
+            ) : (
+              <VscDebugRerun size={16} style={{ strokeWidth: 1 }} />
+            )}
+          </button>
+          {activeTooltip === 'auto_run' && (
+            <div style={tooltipStyle}>Automatic Run</div>
+          )}
+        </div>
+
         {/* Run All Steps Button */}
         <div style={{ position: 'relative' }}>
           <button
@@ -145,7 +211,7 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
               e.currentTarget.style.backgroundColor = 'transparent'
             }}
           >
-            {isExecuting ? (
+            {isRerunningAll ? (
               <LuLoaderCircle size={15} style={{ animation: 'spin 1s linear infinite' }} />
             ) : (
               <LuPlay size={15} fill="currentColor" />
@@ -153,6 +219,45 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
           </button>
           {activeTooltip === 'run' && (
             <div style={tooltipStyle}>Jalankan Ulang Semua Step</div>
+          )}
+        </div>
+
+        {/* Stop Execution Button */}
+        <div style={{ position: 'relative' }}>
+          <button
+            onClick={handleStop}
+            disabled={!isExecuting}
+            onMouseEnter={() => setActiveTooltip('stop')}
+            onMouseLeave={() => setActiveTooltip(null)}
+            style={{
+              width: '28px',
+              height: '28px',
+              borderRadius: '6px',
+              border: 'none',
+              backgroundColor: 'transparent',
+              color: isExecuting
+                ? '#ef4444'
+                : 'var(--color-text-tertiary)',
+              cursor: !isExecuting ? 'not-allowed' : 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              transition: 'all 150ms ease-out',
+              opacity: !isExecuting ? 0.35 : 1,
+            }}
+            onMouseOver={(e) => {
+              if (isExecuting) {
+                e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.12)'
+              }
+            }}
+            onMouseOut={(e) => {
+              e.currentTarget.style.backgroundColor = 'transparent'
+            }}
+          >
+            <FaStop size={13} />
+          </button>
+          {activeTooltip === 'stop' && (
+            <div style={tooltipStyle}>Hentikan Eksekusi</div>
           )}
         </div>
 
