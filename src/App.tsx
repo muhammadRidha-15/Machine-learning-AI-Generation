@@ -16,6 +16,7 @@ import { LibraryManagerModal } from './features/library-manager'
 import { LABEL_STYLE, AI_STATUS_LABELS } from './shared/constants'
 import { appStyles } from './App.styles'
 import { PlanModeSelector } from './features/pipeline/components/PlanModeSelector'
+import { ObjectiveChangeConfirmModal } from './features/pipeline/components/ObjectiveChangeConfirmModal'
 import { ActivityBar, type ActivityBarTab } from './shared/components/ActivityBar'
 import { SidebarHeader } from './shared/components/SidebarHeader'
 import { FilesView } from './shared/components/FilesView'
@@ -42,9 +43,38 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [libraryModalOpen, setLibraryModalOpen] = useState(false)
   const [objectiveInput, setObjectiveInput] = useState('')
+  const [pendingNewObjective, setPendingNewObjective] = useState<string | null>(null)
+  const [isObjectiveConfirmOpen, setIsObjectiveConfirmOpen] = useState(false)
   const [showTokenBadge, setShowTokenBadge] = useState(true)
   const [activeSidebarTab, setActiveSidebarTab] = useState<ActivityBarTab>('files')
   const [isFullEditMode, setIsFullEditMode] = useState(false)
+
+  const handleObjectiveSubmit = (text: string) => {
+    const trimmed = text.trim()
+    if (!trimmed || isInterpretingObjective) return
+
+    // If steps already planned, require confirmation to avoid accidental pipeline override
+    if (plannedSteps.length > 0) {
+      setPendingNewObjective(trimmed)
+      setIsObjectiveConfirmOpen(true)
+    } else {
+      void interpretObjective(trimmed)
+    }
+  }
+
+  const handleConfirmResetObjective = () => {
+    if (pendingNewObjective) {
+      usePipelineStore.setState({
+        plannedSteps: [],
+        steps: [],
+        activeStepId: null,
+        isAlgorithmLocked: false,
+      })
+      void interpretObjective(pendingNewObjective)
+      setPendingNewObjective(null)
+    }
+    setIsObjectiveConfirmOpen(false)
+  }
 
   const initialLoadStep = useMemo<PlannedStep | null>(() => {
     if (!datasetProfile) return null
@@ -386,7 +416,7 @@ export default function App() {
                         type="text"
                         value={objectiveInput}
                         onChange={e => setObjectiveInput(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Enter' && objectiveInput.trim()) interpretObjective(objectiveInput.trim()) }}
+                        onKeyDown={e => { if (e.key === 'Enter') handleObjectiveSubmit(objectiveInput) }}
                         placeholder="Ketik tujuan analisis atau kondisi dataset di sini..."
                         disabled={isInterpretingObjective}
                         style={{
@@ -403,7 +433,7 @@ export default function App() {
                         }}
                       />
                       <button
-                        onClick={() => { if (objectiveInput.trim()) interpretObjective(objectiveInput.trim()) }}
+                        onClick={() => handleObjectiveSubmit(objectiveInput)}
                         disabled={isInterpretingObjective || !objectiveInput.trim()}
                         style={{
                           flexShrink: 0,
@@ -522,6 +552,16 @@ export default function App() {
       />
 
       <PromptPatchReviewModal />
+
+      <ObjectiveChangeConfirmModal
+        isOpen={isObjectiveConfirmOpen}
+        onClose={() => {
+          setIsObjectiveConfirmOpen(false)
+          setPendingNewObjective(null)
+        }}
+        onConfirmReset={handleConfirmResetObjective}
+        newObjective={pendingNewObjective || ''}
+      />
     </div>
   )
 }

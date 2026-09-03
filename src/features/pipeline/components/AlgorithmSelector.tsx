@@ -1,4 +1,6 @@
-// Implementasi di M3 — pilih algoritma auto/manual
+// filepath: src/features/pipeline/components/AlgorithmSelector.tsx
+import { PlanModeSelector } from './PlanModeSelector'
+
 export function AlgorithmSelector() {
-  return <div>AlgorithmSelector — coming in M3</div>
+  return <PlanModeSelector />
 }

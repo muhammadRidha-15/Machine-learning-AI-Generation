@@ -6,10 +6,9 @@ import { ChatTypingIndicator } from './chat/ChatTypingIndicator'
 import { ChatProposalCard } from './chat/ChatProposalCard'
 import { ChatScrollButton } from './chat/ChatScrollButton'
 import { ChatInputArea } from './chat/ChatInputArea'
-import { ChatMemoryIndicator } from './ChatMemoryIndicator'
 
 export function ChatPanel() {
-  const [sending, setSending] = useState(false)
+  const [localSending, setLocalSending] = useState(false)
   const [activeModel, setActiveModel] = useState('...')
   const [showScrollBtn, setShowScrollBtn] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
@@ -21,7 +20,8 @@ export function ChatPanel() {
   // jumlah pesan saat user mulai scroll ke atas
   const msgCountRef = useRef(0)
 
-  const { chatHistory, sendChat, pendingProposal, setPendingProposal, regenerateStep } = usePipelineStore()
+  const { chatHistory, isSendingChat, sendChat, pendingProposal, setPendingProposal, regenerateStep } = usePipelineStore()
+  const sending = isSendingChat || localSending
 
   // ── Model label ────────────────────────────────────────────
   useEffect(() => {
@@ -99,7 +99,7 @@ export function ChatPanel() {
   // ── Send ───────────────────────────────────────────────────
   async function handleSend(msg: string) {
     if (sending) return
-    setSending(true)
+    setLocalSending(true)
     // Scroll ke bawah saat kirim
     isAtBottomRef.current = true
     setShowScrollBtn(false)
@@ -108,7 +108,7 @@ export function ChatPanel() {
     try {
       await sendChat(msg)
     } finally {
-      setSending(false)
+      setLocalSending(false)
     }
   }
 
@@ -154,8 +154,6 @@ export function ChatPanel() {
             </p>
           </div>
         </div>
-
-        <ChatMemoryIndicator />
       </div>
 
       {/* Messages — posisi relative untuk tombol scroll */}

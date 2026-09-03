@@ -44,11 +44,12 @@ export const createAlgorithmSlice: StateCreator<
       set({ algorithmRecommendation: rec, algorithm: rec.algorithm, isRecommendingAlgorithm: false })
     } catch (e) {
       console.warn('AI recommendation fallback:', e)
-      const fallbackAlgo = datasetProfile.problem_type === 'regression'
+      const probType = (datasetProfile.problem_type || '').toLowerCase()
+      const fallbackAlgo = (probType === 'clustering' || probType === 'unsupervised' || goalMode === 'whole_data')
+        ? 'K-Means Clustering'
+        : probType === 'regression'
         ? 'Random Forest Regressor'
-        : datasetProfile.problem_type === 'classification'
-        ? 'Random Forest'
-        : 'K-Means Clustering'
+        : 'Random Forest'
 
       set({
         algorithmRecommendation: {

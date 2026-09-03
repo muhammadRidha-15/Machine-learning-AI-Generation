@@ -3,7 +3,7 @@
 use tauri::State;
 use serde::{Deserialize, Serialize};
 use crate::state::AppState;
-use crate::models::{DatasetProfile, PlannedStep, SessionInfo};
+use crate::models::{ChatMessagePayload, DatasetProfile, PlannedStep, SessionInfo};
 
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -14,6 +14,7 @@ pub struct SessionRestorePayload {
     pub algorithm: Option<String>,
     pub dataset_profile: Option<DatasetProfile>,
     pub planned_steps: Vec<PlannedStep>,
+    pub chat_history: Vec<ChatMessagePayload>,
 }
 
 #[tauri::command]
@@ -29,7 +30,7 @@ pub async fn cmd_load_session(
     session_id: String,
     state: State<'_, AppState>,
 ) -> Result<SessionRestorePayload, String> {
-    let (dataset_name, dataset_path, algorithm, planned_steps) = {
+    let (dataset_name, dataset_path, algorithm, planned_steps, chat_history) = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
         
         let (dataset_name, dataset_path, algorithm) = match db.get_session_info(&session_id).map_err(|e| e.to_string())? {
@@ -38,7 +39,18 @@ pub async fn cmd_load_session(
         };
 
         let planned_steps = db.get_session_steps(&session_id).unwrap_or_default();
-        (dataset_name, dataset_path, algorithm, planned_steps)
+        let chat_history_records = db.get_session_chat_history(&session_id, 100).unwrap_or_default();
+        let chat_history: Vec<ChatMessagePayload> = chat_history_records.into_iter().map(|c| ChatMessagePayload {
+            id: c.id,
+            session_id: c.session_id,
+            created_at: c.created_at,
+            role: c.role,
+            content: c.content,
+            related_step_id: c.related_step_id,
+            provider_used: c.provider_used,
+        }).collect();
+
+        (dataset_name, dataset_path, algorithm, planned_steps, chat_history)
     };
     
     let dataset_profile = match dataset_path {
@@ -59,5 +71,6 @@ pub async fn cmd_load_session(
         algorithm,
         dataset_profile,
         planned_steps,
+        chat_history,
     })
 }

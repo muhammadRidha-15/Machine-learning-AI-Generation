@@ -71,9 +71,27 @@ const PLOT_STEPS_REGRESSION: &[PlotStepDef] = &[
     },
 ];
 
+const PLOT_STEPS_CLUSTERING: &[PlotStepDef] = &[
+    PlotStepDef {
+        step_type: "plot_cluster_scatter",
+        step_name: "Visualisasi Sebaran Klaster (Cluster Scatter Plot)",
+        reason: "Memvisualisasikan distribusi dan pemisahan klaster hasil pengelompokan data.",
+        technique: "cluster 2D projection scatter plot",
+        technique_reason: "Scatter plot proyeksi 2D (PCA/t-SNE) memperlihatkan batas dan kerapatan antar klaster.",
+    },
+    PlotStepDef {
+        step_type: "plot_silhouette",
+        step_name: "Visualisasi Analisis Silhouette",
+        reason: "Mengukur seberapa mirip suatu objek dengan klasternya sendiri dibandingkan dengan klaster lain.",
+        technique: "silhouette score analysis plot",
+        technique_reason: "Silhouette plot membantu mengevaluasi kualitas pemisahan klaster dan mendeteksi klaster tumpang tindih.",
+    },
+];
+
 fn plot_steps_for(problem_type: &str) -> &'static [PlotStepDef] {
     match problem_type.to_lowercase().as_str() {
         "regression" => PLOT_STEPS_REGRESSION,
+        "clustering" | "unsupervised" => PLOT_STEPS_CLUSTERING,
         _ => PLOT_STEPS_CLASSIFICATION,
     }
 }
@@ -120,6 +138,7 @@ fn ensure_recommended_technique(step_type: &str, ai_value: Option<String>) -> Op
         "datetime_text" => Some("datetime parts".to_string()),
         _ => PLOT_STEPS_CLASSIFICATION.iter()
             .chain(PLOT_STEPS_REGRESSION.iter())
+            .chain(PLOT_STEPS_CLUSTERING.iter())
             .find(|d| d.step_type == step_type)
             .map(|d| d.technique.to_string()),
     }
@@ -148,6 +167,7 @@ fn ensure_technique_reason(step_type: &str, ai_value: Option<String>) -> Option<
         "evaluation" => Some("Menghitung metrik kuantitatif dan membuat visualisasi plot evaluasi performa model.".to_string()),
         _ => PLOT_STEPS_CLASSIFICATION.iter()
             .chain(PLOT_STEPS_REGRESSION.iter())
+            .chain(PLOT_STEPS_CLUSTERING.iter())
             .find(|d| d.step_type == step_type)
             .map(|d| d.technique_reason.to_string()),
     }
@@ -191,9 +211,11 @@ pub async fn cmd_plan_pipeline(
     let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
 
     let mut resolved_targets = target_columns;
+    let prob_type = profile.problem_type.as_deref().unwrap_or("classification").to_lowercase();
+    let is_clustering = prob_type == "clustering" || prob_type == "unsupervised";
+
     if resolved_targets.is_empty() {
-        let prob_type = profile.problem_type.as_deref().unwrap_or("classification");
-        if prob_type != "clustering" && prob_type != "unsupervised" {
+        if !is_clustering {
             if let Ok(Some(existing_target)) = state.session.get_target_column() {
                 resolved_targets.push(existing_target);
             } else if let Some(first_candidate) = profile.target_candidates.first() {
@@ -202,7 +224,10 @@ pub async fn cmd_plan_pipeline(
         }
     }
 
-    if let Some(target_col) = resolved_targets.first() {
+    if is_clustering {
+        resolved_targets.clear();
+        let _ = state.session.set_target_column(String::new());
+    } else if let Some(target_col) = resolved_targets.first() {
         let _ = state.session.set_target_column(target_col.clone());
     }
     let target_columns_text = if resolved_targets.is_empty() {
@@ -276,7 +301,12 @@ pub async fn cmd_plan_pipeline(
     let has_training = planned_steps.iter().any(|s| s.step_type == "training");
     let has_eval = planned_steps.iter().any(|s| s.step_type == "evaluation");
 
-    if !has_split {
+    let is_clustering = match profile.problem_type.as_deref().unwrap_or("classification").to_lowercase().as_str() {
+        "clustering" | "unsupervised" => true,
+        _ => false,
+    };
+
+    if !has_split && !is_clustering {
         planned_steps.push(PlannedStep {
             id: Uuid::new_v4().to_string(),
             step_type: "train_test_split".to_string(),
@@ -293,33 +323,67 @@ pub async fn cmd_plan_pipeline(
 
     if !has_training {
         let alg_name = if algorithm.trim().is_empty() || algorithm == "Tidak Spesifik" {
-            "random_forest".to_string()
+            if is_clustering {
+                "K-Means Clustering".to_string()
+            } else {
+                "random_forest".to_string()
+            }
         } else {
             algorithm.clone()
+        };
+        let step_title = if is_clustering {
+            "Pemodelan Klastering Unsupervised".to_string()
+        } else {
+            "Pelatihan Model Machine Learning".to_string()
+        };
+        let step_reason = if is_clustering {
+            format!("Menerapkan algoritma {} untuk segmentasi klaster data.", alg_name)
+        } else {
+            format!("Melatih algoritma {} pada data pelatihan yang sudah ter-preprocess.", alg_name)
+        };
+        let step_tech_reason = if is_clustering {
+            "Algoritma klastering diproses pada seluruh fitur dataset yang telah dipreproses.".to_string()
+        } else {
+            "Algoritma terpilih diproses pada subset data latih (X_train, y_train).".to_string()
         };
         planned_steps.push(PlannedStep {
             id: Uuid::new_v4().to_string(),
             step_type: "training".to_string(),
-            step_name: "Pelatihan Model Machine Learning".to_string(),
+            step_name: step_title,
             step_order: (planned_steps.len() + 1) as i32,
-            reason: format!("Melatih algoritma {} pada data pelatihan yang sudah ter-preprocess.", alg_name),
+            reason: step_reason,
             user_decision: None,
             recommended_technique: Some(alg_name),
-            technique_reason: Some("Algoritma terpilih diproses pada subset data latih (X_train, y_train).".to_string()),
+            technique_reason: Some(step_tech_reason),
             generated_script: None,
             parameters: None,
         });
     }
 
     if !has_eval {
+        let eval_name = if is_clustering {
+            "Evaluasi Klaster (Silhouette & Davies-Bouldin)".to_string()
+        } else {
+            "Evaluasi Metrik & Visualisasi Performa Model".to_string()
+        };
+        let eval_reason = if is_clustering {
+            "Menghitung metrik kohesi dan separasi klaster (Silhouette score, Calinski-Harabasz).".to_string()
+        } else {
+            "Menghitung metrik kuantitatif dan membuat plot visualisasi (Confusion Matrix / Residuals, Feature Importance).".to_string()
+        };
+        let eval_tech = if is_clustering {
+            "clustering metrics & silhouette analysis".to_string()
+        } else {
+            "metrics & diagnostic plots".to_string()
+        };
         planned_steps.push(PlannedStep {
             id: Uuid::new_v4().to_string(),
             step_type: "evaluation".to_string(),
-            step_name: "Evaluasi Metrik & Visualisasi Performa Model".to_string(),
+            step_name: eval_name,
             step_order: (planned_steps.len() + 1) as i32,
-            reason: "Menghitung metrik kuantitatif dan membuat plot visualisasi (Confusion Matrix / Residuals, Feature Importance).".to_string(),
+            reason: eval_reason,
             user_decision: None,
-            recommended_technique: Some("metrics & diagnostic plots".to_string()),
+            recommended_technique: Some(eval_tech),
             technique_reason: Some("Evaluasi holistik dengan grafik visual dan metrik presisi.".to_string()),
             generated_script: None,
             parameters: None,

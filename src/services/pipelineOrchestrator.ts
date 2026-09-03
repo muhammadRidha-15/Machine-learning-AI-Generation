@@ -142,6 +142,9 @@ export const PipelineOrchestrator = {
         ),
       }))
       set({ error: errStr })
+
+      const stepName = get().plannedSteps.find((s) => s.id === stepId)?.step_name || 'Step'
+      void get().sendChat(`Terjadi error pada step '${stepName}': ${errStr}. Mohon berikan perbaikan kode atau langkah tambahan yang diperlukan.`)
       return null
     } finally {
       set({ isLoading: false })

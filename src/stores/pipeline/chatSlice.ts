@@ -12,16 +12,20 @@ export const createChatSlice: StateCreator<
   chatHistory: [],
   pendingProposal: null,
   regeneratingStepId: null,
+  isSendingChat: false,
 
   sendChat: async (message) => {
-    const { plannedSteps, targetColumns, goalMode } = get()
+    const { plannedSteps, targetColumns, goalMode, chatHistory } = get()
     const userMsg: ChatMessage = {
       id: crypto.randomUUID(),
       role: 'user',
       content: message,
       timestamp: new Date(),
     }
-    set((state) => ({ chatHistory: [...state.chatHistory, userMsg] }))
+    set((state) => ({
+      chatHistory: [...state.chatHistory, userMsg],
+      isSendingChat: true,
+    }))
     try {
       const stepsContext: StepContext[] = plannedSteps.map((s) => ({
         step_id: s.id,
@@ -32,11 +36,19 @@ export const createChatSlice: StateCreator<
         user_decision: s.user_decision ?? null,
         generated_script: s.generated_script ?? null,
       }))
+
+      // Ambil hingga 10 riwayat pesan percakapan terakhir (in-session context)
+      const recentHistory = chatHistory.slice(-10).map((msg) => ({
+        role: msg.role,
+        content: msg.content,
+      }))
+
       const result = await tauriInvoke<ChatResult>('cmd_send_chat', {
         message,
         stepsContext,
         targetColumns,
         goalMode: goalMode ?? 'specific',
+        recentHistory,
       })
       const assistantMsg: ChatMessage = {
         id: crypto.randomUUID(),
@@ -63,6 +75,8 @@ export const createChatSlice: StateCreator<
       }
     } catch (e) {
       set({ error: String(e) })
+    } finally {
+      set({ isSendingChat: false })
     }
   },
 

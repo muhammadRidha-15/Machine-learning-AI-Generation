@@ -148,6 +148,7 @@ pub fn calculate_dataset_structural_hash(profile: &DatasetProfile) -> String {
 /// Menghitung kesamaan kosinus antara dua profil dataset sederhana.
 /// Profil diwakili oleh vektor 5 dimensi:
 /// `[rows_log, cols, numeric_ratio, cat_ratio, missing_sum]`
+#[allow(dead_code)]
 pub fn dataset_profile_cosine_similarity(a: &DatasetProfile, b: &DatasetProfile) -> f64 {
     let vec_a = extract_profile_features(a);
     let vec_b = extract_profile_features(b);
@@ -163,6 +164,7 @@ pub fn dataset_profile_cosine_similarity(a: &DatasetProfile, b: &DatasetProfile)
     }
 }
 
+#[allow(dead_code)]
 fn extract_profile_features(p: &DatasetProfile) -> [f64; 5] {
     let rows = p.shape.first().copied().unwrap_or(0) as f64;
     let cols = p.shape.get(1).copied().unwrap_or(p.columns.len() as i64) as f64;
@@ -210,7 +212,7 @@ mod tests {
 
     #[test]
     fn test_format_memories_with_procedural_and_chat() {
-        use crate::models::{ChatContextSnippet, ProceduralSnippet};
+        use crate::models::memory::{ChatContextSnippet, ProceduralSnippet};
 
         let memories = RelevantMemories {
             procedural_snippets: vec![ProceduralSnippet {

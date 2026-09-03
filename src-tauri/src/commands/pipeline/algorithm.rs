@@ -12,7 +12,8 @@ pub async fn cmd_get_dataset_algorithms(
     state: State<'_, AppState>,
 ) -> Result<Vec<DatasetAlgorithmCandidate>, String> {
     let profile = state.session.require_dataset_profile()?;
-    let problem_type = profile.problem_type.as_deref().unwrap_or("classification");
+    let raw_prob = profile.problem_type.as_deref().unwrap_or("classification");
+    let problem_type = raw_prob.to_lowercase();
 
     let num_rows = profile.shape.first().copied().unwrap_or(0);
     let num_cols = profile.shape.get(1).copied().unwrap_or(0);
@@ -21,7 +22,7 @@ pub async fn cmd_get_dataset_algorithms(
 
     let mut candidates = Vec::new();
 
-    match problem_type {
+    match problem_type.as_str() {
         "regression" => {
             candidates.push(DatasetAlgorithmCandidate {
                 name: "Random Forest Regressor".into(),
@@ -60,7 +61,7 @@ pub async fn cmd_get_dataset_algorithms(
                 is_recommended: false,
             });
         }
-        "clustering" => {
+        "clustering" | "unsupervised" => {
             candidates.push(DatasetAlgorithmCandidate {
                 name: "K-Means Clustering".into(),
                 confidence: 90,
@@ -79,8 +80,14 @@ pub async fn cmd_get_dataset_algorithms(
                 explanation: "Klaster berbasis kerapatan data, efektif menemukan bentuk klaster sembarang dan mendeteksi noise.".into(),
                 is_recommended: false,
             });
+            candidates.push(DatasetAlgorithmCandidate {
+                name: "Gaussian Mixture Models (GMM)".into(),
+                confidence: 68,
+                explanation: "Klaster probabilistik berbasis distribusi Gaussian untuk klaster berbentuk elips.".into(),
+                is_recommended: false,
+            });
         }
-        "anomaly_detection" => {
+        "anomaly_detection" | "anomaly" => {
             candidates.push(DatasetAlgorithmCandidate {
                 name: "Isolation Forest".into(),
                 confidence: 94,

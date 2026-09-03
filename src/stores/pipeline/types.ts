@@ -105,6 +105,7 @@ export interface ChatSlice {
   chatHistory: ChatMessage[]
   pendingProposal: ChatProposal | null
   regeneratingStepId: string | null
+  isSendingChat: boolean
   sendChat: (message: string) => Promise<void>
   setPendingProposal: (proposal: ChatProposal | null) => void
   regenerateStep: (
@@ -131,6 +132,7 @@ export interface MemorySlice {
   reviewPromptPatch: (patchId: number, approved: boolean) => Promise<void>
   fetchChatContexts: (keywords?: string[]) => Promise<void>
   clearMemory: (memoryType: string) => Promise<void>
+  deleteChatContext: (contextKey: string) => Promise<void>
   setPatchModalOpen: (open: boolean) => void
 }
 

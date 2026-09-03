@@ -5,6 +5,17 @@ use serde::{Deserialize, Serialize};
 use crate::models::StepParameter;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatMessagePayload {
+    pub id: i64,
+    pub session_id: Option<String>,
+    pub created_at: String,
+    pub role: String,
+    pub content: String,
+    pub related_step_id: Option<String>,
+    pub provider_used: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StepContext {
     pub step_id: String,
     pub step_type: String,

@@ -32,23 +32,18 @@ export function PlanModeSelector() {
 
   const isWaitingForObjective = !goalMode
 
-  // Hardcode options for manual selection based on problem type
-  const isClassification = datasetProfile.problem_type === 'classification' || goalMode === 'specific'
-  const isRegression = datasetProfile.problem_type === 'regression'
+  const normProbType = (datasetProfile.problem_type || '').toLowerCase()
+  const isClustering = normProbType === 'clustering' || normProbType === 'unsupervised' || goalMode === 'whole_data'
+  const isRegression = !isClustering && normProbType === 'regression'
 
-  const manualOptions = isClassification
-    ? getAlgorithmsByCategory('classification').map(a => a.name)
-    : isRegression
-    ? getAlgorithmsByCategory('regression').map(a => a.name)
-    : [
+  const manualOptions = isClustering
+    ? [
         ...getAlgorithmsByCategory('clustering').map(a => a.name),
         ...getAlgorithmsByCategory('anomaly_detection').map(a => a.name),
       ]
-
-  if (goalMode === 'whole_data' && (isClassification || isRegression)) {
-    const clusteringNames = getAlgorithmsByCategory('clustering').map(a => a.name)
-    manualOptions.push(...clusteringNames)
-  }
+    : isRegression
+    ? getAlgorithmsByCategory('regression').map(a => a.name)
+    : getAlgorithmsByCategory('classification').map(a => a.name)
 
   // Dynamic AI confidence score & explanation calculation for manual list
   const getConfidenceScore = (name: string): number => {

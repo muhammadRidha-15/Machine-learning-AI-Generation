@@ -178,3 +178,14 @@ pub async fn cmd_upsert_chat_context(
     let db = state.db.lock().map_err(|e| e.to_string())?;
     db.upsert_chat_context(&input).map_err(|e| e.to_string())
 }
+
+/// 10. Menghapus satu konteks chat spesifik berdasarkan key (Mem0-like).
+#[tauri::command]
+pub async fn cmd_delete_chat_context(
+    context_key: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db.delete_chat_context_by_key(&context_key)
+        .map_err(|e| e.to_string())
+}

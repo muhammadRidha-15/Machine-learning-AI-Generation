@@ -1,91 +1,98 @@
 // filepath: src/ai/chat_memory.rs
 //! Chat Context Memory Engine (Mem0-like).
 //!
-//! Mengabaikan NLP berat — menggunakan keyword matching ringan untuk mengekstrak
-//! preferensi dan fakta penting pengguna dari percakapan AI Chat, lalu menyimpannya
-//! ke database SQLite `chat_context_memory`.
-//!
-//! Zero Token Overhead — extraction dan relevance decay dilakukan tanpa memanggil AI Router.
+//! AI-driven contextual memory extraction & asynchronous persistence to SQLite `chat_context_memory`.
+//! Automatically extracts meaningful facts (user name, problem goal, dataset constraints, preferences)
+//! without blocking chat UI latency.
 
+use std::sync::{Arc, Mutex};
+use serde::{Deserialize, Serialize};
 use crate::db::Database;
 use crate::models::UpsertChatContextInput;
+use crate::ai::router::{Router9, TaskType};
+use crate::ai::prompt_engine::render_prompt;
+use crate::ai::parser::extract_json;
 
-/// Mengidentifikasi dan mengekstrak konteks penting dari percakapan chat.
-pub fn extract_chat_contexts(
-    user_msg: &str,
-    _ai_response: &str,
-    session_id: Option<&str>,
-) -> Vec<UpsertChatContextInput> {
-    let mut extracted = Vec::new();
-    let lower_msg = user_msg.to_lowercase();
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtractedContext {
+    pub context_type: String,
+    pub context_key: String,
+    pub context_value: String,
+}
 
-    // 1. Ekstraksi Preferensi Algoritma / Metrik
-    if lower_msg.contains("lebih suka")
-        || lower_msg.contains("prefer")
-        || lower_msg.contains("gunakan")
-        || lower_msg.contains("pakai")
-        || lower_msg.contains("utamakan")
-    {
-        if lower_msg.contains("random forest") {
-            extracted.push(UpsertChatContextInput {
-                context_type: "user_preference".to_string(),
-                context_key: "preferred_algorithm".to_string(),
-                context_value: "Random Forest".to_string(),
-                session_id: session_id.map(|s| s.to_string()),
-            });
-        } else if lower_msg.contains("xgboost") || lower_msg.contains("gradient boosting") {
-            extracted.push(UpsertChatContextInput {
-                context_type: "user_preference".to_string(),
-                context_key: "preferred_algorithm".to_string(),
-                context_value: "XGBoost".to_string(),
-                session_id: session_id.map(|s| s.to_string()),
-            });
-        } else if lower_msg.contains("svm") || lower_msg.contains("support vector") {
-            extracted.push(UpsertChatContextInput {
-                context_type: "user_preference".to_string(),
-                context_key: "preferred_algorithm".to_string(),
-                context_value: "SVM".to_string(),
-                session_id: session_id.map(|s| s.to_string()),
-            });
+/// Menjalankan ekstraksi fakta penting secara AI-driven (Mem0-like) di background.
+pub async fn extract_and_save_contexts_async(
+    router: Router9,
+    db: Arc<Mutex<Database>>,
+    user_msg: String,
+    ai_response: String,
+    session_id: Option<String>,
+) {
+    // Skip pesan yang terlalu pendek / tanpa informasi substansial
+    let trimmed = user_msg.trim();
+    if trimmed.len() < 4 {
+        return;
+    }
+
+    let system_prompt = match render_prompt("chat/extract-memory.system.md", &[]) {
+        Ok(p) => p,
+        Err(_) => {
+            // Fallback system prompt jika file belum ter-cache
+            "Extract important long-term facts (user_name, user_goal, dataset_context, user_preference) from user message into JSON array [{context_type, context_key, context_value}]. Return [] if nothing important.".to_string()
         }
+    };
 
-        if lower_msg.contains("f1") || lower_msg.contains("f1-score") || lower_msg.contains("f1_score") {
-            extracted.push(UpsertChatContextInput {
-                context_type: "user_preference".to_string(),
-                context_key: "preferred_metric".to_string(),
-                context_value: "f1_score".to_string(),
-                session_id: session_id.map(|s| s.to_string()),
-            });
-        } else if lower_msg.contains("rmse") || lower_msg.contains("root mean square") {
-            extracted.push(UpsertChatContextInput {
-                context_type: "user_preference".to_string(),
-                context_key: "preferred_metric".to_string(),
-                context_value: "rmse".to_string(),
-                session_id: session_id.map(|s| s.to_string()),
-            });
+    let user_prompt = format!(
+        "USER MESSAGE:\n{}\n\nASSISTANT RESPONSE:\n{}",
+        trimmed, ai_response
+    );
+
+    let mut extracted_items: Vec<ExtractedContext> = Vec::new();
+
+    if let Ok(resp) = router.route(TaskType::DataAnalysis, &user_prompt, &system_prompt).await {
+        if let Ok(items) = extract_json::<Vec<ExtractedContext>>(&resp.content) {
+            extracted_items = items;
         }
     }
 
-    // 2. Ekstraksi Konteks Kolom Target
-    if lower_msg.contains("target") || lower_msg.contains("kolom target") {
-        if let Some(pos) = lower_msg.find("target") {
-            let after = &lower_msg[pos..];
-            let words: Vec<&str> = after.split_whitespace().collect();
-            if words.len() >= 2 {
-                let candidate = words[1].trim_matches(|c: char| !c.is_alphanumeric() && c != '_');
-                if !candidate.is_empty() && candidate != "adalah" && candidate != "kolom" {
-                    extracted.push(UpsertChatContextInput {
-                        context_type: "dataset_context".to_string(),
-                        context_key: "target_column".to_string(),
-                        context_value: candidate.to_string(),
-                        session_id: session_id.map(|s| s.to_string()),
-                    });
+    // Heuristic fallback: jika AI tidak menangkap tapi ada frasa nama eksplisit
+    if extracted_items.is_empty() {
+        let lower = trimmed.to_lowercase();
+        if lower.contains("nama saya") || lower.contains("panggil saya") {
+            let parts: Vec<&str> = trimmed.split_whitespace().collect();
+            for (i, &w) in parts.iter().enumerate() {
+                let clean_w = w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+                if (clean_w == "saya" || clean_w == "nama") && i + 1 < parts.len() {
+                    let next_word = parts[i + 1].trim_matches(|c: char| !c.is_alphanumeric());
+                    if !next_word.is_empty() && next_word.to_lowercase() != "adalah" && next_word.to_lowercase() != "saya" {
+                        extracted_items.push(ExtractedContext {
+                            context_type: "user_preference".to_string(),
+                            context_key: "user_name".to_string(),
+                            context_value: next_word.to_string(),
+                        });
+                        break;
+                    }
                 }
             }
         }
     }
 
-    extracted
+    if !extracted_items.is_empty() {
+        if let Ok(db_guard) = db.lock() {
+            for item in extracted_items {
+                let key = item.context_key.trim().to_lowercase().replace(' ', "_");
+                let val = item.context_value.trim();
+                if !key.is_empty() && !val.is_empty() {
+                    let _ = db_guard.upsert_chat_context(&UpsertChatContextInput {
+                        context_type: item.context_type,
+                        context_key: key,
+                        context_value: val.to_string(),
+                        session_id: session_id.clone(),
+                    });
+                }
+            }
+        }
+    }
 }
 
 /// Menjalankan pembersihan dan pengurangan skor relevansi memori chat saat startup.
@@ -105,32 +112,6 @@ mod tests {
         let db = Database::open(Path::new(":memory:")).unwrap();
         db.conn.execute_batch("PRAGMA foreign_keys = OFF;").unwrap();
         db
-    }
-
-    #[test]
-    fn test_extract_preferred_algorithm() {
-        let contexts = extract_chat_contexts(
-            "Saya lebih suka menggunakan Random Forest untuk dataset ini",
-            "Baik, Random Forest akan diprioritaskan.",
-            Some("sess-1"),
-        );
-
-        assert_eq!(contexts.len(), 1);
-        assert_eq!(contexts[0].context_key, "preferred_algorithm");
-        assert_eq!(contexts[0].context_value, "Random Forest");
-    }
-
-    #[test]
-    fn test_extract_target_column() {
-        let contexts = extract_chat_contexts(
-            "Tolong set target churn_status",
-            "Target telah diset ke churn_status.",
-            None,
-        );
-
-        let target_ctx = contexts.iter().find(|c| c.context_key == "target_column");
-        assert!(target_ctx.is_some());
-        assert_eq!(target_ctx.unwrap().context_value, "churn_status");
     }
 
     #[test]

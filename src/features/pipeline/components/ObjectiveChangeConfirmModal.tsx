@@ -1,0 +1,180 @@
+// filepath: src/features/pipeline/components/ObjectiveChangeConfirmModal.tsx
+import React from 'react'
+import { LuTriangleAlert, LuRefreshCw, LuX } from 'react-icons/lu'
+import { IoBulbSharp } from 'react-icons/io5'
+
+interface ObjectiveChangeConfirmModalProps {
+  isOpen: boolean
+  onClose: () => void
+  onConfirmReset: () => void
+  newObjective: string
+}
+
+export const ObjectiveChangeConfirmModal: React.FC<ObjectiveChangeConfirmModalProps> = ({
+  isOpen,
+  onClose,
+  onConfirmReset,
+  newObjective,
+}) => {
+  if (!isOpen) return null
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 100,
+        backdropFilter: 'blur(4px)',
+      }}
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: '100%',
+          maxWidth: '460px',
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+          borderRadius: '16px',
+          overflow: 'hidden',
+          boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
+        }}
+      >
+        {/* Header */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '20px 24px 16px',
+            borderBottom: '1px solid var(--color-border)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div
+              style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '10px',
+                backgroundColor: 'rgba(234, 179, 8, 0.14)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <LuTriangleAlert size={20} color="#eab308" />
+            </div>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                Ubah Tujuan Analisis
+              </h3>
+              <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+                Pipeline langkah-langkah sudah dibuat
+              </span>
+            </div>
+          </div>
+
+          <button
+            onClick={onClose}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'var(--color-text-secondary)',
+              cursor: 'pointer',
+              padding: '4px',
+              borderRadius: '6px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <LuX size={18} />
+          </button>
+        </div>
+
+        {/* Content */}
+        <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+            Pipeline saat ini sudah memiliki daftar tahapan pemrosesan. Mengubah tujuan analisis akan mereset tahapan pipeline dan rekomendasi model agar selaras dengan target baru.
+          </p>
+
+          <div
+            style={{
+              padding: '12px 16px',
+              borderRadius: '10px',
+              backgroundColor: 'var(--color-surface-raised, rgba(0, 0, 0, 0.03))',
+              border: '1px solid var(--color-border)',
+            }}
+          >
+            <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              Tujuan Baru
+            </span>
+            <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)', marginTop: '4px', wordBreak: 'break-word' }}>
+              "{newObjective}"
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+            <IoBulbSharp style={{ fontSize: '14px', color: '#eab308', flexShrink: 0, marginTop: '2px' }} />
+            <p style={{ margin: 0, fontSize: '12px', color: 'var(--color-text-secondary)', fontStyle: 'italic', lineHeight: 1.4 }}>
+              Jika hanya ingin mengubah langkah tertentu tanpa mereset alur, Anda dapat memanipulasi step langsung lewat tombol di setiap Step Card.
+            </p>
+          </div>
+        </div>
+
+        {/* Actions */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            gap: '10px',
+            padding: '16px 24px',
+            borderTop: '1px solid var(--color-border)',
+            backgroundColor: 'var(--color-ground)',
+          }}
+        >
+          <button
+            onClick={onClose}
+            style={{
+              padding: '8px 16px',
+              borderRadius: '8px',
+              border: '1px solid var(--color-border)',
+              backgroundColor: 'transparent',
+              color: 'var(--color-text-secondary)',
+              fontSize: '13px',
+              fontWeight: 500,
+              cursor: 'pointer',
+            }}
+          >
+            Batal
+          </button>
+          <button
+            onClick={onConfirmReset}
+            style={{
+              padding: '8px 18px',
+              borderRadius: '8px',
+              border: 'none',
+              backgroundColor: 'var(--color-primary)',
+              color: '#ffffff',
+              fontSize: '13px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)',
+            }}
+          >
+            <LuRefreshCw size={15} /> Reset & Terapkan Tujuan Baru
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

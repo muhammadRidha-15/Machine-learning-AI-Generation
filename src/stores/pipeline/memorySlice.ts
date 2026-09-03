@@ -79,5 +79,17 @@ export const createMemorySlice: StateCreator<
     }
   },
 
+  deleteChatContext: async (contextKey: string) => {
+    try {
+      await tauriInvoke('cmd_delete_chat_context', { contextKey })
+      set((state) => ({
+        activeChatContexts: state.activeChatContexts.filter((c) => c.context_key !== contextKey),
+      }))
+      await get().loadMemoryStats()
+    } catch (e) {
+      console.error('Failed to delete chat context:', e)
+    }
+  },
+
   setPatchModalOpen: (open: boolean) => set({ isPatchModalOpen: open }),
 })

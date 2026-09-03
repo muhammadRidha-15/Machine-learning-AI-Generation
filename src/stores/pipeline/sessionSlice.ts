@@ -1,7 +1,17 @@
 import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
-import type { DatasetProfile, PlannedStep, Session, Step, StepStatus, StepType } from '../../types'
+import type { ChatMessage, DatasetProfile, PlannedStep, Session, Step, StepStatus, StepType } from '../../types'
 import type { PipelineStore, SessionSlice } from './types'
+
+interface RestoredChatMessage {
+  id: number
+  session_id: string | null
+  created_at: string
+  role: string
+  content: string
+  related_step_id: string | null
+  provider_used: string | null
+}
 
 interface SessionRestorePayload {
   session_id: string
@@ -10,6 +20,7 @@ interface SessionRestorePayload {
   algorithm: string | null
   dataset_profile: DatasetProfile | null
   planned_steps: PlannedStep[]
+  chat_history?: RestoredChatMessage[]
 }
 
 export const createSessionSlice: StateCreator<
@@ -57,6 +68,13 @@ export const createSessionSlice: StateCreator<
         status: (s.generated_script ? 'success' : 'pending') as StepStatus,
       }))
 
+      const restoredChat: ChatMessage[] = (restored.chat_history || []).map((c) => ({
+        id: `chat-${c.id}`,
+        role: c.role === 'assistant' ? 'assistant' : 'user',
+        content: c.content,
+        timestamp: c.created_at ? new Date(c.created_at) : new Date(),
+      }))
+
       set({
         csvPath: restored.dataset_path,
         datasetProfile: restored.dataset_profile,
@@ -74,6 +92,7 @@ export const createSessionSlice: StateCreator<
         algorithm: restored.algorithm,
         plannedSteps: withStatus,
         steps,
+        chatHistory: restoredChat,
         currentView: 'pipeline',
       })
     } catch (e) {

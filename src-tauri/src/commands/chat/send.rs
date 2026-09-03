@@ -1,13 +1,20 @@
 // filepath: src/commands/chat/send.rs
 
 use tauri::State;
+use serde::{Deserialize, Serialize};
 use crate::state::AppState;
 use crate::models::{ChatResult, PlannedStep, StepContext};
 use crate::ai::prompt_engine::render_prompt;
 use crate::ai::router::TaskType;
 use crate::ai::parser::extract_json;
+use crate::ai::chat_memory::extract_and_save_contexts_async;
 use crate::workspace::resolve_optimal_step_position_with_context;
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatHistoryTurn {
+    pub role: String,
+    pub content: String,
+}
 
 #[tauri::command]
 pub async fn cmd_send_chat(
@@ -16,6 +23,7 @@ pub async fn cmd_send_chat(
     steps_context: Vec<StepContext>,
     target_columns: Vec<String>,
     goal_mode: String,
+    recent_history: Option<Vec<ChatHistoryTurn>>,
     state: State<'_, AppState>,
 ) -> Result<ChatResult, String> {
     if message.trim().is_empty() {
@@ -55,6 +63,43 @@ pub async fn cmd_send_chat(
         "Belum ada model yang dilatih.".to_string()
     };
 
+    // Phase 6 / TICK-603: Retrieve relevant chat context memory (Mem0-like)
+    let chat_memory_context = {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        // Extract basic keywords from user message to match context_key/value
+        let keywords: Vec<String> = message
+            .split_whitespace()
+            .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase())
+            .filter(|w| w.len() > 3)
+            .collect();
+
+        match db.get_relevant_chat_contexts(&keywords, 5) {
+            Ok(contexts) if !contexts.is_empty() => {
+                let mut ctx_str = String::from("\nUser Memory & Preferences (Mem0-like):\n");
+                for c in contexts {
+                    ctx_str.push_str(&format!("- {}: {}\n", c.context_key, c.context_value));
+                }
+                ctx_str
+            }
+            _ => String::new(),
+        }
+    };
+
+    // Format in-session recent conversation history (last 10 turns)
+    let chat_history_str = match recent_history {
+        Some(turns) if !turns.is_empty() => {
+            let formatted = turns.iter()
+                .map(|t| {
+                    let role_label = if t.role == "user" { "User" } else { "AI Assistant" };
+                    format!("{}: {}", role_label, t.content.trim())
+                })
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            formatted
+        }
+        _ => "Belum ada riwayat percakapan sebelumnya dalam sesi ini.".to_string(),
+    };
+
     let system_prompt = render_prompt(
         "chat/send-chat.system.md",
         &[
@@ -63,12 +108,27 @@ pub async fn cmd_send_chat(
             ("goal_mode", goal_mode),
             ("steps_context", steps_str),
             ("model_evaluation_info", model_eval_info),
+            ("chat_memory_context", chat_memory_context),
+            ("chat_history", chat_history_str),
         ],
     )?;
     let user_prompt = render_prompt(
         "chat/send-chat.user.md",
-        &[("message", message)],
+        &[("message", message.clone())],
     )?;
+
+    let current_session_id = state.session.get_current_session().ok().flatten().map(|s| s.id);
+
+    // Persist user message to SQLite chat_history
+    if let Ok(db) = state.db.lock() {
+        let _ = db.save_chat_message(
+            current_session_id.as_deref(),
+            "user",
+            &message,
+            None,
+            None,
+        );
+    }
 
     let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
 
@@ -80,6 +140,36 @@ pub async fn cmd_send_chat(
     state.session.track_usage_and_emit(&app, response.prompt_tokens, response.completion_tokens);
 
     let mut chat_result: ChatResult = extract_json(&response.content)?;
+
+    // Persist assistant response to SQLite chat_history
+    if let Ok(db) = state.db.lock() {
+        let _ = db.save_chat_message(
+            current_session_id.as_deref(),
+            "assistant",
+            &chat_result.message,
+            chat_result.step_id.as_deref(),
+            Some(&response.provider),
+        );
+    }
+
+    // AI-Driven Memory Extraction (Mem0-like) in background tokio task (non-blocking)
+    {
+        let sid_clone = current_session_id.clone();
+        let router_clone = router.clone();
+        let db_arc = state.db.clone();
+        let msg_clone = message.clone();
+        let resp_clone = response.content.clone();
+
+        tokio::spawn(async move {
+            extract_and_save_contexts_async(
+                router_clone,
+                db_arc,
+                msg_clone,
+                resp_clone,
+                sid_clone,
+            ).await;
+        });
+    }
 
     if chat_result.intent == "add_step" {
         let step_type_str = chat_result.step_type.as_deref().unwrap_or("custom");
