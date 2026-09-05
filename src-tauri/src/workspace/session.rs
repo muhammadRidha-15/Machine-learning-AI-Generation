@@ -21,14 +21,15 @@ struct SessionState {
 
 /// Deep domain kernel that owns all mutable session state.
 /// Centralizes mutex locking, poison recovery, and state invariants.
+#[derive(Clone)]
 pub struct WorkspaceSession {
-    state: Mutex<SessionState>,
+    state: std::sync::Arc<Mutex<SessionState>>,
 }
 
 impl WorkspaceSession {
     pub fn new() -> Self {
         Self {
-            state: Mutex::new(SessionState {
+            state: std::sync::Arc::new(Mutex::new(SessionState {
                 current_csv: None,
                 secondary_csvs: Vec::new(),
                 python_session_id: None,
@@ -37,7 +38,7 @@ impl WorkspaceSession {
                 target_column: None,
                 last_training_result: None,
                 token_usage: TokenUsage::default(),
-            }),
+            })),
         }
     }
 

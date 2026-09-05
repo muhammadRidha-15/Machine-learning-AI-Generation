@@ -106,7 +106,9 @@ CREATE TABLE IF NOT EXISTS procedural_memory (
     avg_improvement   REAL,
     last_used         DATETIME DEFAULT CURRENT_TIMESTAMP,
     is_user_created   INTEGER DEFAULT 0,
-    source_session_id TEXT
+    source_session_id TEXT,
+    is_library_validated INTEGER DEFAULT 0,
+    validation_reasoning TEXT
 );
 
 --
@@ -182,6 +184,8 @@ CREATE INDEX IF NOT EXISTS idx_procedural_step_type
     ON procedural_memory(step_type);
 CREATE INDEX IF NOT EXISTS idx_procedural_user_created
     ON procedural_memory(is_user_created);
+CREATE INDEX IF NOT EXISTS idx_procedural_library
+    ON procedural_memory(is_library_validated);
 
 CREATE INDEX IF NOT EXISTS idx_failure_step_error
     ON failure_memory(step_type, error_type);

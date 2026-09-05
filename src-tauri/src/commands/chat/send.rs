@@ -188,6 +188,7 @@ pub async fn cmd_send_chat(
                 technique_reason: None,
                 generated_script: None,
                 parameters: None,
+                memory_used: None,
             })
             .collect();
 

@@ -57,6 +57,9 @@ pub fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::memory::cmd_get_chat_context,
         crate::commands::memory::cmd_upsert_chat_context,
         crate::commands::memory::cmd_delete_chat_context,
+        crate::commands::memory::cmd_get_library_steps,
+        crate::commands::memory::cmd_delete_library_step,
+        crate::commands::memory::cmd_get_library_stats,
         // Token usage commands
         crate::commands::token::cmd_get_token_usage,
         crate::commands::token::cmd_reset_token_usage,

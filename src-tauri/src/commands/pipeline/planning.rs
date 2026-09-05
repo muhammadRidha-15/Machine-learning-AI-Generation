@@ -2,7 +2,8 @@
 
 use tauri::State;
 use crate::state::AppState;
-use crate::models::{PlannedStep, RawPlannedStep};
+use crate::models::{PlannedStep, RawPlannedStep, DatasetProfile};
+use crate::models::memory::ProceduralSnippet;
 use crate::ai::parser::extract_json;
 use crate::ai::prompt_engine::{render_prompt, render_step_prompt_with_memory};
 use crate::ai::memory_retriever::{format_memories_for_prompt, retrieve_relevant_memories};
@@ -21,6 +22,33 @@ struct PlotStepDef {
     reason: &'static str,
     technique: &'static str,
     technique_reason: &'static str,
+}
+
+/// Memeriksa apakah library step relevan dengan profil dataset secara rule-based (zero AI call).
+fn is_library_step_relevant(lib_step: &ProceduralSnippet, profile: &DatasetProfile) -> bool {
+    let cond = lib_step.trigger_condition.to_lowercase();
+    if cond.is_empty() || cond == "always" {
+        return true;
+    }
+
+    if cond.contains("missing_values") || cond.contains("has_missing") {
+        let has_missing = profile.missing_values.as_object().map_or(false, |m| !m.is_empty());
+        if has_missing {
+            return true;
+        }
+    }
+
+    if cond.contains("high_cardinality") {
+        if let Some(unique_map) = profile.unique_counts.as_object() {
+            let has_high_card = unique_map.values().any(|v| v.as_i64().unwrap_or(0) > 50);
+            if has_high_card {
+                return true;
+            }
+        }
+    }
+
+    // Default: izinkan jika trigger condition bersifat umum
+    true
 }
 
 const PLOT_STEPS_CLASSIFICATION: &[PlotStepDef] = &[
@@ -108,6 +136,7 @@ fn make_plot_step(def: &PlotStepDef, order: i32) -> PlannedStep {
         technique_reason: Some(def.technique_reason.to_string()),
         generated_script: None,
         parameters: None,
+        memory_used: None,
     }
 }
 
@@ -294,6 +323,7 @@ pub async fn cmd_plan_pipeline(
             technique_reason: rec_reason,
             generated_script: None,
             parameters: None,
+            memory_used: None,
         }
     }).collect();
 
@@ -318,6 +348,7 @@ pub async fn cmd_plan_pipeline(
             technique_reason: Some("Train/test split rasio 80:20 standar untuk evaluasi generasi generalisasi model.".to_string()),
             generated_script: None,
             parameters: None,
+            memory_used: None,
         });
     }
 
@@ -357,6 +388,7 @@ pub async fn cmd_plan_pipeline(
             technique_reason: Some(step_tech_reason),
             generated_script: None,
             parameters: None,
+            memory_used: None,
         });
     }
 
@@ -387,6 +419,7 @@ pub async fn cmd_plan_pipeline(
             technique_reason: Some("Evaluasi holistik dengan grafik visual dan metrik presisi.".to_string()),
             generated_script: None,
             parameters: None,
+            memory_used: None,
         });
     }
 
@@ -414,6 +447,7 @@ pub async fn cmd_plan_pipeline(
             technique_reason: Some("Menyimpan model scikit-learn, encoder, dan feature names untuk deployment atau inferensi.".to_string()),
             generated_script: None,
             parameters: None,
+            memory_used: None,
         });
     }
 
@@ -446,9 +480,52 @@ pub async fn cmd_plan_pipeline(
             technique_reason: Some("Membaca file CSV awal ke DataFrame primary `df`.".to_string()),
             generated_script: Some(load_script),
             parameters: None,
+            memory_used: None,
         });
     } else if let Some(load_step) = planned_steps.iter_mut().find(|s| s.step_type == "load_data") {
         load_step.generated_script = Some(load_script);
+    }
+
+    for (idx, step) in planned_steps.iter_mut().enumerate() {
+        step.step_order = idx as i32;
+    }
+
+    // Inject Library Steps yang relevan dari AI Step Library (rule-based, zero AI call)
+    if let Ok(db) = state.db.lock() {
+        if let Ok(lib_steps) = db.get_validated_library_steps(10) {
+            for lib_step in lib_steps {
+                let already_planned = planned_steps.iter().any(|s| s.step_type == lib_step.step_type);
+                if !already_planned && is_library_step_relevant(&lib_step, &profile) {
+                    // Sisipkan sebelum step 'training' jika ada, atau sebelum evaluasi/split
+                    let insert_pos = planned_steps
+                        .iter()
+                        .position(|s| s.step_type == "training" || s.step_type == "train_test_split")
+                        .unwrap_or_else(|| planned_steps.len().saturating_sub(1));
+
+                    let reasoning = lib_step
+                        .validation_reasoning
+                        .as_deref()
+                        .unwrap_or("Generalizable step dari AI Step Library");
+
+                    planned_steps.insert(
+                        insert_pos,
+                        PlannedStep {
+                            id: Uuid::new_v4().to_string(),
+                            step_type: lib_step.step_type,
+                            step_name: lib_step.step_name.unwrap_or_else(|| "Library Custom Step".to_string()),
+                            step_order: (insert_pos + 1) as i32,
+                            reason: format!("[DARI LIBRARY AI] {}", reasoning),
+                            user_decision: None,
+                            recommended_technique: Some("AI Step Library Snippet".to_string()),
+                            technique_reason: Some(reasoning.to_string()),
+                            generated_script: Some(lib_step.python_script),
+                            parameters: None,
+                            memory_used: Some("library".to_string()),
+                        },
+                    );
+                }
+            }
+        }
     }
 
     for (idx, step) in planned_steps.iter_mut().enumerate() {

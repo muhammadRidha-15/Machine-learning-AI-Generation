@@ -31,6 +31,7 @@ pub struct PlannedStep {
     pub technique_reason: Option<String>,
     pub generated_script: Option<String>,
     pub parameters: Option<Vec<StepParameter>>,
+    pub memory_used: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

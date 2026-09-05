@@ -29,6 +29,8 @@ impl Database {
         let _ = conn.execute("ALTER TABLE procedural_memory ADD COLUMN avg_improvement REAL", []);
         let _ = conn.execute("ALTER TABLE procedural_memory ADD COLUMN is_user_created INTEGER DEFAULT 0", []);
         let _ = conn.execute("ALTER TABLE procedural_memory ADD COLUMN source_session_id TEXT", []);
+        let _ = conn.execute("ALTER TABLE procedural_memory ADD COLUMN is_library_validated INTEGER DEFAULT 0", []);
+        let _ = conn.execute("ALTER TABLE procedural_memory ADD COLUMN validation_reasoning TEXT", []);
 
         // Phase 5: failure_memory — add occurrence_count to existing table
         let _ = conn.execute("ALTER TABLE failure_memory ADD COLUMN occurrence_count INTEGER DEFAULT 1", []);

@@ -281,6 +281,7 @@ mod tests {
             technique_reason: None,
             generated_script: None,
             parameters: None,
+            memory_used: None,
         }
     }
 

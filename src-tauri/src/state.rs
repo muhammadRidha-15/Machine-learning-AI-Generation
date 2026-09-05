@@ -6,6 +6,7 @@ use crate::sidecar::client::PythonSidecarClient;
 use crate::ai::router::Router9;
 use crate::workspace::WorkspaceSession;
 
+#[derive(Clone)]
 pub struct AppState {
     pub db: Arc<Mutex<Database>>,
     pub python_client: Arc<PythonSidecarClient>,

@@ -133,6 +133,8 @@ pub async fn cmd_finalize_session(
                     score_improvement: final_accuracy.unwrap_or(0.01),
                     session_id: session.id.clone(),
                     is_user_created,
+                    is_library_validated: false,
+                    validation_reasoning: None,
                 };
                 let _ = crate::ai::self_learning::save_user_step_on_improvement(&db, &input);
             }

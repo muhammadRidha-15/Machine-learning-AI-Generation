@@ -177,10 +177,24 @@ export type AIProvider = 'antigravity' | 'gemini' | '9router'
 export interface MemoryStats {
   procedural_count: number
   user_created_steps_count: number
+  library_validated_count: number
   episodic_count: number
   failure_count: number
   pending_patches_count: number
   chat_context_count: number
+}
+
+export interface LibraryStep {
+  id: number
+  step_type: string
+  step_name?: string | null
+  trigger_condition: string
+  python_script: string
+  success_count: number
+  avg_improvement?: number | null
+  is_user_created: boolean
+  is_library_validated: boolean
+  validation_reasoning?: string | null
 }
 
 export interface PromptPatch {

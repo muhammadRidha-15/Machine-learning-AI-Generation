@@ -129,15 +129,19 @@ impl Database {
         if let Some((id, count)) = existing {
             self.conn.execute(
                 "UPDATE procedural_memory
-                 SET success_count   = ?1,
-                     avg_improvement = COALESCE(?2, avg_improvement),
-                     last_used       = CURRENT_TIMESTAMP,
-                     is_user_created = ?3
-                 WHERE id = ?4",
+                 SET success_count        = ?1,
+                     avg_improvement      = COALESCE(?2, avg_improvement),
+                     last_used            = CURRENT_TIMESTAMP,
+                     is_user_created      = ?3,
+                     is_library_validated = ?4,
+                     validation_reasoning = COALESCE(?5, validation_reasoning)
+                 WHERE id = ?6",
                 params![
                     count + 1,
                     input.score_improvement,
                     input.is_user_created as i64,
+                    input.is_library_validated as i64,
+                    input.validation_reasoning,
                     id
                 ],
             )?;
@@ -147,12 +151,13 @@ impl Database {
                 "INSERT INTO procedural_memory
                  (step_type, step_name, trigger_condition, dataset_pattern,
                   python_script, success_count, avg_improvement, last_used,
-                  is_user_created, source_session_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, CURRENT_TIMESTAMP, ?7, ?8)",
+                  is_user_created, source_session_id, is_library_validated, validation_reasoning)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, CURRENT_TIMESTAMP, ?7, ?8, ?9, ?10)",
                 params![
                     input.step_type, input.step_name, input.trigger_condition,
                     input.dataset_pattern, input.python_script, input.score_improvement,
-                    input.is_user_created as i64, input.session_id
+                    input.is_user_created as i64, input.session_id,
+                    input.is_library_validated as i64, input.validation_reasoning
                 ],
             )?;
             Ok(self.conn.last_insert_rowid())
@@ -168,7 +173,8 @@ impl Database {
     ) -> Result<Vec<ProceduralSnippet>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, step_type, step_name, trigger_condition, python_script,
-                    success_count, avg_improvement, is_user_created
+                    success_count, avg_improvement, is_user_created,
+                    is_library_validated, validation_reasoning
              FROM procedural_memory
              WHERE step_type = ?1
              ORDER BY is_user_created DESC, success_count DESC
@@ -184,6 +190,8 @@ impl Database {
                 success_count: row.get(5)?,
                 avg_improvement: row.get(6)?,
                 is_user_created: row.get::<_, i64>(7)? == 1,
+                is_library_validated: row.get::<_, i64>(8)? == 1,
+                validation_reasoning: row.get(9)?,
             })
         })?;
         rows.collect()
@@ -192,7 +200,8 @@ impl Database {
     pub fn get_user_created_procedural_snippets(&self, limit: usize) -> Result<Vec<ProceduralSnippet>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, step_type, step_name, trigger_condition, python_script,
-                    success_count, avg_improvement, is_user_created
+                    success_count, avg_improvement, is_user_created,
+                    is_library_validated, validation_reasoning
              FROM procedural_memory
              WHERE is_user_created = 1
              ORDER BY success_count DESC, id DESC
@@ -208,9 +217,86 @@ impl Database {
                 success_count: row.get(5)?,
                 avg_improvement: row.get(6)?,
                 is_user_created: row.get::<_, i64>(7)? == 1,
+                is_library_validated: row.get::<_, i64>(8)? == 1,
+                validation_reasoning: row.get(9)?,
             })
         })?;
         rows.collect()
+    }
+
+    /// Memandai procedural step sebagai step library yang valid dan generalizable.
+    pub fn mark_as_library_validated(&self, id: i64, reasoning: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE procedural_memory
+             SET is_library_validated = 1,
+                 validation_reasoning = ?1
+             WHERE id = ?2",
+            params![reasoning, id],
+        )?;
+        Ok(())
+    }
+
+    /// Mengambil semua step library yang sudah tervalidasi (`is_library_validated = 1`).
+    pub fn get_validated_library_steps(&self, limit: usize) -> Result<Vec<ProceduralSnippet>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, step_type, step_name, trigger_condition, python_script,
+                    success_count, avg_improvement, is_user_created,
+                    is_library_validated, validation_reasoning
+             FROM procedural_memory
+             WHERE is_library_validated = 1
+             ORDER BY success_count DESC, id DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit as i64], |row| {
+            Ok(ProceduralSnippet {
+                id: row.get(0)?,
+                step_type: row.get(1)?,
+                step_name: row.get(2)?,
+                trigger_condition: row.get::<_, Option<String>>(3)?.unwrap_or_default(),
+                python_script: row.get(4)?,
+                success_count: row.get(5)?,
+                avg_improvement: row.get(6)?,
+                is_user_created: row.get::<_, i64>(7)? == 1,
+                is_library_validated: row.get::<_, i64>(8)? == 1,
+                validation_reasoning: row.get(9)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    /// Menambah jumlah penggunaan (success_count) dan memperbarui last_used ketika step dari library dipakai.
+    pub fn increment_library_step_usage(&self, step_type: &str, python_script: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE procedural_memory
+             SET success_count = success_count + 1,
+                 last_used = CURRENT_TIMESTAMP
+             WHERE step_type = ?1 AND python_script = ?2",
+            params![step_type, python_script],
+        )?;
+        Ok(())
+    }
+
+    /// Mengambil seluruh step library untuk dashboard UI.
+    pub fn get_all_library_steps(&self, limit: usize) -> Result<Vec<ProceduralSnippet>> {
+        self.get_validated_library_steps(limit)
+    }
+
+    /// Memeriksa apakah script tertentu sudah ada dan tervalidasi di library.
+    pub fn check_script_already_in_library(&self, python_script: &str) -> Result<bool> {
+        let count: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM procedural_memory
+             WHERE python_script = ?1 AND is_library_validated = 1",
+            params![python_script],
+            |r| r.get(0),
+        )?;
+        Ok(count > 0)
+    }
+
+    pub(crate) fn count_library_validated_steps(&self) -> Result<i64> {
+        self.conn.query_row(
+            "SELECT COUNT(*) FROM procedural_memory WHERE is_library_validated = 1",
+            [], |r| r.get(0),
+        )
     }
 
     pub(crate) fn count_procedural(&self) -> Result<i64> {
@@ -526,6 +612,7 @@ impl Database {
         Ok(MemoryStats {
             procedural_count: self.count_procedural()?,
             user_created_steps_count: self.count_user_created_steps()?,
+            library_validated_count: self.count_library_validated_steps()?,
             episodic_count: self.conn.query_row(
                 "SELECT COUNT(*) FROM episodic_memory", [], |r| r.get(0),
             )?,
@@ -632,6 +719,8 @@ mod tests {
             score_improvement: 0.03,
             session_id: "sess-002".into(),
             is_user_created: true,
+            is_library_validated: false,
+            validation_reasoning: None,
         };
         db.upsert_procedural_memory(&input).unwrap();
 
@@ -654,6 +743,8 @@ mod tests {
             score_improvement: 0.01,
             session_id: "s1".into(),
             is_user_created: false,
+            is_library_validated: false,
+            validation_reasoning: None,
         };
         db.upsert_procedural_memory(&ai_step).unwrap();
 
@@ -666,6 +757,8 @@ mod tests {
             score_improvement: 0.05,
             session_id: "s2".into(),
             is_user_created: true,
+            is_library_validated: false,
+            validation_reasoning: None,
         };
         db.upsert_procedural_memory(&user_step).unwrap();
 
@@ -828,6 +921,8 @@ mod tests {
             score_improvement: 0.02,
             session_id: "s1".into(),
             is_user_created: false,
+            is_library_validated: false,
+            validation_reasoning: None,
         }).unwrap();
 
         db.upsert_chat_context(&UpsertChatContextInput {
@@ -842,6 +937,39 @@ mod tests {
         assert_eq!(stats.chat_context_count, 1);
         assert_eq!(stats.episodic_count, 0);
         assert_eq!(stats.failure_count, 0);
+    }
+
+    #[test]
+    fn library_validated_queries_work() {
+        let db = open_test_db();
+        let input = SaveCustomStepInput {
+            step_type: "custom".into(),
+            step_name: "custom_clean".into(),
+            python_script: "df = df.dropna()".into(),
+            trigger_condition: "always".into(),
+            dataset_pattern: None,
+            score_improvement: 0.05,
+            session_id: "s1".into(),
+            is_user_created: true,
+            is_library_validated: false,
+            validation_reasoning: None,
+        };
+        let id = db.upsert_procedural_memory(&input).unwrap();
+        assert!(!db.check_script_already_in_library("df = df.dropna()").unwrap());
+
+        db.mark_as_library_validated(id, "Generalizable cleaning step").unwrap();
+        assert!(db.check_script_already_in_library("df = df.dropna()").unwrap());
+
+        let validated = db.get_validated_library_steps(10).unwrap();
+        assert_eq!(validated.len(), 1);
+        assert_eq!(validated[0].validation_reasoning.as_deref(), Some("Generalizable cleaning step"));
+
+        db.increment_library_step_usage("custom", "df = df.dropna()").unwrap();
+        let validated_after = db.get_validated_library_steps(10).unwrap();
+        assert_eq!(validated_after[0].success_count, 2);
+
+        let stats = db.get_memory_stats().unwrap();
+        assert_eq!(stats.library_validated_count, 1);
     }
 
     #[test]
@@ -864,6 +992,8 @@ mod tests {
             score_improvement: 0.0,
             session_id: "s".into(),
             is_user_created: false,
+            is_library_validated: false,
+            validation_reasoning: None,
         }).unwrap();
 
         db.clear_memory("chat_context").unwrap();

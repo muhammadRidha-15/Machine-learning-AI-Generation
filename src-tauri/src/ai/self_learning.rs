@@ -21,6 +21,14 @@ use crate::models::{
 };
 use crate::state::AppState;
 
+/// Hasil validasi generalisasi step library.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LibraryStepValidationResult {
+    pub is_generalizable: bool,
+    pub reasoning: String,
+    pub suggested_trigger_condition: Option<String>,
+}
+
 /// Hasil diagnosis AI atas kegagalan kode Python.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FailureDiagnosis {
@@ -142,6 +150,109 @@ pub fn save_user_step_on_improvement(
     Ok(Some(id))
 }
 
+/// Memvalidasi semua custom step di sesi pasca eksekusi evaluation yang sukses.
+///
+/// **Alur:**
+/// 1. Query semua step approved berjenis `custom` atau `custom_transformation` pada sesi.
+/// 2. Cek apakah script sudah tervalidasi di library (`check_script_already_in_library`). Jika ya, skip (0 token).
+/// 3. Jika belum, panggil AI Router dengan prompt `validate-step-library.system.md`.
+/// 4. Catat token usage via `state.session.track_usage_and_emit`.
+/// 5. Jika `is_generalizable == true`, tandai step di `procedural_memory` via `mark_as_library_validated`.
+pub async fn validate_custom_steps_after_evaluation(
+    app: &AppHandle,
+    state: &AppState,
+    session_id: &str,
+) -> Result<(), String> {
+    let custom_steps = {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let steps = db
+            .get_session_steps(session_id)
+            .map_err(|e| format!("Gagal mengambil step sesi: {}", e))?;
+
+        steps
+            .into_iter()
+            .filter(|s| {
+                s.user_decision.as_deref() == Some("approved")
+                    && (s.step_type == "custom" || s.step_type == "custom_transformation")
+                    && s.generated_script.as_ref().map_or(false, |script| !script.trim().is_empty())
+            })
+            .collect::<Vec<_>>()
+    };
+
+    if custom_steps.is_empty() {
+        return Ok(());
+    }
+
+    let system_prompt = match render_prompt("validate-step-library.system.md", &[]) {
+        Ok(prompt) => prompt,
+        Err(e) => return Err(format!("Gagal render prompt validate-step-library: {}", e)),
+    };
+
+    for step in custom_steps {
+        let script = step.generated_script.as_ref().unwrap();
+
+        // 0-token check: Skip jika script sudah ada & tervalidasi di library
+        let already_in_lib = {
+            let db = state.db.lock().map_err(|e| e.to_string())?;
+            db.check_script_already_in_library(script).unwrap_or(false)
+        };
+
+        if already_in_lib {
+            continue;
+        }
+
+        let user_prompt = format!(
+            "Step Name: {}\nStep Type: {}\nPython Script:\n```python\n{}\n```",
+            step.step_name, step.step_type, script
+        );
+
+        let ai_response = {
+            let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
+            match router
+                .route(TaskType::DataAnalysis, &user_prompt, &system_prompt)
+                .await
+            {
+                Ok(res) => res,
+                Err(_) => continue,
+            }
+        };
+
+        state.session.track_usage_and_emit(
+            app,
+            ai_response.prompt_tokens,
+            ai_response.completion_tokens,
+        );
+
+        let json_res = extract_json::<LibraryStepValidationResult>(&ai_response.content);
+        if let Ok(validation) = json_res {
+            if validation.is_generalizable {
+                // Upsert step ke procedural_memory & tandai validated
+                let input = SaveCustomStepInput {
+                    step_type: step.step_type.clone(),
+                    step_name: step.step_name.clone(),
+                    python_script: script.clone(),
+                    trigger_condition: validation
+                        .suggested_trigger_condition
+                        .unwrap_or_else(|| step.reason.clone()),
+                    dataset_pattern: None,
+                    score_improvement: 0.01,
+                    session_id: session_id.to_string(),
+                    is_user_created: true,
+                    is_library_validated: true,
+                    validation_reasoning: Some(validation.reasoning.clone()),
+                };
+                if let Ok(db) = state.db.lock() {
+                    if let Ok(id) = db.upsert_procedural_memory(&input) {
+                        let _ = db.mark_as_library_validated(id, &validation.reasoning);
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
 // ─── Unit Tests ───────────────────────────────────────────────────────────────
 
 #[cfg(test)]
@@ -168,6 +279,8 @@ mod tests {
             score_improvement: -0.05,
             session_id: "s1".into(),
             is_user_created: false,
+            is_library_validated: false,
+            validation_reasoning: None,
         };
         let res1 = save_user_step_on_improvement(&db, &input_negative).unwrap();
         assert!(res1.is_none(), "Step dengan skor turun tidak boleh disimpan");
@@ -181,6 +294,8 @@ mod tests {
             score_improvement: 0.04,
             session_id: "s1".into(),
             is_user_created: true,
+            is_library_validated: false,
+            validation_reasoning: None,
         };
         let res2 = save_user_step_on_improvement(&db, &input_user_custom).unwrap();
         assert!(res2.is_some(), "Custom step user dengan skor naik harus disimpan");
@@ -223,5 +338,20 @@ mod tests {
         let pending = db.get_pending_prompt_patches().unwrap();
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0].proposed_snippet, "RULE: Gunakan TargetEncoding jika unique_counts > 50");
+    }
+
+    #[test]
+    fn test_library_step_validation_result_deserialization() {
+        let json_str = r#"{
+            "is_generalizable": true,
+            "reasoning": "Kode bersifat generik tanpa hardcode kolom",
+            "suggested_trigger_condition": "always"
+        }"#;
+        let res: Result<LibraryStepValidationResult, _> = serde_json::from_str(json_str);
+        assert!(res.is_ok());
+        let val = res.unwrap();
+        assert!(val.is_generalizable);
+        assert_eq!(val.reasoning, "Kode bersifat generik tanpa hardcode kolom");
+        assert_eq!(val.suggested_trigger_condition.as_deref(), Some("always"));
     }
 }

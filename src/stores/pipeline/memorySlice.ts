@@ -1,6 +1,6 @@
 import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
-import type { MemoryStats, PromptPatch, ChatContextSnippet } from '../../types'
+import type { MemoryStats, PromptPatch, ChatContextSnippet, LibraryStep } from '../../types'
 import type { MemorySlice, PipelineStore } from './types'
 
 export const createMemorySlice: StateCreator<
@@ -10,6 +10,7 @@ export const createMemorySlice: StateCreator<
   MemorySlice
 > = (set, get) => ({
   memoryStats: null,
+  librarySteps: [],
   pendingPatches: [],
   activeChatContexts: [],
   isPatchModalOpen: false,
@@ -20,6 +21,27 @@ export const createMemorySlice: StateCreator<
       set({ memoryStats: stats })
     } catch (e) {
       console.error('Failed to load memory stats:', e)
+    }
+  },
+
+  fetchLibrarySteps: async () => {
+    try {
+      const steps = await tauriInvoke<LibraryStep[]>('cmd_get_library_steps', { limit: 50 })
+      set({ librarySteps: steps })
+    } catch (e) {
+      console.error('Failed to fetch library steps:', e)
+    }
+  },
+
+  deleteLibraryStep: async (id: number) => {
+    try {
+      await tauriInvoke('cmd_delete_library_step', { id })
+      set((state) => ({
+        librarySteps: state.librarySteps.filter((s) => s.id !== id),
+      }))
+      await get().loadMemoryStats()
+    } catch (e) {
+      console.error('Failed to delete library step:', e)
     }
   },
 
@@ -62,11 +84,13 @@ export const createMemorySlice: StateCreator<
           memoryStats: {
             procedural_count: 0,
             user_created_steps_count: 0,
+            library_validated_count: 0,
             episodic_count: 0,
             failure_count: 0,
             pending_patches_count: 0,
             chat_context_count: 0,
           },
+          librarySteps: [],
           pendingPatches: [],
           activeChatContexts: [],
         })

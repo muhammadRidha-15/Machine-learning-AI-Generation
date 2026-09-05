@@ -17,6 +17,14 @@ pub async fn cmd_approve_step(
     if let Ok(Some(session)) = state.session.get_current_session() {
         if let Ok(steps) = db.get_session_steps(&session.id) {
             if let Some(step) = steps.into_iter().find(|s| s.id == step_id) {
+                // Guard: Jika step berasal dari library AI, increment usage & skip re-validasi
+                if step.memory_used.as_deref() == Some("library") {
+                    if let Some(ref script) = step.generated_script {
+                        let _ = db.increment_library_step_usage(&step.step_type, script);
+                    }
+                    return Ok(());
+                }
+
                 let excluded = matches!(
                     step.step_type.as_str(),
                     "load_data" | "training" | "evaluation" | "download_model"
@@ -37,6 +45,8 @@ pub async fn cmd_approve_step(
                                 score_improvement: 0.01,
                                 session_id: session.id,
                                 is_user_created,
+                                is_library_validated: false,
+                                validation_reasoning: None,
                             };
 
                             let _ = db.upsert_procedural_memory(&input);

@@ -16,9 +16,10 @@
 //! sehingga tidak memerlukan pelacakan token tambahan.
 
 use tauri::State;
-use crate::models::{
-    ChatContextSnippet, DatasetProfile, EpisodicMemoryRecord, MemoryStats, PromptPatch,
-    RelevantMemories, SaveCustomStepInput, UpsertChatContextInput,
+use crate::models::DatasetProfile;
+use crate::models::memory::{
+    ChatContextSnippet, EpisodicMemoryRecord, MemoryStats, ProceduralSnippet,
+    PromptPatch, RelevantMemories, SaveCustomStepInput, UpsertChatContextInput,
 };
 use crate::state::AppState;
 
@@ -140,6 +141,8 @@ pub async fn cmd_save_custom_step_to_memory(
         score_improvement,
         session_id,
         is_user_created: true,
+        is_library_validated: false,
+        validation_reasoning: None,
     };
 
     let db = state.db.lock().map_err(|e| e.to_string())?;
@@ -188,4 +191,37 @@ pub async fn cmd_delete_chat_context(
     let db = state.db.lock().map_err(|e| e.to_string())?;
     db.delete_chat_context_by_key(&context_key)
         .map_err(|e| e.to_string())
+}
+
+/// 11. Mengambil semua step library yang sudah tervalidasi (`is_library_validated = 1`).
+#[tauri::command]
+pub async fn cmd_get_library_steps(
+    limit: Option<usize>,
+    state: State<'_, AppState>,
+) -> Result<Vec<ProceduralSnippet>, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db.get_validated_library_steps(limit.unwrap_or(50))
+        .map_err(|e| e.to_string())
+}
+
+/// 12. Menghapus satu step dari library berdasarkan ID.
+#[tauri::command]
+pub async fn cmd_delete_library_step(
+    id: i64,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db.conn
+        .execute("DELETE FROM procedural_memory WHERE id = ?1", [id])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// 13. Mengambil statistik memori lengkap termasuk `library_validated_count`.
+#[tauri::command]
+pub async fn cmd_get_library_stats(
+    state: State<'_, AppState>,
+) -> Result<MemoryStats, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db.get_memory_stats().map_err(|e| e.to_string())
 }

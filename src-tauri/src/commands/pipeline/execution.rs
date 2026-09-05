@@ -412,6 +412,8 @@ pub async fn cmd_run_step(
                         score_improvement: 0.01,
                         session_id: current_session.id,
                         is_user_created,
+                        is_library_validated: false,
+                        validation_reasoning: None,
                     };
                     let _ = db.upsert_procedural_memory(&input);
                 }
@@ -427,6 +429,23 @@ pub async fn cmd_run_step(
     };
 
     state.session.update_after_step(new_profile.clone(), output_csv_path.clone())?;
+
+    // Fire-and-forget: Jika step evaluation sukses, jalankan validasi custom step ke AI Step Library
+    if success && step_type == "evaluation" {
+        if let Ok(Some(current_session)) = state.session.get_current_session() {
+            let app_handle = app.clone();
+            let state_handle = state.inner().clone();
+            let sess_id = current_session.id;
+
+            tauri::async_runtime::spawn(async move {
+                let _ = crate::ai::self_learning::validate_custom_steps_after_evaluation(
+                    &app_handle,
+                    &state_handle,
+                    &sess_id,
+                ).await;
+            });
+        }
+    }
 
     let metrics = exec_raw.get("metrics").cloned();
     let plots = exec_raw.get("plots").cloned();

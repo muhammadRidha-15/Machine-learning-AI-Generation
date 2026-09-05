@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 pub struct MemoryStats {
     pub procedural_count: i64,
     pub user_created_steps_count: i64,
+    pub library_validated_count: i64,
     pub episodic_count: i64,
     pub failure_count: i64,
     pub pending_patches_count: i64,
@@ -86,6 +87,10 @@ pub struct ProceduralSnippet {
     pub avg_improvement: Option<f64>,
     /// True jika step ini dibuat atau dimodifikasi langsung oleh user.
     pub is_user_created: bool,
+    /// True jika step ini divalidasi oleh AI untuk bisa dipakai di dataset lain.
+    pub is_library_validated: bool,
+    /// Alasan AI mengapa step ini generalizable atau tidak.
+    pub validation_reasoning: Option<String>,
 }
 
 /// Input untuk menyimpan custom step user ke procedural memory.
@@ -99,6 +104,8 @@ pub struct SaveCustomStepInput {
     pub score_improvement: f64,
     pub session_id: String,
     pub is_user_created: bool,
+    pub is_library_validated: bool,
+    pub validation_reasoning: Option<String>,
 }
 
 // ─── Failure Memory ───────────────────────────────────────────────────────────

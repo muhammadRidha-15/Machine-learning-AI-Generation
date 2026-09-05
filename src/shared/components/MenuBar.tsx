@@ -3,10 +3,12 @@ import { IoMdSettings } from 'react-icons/io'
 import { LuRotateCcw, LuPanelLeft, LuPanelRight, LuMaximize2, LuCheck, LuFilePlus } from 'react-icons/lu'
 import { BiSolidZap } from 'react-icons/bi'
 import { LibraryDropdown } from '../../features/library-manager'
+import { AiMemoryDropdown } from '../../features/ai-memory'
 
 interface MenuBarProps {
   onOpenSettings: () => void
   onOpenLibraryManager?: () => void
+  onOpenAiMemory?: () => void
   onNewFile?: () => void
   onResetWorkspace?: () => void
   onToggleLeftPanel?: () => void
@@ -255,6 +257,7 @@ export function MenuBar({
 
       {/* ── LIBRARY MENU ── */}
       <LibraryDropdown onOpenManagerModal={onOpenLibraryManager} />
+      <AiMemoryDropdown />
     </div>
   )
 }

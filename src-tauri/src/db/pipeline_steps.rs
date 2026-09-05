@@ -8,9 +8,9 @@ impl Database {
     pub fn create_pipeline_steps(&self, session_id: &str, steps: &[PlannedStep]) -> Result<()> {
         for step in steps {
             self.conn.execute(
-                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, generated_script, status)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending')",
-                params![step.id, session_id, step.step_order, step.step_type, step.step_name, step.generated_script],
+                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, generated_script, status, memory_used)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7)",
+                params![step.id, session_id, step.step_order, step.step_type, step.step_name, step.generated_script, step.memory_used],
             )?;
         }
         Ok(())
@@ -113,7 +113,7 @@ impl Database {
 
     pub fn get_session_steps(&self, session_id: &str) -> Result<Vec<PlannedStep>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, step_type, step_name, step_order, generated_script, user_decision, status
+            "SELECT id, step_type, step_name, step_order, generated_script, user_decision, status, memory_used
              FROM pipeline_steps
              WHERE session_id = ?1
              ORDER BY step_order ASC",
@@ -136,6 +136,7 @@ impl Database {
                 technique_reason: None,
                 generated_script: script,
                 parameters: params,
+                memory_used: row.get(7)?,
             })
         })?;
 

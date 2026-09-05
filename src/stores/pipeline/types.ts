@@ -10,6 +10,7 @@ import type {
   MemoryStats,
   PromptPatch,
   ChatContextSnippet,
+  LibraryStep,
   AppView,
   GoalMode,
   ChatProposal,
@@ -125,10 +126,13 @@ export interface ProviderSlice {
 
 export interface MemorySlice {
   memoryStats: MemoryStats | null
+  librarySteps: LibraryStep[]
   pendingPatches: PromptPatch[]
   activeChatContexts: ChatContextSnippet[]
   isPatchModalOpen: boolean
   loadMemoryStats: () => Promise<void>
+  fetchLibrarySteps: () => Promise<void>
+  deleteLibraryStep: (id: number) => Promise<void>
   fetchPendingPatches: () => Promise<void>
   reviewPromptPatch: (patchId: number, approved: boolean) => Promise<void>
   fetchChatContexts: (keywords?: string[]) => Promise<void>

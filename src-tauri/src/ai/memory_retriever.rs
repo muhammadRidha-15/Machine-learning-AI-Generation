@@ -224,6 +224,8 @@ mod tests {
                 success_count: 3,
                 avg_improvement: Some(0.05),
                 is_user_created: true,
+                is_library_validated: false,
+                validation_reasoning: None,
             }],
             chat_contexts: vec![ChatContextSnippet {
                 id: 1,
