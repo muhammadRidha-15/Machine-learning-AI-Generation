@@ -265,7 +265,7 @@ export const ALGORITHMS: Record<AlgorithmType, AlgorithmMetadata> = {
     sklearnClass: 'statsmodels.tsa.statespace.sarimax.SARIMAX',
     requiresScaling: false,
     handlesCategoricalNatively: false,
-    availability: 'stable',
+    availability: 'experimental',
   },
   prophet: {
     id: 'prophet',
@@ -276,7 +276,7 @@ export const ALGORITHMS: Record<AlgorithmType, AlgorithmMetadata> = {
     sklearnClass: 'prophet.Prophet',
     requiresScaling: false,
     handlesCategoricalNatively: true,
-    availability: 'stable',
+    availability: 'experimental',
   },
 
   // ─── Anomaly Detection ───────────────────────────────────────────────────────

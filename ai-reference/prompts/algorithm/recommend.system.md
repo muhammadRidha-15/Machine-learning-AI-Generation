@@ -46,10 +46,6 @@ Clustering / Unsupervised:
 - "DBSCAN" (Density-based clustering for arbitrary shapes and noise detection)
 - "Gaussian Mixture Models (GMM)" (Probabilistic soft clustering via Gaussian mixtures)
 
-Time Series:
-- "ARIMA / SARIMAX" (Statistical time series for trends, autoregression, and seasonality)
-- "Prophet (Meta)" (Flexible time series modeling for daily/weekly seasonal patterns)
-
 Anomaly Detection:
 - "Isolation Forest" (Unsupervised anomaly/outlier detection via random isolation)
 
@@ -60,7 +56,7 @@ SELECTION CRITERIA:
 - Classification: Prefer tree ensembles (Random Forest / XGBoost) for mixed tabular datasets; KNN / SVM / MLP for clean numeric features; Naive Bayes for text / sparse categorical data.
 - Regression: Prefer Random Forest / XGBoost Regressor for non-linear relationships; Linear Regression for simple linear baselines; SVR / MLP Regressor for complex continuous functions.
 - Clustering: Prefer K-Means for spherical clusters; DBSCAN for density-based arbitrary shapes & noise filtering; GMM for probabilistic soft assignments.
-- Time Series & Anomaly: Prefer ARIMA/Prophet when index is temporal; Isolation Forest for anomaly detection.
+- Anomaly: Prefer Isolation Forest for anomaly detection.
 
 DECISION RULES:
 - `confidence`: Use "Tinggi" if dataset profile fits algorithm assumptions exceptionally well; "Sedang" if moderate preprocessing is required; "Rendah" if data has severe constraints.

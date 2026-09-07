@@ -49,7 +49,7 @@ pub async fn cmd_get_dataset_algorithms(
                 is_recommended: false,
             });
             candidates.push(DatasetAlgorithmCandidate {
-                name: "Linear Regression (Ridge/Lasso)".into(),
+                name: "Linear Regression".into(),
                 confidence: if num_categoricals == 0 { 82 } else { 70 },
                 explanation: "Model linier baseline cepat dan ringan untuk pola hubungan garis lurus.".into(),
                 is_recommended: false,
@@ -97,7 +97,7 @@ pub async fn cmd_get_dataset_algorithms(
         }
         _ => {
             candidates.push(DatasetAlgorithmCandidate {
-                name: "Random Forest (Classification)".into(),
+                name: "Random Forest".into(),
                 confidence: if num_rows > 50 { 94 } else { 82 },
                 explanation: format!(
                     "Sangat seimbang untuk klasifikasi data tabular ({} baris, {} fitur kategori). Performa stabil tanpa butuh scaling berlebih.",
@@ -106,7 +106,7 @@ pub async fn cmd_get_dataset_algorithms(
                 is_recommended: true,
             });
             candidates.push(DatasetAlgorithmCandidate {
-                name: "XGBoost Classifier".into(),
+                name: "XGBoost / LightGBM".into(),
                 confidence: if num_rows > 100 { 89 } else { 78 },
                 explanation: format!(
                     "Performa sangat tinggi untuk data kelas terstruktur dengan {} fitur.",
@@ -115,7 +115,7 @@ pub async fn cmd_get_dataset_algorithms(
                 is_recommended: false,
             });
             candidates.push(DatasetAlgorithmCandidate {
-                name: "Decision Tree Classifier".into(),
+                name: "Decision Tree".into(),
                 confidence: 78,
                 explanation: "Pohon keputusan mudah dipahami dan visual untuk memahami aturan klasifikasi.".into(),
                 is_recommended: false,
@@ -157,13 +157,14 @@ pub async fn cmd_recommend_algorithm(
     state: State<'_, AppState>,
 ) -> Result<RecommendedAlgorithm, String> {
     let profile = state.session.require_dataset_profile()?;
+    let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
 
     let system_prompt = render_step_prompt("algorithm/recommend.system.md", "engineering", &[])?;
     let user_prompt = render_prompt(
         "algorithm/recommend.user.md",
         &[
             ("objective", objective),
-            ("profile_debug", format!("{:?}", profile)),
+            ("profile_debug", profile_json),
         ],
     )?;
 
@@ -184,13 +185,14 @@ pub async fn cmd_validate_algorithm(
     state: State<'_, AppState>,
 ) -> Result<String, String> {
     let profile = state.session.require_dataset_profile()?;
+    let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
 
     let system_prompt = render_step_prompt("algorithm/validate.system.md", "engineering", &[])?;
     let user_prompt = render_prompt(
         "algorithm/validate.user.md",
         &[
             ("algorithm", algorithm),
-            ("profile_debug", format!("{:?}", profile)),
+            ("profile_debug", profile_json),
         ],
     )?;
 

@@ -172,7 +172,9 @@ pub async fn validate_custom_steps_after_evaluation(
         steps
             .into_iter()
             .filter(|s| {
-                s.user_decision.as_deref() == Some("approved")
+                let valid_decision = s.user_decision.as_deref() == Some("approved")
+                    || s.user_decision.is_none();
+                valid_decision
                     && (s.step_type == "custom" || s.step_type == "custom_transformation")
                     && s.generated_script.as_ref().map_or(false, |script| !script.trim().is_empty())
             })

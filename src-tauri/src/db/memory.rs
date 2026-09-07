@@ -12,13 +12,13 @@
 //   6. Stats            — agregasi untuk dashboard Settings
 //   7. Unit Tests
 
-use rusqlite::{params, Result};
 use crate::db::connection::Database;
 use crate::models::memory::{
-    ChatContextSnippet, CreatePromptPatchInput, EpisodicMemoryRecord, FailureWarning,
-    MemoryStats, ProceduralSnippet, PromptPatch, SaveCustomStepInput, SaveFailureInput,
-    SimilarExperiment, UpsertChatContextInput,
+    ChatContextSnippet, CreatePromptPatchInput, EpisodicMemoryRecord, FailureWarning, MemoryStats,
+    ProceduralSnippet, PromptPatch, SaveCustomStepInput, SaveFailureInput, SimilarExperiment,
+    UpsertChatContextInput,
 };
+use rusqlite::{params, Result};
 
 // ─── 1. Episodic Memory ──────────────────────────────────────────────────────
 
@@ -43,8 +43,15 @@ impl Database {
               algorithm, steps_taken, final_accuracy, final_score_metric)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
-                session_id, dataset_name, dataset_hash, dataset_profile, problem_type,
-                algorithm, steps_taken_json, final_accuracy, final_score_metric
+                session_id,
+                dataset_name,
+                dataset_hash,
+                dataset_profile,
+                problem_type,
+                algorithm,
+                steps_taken_json,
+                final_accuracy,
+                final_score_metric
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
@@ -115,16 +122,16 @@ impl Database {
     /// Menyimpan script Python yang terbukti berhasil.
     /// Jika kombinasi step_type + python_script sudah ada, lakukan update increment success_count.
     /// Jika script berbeda (walau nama sama), buat baris rekaman baru (INSERT) agar history tidak tertimpa.
-    pub fn upsert_procedural_memory(
-        &self,
-        input: &SaveCustomStepInput,
-    ) -> Result<i64> {
-        let existing: Option<(i64, i32)> = self.conn.query_row(
-            "SELECT id, success_count FROM procedural_memory
+    pub fn upsert_procedural_memory(&self, input: &SaveCustomStepInput) -> Result<i64> {
+        let existing: Option<(i64, i32)> = self
+            .conn
+            .query_row(
+                "SELECT id, success_count FROM procedural_memory
              WHERE step_type = ?1 AND python_script = ?2 LIMIT 1",
-            params![input.step_type, input.python_script],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        ).ok();
+                params![input.step_type, input.python_script],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .ok();
 
         if let Some((id, count)) = existing {
             self.conn.execute(
@@ -154,10 +161,16 @@ impl Database {
                   is_user_created, source_session_id, is_library_validated, validation_reasoning)
                  VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, CURRENT_TIMESTAMP, ?7, ?8, ?9, ?10)",
                 params![
-                    input.step_type, input.step_name, input.trigger_condition,
-                    input.dataset_pattern, input.python_script, input.score_improvement,
-                    input.is_user_created as i64, input.session_id,
-                    input.is_library_validated as i64, input.validation_reasoning
+                    input.step_type,
+                    input.step_name,
+                    input.trigger_condition,
+                    input.dataset_pattern,
+                    input.python_script,
+                    input.score_improvement,
+                    input.is_user_created as i64,
+                    input.session_id,
+                    input.is_library_validated as i64,
+                    input.validation_reasoning
                 ],
             )?;
             Ok(self.conn.last_insert_rowid())
@@ -197,7 +210,10 @@ impl Database {
         rows.collect()
     }
 
-    pub fn get_user_created_procedural_snippets(&self, limit: usize) -> Result<Vec<ProceduralSnippet>> {
+    pub fn get_user_created_procedural_snippets(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<ProceduralSnippet>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, step_type, step_name, trigger_condition, python_script,
                     success_count, avg_improvement, is_user_created,
@@ -276,11 +292,6 @@ impl Database {
         Ok(())
     }
 
-    /// Mengambil seluruh step library untuk dashboard UI.
-    pub fn get_all_library_steps(&self, limit: usize) -> Result<Vec<ProceduralSnippet>> {
-        self.get_validated_library_steps(limit)
-    }
-
     /// Memeriksa apakah script tertentu sudah ada dan tervalidasi di library.
     pub fn check_script_already_in_library(&self, python_script: &str) -> Result<bool> {
         let count: i64 = self.conn.query_row(
@@ -295,18 +306,21 @@ impl Database {
     pub(crate) fn count_library_validated_steps(&self) -> Result<i64> {
         self.conn.query_row(
             "SELECT COUNT(*) FROM procedural_memory WHERE is_library_validated = 1",
-            [], |r| r.get(0),
+            [],
+            |r| r.get(0),
         )
     }
 
     pub(crate) fn count_procedural(&self) -> Result<i64> {
-        self.conn.query_row("SELECT COUNT(*) FROM procedural_memory", [], |r| r.get(0))
+        self.conn
+            .query_row("SELECT COUNT(*) FROM procedural_memory", [], |r| r.get(0))
     }
 
     pub(crate) fn count_user_created_steps(&self) -> Result<i64> {
         self.conn.query_row(
             "SELECT COUNT(*) FROM procedural_memory WHERE is_user_created = 1",
-            [], |r| r.get(0),
+            [],
+            |r| r.get(0),
         )
     }
 }
@@ -317,15 +331,15 @@ impl Database {
     /// Menyimpan eror runtime Python beserta diagnosisnya.
     /// Jika eror dengan step_type + error_type yang sama sudah ada,
     /// increment occurrence_count dan update resolution.
-    pub fn save_or_increment_failure(
-        &self,
-        input: &SaveFailureInput,
-    ) -> Result<i64> {
-        let existing: Option<i64> = self.conn.query_row(
-            "SELECT id FROM failure_memory WHERE step_type = ?1 AND error_type = ?2 LIMIT 1",
-            params![input.step_type, input.error_type],
-            |r| r.get(0),
-        ).ok();
+    pub fn save_or_increment_failure(&self, input: &SaveFailureInput) -> Result<i64> {
+        let existing: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT id FROM failure_memory WHERE step_type = ?1 AND error_type = ?2 LIMIT 1",
+                params![input.step_type, input.error_type],
+                |r| r.get(0),
+            )
+            .ok();
 
         if let Some(id) = existing {
             self.conn.execute(
@@ -344,9 +358,14 @@ impl Database {
                   error_type, error_message, resolution, dataset_profile, occurrence_count)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1)",
                 params![
-                    input.session_id, input.step_type, input.trigger_condition,
-                    input.failed_script, input.error_type, input.error_message,
-                    input.resolution, input.dataset_profile
+                    input.session_id,
+                    input.step_type,
+                    input.trigger_condition,
+                    input.failed_script,
+                    input.error_type,
+                    input.error_message,
+                    input.resolution,
+                    input.dataset_profile
                 ],
             )?;
             Ok(self.conn.last_insert_rowid())
@@ -383,11 +402,7 @@ impl Database {
     /// Mengambil occurrence_count untuk kombinasi step_type + error_type tertentu.
     /// Digunakan oleh self_learning engine untuk memutuskan apakah perlu
     /// membuat draf prompt patch (threshold: >= 2).
-    pub fn get_failure_occurrence_count(
-        &self,
-        step_type: &str,
-        error_type: &str,
-    ) -> Result<i32> {
+    pub fn get_failure_occurrence_count(&self, step_type: &str, error_type: &str) -> Result<i32> {
         self.conn.query_row(
             "SELECT COALESCE(SUM(occurrence_count), 0)
              FROM failure_memory
@@ -398,7 +413,8 @@ impl Database {
     }
 
     pub(crate) fn count_failures(&self) -> Result<i64> {
-        self.conn.query_row("SELECT COUNT(*) FROM failure_memory", [], |r| r.get(0))
+        self.conn
+            .query_row("SELECT COUNT(*) FROM failure_memory", [], |r| r.get(0))
     }
 }
 
@@ -428,8 +444,11 @@ impl Database {
              (target_file, patch_type, reasoning, original_snippet, proposed_snippet, status)
              VALUES (?1, ?2, ?3, ?4, ?5, 'pending')",
             params![
-                input.target_file, input.patch_type, input.reasoning,
-                input.original_snippet, input.proposed_snippet
+                input.target_file,
+                input.patch_type,
+                input.reasoning,
+                input.original_snippet,
+                input.proposed_snippet
             ],
         )?;
         Ok(Some(self.conn.last_insert_rowid()))
@@ -476,7 +495,8 @@ impl Database {
     pub(crate) fn count_pending_patches(&self) -> Result<i64> {
         self.conn.query_row(
             "SELECT COUNT(*) FROM prompt_patches WHERE status = 'pending'",
-            [], |r| r.get(0),
+            [],
+            |r| r.get(0),
         )
     }
 }
@@ -499,8 +519,10 @@ impl Database {
                  relevance_score = 1.0,
                  updated_at      = CURRENT_TIMESTAMP",
             params![
-                input.context_type, input.context_key,
-                input.context_value, input.session_id
+                input.context_type,
+                input.context_key,
+                input.context_value,
+                input.session_id
             ],
         )?;
         Ok(())
@@ -599,7 +621,8 @@ impl Database {
     }
 
     pub(crate) fn count_chat_contexts(&self) -> Result<i64> {
-        self.conn.query_row("SELECT COUNT(*) FROM chat_context_memory", [], |r| r.get(0))
+        self.conn
+            .query_row("SELECT COUNT(*) FROM chat_context_memory", [], |r| r.get(0))
     }
 }
 
@@ -614,7 +637,9 @@ impl Database {
             user_created_steps_count: self.count_user_created_steps()?,
             library_validated_count: self.count_library_validated_steps()?,
             episodic_count: self.conn.query_row(
-                "SELECT COUNT(*) FROM episodic_memory", [], |r| r.get(0),
+                "SELECT COUNT(*) FROM episodic_memory",
+                [],
+                |r| r.get(0),
             )?,
             failure_count: self.count_failures()?,
             pending_patches_count: self.count_pending_patches()?,
@@ -626,11 +651,21 @@ impl Database {
     /// memory_type: "procedural" | "episodic" | "failure" | "chat_context" | "patches" | "all"
     pub fn clear_memory(&self, memory_type: &str) -> Result<()> {
         match memory_type {
-            "procedural"   => { self.conn.execute("DELETE FROM procedural_memory", [])?; }
-            "episodic"     => { self.conn.execute("DELETE FROM episodic_memory", [])?; }
-            "failure"      => { self.conn.execute("DELETE FROM failure_memory", [])?; }
-            "chat_context" => { self.conn.execute("DELETE FROM chat_context_memory", [])?; }
-            "patches"      => { self.conn.execute("DELETE FROM prompt_patches", [])?; }
+            "procedural" => {
+                self.conn.execute("DELETE FROM procedural_memory", [])?;
+            }
+            "episodic" => {
+                self.conn.execute("DELETE FROM episodic_memory", [])?;
+            }
+            "failure" => {
+                self.conn.execute("DELETE FROM failure_memory", [])?;
+            }
+            "chat_context" => {
+                self.conn.execute("DELETE FROM chat_context_memory", [])?;
+            }
+            "patches" => {
+                self.conn.execute("DELETE FROM prompt_patches", [])?;
+            }
             "all" => {
                 self.conn.execute_batch(
                     "DELETE FROM procedural_memory;
@@ -669,16 +704,26 @@ mod tests {
         let db = open_test_db();
         let session_id = "sess-001";
 
-        db.conn.execute(
-            "INSERT INTO sessions (id, dataset_name) VALUES (?1, ?2)",
-            params![session_id, "test.csv"],
-        ).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO sessions (id, dataset_name) VALUES (?1, ?2)",
+                params![session_id, "test.csv"],
+            )
+            .unwrap();
 
-        let id = db.save_episodic_memory(
-            session_id, "test.csv", Some("abc123"), "{}", "classification",
-            Some("RandomForest"), "[{\"step\":\"imputation\"}]",
-            Some(0.91), Some("f1_score"),
-        ).unwrap();
+        let id = db
+            .save_episodic_memory(
+                session_id,
+                "test.csv",
+                Some("abc123"),
+                "{}",
+                "classification",
+                Some("RandomForest"),
+                "[{\"step\":\"imputation\"}]",
+                Some(0.91),
+                Some("f1_score"),
+            )
+            .unwrap();
         assert!(id > 0);
 
         let records = db.get_episodic_memories(10).unwrap();
@@ -692,13 +737,29 @@ mod tests {
     fn episodic_find_similar_by_problem_type() {
         let db = open_test_db();
         db.save_episodic_memory(
-            "s1", "a.csv", None, "{}", "regression",
-            Some("LinearRegression"), "[]", Some(0.85), Some("rmse"),
-        ).unwrap();
+            "s1",
+            "a.csv",
+            None,
+            "{}",
+            "regression",
+            Some("LinearRegression"),
+            "[]",
+            Some(0.85),
+            Some("rmse"),
+        )
+        .unwrap();
         db.save_episodic_memory(
-            "s2", "b.csv", None, "{}", "classification",
-            Some("SVM"), "[]", Some(0.78), Some("f1_score"),
-        ).unwrap();
+            "s2",
+            "b.csv",
+            None,
+            "{}",
+            "classification",
+            Some("SVM"),
+            "[]",
+            Some(0.78),
+            Some("f1_score"),
+        )
+        .unwrap();
 
         let similar = db.find_similar_experiments("regression", None, 5).unwrap();
         assert_eq!(similar.len(), 1);
@@ -764,7 +825,10 @@ mod tests {
 
         let snippets = db.get_procedural_snippets("scaling", 5).unwrap();
         assert_eq!(snippets.len(), 2);
-        assert!(snippets[0].is_user_created, "User-created harus urutan pertama");
+        assert!(
+            snippets[0].is_user_created,
+            "User-created harus urutan pertama"
+        );
     }
 
     // ── Failure Memory ───────────────────────────────────────────────────────
@@ -786,7 +850,9 @@ mod tests {
         db.save_or_increment_failure(&input).unwrap();
         db.save_or_increment_failure(&input).unwrap();
 
-        let count = db.get_failure_occurrence_count("encoding", "ValueError").unwrap();
+        let count = db
+            .get_failure_occurrence_count("encoding", "ValueError")
+            .unwrap();
         assert_eq!(count, 2);
     }
 
@@ -834,7 +900,11 @@ mod tests {
         db.review_prompt_patch(patches[0].id, true).unwrap();
 
         let patches_after = db.get_pending_prompt_patches().unwrap();
-        assert_eq!(patches_after.len(), 0, "Patch approved tidak muncul lagi di pending");
+        assert_eq!(
+            patches_after.len(),
+            0,
+            "Patch approved tidak muncul lagi di pending"
+        );
     }
 
     #[test]
@@ -885,20 +955,24 @@ mod tests {
     fn chat_context_decay_removes_stale_entries() {
         let db = open_test_db();
 
-        db.conn.execute(
-            "INSERT INTO chat_context_memory
+        db.conn
+            .execute(
+                "INSERT INTO chat_context_memory
              (context_type, context_key, context_value, relevance_score, updated_at)
              VALUES ('user_preference', 'old_pref', 'SVM', 0.05,
                      datetime('now', '-30 days'))",
-            [],
-        ).unwrap();
+                [],
+            )
+            .unwrap();
 
-        db.conn.execute(
-            "INSERT INTO chat_context_memory
+        db.conn
+            .execute(
+                "INSERT INTO chat_context_memory
              (context_type, context_key, context_value, relevance_score, updated_at)
              VALUES ('user_preference', 'new_pref', 'XGBoost', 1.0, CURRENT_TIMESTAMP)",
-            [],
-        ).unwrap();
+                [],
+            )
+            .unwrap();
 
         db.apply_chat_context_decay(7).unwrap();
 
@@ -923,14 +997,16 @@ mod tests {
             is_user_created: false,
             is_library_validated: false,
             validation_reasoning: None,
-        }).unwrap();
+        })
+        .unwrap();
 
         db.upsert_chat_context(&UpsertChatContextInput {
             context_type: "user_preference".into(),
             context_key: "pref_metric".into(),
             context_value: "f1_score".into(),
             session_id: None,
-        }).unwrap();
+        })
+        .unwrap();
 
         let stats = db.get_memory_stats().unwrap();
         assert_eq!(stats.procedural_count, 1);
@@ -955,16 +1031,25 @@ mod tests {
             validation_reasoning: None,
         };
         let id = db.upsert_procedural_memory(&input).unwrap();
-        assert!(!db.check_script_already_in_library("df = df.dropna()").unwrap());
+        assert!(!db
+            .check_script_already_in_library("df = df.dropna()")
+            .unwrap());
 
-        db.mark_as_library_validated(id, "Generalizable cleaning step").unwrap();
-        assert!(db.check_script_already_in_library("df = df.dropna()").unwrap());
+        db.mark_as_library_validated(id, "Generalizable cleaning step")
+            .unwrap();
+        assert!(db
+            .check_script_already_in_library("df = df.dropna()")
+            .unwrap());
 
         let validated = db.get_validated_library_steps(10).unwrap();
         assert_eq!(validated.len(), 1);
-        assert_eq!(validated[0].validation_reasoning.as_deref(), Some("Generalizable cleaning step"));
+        assert_eq!(
+            validated[0].validation_reasoning.as_deref(),
+            Some("Generalizable cleaning step")
+        );
 
-        db.increment_library_step_usage("custom", "df = df.dropna()").unwrap();
+        db.increment_library_step_usage("custom", "df = df.dropna()")
+            .unwrap();
         let validated_after = db.get_validated_library_steps(10).unwrap();
         assert_eq!(validated_after[0].success_count, 2);
 
@@ -981,7 +1066,8 @@ mod tests {
             context_key: "algo".into(),
             context_value: "XGBoost".into(),
             session_id: None,
-        }).unwrap();
+        })
+        .unwrap();
 
         db.upsert_procedural_memory(&SaveCustomStepInput {
             step_type: "scaling".into(),
@@ -994,12 +1080,16 @@ mod tests {
             is_user_created: false,
             is_library_validated: false,
             validation_reasoning: None,
-        }).unwrap();
+        })
+        .unwrap();
 
         db.clear_memory("chat_context").unwrap();
 
         let stats = db.get_memory_stats().unwrap();
         assert_eq!(stats.chat_context_count, 0, "Chat context harus bersih");
-        assert_eq!(stats.procedural_count, 1, "Procedural memory harus tetap utuh");
+        assert_eq!(
+            stats.procedural_count, 1,
+            "Procedural memory harus tetap utuh"
+        );
     }
 }

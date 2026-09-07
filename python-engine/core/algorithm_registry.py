@@ -35,7 +35,7 @@ except ImportError:
 
 
 def normalize_name(name: str) -> str:
-    return name.lower().replace(" ", "").replace("-", "").replace("_", "")
+    return name.lower().replace(" ", "").replace("-", "").replace("_", "").replace("/", "")
 
 
 _CLASSIFICATION_MAP: Dict[str, Optional[Type]] = {
@@ -60,6 +60,7 @@ _CLASSIFICATION_MAP: Dict[str, Optional[Type]] = {
     "xgbclassifier": XGBClassifier,
     "xgboostclassifier": XGBClassifier,
     "xgboost": XGBClassifier,
+    "xgboostlightgbm": XGBClassifier,
     "lgbmclassifier": LGBMClassifier,
     "lightgbmclassifier": LGBMClassifier,
     "lightgbm": LGBMClassifier,
@@ -85,6 +86,7 @@ _REGRESSION_MAP: Dict[str, Optional[Type]] = {
     "xgbregressor": XGBRegressor,
     "xgboostregressor": XGBRegressor,
     "xgboost": XGBRegressor,
+    "xgboostlightgbm": XGBRegressor,
     "lgbmregressor": LGBMRegressor,
     "lightgbmregressor": LGBMRegressor,
     "lightgbm": LGBMRegressor,
