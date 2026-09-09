@@ -32,16 +32,21 @@ export function DataPreviewView({ onSelectFilesTab }: DataPreviewViewProps) {
   const primaryFileName = csvPath ? csvPath.split(/[/\\]/).pop() || 'dataset.csv' : 'dataset.csv'
 
   const availableFiles = useMemo(() => {
-    const list = [{ varName: 'df', label: 'Dataset Utama (df)', fileName: primaryFileName }]
+    const list = [{ varName: 'df', label: 'Dataset Utama (df)', fileName: primaryFileName, filePath: csvPath || undefined }]
     secondaryFiles.forEach((file) => {
       list.push({
         varName: file.varName,
         label: file.varName,
         fileName: file.fileName,
+        filePath: file.filePath,
       })
     })
     return list
-  }, [primaryFileName, secondaryFiles])
+  }, [primaryFileName, csvPath, secondaryFiles])
+
+  const activeFilePath = useMemo(() => {
+    return availableFiles.find((f) => f.varName === selectedPreviewVar)?.filePath
+  }, [availableFiles, selectedPreviewVar])
 
   // Fetch live preview from sidecar if not in primary or pre-cached secondary profile
   useEffect(() => {
@@ -170,48 +175,55 @@ export function DataPreviewView({ onSelectFilesTab }: DataPreviewViewProps) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      {/* File Switcher Tabs */}
+      {/* File Switcher Dropdown */}
       {availableFiles.length > 1 && (
         <div
           style={{
             display: 'flex',
+            flexDirection: 'column',
             gap: '6px',
-            overflowX: 'auto',
-            paddingBottom: '4px',
           }}
         >
-          {availableFiles.map((file) => {
-            const isActive = selectedPreviewVar === file.varName
-            return (
-              <button
-                key={file.varName}
-                onClick={() => setSelectedPreviewVar(file.varName)}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '6px 12px',
-                  borderRadius: '8px',
-                  border: isActive
-                    ? '1px solid var(--color-primary)'
-                    : '1px solid var(--color-border)',
-                  backgroundColor: isActive
-                    ? 'var(--color-primary-subtle)'
-                    : 'var(--color-surface)',
-                  color: isActive ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-                  fontSize: '12px',
-                  fontWeight: isActive ? 600 : 400,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                  transition: 'all 120ms ease-out',
-                }}
-              >
-                <LuFileSpreadsheet size={14} />
-                <span>{file.label}</span>
-                <span style={{ fontSize: '10px', opacity: 0.7 }}>({file.fileName})</span>
-              </button>
-            )
-          })}
+          <label
+            style={{
+              fontSize: '11px',
+              fontWeight: 600,
+              color: 'var(--color-text-tertiary)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.04em',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+            }}
+          >
+            <LuFileSpreadsheet size={13} />
+            <span>Pilih Dataset / Variable:</span>
+          </label>
+          <div style={{ position: 'relative', width: '100%' }}>
+            <select
+              value={selectedPreviewVar}
+              onChange={(e) => setSelectedPreviewVar(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                fontSize: '12px',
+                fontWeight: 500,
+                borderRadius: '8px',
+                border: '1px solid var(--color-border)',
+                backgroundColor: 'var(--color-surface)',
+                color: 'var(--color-text-primary)',
+                outline: 'none',
+                cursor: 'pointer',
+                boxSizing: 'border-box',
+              }}
+            >
+              {availableFiles.map((file) => (
+                <option key={file.varName} value={file.varName}>
+                  {file.label} ({file.fileName})
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       )}
 
@@ -220,7 +232,7 @@ export function DataPreviewView({ onSelectFilesTab }: DataPreviewViewProps) {
           Memuat pratinjau {selectedPreviewVar}...
         </div>
       ) : activeProfile ? (
-        <DatasetProfile profile={activeProfile} />
+        <DatasetProfile profile={activeProfile} varName={selectedPreviewVar} filePath={activeFilePath} />
       ) : (
         <div style={{ padding: '20px', textAlign: 'center', color: 'var(--color-text-tertiary)', fontSize: '12px' }}>
           Pratinjau data {selectedPreviewVar} belum tersedia. Jalankan step 'Import & Load Data' untuk memuat ke kernel.

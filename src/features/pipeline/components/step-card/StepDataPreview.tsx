@@ -145,7 +145,7 @@ export function StepDataPreview({
                   </tr>
                 </thead>
                 <tbody>
-                  {activeSampleData.map((row, rowIndex) => (
+                  {activeSampleData.slice(0, 5).map((row, rowIndex) => (
                     <tr key={rowIndex}>
                       {activeColumns.map((col) => (
                         <td key={col} style={{

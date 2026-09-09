@@ -1,6 +1,9 @@
+import { useState } from 'react'
+import { RiExpandDiagonalLine } from 'react-icons/ri'
 import type { DatasetProfile as DatasetProfileType } from '../../types'
 import { usePipelineStore } from '../../stores/pipeline'
 import { SidebarPlotPreview } from '../../features/training/components/SidebarPlotPreview'
+import { ExpandTableModal } from './ExpandTableModal'
 
 function MissingBar({ ratio }: { ratio: number }) {
   const pct = Math.round(ratio * 100)
@@ -31,11 +34,14 @@ function MissingBar({ ratio }: { ratio: number }) {
 
 interface DatasetProfileProps {
   profile?: DatasetProfileType | null
+  varName?: string
+  filePath?: string
 }
 
-export function DatasetProfile({ profile: customProfile }: DatasetProfileProps) {
+export function DatasetProfile({ profile: customProfile, varName, filePath }: DatasetProfileProps) {
   const defaultProfile = usePipelineStore(s => s.datasetProfile)
   const profile = customProfile !== undefined ? customProfile : defaultProfile
+  const [isExpandOpen, setIsExpandOpen] = useState(false)
 
   if (!profile) return null
 
@@ -110,10 +116,42 @@ export function DatasetProfile({ profile: customProfile }: DatasetProfileProps) 
         borderRadius: '10px',
         overflow: 'hidden',
       }}>
-        <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--color-border)' }}>
+        <div style={{
+          padding: '10px 16px',
+          borderBottom: '1px solid var(--color-border)',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+        }}>
           <h3 style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
             Preview Data
           </h3>
+          <button
+            onClick={() => setIsExpandOpen(true)}
+            title="Expand Data Table"
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'var(--color-text-tertiary)',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '4px',
+              borderRadius: '4px',
+              transition: 'all 120ms ease',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.color = 'var(--color-text-primary)'
+              e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.color = 'var(--color-text-tertiary)'
+              e.currentTarget.style.backgroundColor = 'transparent'
+            }}
+          >
+            <RiExpandDiagonalLine size={16} />
+          </button>
         </div>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
@@ -133,7 +171,7 @@ export function DatasetProfile({ profile: customProfile }: DatasetProfileProps) 
               </tr>
             </thead>
             <tbody>
-              {(profile.sample as Record<string, string>[]).map((row, i) => (
+              {(profile.sample as Record<string, string>[]).slice(0, 5).map((row, i) => (
                 <tr key={i}>
                   {profile.columns.map(col => (
                     <td key={col} style={{
@@ -156,6 +194,14 @@ export function DatasetProfile({ profile: customProfile }: DatasetProfileProps) 
       </div>
 
       <SidebarPlotPreview />
+
+      <ExpandTableModal
+        isOpen={isExpandOpen}
+        onClose={() => setIsExpandOpen(false)}
+        profile={profile}
+        varName={varName}
+        filePath={filePath}
+      />
     </div>
   )
 }

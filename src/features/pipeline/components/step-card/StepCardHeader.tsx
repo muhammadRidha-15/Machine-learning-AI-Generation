@@ -98,7 +98,7 @@ export function StepCardHeader({
         <span style={{ fontSize: '12px', fontWeight: 500, color: statusColor, display: 'flex', alignItems: 'center', gap: '4px' }}>
           {locked ? (
             <span title="Menunggu step sebelumnya diselesaikan" style={{ display: 'flex', alignItems: 'center', cursor: 'help' }}>
-              <LuLock size={20} color="var(--color-error)" />
+              <LuLock size={16} color="var(--color-error)" />
             </span>
           ) : statusLabel}
         </span>

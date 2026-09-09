@@ -296,6 +296,12 @@ class PythonKernel:
         """
         df = self.globals_dict.get(df_name)
 
+        if (df is None or not isinstance(df, pd.DataFrame)) and (df_name.endswith(".csv") or "/" in df_name or "\\" in df_name):
+            try:
+                df = read_csv_robust(df_name)
+            except Exception:
+                df = None
+
         if df is None or not isinstance(df, pd.DataFrame):
             return None
 

@@ -98,24 +98,6 @@ export function ActivityBar({
       id: 'graphic',
       title: 'Graphic View',
       icon: <FaRegChartBar style={{ fontSize: '18px' }} />,
-      badge: plannedStepsCount > 0 ? (
-        <span
-          style={{
-            position: 'absolute',
-            top: '4px',
-            right: '4px',
-            backgroundColor: 'var(--color-primary)',
-            color: 'var(--color-text-inverse)',
-            fontSize: '9px',
-            fontWeight: 700,
-            borderRadius: '9999px',
-            padding: '1px 4px',
-            lineHeight: 1,
-          }}
-        >
-          {plannedStepsCount}
-        </span>
-      ) : undefined,
     },
   ]
 

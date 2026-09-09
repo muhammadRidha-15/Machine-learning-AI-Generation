@@ -482,15 +482,57 @@ pub async fn cmd_get_session_preview(
     limit: Option<usize>,
     offset: Option<usize>,
     df_name: Option<String>,
+    file_path: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, String> {
-    let session_id = state.session.get_python_session_id()?
-        .ok_or_else(|| "Belum ada Python session aktif".to_string())?;
+    let df_name_str = df_name.as_deref().unwrap_or("df");
 
-    state.python_client
-        .get_session_preview(&session_id, limit, offset, df_name.as_deref())
-        .await
-        .map_err(|e| format!("Gagal mengambil session preview: {}", e))
+    let csv_path_resolved: Option<String> = if let Some(ref path) = file_path {
+        Some(path.clone())
+    } else if df_name_str == "df" {
+        state.session.get_csv_path().ok().flatten()
+    } else {
+        let sec_files = state.session.get_secondary_csvs().unwrap_or_default();
+        if let Some(num_str) = df_name_str.strip_prefix("df") {
+            if let Ok(idx) = num_str.parse::<usize>() {
+                if idx >= 2 && idx - 2 < sec_files.len() {
+                    Some(sec_files[idx - 2].clone())
+                } else {
+                    None
+                }
+            } else {
+                sec_files.first().cloned()
+            }
+        } else {
+            sec_files.first().cloned()
+        }
+    };
+
+    // 1. Try active Python kernel session first if available
+    if let Ok(Some(session_id)) = state.session.get_python_session_id() {
+        if let Ok(res) = state.python_client.get_session_preview(&session_id, limit, offset, Some(df_name_str)).await {
+            if res.get("data").and_then(|d| d.as_array()).map_or(false, |a| !a.is_empty()) {
+                return Ok(res);
+            }
+        }
+        if let Some(ref path) = csv_path_resolved {
+            if let Ok(res) = state.python_client.get_session_preview(&session_id, limit, offset, Some(path.as_str())).await {
+                if res.get("data").and_then(|d| d.as_array()).map_or(false, |a| !a.is_empty()) {
+                    return Ok(res);
+                }
+            }
+        }
+    }
+
+    // 2. Fallback: resolve CSV file path on disk and read preview directly
+    if let Some(csv_path) = csv_path_resolved {
+        state.python_client
+            .preview_file(&csv_path, limit, offset)
+            .await
+            .map_err(|e| format!("Gagal membaca preview file: {}", e))
+    } else {
+        Err(format!("Dataset preview untuk '{}' belum tersedia", df_name_str))
+    }
 }
 
 #[tauri::command]

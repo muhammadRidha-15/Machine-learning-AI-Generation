@@ -28,6 +28,22 @@ pub fn sanitize_generated_code(code: &str) -> String {
         }
     }
 
+    // Auto-fix: Unsafe globals() reflection patterns -> direct variable access
+    // e.g. globals().get('model') -> model
+    //      globals()['df2'] -> df2
+    //      in globals() -> in dir()
+    let globals_fixes: &[(&str, &str)] = &[
+        (r#"\bglobals\s*\(\s*\)\s*\.\s*get\s*\(\s*['"](\w+)['"]\s*(?:,\s*[^)]+)?\)"#, "$1"),
+        (r#"\bglobals\s*\(\s*\)\s*\[\s*['"](\w+)['"]\s*\]"#, "$1"),
+        (r#"\bin\s+globals\s*\(\s*\)"#, "in dir()"),
+    ];
+
+    for (pattern, replacement) in globals_fixes {
+        if let Ok(re) = Regex::new(pattern) {
+            sanitized = re.replace_all(&sanitized, *replacement).to_string();
+        }
+    }
+
     // Auto-fix: encoder/scaler.fit_transform(X, y) -> fit_transform(X)
     // Catches patterns like:
     //   encoder.fit_transform(df[cat_cols], df['target'])
@@ -246,6 +262,13 @@ mod tests {
     fn test_sanitize_preserves_valid_code() {
         let good = "model.fit(X_train, y_train)";
         assert_eq!(sanitize_generated_code(good), good);
+    }
+
+    #[test]
+    fn test_sanitize_globals_reflection() {
+        let bad = "model = globals().get('model')\ndf2 = globals()['df2']\nif 'model' in globals(): pass";
+        let expected = "model = model\ndf2 = df2\nif 'model' in dir(): pass";
+        assert_eq!(sanitize_generated_code(bad), expected);
     }
 
     #[test]

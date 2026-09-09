@@ -1,4 +1,6 @@
+// filepath: src/features/pipeline/components/step-manipulation/DeleteStepButton.tsx
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { LuTrash2 } from 'react-icons/lu'
 import { usePipelineStore } from '../../../../stores/pipeline'
 
@@ -19,6 +21,95 @@ export function DeleteStepButton({ stepId, status }: DeleteStepButtonProps) {
     await deleteStep(stepId)
     setShowConfirm(false)
   }
+
+  const modalContent = showConfirm ? (
+    <div
+      onClick={(e) => {
+        e.stopPropagation()
+        setShowConfirm(false)
+      }}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        backgroundColor: 'rgba(0, 0, 0, 0.65)',
+        backdropFilter: 'blur(4px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 9999,
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+          borderRadius: '14px',
+          padding: '24px',
+          maxWidth: '400px',
+          width: '90%',
+          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
+        }}
+      >
+        <h4
+          style={{
+            fontSize: '16px',
+            fontWeight: 600,
+            color: 'var(--color-text-primary)',
+            margin: '0 0 8px',
+          }}
+        >
+          Hapus Step?
+        </h4>
+        <p
+          style={{
+            fontSize: '13px',
+            color: 'var(--color-text-secondary)',
+            margin: '0 0 20px',
+            lineHeight: 1.5,
+          }}
+        >
+          Step ini akan dihapus dari pipeline dan urutan langkah akan disesuaikan.
+        </p>
+        <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
+          <button
+            onClick={(e) => {
+              e.stopPropagation()
+              setShowConfirm(false)
+            }}
+            style={{
+              padding: '8px 16px',
+              borderRadius: '8px',
+              border: '1px solid var(--color-border)',
+              backgroundColor: 'var(--color-surface-raised)',
+              color: 'var(--color-text-secondary)',
+              fontSize: '13px',
+              fontWeight: 500,
+              cursor: 'pointer',
+            }}
+          >
+            Batal
+          </button>
+          <button
+            onClick={handleDelete}
+            disabled={isLoading}
+            style={{
+              padding: '8px 16px',
+              borderRadius: '8px',
+              border: 'none',
+              backgroundColor: 'var(--color-error)',
+              color: '#ffffff',
+              fontSize: '13px',
+              fontWeight: 500,
+              cursor: isLoading ? 'not-allowed' : 'pointer',
+            }}
+          >
+            Hapus
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null
 
   return (
     <>
@@ -51,84 +142,7 @@ export function DeleteStepButton({ stepId, status }: DeleteStepButtonProps) {
         <LuTrash2 size={16} />
       </button>
 
-      {showConfirm && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-          }}
-        >
-          <div style={{
-            backgroundColor: 'var(--color-surface)',
-            border: '1px solid var(--color-border)',
-            borderRadius: '12px',
-            padding: '20px',
-            maxWidth: '360px',
-            width: '100%',
-          }}>
-            <h4 style={{
-              fontSize: '15px',
-              fontWeight: 600,
-              color: 'var(--color-text-primary)',
-              margin: '0 0 8px',
-            }}>
-              Hapus Step?
-            </h4>
-            <p style={{
-              fontSize: '13px',
-              color: 'var(--color-text-secondary)',
-              margin: '0 0 16px',
-              lineHeight: 1.4,
-            }}>
-              Step ini akan dihapus dari pipeline dan urutan langkah akan disesuaikan.
-            </p>
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setShowConfirm(false)
-                }}
-                style={{
-                  flex: 1,
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--color-border)',
-                  backgroundColor: 'transparent',
-                  color: 'var(--color-text-secondary)',
-                  fontSize: '13px',
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                }}
-              >
-                Batal
-              </button>
-              <button
-                onClick={handleDelete}
-                disabled={isLoading}
-                style={{
-                  flex: 1,
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  backgroundColor: 'var(--color-error)',
-                  color: '#ffffff',
-                  fontSize: '13px',
-                  fontWeight: 500,
-                  cursor: isLoading ? 'not-allowed' : 'pointer',
-                }}
-              >
-                Hapus
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {modalContent && createPortal(modalContent, document.body)}
     </>
   )
 }
