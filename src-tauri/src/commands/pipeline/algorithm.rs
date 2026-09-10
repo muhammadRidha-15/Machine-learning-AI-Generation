@@ -12,140 +12,140 @@ pub async fn cmd_get_dataset_algorithms(
     state: State<'_, AppState>,
 ) -> Result<Vec<DatasetAlgorithmCandidate>, String> {
     let profile = state.session.require_dataset_profile()?;
-    let raw_prob = profile.problem_type.as_deref().unwrap_or("classification");
+    let spec = state.session.get_objective_spec().ok().flatten();
+
+    let raw_prob = spec
+        .as_ref()
+        .map(|s| s.problem_type.as_str())
+        .filter(|p| !p.is_empty())
+        .unwrap_or_else(|| profile.problem_type.as_deref().unwrap_or("classification"));
     let problem_type = raw_prob.to_lowercase();
 
     let num_rows = profile.shape.first().copied().unwrap_or(0);
     let num_cols = profile.shape.get(1).copied().unwrap_or(0);
     let num_categoricals = profile.categorical_cols.len();
     let num_numerics = profile.numeric_cols.len();
+    let has_missing = profile.missing_values.as_object().map_or(false, |m| !m.is_empty());
 
-    let mut candidates = Vec::new();
+    let high_cardinality_count = if let Some(unique_map) = profile.unique_counts.as_object() {
+        unique_map.values().filter(|v| v.as_i64().unwrap_or(0) > 10).count()
+    } else {
+        0
+    };
 
-    match problem_type.as_str() {
-        "regression" => {
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "Random Forest Regressor".into(),
-                confidence: if num_rows > 50 { 92 } else { 80 },
-                explanation: format!(
-                    "Sangat tangguh untuk data tabular ({} baris, {} numerik). Tahan terhadap outlier dan tidak peka skala.",
-                    num_rows, num_numerics
-                ),
-                is_recommended: true,
-            });
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "XGBoost Regressor".into(),
-                confidence: if num_rows > 100 { 88 } else { 75 },
-                explanation: format!(
-                    "Akurasi tinggi pada data kontinu kompleks ({} fitur). Optimal memodelkan hubungan non-linier.",
-                    num_cols
-                ),
-                is_recommended: false,
-            });
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "Decision Tree Regressor".into(),
-                confidence: 76,
-                explanation: "Model berbasis aturan sederhana yang mudah diinterpretasikan untuk regresi.".into(),
-                is_recommended: false,
-            });
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "Linear Regression".into(),
-                confidence: if num_categoricals == 0 { 82 } else { 70 },
-                explanation: "Model linier baseline cepat dan ringan untuk pola hubungan garis lurus.".into(),
-                is_recommended: false,
-            });
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "Support Vector Regressor (SVR)".into(),
-                confidence: 65,
-                explanation: "Efektif pada dataset berdimensi tinggi, namun membutuhkan scaling fitur yang ketat.".into(),
-                is_recommended: false,
-            });
-        }
-        "clustering" | "unsupervised" => {
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "K-Means Clustering".into(),
-                confidence: 90,
-                explanation: format!("Algoritma klastering efisien untuk membagi {} baris data ke dalam kelompok terpisah.", num_rows),
-                is_recommended: true,
-            });
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "Hierarchical Clustering".into(),
-                confidence: 78,
-                explanation: "Membangun hierarki klaster berbentuk dendrogram tanpa perlu menentukan k di awal.".into(),
-                is_recommended: false,
-            });
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "DBSCAN".into(),
-                confidence: 70,
-                explanation: "Klaster berbasis kerapatan data, efektif menemukan bentuk klaster sembarang dan mendeteksi noise.".into(),
-                is_recommended: false,
-            });
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "Gaussian Mixture Models (GMM)".into(),
-                confidence: 68,
-                explanation: "Klaster probabilistik berbasis distribusi Gaussian untuk klaster berbentuk elips.".into(),
-                is_recommended: false,
-            });
-        }
-        "anomaly_detection" | "anomaly" => {
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "Isolation Forest".into(),
-                confidence: 94,
-                explanation: "Mendeteksi pencilan (anomaly) secara efisien dengan mengisolasi poin data langka.".into(),
-                is_recommended: true,
-            });
-        }
-        _ => {
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "Random Forest".into(),
-                confidence: if num_rows > 50 { 94 } else { 82 },
-                explanation: format!(
-                    "Sangat seimbang untuk klasifikasi data tabular ({} baris, {} fitur kategori). Performa stabil tanpa butuh scaling berlebih.",
-                    num_rows, num_categoricals
-                ),
-                is_recommended: true,
-            });
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "XGBoost / LightGBM".into(),
-                confidence: if num_rows > 100 { 89 } else { 78 },
-                explanation: format!(
-                    "Performa sangat tinggi untuk data kelas terstruktur dengan {} fitur.",
-                    num_cols
-                ),
-                is_recommended: false,
-            });
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "Decision Tree".into(),
-                confidence: 78,
-                explanation: "Pohon keputusan mudah dipahami dan visual untuk memahami aturan klasifikasi.".into(),
-                is_recommended: false,
-            });
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "Logistic Regression".into(),
-                confidence: 74,
-                explanation: "Model baseline linier yang cepat, efisien, dan memberikan probabilitas kelas.".into(),
-                is_recommended: false,
-            });
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "Support Vector Machine (SVM)".into(),
-                confidence: 66,
-                explanation: "Bagus untuk batas keputusan linier/non-linier kompleks, sensitif terhadap skala fitur.".into(),
-                is_recommended: false,
-            });
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "K-Nearest Neighbor (KNN)".into(),
-                confidence: 55,
-                explanation: "Sederhana berdasarkan kedekatan tetangga, namun sensitif terhadap skala dan skala data besar.".into(),
-                is_recommended: false,
-            });
-            candidates.push(DatasetAlgorithmCandidate {
-                name: "Naive Bayes".into(),
-                confidence: 52,
-                explanation: "Klasifikasi probabilistik sangat cepat untuk baseline awal.".into(),
-                is_recommended: false,
-            });
+    // Preferred algorithm from interview spec or active session algorithm
+    let preferred_algo = spec.and_then(|s| s.algorithm);
+
+    let raw_candidates: Vec<(&str, &str, i64)> = match problem_type.as_str() {
+        "regression" => vec![
+            ("Random Forest Regressor", "Sangat tangguh untuk data tabular. Tahan terhadap outlier dan tidak peka skala.", 88),
+            ("XGBoost Regressor", "Akurasi tinggi pada data kontinu kompleks. Optimal memodelkan hubungan non-linier.", 85),
+            ("Decision Tree Regressor", "Model berbasis aturan sederhana yang mudah diinterpretasikan untuk regresi.", 74),
+            ("Linear Regression", "Model linier baseline cepat dan ringan untuk pola hubungan garis lurus.", 78),
+            ("Support Vector Regressor (SVR)", "Efektif pada dataset berdimensi tinggi, namun membutuhkan scaling fitur yang ketat.", 65),
+        ],
+        "clustering" | "unsupervised" => vec![
+            ("K-Means Clustering", "Algoritma klastering efisien untuk membagi data ke dalam kelompok terpisah.", 88),
+            ("Hierarchical Clustering", "Membangun hierarki klaster berbentuk dendrogram tanpa perlu menentukan k di awal.", 76),
+            ("DBSCAN", "Klaster berbasis kerapatan data, efektif menemukan bentuk klaster sembarang dan mendeteksi noise.", 72),
+            ("Gaussian Mixture Models (GMM)", "Klaster probabilistik berbasis distribusi Gaussian untuk klaster berbentuk elips.", 68),
+        ],
+        "anomaly_detection" | "anomaly" => vec![
+            ("Isolation Forest", "Mendeteksi pencilan (anomaly) secara efisien dengan mengisolasi poin data langka.", 92),
+        ],
+        _ => vec![
+            ("Random Forest", "Sangat seimbang untuk klasifikasi data tabular. Performa stabil tanpa butuh scaling berlebih.", 90),
+            ("XGBoost / LightGBM", "Performa sangat tinggi untuk data kelas terstruktur.", 86),
+            ("Decision Tree", "Pohon keputusan mudah dipahami dan visual untuk memahami aturan klasifikasi.", 76),
+            ("Logistic Regression", "Model baseline linier yang cepat, efisien, dan memberikan probabilitas kelas.", 75),
+            ("Support Vector Machine (SVM)", "Bagus untuk batas keputusan linier/non-linier kompleks, sensitif terhadap skala fitur.", 66),
+            ("K-Nearest Neighbor (KNN)", "Sederhana berdasarkan kedekatan tetangga, namun sensitif terhadap skala dan data besar.", 58),
+            ("Naive Bayes", "Klasifikasi probabilistik sangat cepat untuk baseline awal.", 54),
+        ],
+    };
+
+    let pref_clean = preferred_algo.as_deref().unwrap_or("").to_lowercase();
+
+    let mut candidates: Vec<DatasetAlgorithmCandidate> = raw_candidates
+        .into_iter()
+        .map(|(name, base_expl, base_score)| {
+            let lower_name = name.to_lowercase();
+            let is_pref = !pref_clean.is_empty() && (lower_name.contains(&pref_clean) || pref_clean.contains(&lower_name));
+
+            let confidence = if is_pref {
+                95
+            } else {
+                let mut score = base_score;
+
+                // Dataset size adjustment
+                if num_rows < 100 {
+                    if name.contains("Decision Tree") || name.contains("Linear") || name.contains("Logistic") {
+                        score += 5;
+                    } else if name.contains("XGBoost") {
+                        score -= 8;
+                    }
+                } else if num_rows > 1000 {
+                    if name.contains("Random Forest") || name.contains("XGBoost") {
+                        score += 5;
+                    } else if name.contains("KNN") || name.contains("Hierarchical") {
+                        score -= 12;
+                    }
+                }
+
+                // High cardinality adjustment
+                if high_cardinality_count > 0 {
+                    if name.contains("Random Forest") || name.contains("XGBoost") {
+                        score += 3;
+                    } else if name.contains("Linear") || name.contains("SVM") || name.contains("SVR") {
+                        score -= 7;
+                    }
+                }
+
+                // Missing values adjustment
+                if has_missing {
+                    if name.contains("Random Forest") || name.contains("XGBoost") {
+                        score += 3;
+                    } else if name.contains("SVM") || name.contains("KNN") {
+                        score -= 6;
+                    }
+                }
+
+                // Categorical feature ratio adjustment
+                if num_categoricals > num_numerics && (name.contains("SVM") || name.contains("SVR")) {
+                    score -= 5;
+                }
+
+                score.clamp(20, 95)
+            };
+
+            let explanation = if is_pref {
+                format!("Rekomendasi Utama: Diusulkan dari analisis sesi wawancara AI untuk dataset ini ({} baris, {} fitur).", num_rows, num_cols)
+            } else {
+                format!("{} (Evaluasi data: {} baris, {} fitur).", base_expl, num_rows, num_cols)
+            };
+
+            DatasetAlgorithmCandidate {
+                name: name.to_string(),
+                confidence: confidence as u32,
+                explanation,
+                is_recommended: is_pref,
+            }
+        })
+        .collect();
+
+    // If no candidate was marked as preferred, mark the highest score item as recommended
+    if !candidates.iter().any(|c| c.is_recommended) {
+        if let Some(top) = candidates.iter_mut().max_by_key(|c| c.confidence) {
+            top.is_recommended = true;
         }
     }
+
+    // Sort by is_recommended first, then by confidence descending
+    candidates.sort_by(|a, b| {
+        b.is_recommended
+            .cmp(&a.is_recommended)
+            .then_with(|| b.confidence.cmp(&a.confidence))
+    });
 
     Ok(candidates)
 }

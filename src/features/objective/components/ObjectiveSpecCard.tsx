@@ -82,24 +82,17 @@ export function ObjectiveSpecCard({
 
   const scoredAlgorithms =
     datasetAlgorithmCandidates.length > 0
-      ? datasetAlgorithmCandidates
-          .map((c) => {
-            const recName = recommendation?.algorithm?.toLowerCase() || spec.algorithm?.toLowerCase() || ''
-            const lowerName = c.name.toLowerCase()
-            const isTopRec = c.is_recommended || (recName ? lowerName.includes(recName) || recName.includes(lowerName) : false)
-            return {
-              name: c.name,
-              isTopRec,
-              confidence: isTopRec ? 95 : c.confidence,
-              explanation: c.explanation,
-            }
-          })
-          .sort((a, b) => b.confidence - a.confidence)
+      ? datasetAlgorithmCandidates.map((c) => ({
+          name: c.name,
+          isTopRec: c.is_recommended,
+          confidence: c.confidence,
+          explanation: c.explanation,
+        }))
       : manualOptions
           .map((name) => {
-            const recName = recommendation?.algorithm?.toLowerCase() || spec.algorithm?.toLowerCase() || ''
+            const recName = spec.algorithm?.toLowerCase() || recommendation?.algorithm?.toLowerCase() || ''
             const lowerName = name.toLowerCase()
-            const isTopRec = recName ? lowerName.includes(recName) || recName.includes(lowerName) : false
+            const isTopRec = recName ? lowerName === recName || recName.includes(lowerName) : false
             const confidence = isTopRec ? 95 : getConfidenceScore(name)
             const explanation = getExplanation(name, isTopRec)
             return { name, isTopRec, confidence, explanation }

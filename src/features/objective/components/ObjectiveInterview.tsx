@@ -65,6 +65,7 @@ export function ObjectiveInterview() {
   const setObjectiveSpec = usePipelineStore((s) => s.setObjectiveSpec)
   const setInterviewPhase = usePipelineStore((s) => s.setInterviewPhase)
   const setSelectedAlgorithm = usePipelineStore((s) => s.setSelectedAlgorithm)
+  const fetchDatasetAlgorithms = usePipelineStore((s) => s.fetchDatasetAlgorithms)
   const isPipelineLoading = usePipelineStore((s) => s.isLoading)
   const planPipeline = usePipelineStore((s) => s.planPipeline)
 
@@ -105,6 +106,15 @@ export function ObjectiveInterview() {
       if (response.is_complete && response.spec) {
         setIsComplete(true)
         setCurrentSpec(response.spec)
+        setObjectiveSpec(response.spec)
+        setObjective(response.spec.objective_text)
+        setTargetColumn(response.spec.target_column)
+        if (response.spec.algorithm) {
+          setSelectedAlgorithm(response.spec.algorithm)
+        }
+        void finalizeObjectiveSpec(response.spec).then(() => {
+          void fetchDatasetAlgorithms()
+        })
       }
     } catch (err) {
       console.error('Interview chat error:', err)
@@ -131,6 +141,7 @@ export function ObjectiveInterview() {
       }
 
       await finalizeObjectiveSpec(currentSpec)
+      await fetchDatasetAlgorithms()
       const targets = currentSpec.target_column ? [currentSpec.target_column] : []
       await planPipeline(targets, currentSpec.objective_text)
       setInterviewPhase('done')
