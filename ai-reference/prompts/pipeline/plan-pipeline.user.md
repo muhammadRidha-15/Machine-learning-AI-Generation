@@ -13,4 +13,6 @@ User objective:
 Target columns:
 {{target_columns}}
 
+{{label_transform_instruction}}
+
 Plan the minimum necessary preprocessing pipeline for this exact dataset. Use real values from the profile, not generic advice.

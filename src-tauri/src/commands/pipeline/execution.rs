@@ -9,6 +9,90 @@ use crate::ai::memory_retriever::{format_memories_for_prompt, retrieve_relevant_
 use crate::ai::router::TaskType;
 
 
+/// Helper to extract numeric evaluation metrics from stdout when scripts print evaluation metrics.
+fn extract_metrics_from_stdout(stdout: &str) -> Option<serde_json::Value> {
+    use regex::Regex;
+    let mut map = serde_json::Map::new();
+
+    // Accuracy
+    if let Ok(re) = Regex::new(r"(?i)\bAccuracy\s*:\s*([\d\.]+)") {
+        if let Some(caps) = re.captures(stdout) {
+            if let Ok(val) = caps[1].parse::<f64>() {
+                map.insert("accuracy".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
+            }
+        }
+    }
+
+    // Precision
+    if let Ok(re) = Regex::new(r"(?i)\bPrecision(?:\s*\([^\)]*\))?\s*:\s*([\d\.]+)") {
+        if let Some(caps) = re.captures(stdout) {
+            if let Ok(val) = caps[1].parse::<f64>() {
+                map.insert("precision".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
+            }
+        }
+    }
+
+    // Recall
+    if let Ok(re) = Regex::new(r"(?i)\bRecall(?:\s*\([^\)]*\))?\s*:\s*([\d\.]+)") {
+        if let Some(caps) = re.captures(stdout) {
+            if let Ok(val) = caps[1].parse::<f64>() {
+                map.insert("recall".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
+            }
+        }
+    }
+
+    // F1-Score / F1
+    if let Ok(re) = Regex::new(r"(?i)\bF1(?:-Score)?(?:\s*\([^\)]*\))?\s*:\s*([\d\.]+)") {
+        if let Some(caps) = re.captures(stdout) {
+            if let Ok(val) = caps[1].parse::<f64>() {
+                map.insert("f1".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
+            }
+        }
+    }
+
+    // R2-Score / R2
+    if let Ok(re) = Regex::new(r"(?i)\bR2(?:-Score)?(?:\s*\([^\)]*\))?\s*:\s*([\d\.]+)") {
+        if let Some(caps) = re.captures(stdout) {
+            if let Ok(val) = caps[1].parse::<f64>() {
+                map.insert("r2".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
+            }
+        }
+    }
+
+    // MAE
+    if let Ok(re) = Regex::new(r"(?i)\bMAE\s*:\s*([\d\.]+)") {
+        if let Some(caps) = re.captures(stdout) {
+            if let Ok(val) = caps[1].parse::<f64>() {
+                map.insert("mae".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
+            }
+        }
+    }
+
+    // RMSE
+    if let Ok(re) = Regex::new(r"(?i)\bRMSE\s*:\s*([\d\.]+)") {
+        if let Some(caps) = re.captures(stdout) {
+            if let Ok(val) = caps[1].parse::<f64>() {
+                map.insert("rmse".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
+            }
+        }
+    }
+
+    // ROC AUC
+    if let Ok(re) = Regex::new(r"(?i)\bROC[_\s]*AUC[^\:\n]*:\s*([\d\.]+)") {
+        if let Some(caps) = re.captures(stdout) {
+            if let Ok(val) = caps[1].parse::<f64>() {
+                map.insert("roc_auc".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
+            }
+        }
+    }
+
+    if map.is_empty() {
+        None
+    } else {
+        Some(serde_json::Value::Object(map))
+    }
+}
+
 #[tauri::command]
 pub async fn cmd_run_step(
     step_id: String,
@@ -161,90 +245,7 @@ pub async fn cmd_run_step(
 
     let session_id_opt = state.session.get_python_session_id()?;
 
-    let exec_res = if step_type == "training" {
-        let task_type = profile.problem_type.clone().unwrap_or_else(|| "classification".to_string());
-
-        let target_column = if task_type == "clustering" || task_type == "unsupervised" {
-            state.session.get_target_column().ok().flatten().unwrap_or_default()
-        } else {
-            state.session.get_target_column()
-                .ok()
-                .flatten()
-                .or_else(|| {
-                    if task_type == "regression" {
-                        profile.target_candidates.iter()
-                            .find(|c| profile.numeric_cols.contains(c))
-                            .cloned()
-                            .or_else(|| profile.numeric_cols.last().cloned())
-                    } else {
-                        profile.target_candidates.first().cloned()
-                    }
-                })
-                .unwrap_or_else(|| profile.columns.last().cloned().unwrap_or_default())
-        };
-
-        let algorithm = {
-            let db = state.db.lock().map_err(|e| e.to_string())?;
-            if let Some(session) = state.session.get_current_session()? {
-                db.get_session_info(&session.id)
-                    .ok()
-                    .flatten()
-                    .and_then(|(_, _, algo)| algo.filter(|a| !a.trim().is_empty() && a != "Tidak Spesifik"))
-            } else {
-                None
-            }
-        }.or_else(|| {
-            let db = state.db.lock().ok()?;
-            db.get_step_order(&step_id).ok().and_then(|order| {
-                if let Some(session) = state.session.get_current_session().ok()? {
-                    db.get_session_steps(&session.id).ok()?.into_iter()
-                        .find(|s| s.step_type == "training" && s.step_order == order)
-                        .and_then(|s| s.recommended_technique.filter(|t| !t.trim().is_empty()))
-                } else {
-                    None
-                }
-            })
-        }).unwrap_or_else(|| "random_forest".to_string());
-
-        let _ = app.emit("step:progress", &serde_json::json!({
-            "step_id": step_id,
-            "message": format!("Melatih model {} di Python sidecar...", algorithm),
-            "progress": 50
-        }));
-
-        let train_res = state.python_client.train_model(
-            Some(&csv_path),
-            &target_column,
-            &task_type,
-            &algorithm,
-            None,
-            Some(0.8),
-            Some(42),
-            None,
-        ).await.map_err(|e| e.to_string());
-
-        if let Some(ref sid) = session_id_opt {
-            let _ = state.python_client.execute_in_session(sid, &script).await;
-        }
-
-        train_res
-    } else if step_type == "evaluation" {
-        if let Ok(Some(last_tr)) = state.session.get_last_training_result() {
-            Ok(serde_json::json!({
-                "success": true,
-                "stdout": format!("Hasil evaluasi model:\n{}", serde_json::to_string_pretty(&last_tr.get("metrics").unwrap_or(&last_tr)).unwrap_or_default()),
-                "stderr": "",
-                "execution_time_ms": 10,
-            }))
-        } else {
-            Ok(serde_json::json!({
-                "success": true,
-                "stdout": "Model belum dilatih atau hasil evaluasi siap ditampilkan.",
-                "stderr": "",
-                "execution_time_ms": 0,
-            }))
-        }
-    } else if let Some(ref sid) = session_id_opt {
+    let exec_res = if let Some(ref sid) = session_id_opt {
         if step_type != "load_data" {
             let needs_load = if let Some(session) = state.session.get_current_session()? {
                 let db = state.db.lock().map_err(|e| e.to_string())?;
@@ -304,7 +305,7 @@ pub async fn cmd_run_step(
         state.python_client.execute_step(&script, &csv_path, &step_type).await.map_err(|e| e.to_string())
     };
 
-    let exec_raw = match exec_res {
+    let mut exec_raw = match exec_res {
         Ok(raw) => raw,
         Err(e) => {
             let db = state.db.lock().map_err(|e| e.to_string())?;
@@ -326,14 +327,25 @@ pub async fn cmd_run_step(
         }
     };
 
-    if step_type == "training" {
+    // Extract metrics from stdout if not present in exec_raw JSON directly
+    if exec_raw.get("metrics").is_none() || exec_raw["metrics"].is_null() {
+        if let Some(stdout_str) = exec_raw["stdout"].as_str() {
+            if let Some(parsed_metrics) = extract_metrics_from_stdout(stdout_str) {
+                if let Some(obj) = exec_raw.as_object_mut() {
+                    obj.insert("metrics".to_string(), parsed_metrics);
+                }
+            }
+        }
+    }
+
+    if step_type == "training" || step_type == "evaluation" {
         let _ = state.session.set_last_training_result(exec_raw.clone());
     }
 
     let success = exec_raw["success"].as_bool()
         .unwrap_or_else(|| exec_raw["status"].as_str() == Some("success") || exec_raw.get("metrics").is_some());
 
-    if step_type == "training" && success {
+    if (step_type == "training" || step_type == "evaluation") && success {
         if let Some(metrics) = exec_raw.get("metrics") {
             let score = metrics.get("accuracy")
                 .or_else(|| metrics.get("r2"))
@@ -532,6 +544,21 @@ pub async fn cmd_get_session_preview(
             .map_err(|e| format!("Gagal membaca preview file: {}", e))
     } else {
         Err(format!("Dataset preview untuk '{}' belum tersedia", df_name_str))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_extract_metrics_from_stdout() {
+        let stdout = "Accuracy: 0.9200\nPrecision (weighted): 0.9100\nRecall (weighted): 0.9200\nF1-Score (weighted): 0.9500\n";
+        let metrics = extract_metrics_from_stdout(stdout).unwrap();
+        assert_eq!(metrics["accuracy"], 0.92);
+        assert_eq!(metrics["precision"], 0.91);
+        assert_eq!(metrics["recall"], 0.92);
+        assert_eq!(metrics["f1"], 0.95);
     }
 }
 

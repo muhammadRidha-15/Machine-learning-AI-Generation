@@ -114,7 +114,7 @@ pub fn read_preprocessing_guide(step_type: &str) -> String {
         "feature_selection" => "feature-selection-guide.md",
         "dimensionality_reduction" => "dimensionality-reduction-guide.md",
         "class_balancing" => "class-balancing-guide.md",
-        "data_splitting_leakage" | "train_test_split" => "data-splitting-leakage-guide.md",
+        "split_data" | "train_test_data" | "data_splitting_leakage" | "train_test_split" => "data-splitting-leakage-guide.md",
         "datetime_text" => "datetime-text-guide.md",
         "merge_data" => "merge-data-guide.md",
         "safe_execution" => "safe-execution-guide.md",

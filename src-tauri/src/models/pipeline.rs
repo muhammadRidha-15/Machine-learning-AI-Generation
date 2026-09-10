@@ -93,6 +93,40 @@ pub struct CustomStepAnalysisResult {
     pub improvements: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabelTransform {
+    pub transform_type: String,   // "binary_threshold" | "mapping" | "none"
+    pub column: String,
+    pub threshold: Option<f64>,
+    pub operator: Option<String>, // ">=", ">", "<=", "<"
+    pub label_true: Option<String>,
+    pub label_false: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ObjectiveSpec {
+    pub objective_text: String,
+    pub problem_type: String,
+    pub target_column: String,
+    pub target_label_transform: Option<LabelTransform>,
+    pub algorithm: Option<String>,
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InterviewChatMessage {
+    pub role: String, // "user" | "assistant"
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InterviewResponse {
+    pub reply: String,
+    pub is_complete: bool,
+    pub spec: Option<ObjectiveSpec>,
+    pub suggested_quick_reply: Option<String>,
+}
+
 fn deserialize_string_or_vec<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
 where
     D: serde::Deserializer<'de>,

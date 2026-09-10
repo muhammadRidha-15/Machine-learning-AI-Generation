@@ -4,7 +4,7 @@
 // Commands call these methods instead of manually locking individual mutexes.
 
 use std::sync::Mutex;
-use crate::models::{DatasetProfile, SessionInfo, TokenUsage};
+use crate::models::{DatasetProfile, ObjectiveSpec, SessionInfo, TokenUsage};
 
 /// Internal mutable state for the current workspace session.
 /// All fields are private — access only through `WorkspaceSession` methods.
@@ -15,6 +15,7 @@ struct SessionState {
     dataset_profile: Option<DatasetProfile>,
     current_session: Option<SessionInfo>,
     target_column: Option<String>,
+    objective_spec: Option<ObjectiveSpec>,
     last_training_result: Option<serde_json::Value>,
     token_usage: TokenUsage,
 }
@@ -36,6 +37,7 @@ impl WorkspaceSession {
                 dataset_profile: None,
                 current_session: None,
                 target_column: None,
+                objective_spec: None,
                 last_training_result: None,
                 token_usage: TokenUsage::default(),
             })),
@@ -259,6 +261,18 @@ impl WorkspaceSession {
         self.with_state(|s| s.target_column.clone())
     }
 
+    // ── Objective Spec ───────────────────────────────────────
+
+    pub fn set_objective_spec(&self, spec: ObjectiveSpec) -> Result<(), String> {
+        self.with_state(|s| {
+            s.objective_spec = Some(spec);
+        })
+    }
+
+    pub fn get_objective_spec(&self) -> Result<Option<ObjectiveSpec>, String> {
+        self.with_state(|s| s.objective_spec.clone())
+    }
+
     // ── Reset ────────────────────────────────────────────────
 
     /// Clears all session state (useful when ending a session).
@@ -271,6 +285,7 @@ impl WorkspaceSession {
             s.dataset_profile = None;
             s.current_session = None;
             s.target_column = None;
+            s.objective_spec = None;
             s.last_training_result = None;
             s.token_usage.reset();
         })

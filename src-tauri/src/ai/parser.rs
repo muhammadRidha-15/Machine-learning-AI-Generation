@@ -28,17 +28,21 @@ pub fn sanitize_generated_code(code: &str) -> String {
         }
     }
 
-    // Auto-fix: Unsafe globals() reflection patterns -> direct variable access
+    // Auto-fix: Unsafe globals() / locals() reflection patterns -> direct variable access
     // e.g. globals().get('model') -> model
+    //      locals().get('model') -> model
     //      globals()['df2'] -> df2
     //      in globals() -> in dir()
-    let globals_fixes: &[(&str, &str)] = &[
+    let reflection_fixes: &[(&str, &str)] = &[
         (r#"\bglobals\s*\(\s*\)\s*\.\s*get\s*\(\s*['"](\w+)['"]\s*(?:,\s*[^)]+)?\)"#, "$1"),
         (r#"\bglobals\s*\(\s*\)\s*\[\s*['"](\w+)['"]\s*\]"#, "$1"),
         (r#"\bin\s+globals\s*\(\s*\)"#, "in dir()"),
+        (r#"\blocals\s*\(\s*\)\s*\.\s*get\s*\(\s*['"](\w+)['"]\s*(?:,\s*[^)]+)?\)"#, "$1"),
+        (r#"\blocals\s*\(\s*\)\s*\[\s*['"](\w+)['"]\s*\]"#, "$1"),
+        (r#"\bin\s+locals\s*\(\s*\)"#, "in dir()"),
     ];
 
-    for (pattern, replacement) in globals_fixes {
+    for (pattern, replacement) in reflection_fixes {
         if let Ok(re) = Regex::new(pattern) {
             sanitized = re.replace_all(&sanitized, *replacement).to_string();
         }
@@ -267,6 +271,13 @@ mod tests {
     #[test]
     fn test_sanitize_globals_reflection() {
         let bad = "model = globals().get('model')\ndf2 = globals()['df2']\nif 'model' in globals(): pass";
+        let expected = "model = model\ndf2 = df2\nif 'model' in dir(): pass";
+        assert_eq!(sanitize_generated_code(bad), expected);
+    }
+
+    #[test]
+    fn test_sanitize_locals_reflection() {
+        let bad = "model = locals().get('model')\ndf2 = locals()['df2']\nif 'model' in locals(): pass";
         let expected = "model = model\ndf2 = df2\nif 'model' in dir(): pass";
         assert_eq!(sanitize_generated_code(bad), expected);
     }

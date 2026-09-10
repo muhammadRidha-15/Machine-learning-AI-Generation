@@ -2,11 +2,22 @@
 
 use tauri::State;
 use crate::state::AppState;
-use crate::models::ObjectiveResult;
+use crate::models::{ObjectiveResult, ObjectiveSpec};
 use crate::ai::parser::extract_json;
 use crate::ai::prompt_engine::{render_prompt, render_step_prompt};
 use crate::ai::router::TaskType;
 
+#[tauri::command]
+pub async fn cmd_finalize_objective(
+    spec: ObjectiveSpec,
+    _app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let _ = state.session.set_problem_type(spec.problem_type.clone());
+    let _ = state.session.set_target_column(spec.target_column.clone());
+    let _ = state.session.set_objective_spec(spec)?;
+    Ok(())
+}
 
 #[tauri::command]
 pub async fn cmd_interpret_objective(

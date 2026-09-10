@@ -28,11 +28,17 @@ export const createDatasetSlice: StateCreator<
   targetColumn: null,
   targetColumns: [],
   objective: '',
+  objectiveSpec: null,
+  isInterviewDone: false,
+  interviewPhase: 'interview',
   goalMode: null,
   objectiveExplanation: null,
   isInterpretingObjective: false,
   setTargetColumn: (col) => set({ targetColumn: col }),
   setObjective: (val) => set({ objective: val }),
+  setObjectiveSpec: (spec) => set({ objectiveSpec: spec }),
+  setIsInterviewDone: (done) => set({ isInterviewDone: done, interviewPhase: done ? 'done' : 'interview' }),
+  setInterviewPhase: (phase) => set({ interviewPhase: phase, isInterviewDone: phase === 'done' }),
 
   addSecondaryFile: (filePath: string, config) => {
     const fileName = filePath.split(/[/\\]/).pop() || 'secondary.csv'
@@ -122,6 +128,9 @@ export const createDatasetSlice: StateCreator<
         targetColumn: initialTarget,
         targetColumns: initialTargets,
         objective: '',
+        objectiveSpec: null,
+        isInterviewDone: false,
+        interviewPhase: 'interview',
         goalMode: null,
         objectiveExplanation: null,
         isInterpretingObjective: false,

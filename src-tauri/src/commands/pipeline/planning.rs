@@ -8,6 +8,7 @@ use crate::ai::parser::extract_json;
 use crate::ai::prompt_engine::{render_prompt, render_step_prompt_with_memory};
 use crate::ai::memory_retriever::{format_memories_for_prompt, retrieve_relevant_memories};
 use crate::ai::router::TaskType;
+use crate::workspace::pipeline_semantics::resolve_optimal_step_position_with_context;
 
 use uuid::Uuid;
 
@@ -286,6 +287,27 @@ pub async fn cmd_plan_pipeline(
         objective
     };
 
+    let label_transform_instruction = if let Ok(Some(spec)) = state.session.get_objective_spec() {
+        if let Some(lt) = spec.target_label_transform {
+            if lt.transform_type == "binary_threshold" {
+                let thresh = lt.threshold.unwrap_or(0.0);
+                let op = lt.operator.unwrap_or_else(|| ">=".to_string());
+                let t_label = lt.label_true.unwrap_or_else(|| "good".to_string());
+                let f_label = lt.label_false.unwrap_or_else(|| "not good".to_string());
+                format!(
+                    "INSTRUKSI TERSTRUKTUR DARI INTERVIEW:\n- Target Binarization/Labeling Wajib: df['{}'] = np.where(df['{}'] {} {}, '{}', '{}')\n- WAJIB sertakan step ini di urutan pertama Feature Engineering (feature_engineering) SEBELUM split_data.",
+                    lt.column, lt.column, op, thresh, t_label, f_label
+                )
+            } else {
+                String::new()
+            }
+        } else {
+            String::new()
+        }
+    } else {
+        String::new()
+    };
+
     let system_prompt = render_step_prompt_with_memory(
         "pipeline/plan-pipeline.system.md", "overview", &[], &memory_text
     )?;
@@ -296,6 +318,7 @@ pub async fn cmd_plan_pipeline(
             ("profile_json", profile_json),
             ("objective", effective_objective),
             ("target_columns", target_columns_text),
+            ("label_transform_instruction", label_transform_instruction),
         ],
     )?;
 
@@ -327,7 +350,8 @@ pub async fn cmd_plan_pipeline(
         }
     }).collect();
 
-    let has_split = planned_steps.iter().any(|s| s.step_type == "train_test_split" || s.step_type == "data_splitting_leakage");
+    let has_split_data = planned_steps.iter().any(|s| s.step_type == "split_data");
+    let has_train_test_data = planned_steps.iter().any(|s| s.step_type == "train_test_data" || s.step_type == "train_test_split" || s.step_type == "data_splitting_leakage");
     let has_training = planned_steps.iter().any(|s| s.step_type == "training");
     let has_eval = planned_steps.iter().any(|s| s.step_type == "evaluation");
 
@@ -336,16 +360,34 @@ pub async fn cmd_plan_pipeline(
         _ => false,
     };
 
-    if !has_split && !is_clustering {
-        planned_steps.push(PlannedStep {
+    if !has_split_data && !is_clustering {
+        let optimal_pos = resolve_optimal_step_position_with_context(&planned_steps, "split_data", None, None);
+        planned_steps.insert(optimal_pos, PlannedStep {
             id: Uuid::new_v4().to_string(),
-            step_type: "train_test_split".to_string(),
-            step_name: "Pemisahan Fitur X & Target Y (Train/Test Split)".to_string(),
-            step_order: (planned_steps.len() + 1) as i32,
-            reason: "Pemisahan dataset menjadi 80% train dan 20% test untuk evaluasi objektif tanpa data leakage.".to_string(),
+            step_type: "split_data".to_string(),
+            step_name: "Pemisahan Label Index Data Latih & Uji (Split Data)".to_string(),
+            step_order: (optimal_pos + 1) as i32,
+            reason: "Tandai baris data latih (80%) dan data uji (20%) di df['split_set'] untuk cegah data leakage saat scaling.".to_string(),
             user_decision: None,
-            recommended_technique: Some("train/test split (80/20)".to_string()),
-            technique_reason: Some("Train/test split rasio 80:20 standar untuk evaluasi generasi generalisasi model.".to_string()),
+            recommended_technique: Some("train/test split index (80/20)".to_string()),
+            technique_reason: Some("Menandai masker train/test di DataFrame sebelum skaling.".to_string()),
+            generated_script: None,
+            parameters: None,
+            memory_used: None,
+        });
+    }
+
+    if !has_train_test_data && !is_clustering {
+        let optimal_pos = resolve_optimal_step_position_with_context(&planned_steps, "train_test_data", None, None);
+        planned_steps.insert(optimal_pos, PlannedStep {
+            id: Uuid::new_v4().to_string(),
+            step_type: "train_test_data".to_string(),
+            step_name: "Ekstraksi Subset Fitur X & Target Y (Train Test Data)".to_string(),
+            step_order: (optimal_pos + 1) as i32,
+            reason: "Memisahkan DataFrame terskala menjadi variabel X_train, X_test, y_train, y_test untuk pelatihan model.".to_string(),
+            user_decision: None,
+            recommended_technique: Some("subset extraction".to_string()),
+            technique_reason: Some("Mengekstrak matriks fitur X dan vektor target Y berbasis split_set.".to_string()),
             generated_script: None,
             parameters: None,
             memory_used: None,

@@ -4,6 +4,7 @@ pub mod algorithm;
 pub mod decisions;
 pub mod execution;
 pub mod export;
+pub mod interview;
 pub mod objective;
 pub mod planning;
 pub mod session;

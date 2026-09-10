@@ -24,19 +24,42 @@ This concept governs **all steps**. Before fitting imputers, encoders, scalers, 
 
 ## Techniques and Code Examples
 
-### Basic Train/Test Split
-Separate `X` and `y` first. Target is not included in feature preprocessing.
+### 2-Phase Data Splitting (MLFlow Studio Pattern)
+
+#### Phase 1: `split_data` (Executed BEFORE Scaling)
+Creates `df['split_set']` column with values `'train'` and `'test'` to mark data boundaries without modifying features yet.
 
 ```python
 from sklearn.model_selection import train_test_split
 
-feature_cols = [c for c in df.columns if c != target_col]
-X = df[feature_cols]
-y = df[target_col]
+train_idx, test_idx = train_test_split(df.index, test_size=0.2, random_state=42)
+df['split_set'] = 'test'
+df.loc[train_idx, 'split_set'] = 'train'
+```
 
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=42
-)
+#### Intermediate Preprocessing (e.g., Scaling)
+Scalers and stateful transformers fit ONLY on `df['split_set'] == 'train'`, then transform the whole `df`.
+
+```python
+is_train = df['split_set'] == 'train'
+scaler = StandardScaler()
+scaler.fit(df.loc[is_train, num_cols])
+df[num_cols] = scaler.transform(df[num_cols])
+```
+
+#### Phase 2: `train_test_data` (Executed AFTER Scaling, BEFORE Training)
+Extracts the preprocessed feature matrix `X_train`, `X_test` and target vector `y_train`, `y_test`.
+
+```python
+target_col = target_column  # or resolved target name
+exclude_cols = [target_col, 'split_set'] + [c for c in df.columns if c.lower().endswith('_id')]
+feature_cols = [c for c in df.columns if c not in exclude_cols]
+
+is_train = df['split_set'] == 'train'
+X_train = df.loc[is_train, feature_cols]
+X_test  = df.loc[~is_train, feature_cols]
+y_train = df.loc[is_train, target_col]
+y_test  = df.loc[~is_train, target_col]
 ```
 
 ### Stratified Split (Imbalanced Classification)

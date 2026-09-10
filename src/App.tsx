@@ -1,9 +1,9 @@
 import { useState, useEffect, useMemo } from 'react'
-import { IoBulbSharp } from 'react-icons/io5'
 import { open } from '@tauri-apps/plugin-dialog'
 import { usePipelineStore } from './stores/pipeline'
 import { generateLoadDataScript } from './stores/pipeline/datasetSlice'
 import { PipelinePanel } from './features/pipeline/components/PipelinePanel'
+import { ObjectiveInterview } from './features/objective/components/ObjectiveInterview'
 import { PipelineToolbar } from './features/pipeline/components/PipelineToolbar'
 import { FullEditorView } from './features/pipeline/components/full-edit/FullEditorView'
 import { ChatPanel } from './features/chat/components/ChatPanel'
@@ -13,9 +13,8 @@ import { useAIStatus, useResizablePanel, useTokenUsage } from './shared/hooks'
 import { TokenBadge } from './shared/components/TokenBadge'
 import { MenuBar } from './shared/components/MenuBar'
 import { LibraryManagerModal } from './features/library-manager'
-import { LABEL_STYLE, AI_STATUS_LABELS } from './shared/constants'
+import { AI_STATUS_LABELS } from './shared/constants'
 import { appStyles } from './App.styles'
-import { PlanModeSelector } from './features/pipeline/components/PlanModeSelector'
 import { ObjectiveChangeConfirmModal } from './features/pipeline/components/ObjectiveChangeConfirmModal'
 import { ActivityBar, type ActivityBarTab } from './shared/components/ActivityBar'
 import { SidebarHeader } from './shared/components/SidebarHeader'
@@ -29,38 +28,20 @@ import './App.css'
 export default function App() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const plannedSteps = usePipelineStore((s) => s.plannedSteps)
+  const interviewPhase = usePipelineStore((s) => s.interviewPhase)
   const csvPath = usePipelineStore((s) => s.csvPath)
   const secondaryFiles = usePipelineStore((s) => s.secondaryFiles)
-  const targetColumn = usePipelineStore((s) => s.targetColumn)
-  const targetColumns = usePipelineStore((s) => s.targetColumns)
-  const goalMode = usePipelineStore((s) => s.goalMode)
-  const objectiveExplanation = usePipelineStore((s) => s.objectiveExplanation)
-  const isInterpretingObjective = usePipelineStore((s) => s.isInterpretingObjective)
   const interpretObjective = usePipelineStore((s) => s.interpretObjective)
   const resetPipeline = usePipelineStore((s) => s.resetPipeline)
   const uploadCSV = usePipelineStore((s) => s.uploadCSV)
 
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [libraryModalOpen, setLibraryModalOpen] = useState(false)
-  const [objectiveInput, setObjectiveInput] = useState('')
   const [pendingNewObjective, setPendingNewObjective] = useState<string | null>(null)
   const [isObjectiveConfirmOpen, setIsObjectiveConfirmOpen] = useState(false)
   const [showTokenBadge, setShowTokenBadge] = useState(true)
   const [activeSidebarTab, setActiveSidebarTab] = useState<ActivityBarTab>('files')
   const [isFullEditMode, setIsFullEditMode] = useState(false)
-
-  const handleObjectiveSubmit = (text: string) => {
-    const trimmed = text.trim()
-    if (!trimmed || isInterpretingObjective) return
-
-    // If steps already planned, require confirmation to avoid accidental pipeline override
-    if (plannedSteps.length > 0) {
-      setPendingNewObjective(trimmed)
-      setIsObjectiveConfirmOpen(true)
-    } else {
-      void interpretObjective(trimmed)
-    }
-  }
 
   const handleConfirmResetObjective = () => {
     if (pendingNewObjective) {
@@ -369,152 +350,12 @@ export default function App() {
                 plannedSteps={displaySteps}
                 onClose={() => setIsFullEditMode(false)}
               />
+            ) : (interviewPhase === 'interview' && plannedSteps.length === 0) ? (
+              <ObjectiveInterview />
             ) : (
               <>
-              {/* Konfigurasi */}
+              {/* Konfigurasi & Pipeline Steps */}
               <section>
-                <h2 style={LABEL_STYLE}>Konfigurasi</h2>
-                <div style={{
-                  backgroundColor: 'var(--color-surface)',
-                  border: '1px solid var(--color-border)',
-                  borderRadius: '12px',
-                  padding: '16px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '14px',
-                  minWidth: 0,
-                  overflow: 'hidden',
-                }}>
-                  {/* Banner Petunjuk */}
-                  <div style={{
-                    backgroundColor: 'var(--color-ground)',
-                    border: '1px solid var(--color-border)',
-                    borderRadius: '8px',
-                    padding: '10px 12px',
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '10px',
-                  }}>
-                    <IoBulbSharp style={{ fontSize: '18px', color: '#eab308', flexShrink: 0, marginTop: '1px' }} />
-                    <p style={{
-                      margin: 0,
-                      fontSize: '12px',
-                      color: 'var(--color-text-secondary)',
-                      lineHeight: 1.55,
-                    }}>
-                      <strong>Petunjuk:</strong> Jelaskan kondisi dataset atau tujuan yang ingin Anda capai (contoh: <em>"Prediksi pelanggan yang akan churn"</em> atau <em>"Kelompokkan pembeli berdasarkan pola transaksi"</em>). AI akan otomatis menganalisis tujuan, menentukan kolom target, dan merekomendasikan model.
-                    </p>
-                  </div>
-
-                  {/* Input Chat Field Tujuan Analisis */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 }}>
-                    <label style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
-                      Tujuan & Kondisi Dataset
-                    </label>
-                    <div style={{ display: 'flex', gap: '6px', minWidth: 0 }}>
-                      <input
-                        type="text"
-                        value={objectiveInput}
-                        onChange={e => setObjectiveInput(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Enter') handleObjectiveSubmit(objectiveInput) }}
-                        placeholder="Ketik tujuan analisis atau kondisi dataset di sini..."
-                        disabled={isInterpretingObjective}
-                        style={{
-                          flex: '1 1 auto',
-                          minWidth: 0,
-                          fontSize: '13px',
-                          padding: '8px 12px',
-                          borderRadius: '8px',
-                          border: '1px solid var(--color-border)',
-                          backgroundColor: 'var(--color-ground)',
-                          color: 'var(--color-text-primary)',
-                          fontFamily: 'inherit',
-                          outline: 'none',
-                        }}
-                      />
-                      <button
-                        onClick={() => handleObjectiveSubmit(objectiveInput)}
-                        disabled={isInterpretingObjective || !objectiveInput.trim()}
-                        style={{
-                          flexShrink: 0,
-                          padding: '8px 16px',
-                          borderRadius: '8px',
-                          border: 'none',
-                          backgroundColor: 'var(--color-primary)',
-                          color: '#fff',
-                          fontSize: '13px',
-                          fontWeight: 500,
-                          cursor: (isInterpretingObjective || !objectiveInput.trim()) ? 'not-allowed' : 'pointer',
-                          opacity: (isInterpretingObjective || !objectiveInput.trim()) ? 0.6 : 1,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                        }}
-                      >
-                        {isInterpretingObjective ? 'Proses...' : 'Kirim'}
-                      </button>
-                    </div>
-
-                    {/* Explanation & Info Metadata */}
-                    {objectiveExplanation && (
-                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', marginTop: '6px' }}>
-                        <IoBulbSharp style={{ fontSize: '14px', color: '#eab308', flexShrink: 0, marginTop: '2px' }} />
-                        <p style={{ fontSize: '12px', color: 'var(--color-primary-text)', margin: 0, fontStyle: 'italic', lineHeight: 1.4 }}>
-                          {objectiveExplanation}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Status AI Detection Badges */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', paddingTop: '4px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>Tipe Masalah:</span>
-                      <span style={{
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        color: (objectiveExplanation && datasetProfile.problem_type) ? 'var(--color-primary-text)' : 'var(--color-text-secondary)',
-                        backgroundColor: (objectiveExplanation && datasetProfile.problem_type) ? 'var(--color-primary-subtle)' : 'var(--color-surface)',
-                        border: (objectiveExplanation && datasetProfile.problem_type) ? 'none' : '1px solid var(--color-border)',
-                        padding: '2px 8px',
-                        borderRadius: '9999px',
-                      }}>
-                        {(objectiveExplanation && datasetProfile.problem_type)
-                          ? datasetProfile.problem_type.charAt(0).toUpperCase() + datasetProfile.problem_type.slice(1)
-                          : 'Belum Ditentukan'}
-                      </span>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>Target AI:</span>
-                      <span style={{
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        color: objectiveExplanation ? 'var(--color-success)' : 'var(--color-text-secondary)',
-                        backgroundColor: objectiveExplanation ? 'var(--color-success-subtle)' : 'var(--color-surface)',
-                        border: objectiveExplanation ? 'none' : '1px solid var(--color-border)',
-                        padding: '2px 8px',
-                        borderRadius: '9999px',
-                      }}>
-                        {objectiveExplanation
-                          ? (goalMode === 'whole_data' || datasetProfile?.problem_type === 'clustering'
-                            ? 'Tanpa Target (Unsupervised)'
-                            : targetColumns.length > 0
-                              ? targetColumns.join(', ')
-                              : targetColumn ?? 'Belum Ditentukan')
-                          : 'Belum Ditentukan'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Plan Mode / Algorithm Selection */}
-                  <PlanModeSelector />
-                </div>
-              </section>
-
-              {/* Pipeline Steps */}
-              <section>
-                <h2 style={LABEL_STYLE}>Pipeline Steps</h2>
                 <PipelinePanel />
               </section>
               </>

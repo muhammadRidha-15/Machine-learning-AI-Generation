@@ -20,7 +20,10 @@ import type {
   DatasetAlgorithmCandidate,
   CustomStepAnalysisResult,
   SecondaryFile,
+  ObjectiveSpec,
 } from '../../types'
+
+export type InterviewPhase = 'interview' | 'algorithm_selection' | 'done'
 
 export interface NavigationSlice {
   currentView: AppView
@@ -36,11 +39,17 @@ export interface DatasetSlice {
   targetColumn: string | null
   targetColumns: string[]
   objective: string
+  objectiveSpec: ObjectiveSpec | null
+  isInterviewDone: boolean
+  interviewPhase: InterviewPhase
   goalMode: GoalMode | null
   objectiveExplanation: string | null
   isInterpretingObjective: boolean
   setTargetColumn: (col: string) => void
   setObjective: (val: string) => void
+  setObjectiveSpec: (spec: ObjectiveSpec | null) => void
+  setIsInterviewDone: (done: boolean) => void
+  setInterviewPhase: (phase: InterviewPhase) => void
   uploadCSV: (path: string) => Promise<void>
   addSecondaryFile: (filePath: string, config?: Partial<SecondaryFile>) => void
   updateSecondaryFile: (filePath: string, config: Partial<SecondaryFile>) => void

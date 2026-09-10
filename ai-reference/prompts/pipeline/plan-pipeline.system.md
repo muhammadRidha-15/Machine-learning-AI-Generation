@@ -34,6 +34,7 @@ SUPPORTED step_type:
 - drop_high_missing
 - encoding
 - categorical_encoding
+- split_data
 - scaling
 - scaling_normalization
 - outlier_removal
@@ -41,13 +42,14 @@ SUPPORTED step_type:
 - feature_selection
 - dimensionality_reduction
 - class_balancing
+- train_test_data
+- train_test_split
 - data_splitting_leakage
 - datetime_text
-- train_test_split
 - training
 - evaluation
 
-Use the most specific step_type available. Prefer the canonical guide-aligned names: categorical_encoding, scaling_normalization, feature_engineering, dimensionality_reduction, data_splitting_leakage, datetime_text, train_test_split, training, evaluation.
+Use the most specific step_type available. Prefer the canonical guide-aligned names: categorical_encoding, split_data, scaling_normalization, feature_engineering, dimensionality_reduction, train_test_data, datetime_text, training, evaluation.
 
 MULTI-DATASET PLANNING RULES:
 - If `secondary_profiles` are present in dataset profile (`df2`, `df3`, etc.):
@@ -58,12 +60,13 @@ MULTI-DATASET PLANNING RULES:
 PLANNING RULES:
 - Only include preprocessing steps that are actually needed from the dataset profile.
 - USER-CREATED PROCEDURAL MEMORY STEPS: If `procedural_snippets` in the injected memory contains user-created steps (marked `[USER-CREATED STEP]`, e.g. "Hapus Duplikat" / duplicate removal, custom cleaning), EVALUATE them against the dataset. If relevant (e.g. duplicate rows exist or custom user preference), ALWAYS include them as appropriate step(s) in the planned pipeline sequence (e.g. `step_type: "custom"`, `step_name: "Hapus Duplikat"`).
-- ALWAYS conclude the pipeline sequence with data splitting, model training, and evaluation steps at the end:
-  1. Preprocessing steps (imputation, encoding, scaling, etc. based on data profile)
-  2. `train_test_split` (Pemisahan Dataset Fitur X & Target Y, ratio 80/20)
-  3. `training` (Pelatihan Model Algoritma yang dipilih/direkomendasikan)
-  4. `evaluation` (Evaluasi Metrik Kuantitatif & Visualisasi Plot Performa)
-- Keep the order practical: drop_irrelevant -> missing_values/drop_high_missing -> datetime_text -> categorical_encoding -> feature_engineering -> outlier_removal -> scaling_normalization -> dimensionality_reduction -> class_balancing -> feature_selection -> train_test_split -> training -> evaluation.
+- ALWAYS separate data splitting into two distinct phases to prevent data leakage during scaling:
+  1. `split_data` (BEFORE scaling): creates `df['split_set']` ('train' vs 'test') index mask.
+  2. `scaling_normalization` (AFTER split_data): fits scaler strictly on train set (`df['split_set'] == 'train'`).
+  3. `train_test_data` (AFTER scaling): extracts scaled matrices `X_train`, `X_test`, `y_train`, `y_test`.
+  4. `training` (Pelatihan Model Algoritma yang dipilih/direkomendasikan)
+  5. `evaluation` (Evaluasi Metrik Kuantitatif & Visualisasi Plot Performa)
+- Keep the order practical: drop_irrelevant -> missing_values/drop_high_missing -> datetime_text -> categorical_encoding -> feature_engineering -> split_data -> outlier_removal -> scaling_normalization -> dimensionality_reduction -> class_balancing -> feature_selection -> train_test_data -> training -> evaluation.
 - Never leak target columns into preprocessing features.
 - Avoid expensive techniques on large data unless strongly justified.
 - Prefer simple, robust, scikit-learn compatible techniques.

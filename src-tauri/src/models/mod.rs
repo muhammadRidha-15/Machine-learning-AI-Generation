@@ -15,7 +15,8 @@ pub use memory::{
 };
 pub use packages::{PackageActionResponse, PackageItem, PackageListResponse};
 pub use pipeline::{
-    CustomStepAnalysisResult, DatasetAlgorithmCandidate, ObjectiveResult, PlannedStep,
-    RawPlannedStep, RecommendedAlgorithm, StepParameter, StepResult,
+    CustomStepAnalysisResult, DatasetAlgorithmCandidate, InterviewChatMessage, InterviewResponse,
+    ObjectiveResult, ObjectiveSpec, PlannedStep, RawPlannedStep, RecommendedAlgorithm,
+    StepParameter, StepResult,
 };
 pub use token::TokenUsage;
