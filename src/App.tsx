@@ -3,7 +3,7 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { usePipelineStore } from './stores/pipeline'
 import { generateLoadDataScript } from './stores/pipeline/datasetSlice'
 import { PipelinePanel } from './features/pipeline/components/PipelinePanel'
-import { ObjectiveInterview } from './features/objective/components/ObjectiveInterview'
+import { ObjectiveInterview, ObjectiveSpecCard } from './features/objective'
 import { PipelineToolbar } from './features/pipeline/components/PipelineToolbar'
 import { FullEditorView } from './features/pipeline/components/full-edit/FullEditorView'
 import { ChatPanel } from './features/chat/components/ChatPanel'
@@ -29,6 +29,7 @@ export default function App() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const plannedSteps = usePipelineStore((s) => s.plannedSteps)
   const interviewPhase = usePipelineStore((s) => s.interviewPhase)
+  const objectiveSpec = usePipelineStore((s) => s.objectiveSpec)
   const csvPath = usePipelineStore((s) => s.csvPath)
   const secondaryFiles = usePipelineStore((s) => s.secondaryFiles)
   const interpretObjective = usePipelineStore((s) => s.interpretObjective)
@@ -42,6 +43,8 @@ export default function App() {
   const [showTokenBadge, setShowTokenBadge] = useState(true)
   const [activeSidebarTab, setActiveSidebarTab] = useState<ActivityBarTab>('files')
   const [isFullEditMode, setIsFullEditMode] = useState(false)
+
+  const isInterviewing = Boolean(datasetProfile) && interviewPhase === 'interview' && plannedSteps.length === 0
 
   const handleConfirmResetObjective = () => {
     if (pendingNewObjective) {
@@ -354,17 +357,25 @@ export default function App() {
               <ObjectiveInterview />
             ) : (
               <>
-              {/* Konfigurasi & Pipeline Steps */}
-              <section>
-                <PipelinePanel />
-              </section>
+                {/* Ringkasan Objective Spec Permanen */}
+                {objectiveSpec && (
+                  <ObjectiveSpecCard
+                    spec={objectiveSpec}
+                    showActions={false}
+                    showAlgoExpand={false}
+                  />
+                )}
+                {/* Konfigurasi & Pipeline Steps */}
+                <section>
+                  <PipelinePanel />
+                </section>
               </>
             )}
           </div>
         </div>
 
         {/* ── RIGHT PANEL — AI Chat ── */}
-        {showRight && (
+        {showRight && !isInterviewing && (
           <>
             {/* ── DIVIDER RIGHT ── */}
             <div

@@ -89,7 +89,7 @@ SAFETY & BEST PRACTICE RULES:
 - For one-hot encoding, handle unseen categories gracefully with handle_unknown="ignore".
 - For outlier removal, prefer capping/winsorization or threshold filtering; avoid dropping target column or too many rows without safety guards.
 - Use inplace=False or clean column re-assignment to avoid SettingWithCopyWarning.
-- Include proper error checks or try/except block if necessary, but keep the transformation clean and robust.
+- Do NOT wrap code in try-except blocks. Write clean, direct Python code. Error handling is managed by the execution engine.
 - Ensure numeric columns are cast appropriately (e.g. np.float32/np.float64) for scikit-learn estimators.
 - Keep execution fast and memory-efficient.
 

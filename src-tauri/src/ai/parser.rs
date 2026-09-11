@@ -57,6 +57,23 @@ pub fn sanitize_generated_code(code: &str) -> String {
         sanitized = re.replace_all(&sanitized, "fit_transform($1)").to_string();
     }
 
+    // Auto-fix: Strip outer try-except wrapper if present
+    if let Ok(re) = Regex::new(r"(?s)^\s*try:\s*\n(.*)\nexcept(?:\s+[^\n:]+)?:\s*(?:[^\n]*print[^\n]*|[^\n]*pass|[^\n]*raise)?\s*$") {
+        if let Some(caps) = re.captures(&sanitized) {
+            if let Some(body) = caps.get(1) {
+                let lines: Vec<&str> = body.as_str().lines().collect();
+                let unindented: Vec<String> = lines.iter().map(|line| {
+                    if line.starts_with("    ") {
+                        line[4..].to_string()
+                    } else {
+                        line.to_string()
+                    }
+                }).collect();
+                sanitized = unindented.join("\n").trim().to_string();
+            }
+        }
+    }
+
     sanitized
 }
 

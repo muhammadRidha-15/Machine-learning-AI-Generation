@@ -1,12 +1,21 @@
 /**
  * Helper to strip try-except wrappers from Python scripts for clean display.
+ * Only strips if the entire script starts with an outer system `try:` block.
  */
 export function stripTryExceptWrapper(code: string): string {
-  const tryExceptPattern = /try:\s*\n([\s\S]*?)\nexcept\s+[^:]*:/
-  const match = code.match(tryExceptPattern)
+  if (!code) return ''
+  const trimmed = code.trim()
+  if (!trimmed.startsWith('try:')) {
+    return code
+  }
+
+  const outerWrapperPattern = /^try:\s*\n([\s\S]*?)\nexcept(?:\s+[^:\n]+)?:\s*(?:[^\n]*print[^\n]*|[^\n]*pass|[^\n]*raise)?\s*$/
+  const match = trimmed.match(outerWrapperPattern)
 
   if (match && match[1]) {
-    return match[1].trim()
+    const lines = match[1].split('\n')
+    const unindented = lines.map((line) => (line.startsWith('    ') ? line.slice(4) : line)).join('\n')
+    return unindented.trim()
   }
 
   return code

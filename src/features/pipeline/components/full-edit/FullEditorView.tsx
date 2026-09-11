@@ -3,6 +3,7 @@ import { LuCheck, LuX, LuCircleAlert } from 'react-icons/lu'
 import { PythonEditor } from '../../../../components/PythonEditor'
 import { usePipelineStore } from '../../../../stores/pipeline'
 import type { PlannedStep } from '../../../../types'
+import { stripTryExceptWrapper } from '../step-card/formatters'
 
 interface FullEditorViewProps {
   plannedSteps: PlannedStep[]
@@ -13,7 +14,8 @@ function buildFullScript(steps: PlannedStep[]): string {
   return steps
     .map((step) => {
       const header = `# ==========================================\n# STEP ID: ${step.id} | ${step.step_name}\n# ==========================================`
-      const body = (step.generated_script ?? '').trim()
+      const rawBody = (step.generated_script ?? '').trim()
+      const body = stripTryExceptWrapper(rawBody)
       return `${header}\n${body}`
     })
     .join('\n\n')
