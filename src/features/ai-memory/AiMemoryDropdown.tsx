@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { LuBrain } from 'react-icons/lu'
 import { usePipelineStore } from '../../stores/pipeline'
 import { AiMemoryModal } from './AiMemoryModal'
 
@@ -35,8 +34,7 @@ export function AiMemoryDropdown() {
           e.currentTarget.style.color = 'var(--color-text-secondary)'
         }}
       >
-        <LuBrain size={14} style={{ color: '#3D7A5F' }} />
-        <span>AI Memory</span>
+        <span>Memory</span>
         {librarySteps.length > 0 && (
           <span
             style={{
