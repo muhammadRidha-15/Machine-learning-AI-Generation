@@ -1,6 +1,6 @@
 ---
-id: pipeline.interview.user
-version: 1
+id: chat.interview.user
+version: 2
 owner: system
 ---
 

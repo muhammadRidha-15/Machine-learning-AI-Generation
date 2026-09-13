@@ -15,6 +15,7 @@ import { usePipelineStore } from '../../../stores/pipeline'
 import { sendInterviewMessage, finalizeObjectiveSpec } from '../interview.service'
 import type { InterviewChatMessage, ObjectiveSpec } from '../interview.types'
 import { ObjectiveSpecCard } from './ObjectiveSpecCard'
+import { renderMarkdown } from '../../../shared/utils/markdown'
 
 const STARTER_PROMPTS = [
   {
@@ -396,7 +397,7 @@ export function ObjectiveInterview() {
                 lineHeight: '1.6',
                 whiteSpace: 'pre-wrap',
               }}>
-                {msg.content}
+                {renderMarkdown(msg.content)}
               </div>
 
               {isUser && (

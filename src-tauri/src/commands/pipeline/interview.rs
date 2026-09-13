@@ -18,9 +18,9 @@ pub async fn cmd_interview_chat(
     let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
     let history_json = serde_json::to_string_pretty(&history).unwrap_or_default();
 
-    let system_prompt = render_step_prompt("pipeline/interview.system.md", "engineering", &[])?;
+    let system_prompt = render_step_prompt("chat/interview.system.md", "engineering", &[])?;
     let user_prompt = render_prompt(
-        "pipeline/interview.user.md",
+        "chat/interview.user.md",
         &[
             ("profile_json", profile_json),
             ("history_json", history_json),

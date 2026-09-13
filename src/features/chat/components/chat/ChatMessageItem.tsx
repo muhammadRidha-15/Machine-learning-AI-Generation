@@ -1,4 +1,5 @@
 import type { ChatMessage } from '../../../../types'
+import { renderMarkdown } from '../../../../shared/utils/markdown'
 
 interface ChatMessageItemProps {
   message: ChatMessage
@@ -30,7 +31,7 @@ export function ChatMessageItem({ message }: ChatMessageItemProps) {
         lineHeight: '1.55',
         whiteSpace: 'pre-wrap',
       }}>
-        {message.content}
+        {renderMarkdown(message.content)}
       </div>
     </div>
   )
