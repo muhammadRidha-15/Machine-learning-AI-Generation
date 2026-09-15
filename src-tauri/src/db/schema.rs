@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS ai_config (
     is_active    BOOLEAN DEFAULT 0,
     api_key_hint TEXT,
     api_key      TEXT,
+    selected_model TEXT,
     last_used    DATETIME,
     total_calls  INTEGER DEFAULT 0
 );
@@ -167,6 +168,8 @@ CREATE TABLE IF NOT EXISTS chat_context_memory (
 INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('antigravity', 0);
 INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('gemini', 0);
 INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('9router', 1);
+INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('claude', 0);
+INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('openai', 0);
 ";
 
 pub const CREATE_INDEXES: &str = "

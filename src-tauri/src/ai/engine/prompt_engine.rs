@@ -1,4 +1,4 @@
-// filepath: src/ai/prompt_engine.rs
+// filepath: src/ai/engine/prompt_engine.rs
 //! Deep AI Prompt Engine
 //! Encapsulates prompt loading, Markdown frontmatter stripping, template rendering,
 //! skill selection, and preprocessing guide resolution behind a unified interface.
@@ -13,9 +13,6 @@ pub fn render_prompt(relative_path: &str, vars: &[(&str, String)]) -> Result<Str
 }
 
 /// Composite helper to render step system prompts.
-/// Automatically resolves skill reference and preprocessing guide for the given `step_type`
-/// and injects them into the `skill_reference` template variable alongside `extra_vars`.
-/// Memory context (jika ada) diinjeksikan otomatis ke variabel `memory_context`.
 pub fn render_step_prompt(
     relative_path: &str,
     step_type: &str,
@@ -25,7 +22,6 @@ pub fn render_step_prompt(
 }
 
 /// Dynamic Prompt Injection dengan Memory Context (Phase 5 — RAG-like).
-/// Menyuntikkan `memory_formatted` ke dalam placeholder `{{memory_context}}`.
 pub fn render_step_prompt_with_memory(
     relative_path: &str,
     step_type: &str,
@@ -53,7 +49,6 @@ pub fn render_step_prompt_with_memory(
 
     let result = render_prompt(relative_path, &vars)?;
 
-    // Fallback append jika template tidak punya {{memory_context}} placeholder
     if !memory_formatted.is_empty() && !result.contains("RIWAYAT MEMORI") {
         Ok(format!("{}\n{}", result, memory_formatted))
     } else {
@@ -232,7 +227,6 @@ mod tests {
     #[test]
     fn test_read_skill_fallback() {
         let skill = read_skill("scaling");
-        // Should either load skill content or return String
         assert!(skill.is_empty() || skill.contains("AI Engineer") || skill.contains("Skill"));
     }
 

@@ -1,14 +1,17 @@
+// filepath: src/commands/settings.rs
+
 use tauri::State;
 use crate::state::AppState;
+use crate::db::ai_config::ProviderConfig;
+use crate::ai::claude::ClaudeClient;
 use crate::ai::gemini::GeminiClient;
+use crate::ai::openai::OpenAIClient;
 use crate::ai::router9_client::NineRouterClient;
 
 /// Auto-select best model from gateway ranking, or restore stored selection.
-/// Call after NineRouterClient is set in router.
 pub async fn auto_select_model(state: &crate::state::AppState) -> Result<(), String> {
     use crate::ai::router9_client::pick_best_model;
 
-    // Prefer stored model (user previously chose manually)
     let stored = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
         db.get_selected_model("9router").unwrap_or_default()
@@ -22,7 +25,6 @@ pub async fn auto_select_model(state: &crate::state::AppState) -> Result<(), Str
         return Ok(());
     }
 
-    // No stored model — fetch from gateway and pick by ranking
     let client_clone = {
         let router = state.ai_router.lock().map_err(|e| e.to_string())?;
         router.nine_router.clone()
@@ -46,134 +48,155 @@ pub async fn auto_select_model(state: &crate::state::AppState) -> Result<(), Str
 }
 
 #[tauri::command]
-pub async fn cmd_set_9router_key(
-    api_key: String,
-    model: Option<String>,
+pub async fn cmd_get_provider_config(
+    provider: String,
     state: State<'_, AppState>,
-) -> Result<(), String> {
-    if api_key.trim().is_empty() {
-        return Err("API key tidak boleh kosong".to_string());
-    }
-
-    let hint = if api_key.len() >= 4 {
-        api_key[api_key.len() - 4..].to_string()
-    } else {
-        api_key.clone()
-    };
-
-    {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
-        db.set_api_key_hint("9router", &hint)
-            .map_err(|e| format!("Gagal simpan hint: {}", e))?;
-        db.save_api_key("9router", &api_key)
-            .map_err(|e| format!("Gagal simpan key: {}", e))?;
-    }
-
-    let mut client = NineRouterClient::new(api_key);
-    if let Some(ref m) = model {
-        client = client.with_model(m.clone());
-    }
-
-    {
-        let mut router = state.ai_router.lock().map_err(|e| e.to_string())?;
-        router.nine_router = Some(client);
-    }
-
-    if model.is_none() {
-        let _ = auto_select_model(&state).await;
-    } else {
-        // persist the explicitly chosen model
-        if let Some(ref m) = model {
-            let db = state.db.lock().map_err(|e| e.to_string())?;
-            let _ = db.save_selected_model("9router", m);
-        }
-    }
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn cmd_fetch_9router_models(
-    api_key: Option<String>,
-    state: State<'_, AppState>,
-) -> Result<Vec<String>, String> {
-    let client = {
-        let router = state.ai_router.lock().map_err(|e| e.to_string())?;
-        if let Some(ref nr) = router.nine_router {
-            nr.clone()
-        } else if let Some(key) = api_key {
-            NineRouterClient::new(key)
-        } else {
-            return Err("Belum ada API Key 9Router".to_string());
-        }
-    };
-
-    client
-        .fetch_models()
-        .await
-        .map_err(|e| format!("Gagal mengambil model 9Router: {}", e))
-}
-
-#[tauri::command]
-pub async fn cmd_set_9router_model(
-    model: String,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    let mut router = state.ai_router.lock().map_err(|e| e.to_string())?;
-    if let Some(ref mut nr) = router.nine_router {
-        nr.model = model.clone();
-        drop(router); // must drop before locking db
-        let db = state.db.lock().map_err(|e| e.to_string())?;
-        let _ = db.save_selected_model("9router", &model);
-        Ok(())
-    } else {
-        Err("9Router client belum diinisialisasi dengan API Key".to_string())
-    }
-}
-
-#[tauri::command]
-pub async fn cmd_get_9router_key_hint(
-    state: State<'_, AppState>,
-) -> Result<String, String> {
+) -> Result<ProviderConfig, String> {
     let db = state.db.lock().map_err(|e| e.to_string())?;
-    db.get_api_key_hint("9router")
+    db.get_provider_config(&provider)
         .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn cmd_set_gemini_key(
-    api_key: String,
+pub async fn cmd_set_provider_config(
+    provider: String,
+    api_key: Option<String>,
+    model: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    if api_key.trim().is_empty() {
-        return Err("API key tidak boleh kosong".to_string());
-    }
-
-    let hint = if api_key.len() >= 4 {
-        api_key[api_key.len() - 4..].to_string()
-    } else {
-        api_key.clone()
-    };
+    let key_str = api_key.as_deref().unwrap_or("").trim();
+    let model_str = model.as_deref().unwrap_or("").trim();
 
     {
         let db = state.db.lock().map_err(|e| e.to_string())?;
-        db.set_api_key_hint("gemini", &hint)
-            .map_err(|e| format!("Gagal simpan hint: {}", e))?;
-        db.save_api_key("gemini", &api_key)
-            .map_err(|e| format!("Gagal simpan key: {}", e))?;
+        db.save_provider_config(
+            &provider,
+            if key_str.is_empty() { None } else { Some(key_str) },
+            if model_str.is_empty() { None } else { Some(model_str) },
+        ).map_err(|e| format!("Gagal menyimpan konfigurasi {}: {}", provider, e))?;
     }
 
-    let mut router = state.ai_router.lock().map_err(|e| e.to_string())?;
-    router.gemini = Some(GeminiClient::new(api_key));
+    let should_auto_select = provider == "9router" && model_str.is_empty() && !key_str.is_empty();
+
+    // Update in-memory router inside explicit block so MutexGuard is dropped before any .await
+    {
+        let mut router = state.ai_router.lock().map_err(|e| e.to_string())?;
+        match provider.as_str() {
+            "9router" => {
+                if !key_str.is_empty() {
+                    let mut client = NineRouterClient::new(key_str.to_string());
+                    if !model_str.is_empty() {
+                        client = client.with_model(model_str.to_string());
+                    }
+                    router.nine_router = Some(client);
+                } else if let Some(ref mut client) = router.nine_router {
+                    if !model_str.is_empty() {
+                        client.model = model_str.to_string();
+                    }
+                }
+            }
+            "gemini" => {
+                if !key_str.is_empty() {
+                    router.gemini = Some(GeminiClient::new(key_str.to_string()));
+                }
+            }
+            "claude" => {
+                if !key_str.is_empty() {
+                    let mut client = ClaudeClient::new(key_str.to_string());
+                    if !model_str.is_empty() {
+                        client = client.with_model(model_str.to_string());
+                    }
+                    router.claude = Some(client);
+                } else if let Some(ref mut client) = router.claude {
+                    if !model_str.is_empty() {
+                        client.model = model_str.to_string();
+                    }
+                }
+            }
+            "openai" => {
+                if !key_str.is_empty() {
+                    let mut client = OpenAIClient::new(key_str.to_string());
+                    if !model_str.is_empty() {
+                        client = client.with_model(model_str.to_string());
+                    }
+                    router.openai = Some(client);
+                } else if let Some(ref mut client) = router.openai {
+                    if !model_str.is_empty() {
+                        client.model = model_str.to_string();
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if should_auto_select {
+        let _ = auto_select_model(&state).await;
+    }
 
     Ok(())
 }
 
 #[tauri::command]
-pub async fn cmd_get_gemini_key_hint(
+pub async fn cmd_fetch_provider_models(
+    provider: String,
+    api_key: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    if provider == "9router" {
+        let client = {
+            let router = state.ai_router.lock().map_err(|e| e.to_string())?;
+            if let Some(ref nr) = router.nine_router {
+                nr.clone()
+            } else if let Some(key) = api_key {
+                NineRouterClient::new(key)
+            } else {
+                return Err("Belum ada API Key 9Router".to_string());
+            }
+        };
+
+        client
+            .fetch_models()
+            .await
+            .map_err(|e| format!("Gagal mengambil model 9Router: {}", e))
+    } else {
+        Ok(vec![])
+    }
+}
+
+#[tauri::command]
+pub async fn cmd_get_active_provider(
     state: State<'_, AppState>,
 ) -> Result<String, String> {
     let db = state.db.lock().map_err(|e| e.to_string())?;
-    db.get_api_key_hint("gemini")
+    db.get_active_provider().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn cmd_set_active_provider(
+    provider: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        db.set_active_provider(&provider).map_err(|e| e.to_string())?;
+    }
+    let mut router = state.ai_router.lock().map_err(|e| e.to_string())?;
+    router.active_provider = provider;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cmd_test_provider_connection(
+    provider: String,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    let router = {
+        let r = state.ai_router.lock().map_err(|e| e.to_string())?;
+        r.clone()
+    };
+    router.test_provider_connection(&provider).await
+        .map(|_| true)
         .map_err(|e| e.to_string())
 }
 
@@ -191,16 +214,6 @@ pub async fn cmd_test_connection(
 }
 
 #[tauri::command]
-pub async fn cmd_set_active_provider(
-    provider: String,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
-    db.set_active_provider(&provider)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
 pub async fn cmd_has_9router_key(
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
@@ -213,9 +226,60 @@ pub async fn cmd_get_active_model(
     state: State<'_, AppState>,
 ) -> Result<String, String> {
     let router = state.ai_router.lock().map_err(|e| e.to_string())?;
-    if let Some(ref nr) = router.nine_router {
-        Ok(nr.model.clone())
-    } else {
-        Ok(String::new())
+    match router.active_provider.as_str() {
+        "claude" => Ok(router.claude.as_ref().map(|c| c.model.clone()).unwrap_or_default()),
+        "openai" => Ok(router.openai.as_ref().map(|o| o.model.clone()).unwrap_or_default()),
+        "gemini" => Ok("gemini-1.5-flash".to_string()),
+        _ => Ok(router.nine_router.as_ref().map(|nr| nr.model.clone()).unwrap_or_default()),
     }
+}
+
+// Backward-compatible wrappers
+#[tauri::command]
+pub async fn cmd_set_9router_key(
+    api_key: String,
+    model: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    cmd_set_provider_config("9router".to_string(), Some(api_key), model, state).await
+}
+
+#[tauri::command]
+pub async fn cmd_fetch_9router_models(
+    api_key: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    cmd_fetch_provider_models("9router".to_string(), api_key, state).await
+}
+
+#[tauri::command]
+pub async fn cmd_set_9router_model(
+    model: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    cmd_set_provider_config("9router".to_string(), None, Some(model), state).await
+}
+
+#[tauri::command]
+pub async fn cmd_get_9router_key_hint(
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db.get_api_key_hint("9router").map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn cmd_set_gemini_key(
+    api_key: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    cmd_set_provider_config("gemini".to_string(), Some(api_key), None, state).await
+}
+
+#[tauri::command]
+pub async fn cmd_get_gemini_key_hint(
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db.get_api_key_hint("gemini").map_err(|e| e.to_string())
 }

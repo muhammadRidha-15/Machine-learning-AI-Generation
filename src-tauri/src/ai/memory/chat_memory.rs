@@ -1,4 +1,4 @@
-// filepath: src/ai/chat_memory.rs
+// filepath: src/ai/memory/chat_memory.rs
 //! Chat Context Memory Engine (Mem0-like).
 //!
 //! AI-driven contextual memory extraction & asynchronous persistence to SQLite `chat_context_memory`.
@@ -9,9 +9,9 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use crate::db::Database;
 use crate::models::UpsertChatContextInput;
-use crate::ai::router::{Router9, TaskType};
-use crate::ai::prompt_engine::render_prompt;
-use crate::ai::parser::extract_json;
+use crate::ai::providers::router::{Router9, TaskType};
+use crate::ai::engine::prompt_engine::render_prompt;
+use crate::ai::engine::parser::extract_json;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExtractedContext {

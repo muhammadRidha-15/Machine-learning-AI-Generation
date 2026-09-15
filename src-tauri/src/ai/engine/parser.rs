@@ -1,4 +1,4 @@
-// filepath: src-tauri/src/ai/parser.rs
+// filepath: src/ai/engine/parser.rs
 //! AI Response Parsing Helper
 //! Extracts and parses JSON, code blocks, parameters, and structured outputs from AI responses.
 
@@ -29,10 +29,6 @@ pub fn sanitize_generated_code(code: &str) -> String {
     }
 
     // Auto-fix: Unsafe globals() / locals() reflection patterns -> direct variable access
-    // e.g. globals().get('model') -> model
-    //      locals().get('model') -> model
-    //      globals()['df2'] -> df2
-    //      in globals() -> in dir()
     let reflection_fixes: &[(&str, &str)] = &[
         (r#"\bglobals\s*\(\s*\)\s*\.\s*get\s*\(\s*['"](\w+)['"]\s*(?:,\s*[^)]+)?\)"#, "$1"),
         (r#"\bglobals\s*\(\s*\)\s*\[\s*['"](\w+)['"]\s*\]"#, "$1"),
@@ -49,10 +45,6 @@ pub fn sanitize_generated_code(code: &str) -> String {
     }
 
     // Auto-fix: encoder/scaler.fit_transform(X, y) -> fit_transform(X)
-    // Catches patterns like:
-    //   encoder.fit_transform(df[cat_cols], df['target'])
-    //   ohe.fit_transform(X_cat, y)
-    //   scaler.fit_transform(df[num_cols], df[target_col])
     if let Ok(re) = Regex::new(r#"(?:fit_transform)\s*\(\s*([^,\(\)]+(?:\([^\)]*\))?)\s*,\s*(?:df\[[^\]]+\]|target_col|y_?\w*|df\[target_col\]|df\[['"][^'"]+['"]\])\s*\)"#) {
         sanitized = re.replace_all(&sanitized, "fit_transform($1)").to_string();
     }
@@ -155,8 +147,6 @@ pub fn strip_code_fence(input: &str) -> String {
 }
 
 /// Parse AI response containing code, explanation, and parameters.
-/// Handles JSON responses `{ "code": "...", "explanation": "...", "parameters": [...] }`
-/// as well as plain text / markdown code fence fallbacks.
 pub fn parse_code_response(content: &str) -> ParsedCodeResponse {
     let trimmed = content.trim();
 

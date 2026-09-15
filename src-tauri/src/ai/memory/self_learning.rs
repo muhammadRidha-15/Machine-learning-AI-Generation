@@ -1,4 +1,4 @@
-// filepath: src/ai/self_learning.rs
+// filepath: src/ai/memory/self_learning.rs
 //! Self-Learning & Auto-Post-Mortem Engine (Phase 5).
 //!
 //! Modul ini mengelola:
@@ -12,9 +12,9 @@
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
-use crate::ai::parser::extract_json;
-use crate::ai::prompt_engine::render_prompt;
-use crate::ai::router::TaskType;
+use crate::ai::engine::parser::extract_json;
+use crate::ai::engine::prompt_engine::render_prompt;
+use crate::ai::providers::router::TaskType;
 use crate::db::Database;
 use crate::models::{
     CreatePromptPatchInput, SaveCustomStepInput, SaveFailureInput,
@@ -39,13 +39,6 @@ pub struct FailureDiagnosis {
 }
 
 /// Menjalankan diagnosis otomatis saat eksekusi kode Python di sidecar mengalami eror.
-///
-/// **Alur:**
-/// 1. Render system prompt `diagnose-failure.system.md`.
-/// 2. Panggil AI Router untuk menganalisis traceback.
-/// 3. Catat token usage via `state.session.track_usage_and_emit`.
-/// 4. Simpan hasil ke `failure_memory`.
-/// 5. Jika eror serupa telah berulang >= 2 kali, buat draf usulan `prompt_patches`.
 pub async fn diagnose_execution_failure(
     app: &AppHandle,
     state: &AppState,
@@ -57,7 +50,6 @@ pub async fn diagnose_execution_failure(
     let system_prompt = match render_prompt("diagnose-failure.system.md", &[]) {
         Ok(prompt) => prompt,
         Err(_) => {
-            // Fallback system prompt jika file prompt tidak terjangkau
             "Anda adalah Pakar Diagnosis Kode Python ML. Analisis traceback berikut dan berikan JSON {error_type, error_message, resolution, proposed_prompt_rule}.".to_string()
         }
     };
@@ -138,7 +130,6 @@ pub fn save_user_step_on_improvement(
     db: &Database,
     input: &SaveCustomStepInput,
 ) -> Result<Option<i64>, String> {
-    // Hanya simpan jika skor meningkat (score_improvement > 0.0) atau step kustom eksplisit
     if input.score_improvement <= 0.0 && !input.is_user_created {
         return Ok(None);
     }
@@ -151,13 +142,6 @@ pub fn save_user_step_on_improvement(
 }
 
 /// Memvalidasi semua custom step di sesi pasca eksekusi evaluation yang sukses.
-///
-/// **Alur:**
-/// 1. Query semua step approved berjenis `custom` atau `custom_transformation` pada sesi.
-/// 2. Cek apakah script sudah tervalidasi di library (`check_script_already_in_library`). Jika ya, skip (0 token).
-/// 3. Jika belum, panggil AI Router dengan prompt `validate-step-library.system.md`.
-/// 4. Catat token usage via `state.session.track_usage_and_emit`.
-/// 5. Jika `is_generalizable == true`, tandai step di `procedural_memory` via `mark_as_library_validated`.
 pub async fn validate_custom_steps_after_evaluation(
     app: &AppHandle,
     state: &AppState,
@@ -193,7 +177,6 @@ pub async fn validate_custom_steps_after_evaluation(
     for step in custom_steps {
         let script = step.generated_script.as_ref().unwrap();
 
-        // 0-token check: Skip jika script sudah ada & tervalidasi di library
         let already_in_lib = {
             let db = state.db.lock().map_err(|e| e.to_string())?;
             db.check_script_already_in_library(script).unwrap_or(false)
@@ -228,7 +211,6 @@ pub async fn validate_custom_steps_after_evaluation(
         let json_res = extract_json::<LibraryStepValidationResult>(&ai_response.content);
         if let Ok(validation) = json_res {
             if validation.is_generalizable {
-                // Upsert step ke procedural_memory & tandai validated
                 let input = SaveCustomStepInput {
                     step_type: step.step_type.clone(),
                     step_name: step.step_name.clone(),
@@ -285,7 +267,7 @@ mod tests {
             validation_reasoning: None,
         };
         let res1 = save_user_step_on_improvement(&db, &input_negative).unwrap();
-        assert!(res1.is_none(), "Step dengan skor turun tidak boleh disimpan");
+        assert!(res1.is_none());
 
         let input_user_custom = SaveCustomStepInput {
             step_type: "encoding".into(),
@@ -300,7 +282,7 @@ mod tests {
             validation_reasoning: None,
         };
         let res2 = save_user_step_on_improvement(&db, &input_user_custom).unwrap();
-        assert!(res2.is_some(), "Custom step user dengan skor naik harus disimpan");
+        assert!(res2.is_some());
     }
 
     #[test]
@@ -318,14 +300,12 @@ mod tests {
             dataset_profile: None,
         };
 
-        // Simpan 2x kegagalan yang sama
         db.save_or_increment_failure(&fail_input).unwrap();
         db.save_or_increment_failure(&fail_input).unwrap();
 
         let count = db.get_failure_occurrence_count("encoding", "ValueError").unwrap();
         assert_eq!(count, 2);
 
-        // Buat patch jika threshold >= 2 terpenuhi
         let patch_input = CreatePromptPatchInput {
             target_file: "ai-reference/prompts/run-step-encoding.system.md".into(),
             patch_type: "rule_addition".into(),
@@ -335,7 +315,7 @@ mod tests {
         };
 
         let patch_id = db.create_prompt_patch_if_not_pending(&patch_input).unwrap();
-        assert!(patch_id.is_some(), "Draf prompt patch harus dibuat saat terjadi kegagalan berulang");
+        assert!(patch_id.is_some());
 
         let pending = db.get_pending_prompt_patches().unwrap();
         assert_eq!(pending.len(), 1);

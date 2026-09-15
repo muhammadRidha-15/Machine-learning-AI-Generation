@@ -38,6 +38,12 @@ pub fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::chat::actions::cmd_apply_chat_action,
         crate::commands::chat::actions::cmd_check_ai_status,
         // Settings commands
+        crate::commands::settings::cmd_get_provider_config,
+        crate::commands::settings::cmd_set_provider_config,
+        crate::commands::settings::cmd_fetch_provider_models,
+        crate::commands::settings::cmd_get_active_provider,
+        crate::commands::settings::cmd_set_active_provider,
+        crate::commands::settings::cmd_test_provider_connection,
         crate::commands::settings::cmd_set_9router_key,
         crate::commands::settings::cmd_fetch_9router_models,
         crate::commands::settings::cmd_set_9router_model,
@@ -45,7 +51,6 @@ pub fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::settings::cmd_set_gemini_key,
         crate::commands::settings::cmd_get_gemini_key_hint,
         crate::commands::settings::cmd_test_connection,
-        crate::commands::settings::cmd_set_active_provider,
         crate::commands::settings::cmd_has_9router_key,
         crate::commands::settings::cmd_get_active_model,
         // Memory commands (Phase 5)

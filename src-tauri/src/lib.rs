@@ -43,13 +43,57 @@ pub fn run() {
             let app_state = AppState::new(db);
             {
                 let db = app_state.db.lock().expect("db lock");
-                if let Ok(Some(key)) = db.get_api_key("9router") {
-                    if !key.is_empty() {
-                        let mut router = app_state.ai_router.lock().expect("router lock");
-                        router.nine_router =
-                            Some(crate::ai::router9_client::NineRouterClient::new(key));
+                let active_p = db.get_active_provider().unwrap_or_else(|_| "9router".to_string());
+
+                {
+                    let mut router = app_state.ai_router.lock().expect("router lock");
+                    router.active_provider = active_p;
+
+                    if let Ok(conf) = db.get_provider_config("9router") {
+                        if let Some(key) = conf.api_key {
+                            if !key.is_empty() {
+                                let mut nr = crate::ai::router9_client::NineRouterClient::new(key);
+                                if !conf.selected_model.is_empty() {
+                                    nr = nr.with_model(conf.selected_model);
+                                }
+                                router.nine_router = Some(nr);
+                            }
+                        }
+                    }
+
+                    if let Ok(conf) = db.get_provider_config("gemini") {
+                        if let Some(key) = conf.api_key {
+                            if !key.is_empty() {
+                                router.gemini = Some(crate::ai::gemini::GeminiClient::new(key));
+                            }
+                        }
+                    }
+
+                    if let Ok(conf) = db.get_provider_config("claude") {
+                        if let Some(key) = conf.api_key {
+                            if !key.is_empty() {
+                                let mut c = crate::ai::claude::ClaudeClient::new(key);
+                                if !conf.selected_model.is_empty() {
+                                    c = c.with_model(conf.selected_model);
+                                }
+                                router.claude = Some(c);
+                            }
+                        }
+                    }
+
+                    if let Ok(conf) = db.get_provider_config("openai") {
+                        if let Some(key) = conf.api_key {
+                            if !key.is_empty() {
+                                let mut o = crate::ai::openai::OpenAIClient::new(key);
+                                if !conf.selected_model.is_empty() {
+                                    o = o.with_model(conf.selected_model);
+                                }
+                                router.openai = Some(o);
+                            }
+                        }
                     }
                 }
+
                 let _ = crate::ai::chat_memory::apply_startup_decay(&db);
             }
 

@@ -1,4 +1,4 @@
-// filepath: src/ai/memory_retriever.rs
+// filepath: src/ai/memory/memory_retriever.rs
 //
 // Memory Retrieval Engine (RAG-like, Lightweight & Local-First).
 //

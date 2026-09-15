@@ -1,3 +1,5 @@
+// filepath: src/ai/providers/gemini.rs
+
 use reqwest::Client;
 use serde_json::json;
 use std::time::Duration;
