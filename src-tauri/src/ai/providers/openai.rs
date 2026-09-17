@@ -31,6 +31,37 @@ impl OpenAIClient {
         self
     }
 
+    pub async fn fetch_models(&self) -> anyhow::Result<Vec<String>> {
+        let response = self.client
+            .get("https://api.openai.com/v1/models")
+            .bearer_auth(&self.api_key)
+            .send()
+            .await?;
+
+        if !response.status().is_success() {
+            let status = response.status();
+            let body = response.text().await.unwrap_or_default();
+            return Err(anyhow::anyhow!("OpenAI error ({}): {}", status, body));
+        }
+
+        let body: serde_json::Value = response.json().await?;
+        let mut models = vec![];
+        if let Some(data) = body["data"].as_array() {
+            for item in data {
+                if let Some(id) = item["id"].as_str() {
+                    if id.starts_with("gpt-") || id.starts_with("o1") || id.starts_with("o3") {
+                        models.push(id.to_string());
+                    }
+                }
+            }
+        }
+        models.sort();
+        if models.is_empty() {
+            models = vec!["gpt-4o".to_string(), "gpt-4o-mini".to_string(), "o3-mini".to_string()];
+        }
+        Ok(models)
+    }
+
     pub async fn complete(&self, prompt: &str, system: &str) -> anyhow::Result<(String, u64, u64)> {
         let mut messages = vec![];
         if !system.is_empty() {

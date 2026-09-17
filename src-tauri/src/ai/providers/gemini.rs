@@ -4,12 +4,10 @@ use reqwest::Client;
 use serde_json::json;
 use std::time::Duration;
 
-const GEMINI_API_URL: &str =
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent";
-
 #[derive(Clone)]
 pub struct GeminiClient {
     pub api_key: String,
+    pub model: String,
     client: Client,
 }
 
@@ -19,7 +17,55 @@ impl GeminiClient {
             .timeout(Duration::from_secs(60))
             .build()
             .expect("Failed to build HTTP client");
-        GeminiClient { api_key, client }
+        GeminiClient {
+            api_key,
+            model: "gemini-1.5-flash".to_string(),
+            client,
+        }
+    }
+
+    pub fn with_model(mut self, model: String) -> Self {
+        if !model.trim().is_empty() {
+            self.model = model;
+        }
+        self
+    }
+
+    pub async fn fetch_models(&self) -> anyhow::Result<Vec<String>> {
+        let url = format!(
+            "https://generativelanguage.googleapis.com/v1beta/models?key={}",
+            self.api_key
+        );
+        let response = self.client.get(&url).send().await?;
+
+        if !response.status().is_success() {
+            let status = response.status();
+            let body = response.text().await.unwrap_or_default();
+            return Err(anyhow::anyhow!("Gemini error ({}): {}", status, body));
+        }
+
+        let body: serde_json::Value = response.json().await?;
+        let mut models = vec![];
+        if let Some(list) = body["models"].as_array() {
+            for item in list {
+                if let Some(name) = item["name"].as_str() {
+                    let clean_name = name.strip_prefix("models/").unwrap_or(name);
+                    if clean_name.starts_with("gemini-") {
+                        models.push(clean_name.to_string());
+                    }
+                }
+            }
+        }
+        models.sort();
+        if models.is_empty() {
+            models = vec![
+                "gemini-2.5-flash".to_string(),
+                "gemini-2.5-pro".to_string(),
+                "gemini-1.5-pro".to_string(),
+                "gemini-1.5-flash".to_string(),
+            ];
+        }
+        Ok(models)
     }
 
     pub async fn complete(&self, prompt: &str, system: &str) -> anyhow::Result<(String, u64, u64)> {
@@ -29,8 +75,18 @@ impl GeminiClient {
             format!("{}\n\n---\n\n{}", system, prompt)
         };
 
+        let model_name = if self.model.trim().is_empty() {
+            "gemini-1.5-flash"
+        } else {
+            self.model.trim()
+        };
+        let url = format!(
+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
+            model_name, self.api_key
+        );
+
         let response = self.client
-            .post(format!("{}?key={}", GEMINI_API_URL, self.api_key))
+            .post(&url)
             .json(&json!({
                 "contents": [{"parts": [{"text": full_prompt}]}],
                 "generationConfig": {

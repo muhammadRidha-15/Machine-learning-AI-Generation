@@ -25,8 +25,11 @@ use crate::state::AppState;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LibraryStepValidationResult {
     pub is_generalizable: bool,
+    pub confidence: Option<f64>,
     pub reasoning: String,
+    pub disqualifying_reason: Option<String>,
     pub suggested_trigger_condition: Option<String>,
+    pub suggested_library_name: Option<String>,
 }
 
 /// Hasil diagnosis AI atas kegagalan kode Python.

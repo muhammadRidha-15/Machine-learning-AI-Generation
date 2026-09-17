@@ -97,7 +97,15 @@ pub async fn cmd_set_provider_config(
             }
             "gemini" => {
                 if !key_str.is_empty() {
-                    router.gemini = Some(GeminiClient::new(key_str.to_string()));
+                    let mut client = GeminiClient::new(key_str.to_string());
+                    if !model_str.is_empty() {
+                        client = client.with_model(model_str.to_string());
+                    }
+                    router.gemini = Some(client);
+                } else if let Some(ref mut client) = router.gemini {
+                    if !model_str.is_empty() {
+                        client.model = model_str.to_string();
+                    }
                 }
             }
             "claude" => {
@@ -143,24 +151,72 @@ pub async fn cmd_fetch_provider_models(
     api_key: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
-    if provider == "9router" {
-        let client = {
-            let router = state.ai_router.lock().map_err(|e| e.to_string())?;
-            if let Some(ref nr) = router.nine_router {
-                nr.clone()
-            } else if let Some(key) = api_key {
-                NineRouterClient::new(key)
-            } else {
-                return Err("Belum ada API Key 9Router".to_string());
-            }
-        };
-
-        client
-            .fetch_models()
-            .await
-            .map_err(|e| format!("Gagal mengambil model 9Router: {}", e))
+    let key = if let Some(ref k) = api_key {
+        if !k.trim().is_empty() {
+            k.trim().to_string()
+        } else {
+            let db = state.db.lock().map_err(|e| e.to_string())?;
+            db.get_provider_config(&provider)
+                .ok()
+                .and_then(|c| c.api_key)
+                .unwrap_or_default()
+        }
     } else {
-        Ok(vec![])
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        db.get_provider_config(&provider)
+            .ok()
+            .and_then(|c| c.api_key)
+            .unwrap_or_default()
+    };
+
+    match provider.as_str() {
+        "9router" => {
+            let client = {
+                let router = state.ai_router.lock().map_err(|e| e.to_string())?;
+                if let Some(ref nr) = router.nine_router {
+                    nr.clone()
+                } else if !key.is_empty() {
+                    NineRouterClient::new(key)
+                } else {
+                    return Err("Belum ada API Key 9Router".to_string());
+                }
+            };
+            client
+                .fetch_models()
+                .await
+                .map_err(|e| format!("Gagal mengambil model 9Router: {}", e))
+        }
+        "openai" => {
+            if key.is_empty() {
+                return Err("API Key OpenAI belum diisi".to_string());
+            }
+            let client = OpenAIClient::new(key);
+            client
+                .fetch_models()
+                .await
+                .map_err(|e| format!("Gagal mengambil model OpenAI: {}", e))
+        }
+        "claude" => {
+            if key.is_empty() {
+                return Err("API Key Claude belum diisi".to_string());
+            }
+            let client = ClaudeClient::new(key);
+            client
+                .fetch_models()
+                .await
+                .map_err(|e| format!("Gagal mengambil model Claude: {}", e))
+        }
+        "gemini" => {
+            if key.is_empty() {
+                return Err("API Key Gemini belum diisi".to_string());
+            }
+            let client = GeminiClient::new(key);
+            client
+                .fetch_models()
+                .await
+                .map_err(|e| format!("Gagal mengambil model Gemini: {}", e))
+        }
+        _ => Err(format!("Unknown provider: {}", provider)),
     }
 }
 

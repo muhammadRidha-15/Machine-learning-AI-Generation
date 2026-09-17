@@ -14,7 +14,7 @@ interface ProviderTabPanelProps {
 export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChanged }: ProviderTabPanelProps) {
   const [apiKey, setApiKey] = useState('')
   const [keyHint, setKeyHint] = useState('')
-  const [models, setModels] = useState<string[]>(meta.models)
+  const [models, setModels] = useState<string[]>([])
   const [selectedModel, setSelectedModel] = useState('')
   const [fetchingModels, setFetchingModels] = useState(false)
   const [status, setStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle')
@@ -30,25 +30,25 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
     setApiKey('')
     setStatus('idle')
     setErrorMsg('')
+    setModels([])
     try {
       const config = await tauriInvoke<ProviderConfig>('cmd_get_provider_config', {
         provider: meta.id,
       })
       setKeyHint(config.api_key_hint || '')
-      setSelectedModel(config.selected_model || (meta.models.length > 0 ? meta.models[0] : ''))
+      const savedModel = config.selected_model || ''
+      setSelectedModel(savedModel)
 
-      if (meta.dynamicModels) {
-        fetchAvailableModels(undefined)
-      } else {
-        setModels(meta.models)
+      if (config.api_key_hint) {
+        fetchAvailableModels(undefined, savedModel)
       }
     } catch {
       setKeyHint('')
+      setModels([])
     }
   }
 
-  async function fetchAvailableModels(overrideKey?: string) {
-    if (!meta.dynamicModels) return
+  async function fetchAvailableModels(overrideKey?: string, preserveModel?: string) {
     setFetchingModels(true)
     setErrorMsg('')
     try {
@@ -57,8 +57,15 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
         apiKey: overrideKey || undefined,
       })
       setModels(modelList)
-      if (modelList.length > 0 && !selectedModel) {
-        setSelectedModel(modelList[0])
+      if (modelList.length > 0) {
+        const targetModel = preserveModel || selectedModel
+        if (targetModel && modelList.includes(targetModel)) {
+          setSelectedModel(targetModel)
+        } else {
+          setSelectedModel(modelList[0])
+        }
+      } else {
+        setModels([])
       }
     } catch {
       setModels([])
@@ -68,7 +75,7 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
   }
 
   function handleKeyBlur() {
-    if (apiKey.trim() && meta.dynamicModels) {
+    if (apiKey.trim()) {
       fetchAvailableModels(apiKey.trim())
     }
   }
@@ -98,9 +105,11 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
       const ok = await tauriInvoke<boolean>('cmd_test_provider_connection', { provider: meta.id })
       if (ok) {
         setStatus('success')
+        const currentKey = apiKey.trim()
         setApiKey('')
         const updated = await tauriInvoke<ProviderConfig>('cmd_get_provider_config', { provider: meta.id })
         setKeyHint(updated.api_key_hint || '')
+        await fetchAvailableModels(currentKey || undefined, selectedModel)
       } else {
         setStatus('error')
         setErrorMsg(`Gagal terhubung ke provider ${meta.label}. Pastikan API key dan model valid.`)
@@ -222,26 +231,24 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
           <label style={{ fontSize: '12px', fontWeight: 500, color: 'var(--color-text-secondary)' }}>
             Pilih Model:
           </label>
-          {meta.dynamicModels && (
-            <button
-              onClick={() => fetchAvailableModels(apiKey || undefined)}
-              disabled={fetchingModels}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: fetchingModels ? 'var(--color-text-tertiary)' : 'var(--color-primary)',
-                fontSize: '12px',
-                cursor: fetchingModels ? 'not-allowed' : 'pointer',
-                padding: '2px 4px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-              }}
-            >
-              <LuRefreshCw size={13} className={fetchingModels ? 'animate-spin' : ''} />
-              {fetchingModels ? 'Loading...' : 'Refresh List'}
-            </button>
-          )}
+          <button
+            onClick={() => fetchAvailableModels(apiKey || undefined)}
+            disabled={fetchingModels || (!apiKey && !keyHint)}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: fetchingModels || (!apiKey && !keyHint) ? 'var(--color-text-tertiary)' : 'var(--color-primary)',
+              fontSize: '12px',
+              cursor: fetchingModels || (!apiKey && !keyHint) ? 'not-allowed' : 'pointer',
+              padding: '2px 4px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+            }}
+          >
+            <LuRefreshCw size={13} className={fetchingModels ? 'animate-spin' : ''} />
+            {fetchingModels ? 'Loading...' : 'Refresh List'}
+          </button>
         </div>
 
         {models.length > 0 ? (
@@ -267,23 +274,26 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
             ))}
           </select>
         ) : (
-          <input
-            type="text"
-            placeholder="Masukkan nama model (contoh: gpt-4o)"
-            value={selectedModel}
-            onChange={(e) => setSelectedModel(e.target.value)}
+          <select
+            disabled
             style={{
               width: '100%',
               padding: '9px 12px',
               fontSize: '13px',
               borderRadius: '8px',
               border: '1px solid var(--color-border)',
-              backgroundColor: 'var(--color-ground)',
-              color: 'var(--color-text-primary)',
+              backgroundColor: 'var(--color-surface-raised)',
+              color: 'var(--color-text-tertiary)',
               boxSizing: 'border-box',
-              outline: 'none',
+              cursor: 'not-allowed',
             }}
-          />
+          >
+            <option value="">
+              {fetchingModels
+                ? 'Memuat daftar model dari API...'
+                : 'Hubungkan API Key & Simpan Provider untuk memuat model dari API'}
+            </option>
+          </select>
         )}
       </div>
 
