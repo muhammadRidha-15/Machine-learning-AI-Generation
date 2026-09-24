@@ -1,5 +1,5 @@
 import type { StateCreator } from 'zustand'
-import { PipelineOrchestrator } from '../../services/pipelineOrchestrator'
+import { PipelineOrchestrator } from '../../features/pipeline/pipeline.service'
 import type { PipelineStore, StepSlice } from './types'
 
 export const createStepSlice: StateCreator<

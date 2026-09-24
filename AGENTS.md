@@ -1,4 +1,5 @@
 # AGENTS.md — MLFlow Studio
+
 > Konstitusi agent. Dibaca otomatis OpenCode setiap sesi. Tidak perlu diupdate kecuali ada perubahan aturan permanen.
 
 ---
@@ -7,34 +8,37 @@
 
 1. `C:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` — status milestone, next action, struktur codebase, keputusan locked
 2. `C:\Obsidian\Project1\SkripsiML\File_Structure.md` — aturan folder, line limits, naming conventions, import/export rules
-3. `C:\Obsidian\Project1\SkripsiML\Tickets` - terdapat beberapa pecahan rencana atau plan yang ingin diselesaikan 
+3. `C:\Obsidian\Project1\SkripsiML\Tickets` - terdapat beberapa pecahan rencana atau plan yang ingin diselesaikan
 4. `C:\Obsidian\Project1\SkripsiML\Perbaikan & Update Untuk Pindah Session.md` - Pindahan session
 
 > Jangan generate atau edit kode APAPUN sebelum ketiga file di atas dibaca
+
 ---
 
 ## Skill Mapping (Matt Pocock Skills)
 
 Agent memilih skill otomatis berdasarkan intent. Jangan skip skill yang relevan.
 
-| Intent / Trigger | Skill | Catatan |
-|---|---|---|
-| Mau mulai fitur baru | `grill-with-docs` | Wajib sebelum nulis satu baris kode |
-| Perlu buat spec dari diskusi | `to-spec` | Simpan ke Obsidian atau issue tracker |
-| Pecah spec jadi tiket kecil | `to-tickets` | Buat tiket dengan dependency yang jelas |
-| Siap implement | `implement` | Build → TDD → code review → commit |
-| Ada bug susah direpro | `diagnosing-bugs` | Reproduce → minimise → hypothesize → fix → regression test |
-| Sebelum commit / PR | `code-review` | Dua sumbu: Standards + Spec |
-| Mau refactor arsitektur | `improve-codebase-architecture` | Scan → HTML report → grill → eksekusi |
-| Nulis test baru | `tdd` | Red → green → refactor, satu vertical slice |
-| Perubahan non-trivial | `verification-planning` | Sebelum eksekusi, pastikan ada plan verifikasi |
-| Refactor → jaga behavior | `simplify` | Diff kecil, behavior sama |
-| Module boundary / interface | `codebase-design` | Deep module: banyak fungsi, interface kecil |
-| Review branch/changes | `code-review` | Jika diminta eksplisit oleh user |
-| Library/framework/API terbaru | `research` atau `librarian` | Cek docs terbaru dulu |
-| Sesi panjang / context penuh | `handoff` | Kompres sesi ke dokumen handoff |
-| Bingung pilih skill | `ask-matt` | Router: tanya skill mana yang cocok |
-| Pesan AI tidak nyambung | `wait-what` | AI jelaskan ulang pakai bahasa sederhana + kosakata CONTEXT.md |
+
+| Intent / Trigger              | Skill                           | Catatan                                                        |
+| ----------------------------- | ------------------------------- | -------------------------------------------------------------- |
+| Mau mulai fitur baru          | `grill-with-docs`               | Wajib sebelum nulis satu baris kode                            |
+| Perlu buat spec dari diskusi  | `to-spec`                       | Simpan ke Obsidian atau issue tracker                          |
+| Pecah spec jadi tiket kecil   | `to-tickets`                    | Buat tiket dengan dependency yang jelas                        |
+| Siap implement                | `implement`                     | Build → TDD → code review → commit                             |
+| Ada bug susah direpro         | `diagnosing-bugs`               | Reproduce → minimise → hypothesize → fix → regression test     |
+| Sebelum commit / PR           | `code-review`                   | Dua sumbu: Standards + Spec                                    |
+| Mau refactor arsitektur       | `improve-codebase-architecture` | Scan → HTML report → grill → eksekusi                          |
+| Nulis test baru               | `tdd`                           | Red → green → refactor, satu vertical slice                    |
+| Perubahan non-trivial         | `verification-planning`         | Sebelum eksekusi, pastikan ada plan verifikasi                 |
+| Refactor → jaga behavior      | `simplify`                      | Diff kecil, behavior sama                                      |
+| Module boundary / interface   | `codebase-design`               | Deep module: banyak fungsi, interface kecil                    |
+| Review branch/changes         | `code-review`                   | Jika diminta eksplisit oleh user                               |
+| Library/framework/API terbaru | `research` atau `librarian`     | Cek docs terbaru dulu                                          |
+| Sesi panjang / context penuh  | `handoff`                       | Kompres sesi ke dokumen handoff                                |
+| Bingung pilih skill           | `ask-matt`                      | Router: tanya skill mana yang cocok                            |
+| Pesan AI tidak nyambung       | `wait-what`                     | AI jelaskan ulang pakai bahasa sederhana + kosakata CONTEXT.md |
+
 
 ### Aturan Wajib Skill
 
@@ -87,7 +91,7 @@ Skill: `rust-best-practices` saat menulis/refactor · `rust-async-patterns` untu
 - `mod.rs` hanya module declaration/re-export sederhana
 - File maksimal 150–200 baris; pisahkan: models, business logic, commands, utils, services
 - Header tiap file: `// filepath: src/...`
-- Prioritas keterbacaan > keringkasan
+- Prioritas keterbacaan &gt; keringkasan
 
 ### TypeScript / React
 
@@ -119,7 +123,7 @@ Skill: `impeccable` atau `frontend-design` untuk desain, polish, layout, hierarc
 
 ---
 
-## Aturan Roadmap & Fitur Baru
+## Aturan Roadmap &amp; Fitur Baru
 
 - Jangan acak penomoran milestone (hindari M2.5/M2.11 baru secara impulsif)
 - **Fitur baru di domain lama:**
@@ -141,8 +145,7 @@ Skill: `impeccable` atau `frontend-design` untuk desain, polish, layout, hierarc
 - [ ] Fitur ad-hoc diminta → update **Ad-Hoc Features** di `11-Bug-Feature-Tracker.md`
 - [ ] Keputusan arsitektur besar → update `Decisions/00-Decision-Log.md` atau buat ADR
 - [ ] Sesi panjang / context hampir penuh → jalankan skill `handoff`
-
----
+- [ ] Ketika membuat file/ folder → update `File_Structure.md` 
 
 ## Domain Language
 
@@ -152,12 +155,15 @@ Load `CONTEXT.md` untuk kosakata proyek. Gunakan terminologi dari sana secara ko
 
 ## Paths Cepat
 
-| Item | Path |
-|---|---|
-| Project code | `C:\ProjectCoding\Ai-Dekstop-ML\` |
-| Obsidian vault | `C:\Obsidian\Project1\SkripsiML\` |
-| AI context (entry point) | `C:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` |
-| File structure rules | `C:\Obsidian\Project1\SkripsiML\File_Structure.md` |
-| Bug & feature tracker | `C:\Obsidian\Project1\SkripsiML\11-Bug-Feature-Tracker.md` |
-| Progress log | `C:\Obsidian\Project1\SkripsiML\10-Progress-Log.md` |
-| Domain language | `C:\Obsidian\Project1\SkripsiML\CONTEXT.md` |
+
+| Item                      | Path                                                       |
+| ------------------------- | ---------------------------------------------------------- |
+| Project code              | `C:\ProjectCoding\Ai-Dekstop-ML\`                          |
+| Obsidian vault            | `C:\Obsidian\Project1\SkripsiML\`                          |
+| AI context (entry point)  | `C:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md`             |
+| File structure rules      | `C:\Obsidian\Project1\SkripsiML\File_Structure.md`         |
+| Bug &amp; feature tracker | `C:\Obsidian\Project1\SkripsiML\11-Bug-Feature-Tracker.md` |
+| Progress log              | `C:\Obsidian\Project1\SkripsiML\10-Progress-Log.md`        |
+| Domain language           | `C:\Obsidian\Project1\SkripsiML\CONTEXT.md`                |
+
+

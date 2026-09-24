@@ -36,3 +36,5 @@ AGENTS.md
 # Models & Artifacts
 *.joblib
 !python-engine/models/.gitkeep   
+testingappsExample.py
+testingml.py

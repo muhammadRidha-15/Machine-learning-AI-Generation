@@ -1,12 +1,12 @@
-// filepath: src/services/pipelineOrchestrator.ts
+// filepath: src/features/pipeline/pipeline.service.ts
 /**
  * Deep Pipeline Orchestrator Service
  * Encapsulates pipeline execution workflows, Tauri IPC calls, step status transitions,
  * cascade reruns, and custom step analysis.
  */
 
-import { tauriInvoke } from '../shared/utils/tauri'
-import { generateLoadDataScript } from '../stores/pipeline/datasetSlice'
+import { tauriInvoke } from '../../shared/utils/tauri'
+import { generateLoadDataScript } from '../../stores/pipeline/datasetSlice'
 import type {
   CustomStepAnalysisResult,
   PlannedStep,
@@ -15,8 +15,8 @@ import type {
   StepStatus,
   StepType,
   UserDecision,
-} from '../types'
-import type { PipelineStore } from '../stores/pipeline/types'
+} from '../../types'
+import type { PipelineStore } from '../../stores/pipeline/types'
 
 type StoreSetter = (
   partial: Partial<PipelineStore> | ((state: PipelineStore) => Partial<PipelineStore>),
