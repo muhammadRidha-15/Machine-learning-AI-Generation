@@ -31,6 +31,8 @@ dist-ssr
 *.sln
 *.sw?
 AGENTS.md
+PROJECT_DOCUMENTATION_SKRIPSI.md
+*.ipynb
 .opencode/
 
 # Models & Artifacts
