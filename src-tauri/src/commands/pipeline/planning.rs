@@ -203,52 +203,23 @@ fn ensure_technique_reason(step_type: &str, ai_value: Option<String>) -> Option<
     }
 }
 
-#[tauri::command]
-pub async fn cmd_plan_pipeline(
-    app: tauri::AppHandle,
+fn resolve_planning_target(
+    profile: &DatasetProfile,
+    session: &crate::workspace::session::WorkspaceSession,
     target_columns: Vec<String>,
-    objective: String,
-    algorithm: String,
-    user_overrode_warning: bool,
-    secondary_files: Option<Vec<String>>,
-    state: State<'_, AppState>,
-) -> Result<Vec<PlannedStep>, String> {
-    if let Some(ref sec) = secondary_files {
-        let _ = state.session.set_secondary_csvs(sec.clone());
-    }
-
-    let mut profile = state.session.require_dataset_profile()?;
-
-    let sec_files = state.session.get_secondary_csvs().unwrap_or_default();
-    if !sec_files.is_empty() {
-        let mut sec_map: serde_json::Map<String, serde_json::Value> = match profile.secondary_profiles {
-            Some(serde_json::Value::Object(map)) => map,
-            _ => serde_json::Map::new(),
-        };
-
-        for (idx, sec_path) in sec_files.iter().enumerate() {
-            let var_name = format!("df{}", idx + 2);
-            if !sec_map.contains_key(&var_name) {
-                if let Ok(raw_prof) = state.python_client.profile_dataset(sec_path).await {
-                    sec_map.insert(var_name, raw_prof);
-                }
-            }
-        }
-        profile.secondary_profiles = Some(serde_json::Value::Object(sec_map));
-        let _ = state.session.set_dataset_profile(Some(profile.clone()));
-    }
-
-    let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
-
+) -> Result<(Vec<String>, bool), String> {
     let mut resolved_targets = target_columns;
     let prob_type = profile.problem_type.as_deref().unwrap_or("classification").to_lowercase();
     let is_clustering = prob_type == "clustering" || prob_type == "unsupervised";
 
-    if resolved_targets.is_empty() {
-        if !is_clustering {
-            if let Ok(Some(existing_target)) = state.session.get_target_column() {
+    if resolved_targets.is_empty() && !is_clustering {
+        if let Ok(Some(existing_target)) = session.get_target_column() {
+            if !existing_target.is_empty() {
                 resolved_targets.push(existing_target);
-            } else if let Some(first_candidate) = profile.target_candidates.first() {
+            }
+        }
+        if resolved_targets.is_empty() {
+            if let Some(first_candidate) = profile.target_candidates.first() {
                 resolved_targets.push(first_candidate.clone());
             }
         }
@@ -256,38 +227,50 @@ pub async fn cmd_plan_pipeline(
 
     if is_clustering {
         resolved_targets.clear();
-        let _ = state.session.set_target_column(String::new());
+        let _ = session.set_target_column(String::new());
     } else if let Some(target_col) = resolved_targets.first() {
-        let _ = state.session.set_target_column(target_col.clone());
+        let _ = session.set_target_column(target_col.clone());
     }
+
+    Ok((resolved_targets, is_clustering))
+}
+
+fn build_planning_prompts(
+    profile: &DatasetProfile,
+    profile_json: &str,
+    session: &crate::workspace::session::WorkspaceSession,
+    db_mutex: &std::sync::Mutex<crate::db::Database>,
+    resolved_targets: &[String],
+    _is_clustering: bool,
+    user_objective: &str,
+) -> Result<(String, String), String> {
     let target_columns_text = if resolved_targets.is_empty() {
         "none (whole data analysis)".to_string()
     } else {
         resolved_targets.join(", ")
     };
 
-    // Phase 5: Retrieval memori relevan sebelum planning
-    let memory_text = if let Ok(db) = state.db.lock() {
+    let memory_text = if let Ok(db) = db_mutex.lock() {
         let prob_type = profile.problem_type.as_deref().unwrap_or("classification");
         let memories = retrieve_relevant_memories(
-            &db, prob_type, Some("overview"), Some(&profile), &[]
+            &db, prob_type, Some("overview"), Some(profile), &[]
         );
         format_memories_for_prompt(&memories)
     } else {
         String::new()
     };
 
-    let effective_objective = if objective.trim().is_empty() {
+    let effective_objective = if user_objective.trim().is_empty() {
         if resolved_targets.is_empty() {
             "Analisis dataset dan bangun model Machine Learning yang optimal.".to_string()
         } else {
             format!("Prediksi target kolom: {}", resolved_targets.join(", "))
         }
     } else {
-        objective
+        user_objective.to_string()
     };
 
-    let label_transform_instruction = if let Ok(Some(spec)) = state.session.get_objective_spec() {
+    let label_transform_instruction = if let Ok(Some(spec)) = session.get_objective_spec() {
         if let Some(lt) = spec.target_label_transform {
             if lt.transform_type == "binary_threshold" {
                 let thresh = lt.threshold.unwrap_or(0.0);
@@ -314,54 +297,31 @@ pub async fn cmd_plan_pipeline(
     let user_prompt = render_prompt(
         "pipeline/plan-pipeline.user.md",
         &[
-            ("dataset_profile", profile_json.clone()),
-            ("profile_json", profile_json),
+            ("dataset_profile", profile_json.to_string()),
+            ("profile_json", profile_json.to_string()),
             ("objective", effective_objective),
             ("target_columns", target_columns_text),
             ("label_transform_instruction", label_transform_instruction),
         ],
     )?;
 
-    let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
+    Ok((system_prompt, user_prompt))
+}
 
-    let ai_response = router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt)
-        .await
-        .map_err(|e| format!("AI error: {}", e))?;
-
-    state.session.track_usage_and_emit(&app, ai_response.prompt_tokens, ai_response.completion_tokens);
-
-    let raw_steps: Vec<RawPlannedStep> = extract_json(&ai_response.content)?;
-
-    let mut planned_steps: Vec<PlannedStep> = raw_steps.into_iter().enumerate().map(|(idx, step)| {
-        let rec_tech = ensure_recommended_technique(&step.step_type, step.recommended_technique);
-        let rec_reason = ensure_technique_reason(&step.step_type, step.technique_reason);
-        PlannedStep {
-            id: Uuid::new_v4().to_string(),
-            step_type: step.step_type,
-            step_name: step.step_name,
-            step_order: (idx + 1) as i32,
-            reason: step.reason,
-            user_decision: None,
-            recommended_technique: rec_tech,
-            technique_reason: rec_reason,
-            generated_script: None,
-            parameters: None,
-            memory_used: None,
-        }
-    }).collect();
-
+fn ensure_required_pipeline_steps(
+    planned_steps: &mut Vec<PlannedStep>,
+    profile: &DatasetProfile,
+    is_clustering: bool,
+    algorithm: &str,
+    load_script: String,
+) {
     let has_split_data = planned_steps.iter().any(|s| s.step_type == "split_data");
     let has_train_test_data = planned_steps.iter().any(|s| s.step_type == "train_test_data" || s.step_type == "train_test_split" || s.step_type == "data_splitting_leakage");
     let has_training = planned_steps.iter().any(|s| s.step_type == "training");
     let has_eval = planned_steps.iter().any(|s| s.step_type == "evaluation");
 
-    let is_clustering = match profile.problem_type.as_deref().unwrap_or("classification").to_lowercase().as_str() {
-        "clustering" | "unsupervised" => true,
-        _ => false,
-    };
-
     if !has_split_data && !is_clustering {
-        let optimal_pos = resolve_optimal_step_position_with_context(&planned_steps, "split_data", None, None);
+        let optimal_pos = resolve_optimal_step_position_with_context(planned_steps, "split_data", None, None);
         planned_steps.insert(optimal_pos, PlannedStep {
             id: Uuid::new_v4().to_string(),
             step_type: "split_data".to_string(),
@@ -378,7 +338,7 @@ pub async fn cmd_plan_pipeline(
     }
 
     if !has_train_test_data && !is_clustering {
-        let optimal_pos = resolve_optimal_step_position_with_context(&planned_steps, "train_test_data", None, None);
+        let optimal_pos = resolve_optimal_step_position_with_context(planned_steps, "train_test_data", None, None);
         planned_steps.insert(optimal_pos, PlannedStep {
             id: Uuid::new_v4().to_string(),
             step_type: "train_test_data".to_string(),
@@ -402,7 +362,7 @@ pub async fn cmd_plan_pipeline(
                 "random_forest".to_string()
             }
         } else {
-            algorithm.clone()
+            algorithm.to_string()
         };
         let step_title = if is_clustering {
             "Pemodelan Klastering Unsupervised".to_string()
@@ -493,23 +453,6 @@ pub async fn cmd_plan_pipeline(
         });
     }
 
-    let sec_files = state.session.get_secondary_csvs().unwrap_or_default();
-    let csv_path = state.session.get_csv_path()?.unwrap_or_default();
-    let clean_primary = csv_path.replace('\\', "/");
-
-    let mut load_script = format!(
-        "import pandas as pd\n\ndf = pd.read_csv(r\"{}\")\nprint(f\"Dataset berhasil di-load: {{df.shape[0]}} baris, {{df.shape[1]}} kolom\")",
-        clean_primary
-    );
-    for (idx, sec_path) in sec_files.iter().enumerate() {
-        let var_name = format!("df{}", idx + 2);
-        let clean_sec = sec_path.replace('\\', "/");
-        load_script.push_str(&format!(
-            "\n{} = pd.read_csv(r\"{}\")\nprint(f\"Dataset sekunder ({}) berhasil di-load: {{{}.shape[0]}} baris, {{{}.shape[1]}} kolom\")",
-            var_name, clean_sec, var_name, var_name, var_name
-        ));
-    }
-
     if !planned_steps.iter().any(|s| s.step_type == "load_data") {
         planned_steps.insert(0, PlannedStep {
             id: Uuid::new_v4().to_string(),
@@ -531,54 +474,129 @@ pub async fn cmd_plan_pipeline(
     for (idx, step) in planned_steps.iter_mut().enumerate() {
         step.step_order = idx as i32;
     }
+}
 
-    // Inject Library Steps yang relevan dari AI Step Library (rule-based, zero AI call)
-    if let Ok(db) = state.db.lock() {
-        if let Ok(lib_steps) = db.get_validated_library_steps(10) {
-            for lib_step in lib_steps {
-                let already_planned = planned_steps.iter().any(|s| s.step_type == lib_step.step_type);
-                if !already_planned && is_library_step_relevant(&lib_step, &profile) {
-                    // Sisipkan sebelum step 'training' jika ada, atau sebelum evaluasi/split
-                    let insert_pos = planned_steps
-                        .iter()
-                        .position(|s| s.step_type == "training" || s.step_type == "train_test_split")
-                        .unwrap_or_else(|| planned_steps.len().saturating_sub(1));
+fn inject_validated_library_steps(
+    db_mutex: &std::sync::Mutex<crate::db::Database>,
+    planned_steps: &mut Vec<PlannedStep>,
+    profile: &DatasetProfile,
+) {
+    match db_mutex.lock() {
+        Ok(db) => {
+            match db.get_validated_library_steps(10) {
+                Ok(lib_steps) => {
+                    for lib_step in lib_steps {
+                        let already_planned = planned_steps.iter().any(|s| s.step_type == lib_step.step_type);
+                        if !already_planned && is_library_step_relevant(&lib_step, profile) {
+                            // Sisipkan sebelum step 'training' jika ada, atau sebelum evaluasi/split
+                            let insert_pos = planned_steps
+                                .iter()
+                                .position(|s| s.step_type == "training" || s.step_type == "train_test_split")
+                                .unwrap_or_else(|| planned_steps.len().saturating_sub(1));
 
-                    let reasoning = lib_step
-                        .validation_reasoning
-                        .as_deref()
-                        .unwrap_or("Generalizable step dari AI Step Library");
+                            let reasoning = lib_step
+                                .validation_reasoning
+                                .as_deref()
+                                .unwrap_or("Generalizable step dari AI Step Library");
 
-                    planned_steps.insert(
-                        insert_pos,
-                        PlannedStep {
-                            id: Uuid::new_v4().to_string(),
-                            step_type: lib_step.step_type,
-                            step_name: lib_step.step_name.unwrap_or_else(|| "Library Custom Step".to_string()),
-                            step_order: (insert_pos + 1) as i32,
-                            reason: format!("[DARI LIBRARY AI] {}", reasoning),
-                            user_decision: None,
-                            recommended_technique: Some("AI Step Library Snippet".to_string()),
-                            technique_reason: Some(reasoning.to_string()),
-                            generated_script: Some(lib_step.python_script),
-                            parameters: None,
-                            memory_used: Some("library".to_string()),
-                        },
-                    );
+                            planned_steps.insert(
+                                insert_pos,
+                                PlannedStep {
+                                    id: Uuid::new_v4().to_string(),
+                                    step_type: lib_step.step_type,
+                                    step_name: lib_step.step_name.unwrap_or_else(|| "Library Custom Step".to_string()),
+                                    step_order: (insert_pos + 1) as i32,
+                                    reason: format!("[DARI LIBRARY AI] {}", reasoning),
+                                    user_decision: None,
+                                    recommended_technique: Some("AI Step Library (Generalizable)".to_string()),
+                                    technique_reason: Some(format!("Langkah ini diadopsi otomatis dari AI Step Library karena terbukti meningkatkan akurasi: {}", reasoning)),
+                                    generated_script: Some(lib_step.python_script),
+                                    parameters: None,
+                                    memory_used: Some("library".to_string()),
+                                },
+                            );
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("[cmd_plan_pipeline] Warning: Failed to query validated library steps: {}", e);
                 }
             }
+        }
+        Err(e) => {
+            eprintln!("[cmd_plan_pipeline] Warning: Failed to acquire database lock for library step injection: {}", e);
         }
     }
 
     for (idx, step) in planned_steps.iter_mut().enumerate() {
         step.step_order = idx as i32;
     }
+}
+
+#[tauri::command]
+pub async fn cmd_plan_pipeline(
+    app: tauri::AppHandle,
+    target_columns: Vec<String>,
+    objective: String,
+    algorithm: String,
+    user_overrode_warning: bool,
+    secondary_files: Option<Vec<String>>,
+    state: State<'_, AppState>,
+) -> Result<Vec<PlannedStep>, String> {
+    if let Some(ref sec) = secondary_files {
+        let _ = state.session.set_secondary_csvs(sec.clone());
+    }
+
+    let profile = state.session.ensure_secondary_profiles(&state.python_client).await?;
+    let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
+
+    let (resolved_targets, is_clustering) = resolve_planning_target(&profile, &state.session, target_columns)?;
+
+    let (system_prompt, user_prompt) = build_planning_prompts(
+        &profile,
+        &profile_json,
+        &state.session,
+        &state.db,
+        &resolved_targets,
+        is_clustering,
+        &objective,
+    )?;
+
+    let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
+    let ai_response = router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt)
+        .await
+        .map_err(|e| format!("AI error: {}", e))?;
+
+    state.session.track_usage_and_emit(&app, ai_response.prompt_tokens, ai_response.completion_tokens);
+
+    let raw_steps: Vec<RawPlannedStep> = extract_json(&ai_response.content)?;
+    let mut planned_steps: Vec<PlannedStep> = raw_steps.into_iter().enumerate().map(|(idx, step)| {
+        let rec_tech = ensure_recommended_technique(&step.step_type, step.recommended_technique);
+        let rec_reason = ensure_technique_reason(&step.step_type, step.technique_reason);
+        PlannedStep {
+            id: Uuid::new_v4().to_string(),
+            step_type: step.step_type,
+            step_name: step.step_name,
+            step_order: (idx + 1) as i32,
+            reason: step.reason,
+            user_decision: None,
+            recommended_technique: rec_tech,
+            technique_reason: rec_reason,
+            generated_script: None,
+            parameters: None,
+            memory_used: None,
+        }
+    }).collect();
+
+    let load_script = state.session.build_load_data_script()?;
+    ensure_required_pipeline_steps(&mut planned_steps, &profile, is_clustering, &algorithm, load_script);
+    inject_validated_library_steps(&state.db, &mut planned_steps, &profile);
 
     if let Some(session) = state.session.get_current_session()? {
         let db = state.db.lock().map_err(|e| e.to_string())?;
         db.create_pipeline_steps(&session.id, &planned_steps)
             .map_err(|e| format!("Gagal simpan pipeline steps ke DB: {}", e))?;
-        
+
         let mode = if user_overrode_warning { "manual_override" } else { "auto" };
         db.update_session_algorithm(&session.id, &algorithm, mode)
             .map_err(|e| format!("Gagal update session: {}", e))?;

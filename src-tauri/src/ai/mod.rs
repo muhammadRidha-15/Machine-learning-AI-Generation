@@ -11,8 +11,6 @@ pub use memory::chat_memory;
 pub use memory::memory_retriever;
 pub use memory::self_learning;
 
-#[allow(unused_imports)]
-pub use providers::antigravity;
 pub use providers::claude;
 pub use providers::gemini;
 pub use providers::openai;

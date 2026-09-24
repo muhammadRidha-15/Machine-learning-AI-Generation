@@ -261,6 +261,56 @@ impl WorkspaceSession {
         self.with_state(|s| s.target_column.clone())
     }
 
+    // ── Secondary CSV & Load Script Helpers ───────────────────
+
+    /// Ensures secondary dataset profiles are populated for all secondary CSVs.
+    /// Fetches profiles via sidecar client if missing and updates stored profile atomically.
+    pub async fn ensure_secondary_profiles(
+        &self,
+        sidecar: &crate::sidecar::client::PythonSidecarClient,
+    ) -> Result<DatasetProfile, String> {
+        let mut profile = self.require_dataset_profile()?;
+        let sec_files = self.get_secondary_csvs().unwrap_or_default();
+        if !sec_files.is_empty() {
+            let mut sec_map: serde_json::Map<String, serde_json::Value> = match profile.secondary_profiles {
+                Some(serde_json::Value::Object(map)) => map,
+                _ => serde_json::Map::new(),
+            };
+
+            for (idx, sec_path) in sec_files.iter().enumerate() {
+                let var_name = format!("df{}", idx + 2);
+                if !sec_map.contains_key(&var_name) {
+                    if let Ok(raw_prof) = sidecar.profile_dataset(sec_path).await {
+                        sec_map.insert(var_name, raw_prof);
+                    }
+                }
+            }
+            profile.secondary_profiles = Some(serde_json::Value::Object(sec_map));
+            self.set_dataset_profile(Some(profile.clone()))?;
+        }
+        Ok(profile)
+    }
+
+    /// Generates standard load_data python script for primary and secondary CSVs.
+    pub fn build_load_data_script(&self) -> Result<String, String> {
+        let csv_path = self.require_csv_path()?;
+        let sec_files = self.get_secondary_csvs().unwrap_or_default();
+        let clean_primary = csv_path.replace('\\', "/");
+        let mut script = format!(
+            "import pandas as pd\n\ndf = pd.read_csv(r\"{}\")\nprint(f\"Dataset berhasil di-load: {{df.shape[0]}} baris, {{df.shape[1]}} kolom\")",
+            clean_primary
+        );
+        for (idx, sec_path) in sec_files.iter().enumerate() {
+            let var_name = format!("df{}", idx + 2);
+            let clean_sec = sec_path.replace('\\', "/");
+            script.push_str(&format!(
+                "\n{} = pd.read_csv(r\"{}\")\nprint(f\"Dataset sekunder ({}) berhasil di-load: {{{}.shape[0]}} baris, {{{}.shape[1]}} kolom\")",
+                var_name, clean_sec, var_name, var_name, var_name
+            ));
+        }
+        Ok(script)
+    }
+
     // ── Objective Spec ───────────────────────────────────────
 
     pub fn set_objective_spec(&self, spec: ObjectiveSpec) -> Result<(), String> {
@@ -505,5 +555,17 @@ mod tests {
         assert!(ws.get_dataset_profile().unwrap().is_none());
         assert!(ws.get_current_session().unwrap().is_none());
         assert_eq!(ws.get_token_usage().unwrap().total_tokens, 0);
+    }
+
+    #[test]
+    fn build_load_data_script_includes_primary_and_secondary() {
+        let ws = WorkspaceSession::new();
+        ws.set_csv_path("C:\\data\\main.csv".into()).unwrap();
+        ws.set_secondary_csvs(vec!["C:\\data\\sec1.csv".into(), "C:\\data\\sec2.csv".into()]).unwrap();
+
+        let script = ws.build_load_data_script().unwrap();
+        assert!(script.contains("df = pd.read_csv(r\"C:/data/main.csv\")"));
+        assert!(script.contains("df2 = pd.read_csv(r\"C:/data/sec1.csv\")"));
+        assert!(script.contains("df3 = pd.read_csv(r\"C:/data/sec2.csv\")"));
     }
 }

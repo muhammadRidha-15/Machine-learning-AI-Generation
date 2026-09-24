@@ -37,7 +37,7 @@ pub async fn cmd_upload_csv(
                     let old_hash = old_profile.as_ref().map(|p| crate::ai::memory_retriever::calculate_dataset_structural_hash(p));
                     let old_prob_type = old_profile.as_ref().and_then(|p| p.problem_type.clone()).unwrap_or_else(|| "classification".into());
 
-                    let _ = db.save_episodic_memory(
+                    if let Err(mem_err) = db.save_episodic_memory(
                         &old_session.id,
                         &old_session.dataset_name,
                         old_hash.as_deref(),
@@ -47,7 +47,9 @@ pub async fn cmd_upload_csv(
                         &steps_json,
                         None,
                         Some("accuracy"),
-                    );
+                    ) {
+                        eprintln!("[upload] Warning: Failed to auto-save episodic memory for previous session: {}", mem_err);
+                    }
                 }
             }
         }

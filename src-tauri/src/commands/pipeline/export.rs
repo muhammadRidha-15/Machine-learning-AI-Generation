@@ -86,7 +86,9 @@ pub async fn cmd_finalize_session(
                 }
             }
             if let Some(acc) = final_acc {
-                let _ = db.update_session_accuracy(&session.id, acc);
+                if let Err(db_err) = db.update_session_accuracy(&session.id, acc) {
+                    eprintln!("[export] Warning: Failed to update session accuracy: {}", db_err);
+                }
             }
         }
 
@@ -136,7 +138,9 @@ pub async fn cmd_finalize_session(
                     is_library_validated: false,
                     validation_reasoning: None,
                 };
-                let _ = crate::ai::self_learning::save_user_step_on_improvement(&db, &input);
+                if let Err(save_err) = crate::ai::self_learning::save_user_step_on_improvement(&db, &input) {
+                    eprintln!("[export] Warning: Failed to save user step to library on improvement: {}", save_err);
+                }
             }
         }
     }

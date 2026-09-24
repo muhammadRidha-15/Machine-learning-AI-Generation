@@ -195,17 +195,6 @@ export function ObjectiveInterview() {
               gap: '8px',
             }}>
               AI ML Mentor & Consultant
-              <span style={{
-                fontSize: '11px',
-                fontWeight: 500,
-                padding: '2px 8px',
-                borderRadius: '9999px',
-                backgroundColor: 'var(--color-primary-subtle)',
-                color: 'var(--color-primary-text)',
-                border: '1px solid var(--color-primary-subtle)',
-              }}>
-                Interactive Session
-              </span>
             </h2>
             <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>
               Konsultasi edukatif berbasis dataset untuk menentukan alur Machine Learning Anda.

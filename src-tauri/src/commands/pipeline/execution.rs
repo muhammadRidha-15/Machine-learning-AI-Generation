@@ -2,12 +2,11 @@
 
 use tauri::{AppHandle, Emitter, State};
 use crate::state::AppState;
-use crate::models::{DatasetProfile, StepResult};
+use crate::models::{DatasetProfile, StepParameter, StepResult};
 use crate::ai::parser::parse_code_response;
 use crate::ai::prompt_engine::{render_prompt, render_step_prompt_with_memory};
 use crate::ai::memory_retriever::{format_memories_for_prompt, retrieve_relevant_memories};
 use crate::ai::router::TaskType;
-
 
 /// Helper to extract numeric evaluation metrics from stdout when scripts print evaluation metrics.
 fn extract_metrics_from_stdout(stdout: &str) -> Option<serde_json::Value> {
@@ -93,159 +92,110 @@ fn extract_metrics_from_stdout(stdout: &str) -> Option<serde_json::Value> {
     }
 }
 
-#[tauri::command]
-pub async fn cmd_run_step(
-    step_id: String,
-    step_type: String,
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<StepResult, String> {
-    {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
-        db.update_step_status(&step_id, "running")
-            .map_err(|e| format!("Gagal update step status running: {}", e))?;
-    }
-
-    let mut profile = state.session.require_dataset_profile()?;
-
-    let sec_files = state.session.get_secondary_csvs().unwrap_or_default();
-    if !sec_files.is_empty() {
-        let mut sec_map: serde_json::Map<String, serde_json::Value> = match profile.secondary_profiles {
-            Some(serde_json::Value::Object(map)) => map,
-            _ => serde_json::Map::new(),
-        };
-
-        for (idx, sec_path) in sec_files.iter().enumerate() {
-            let var_name = format!("df{}", idx + 2);
-            if !sec_map.contains_key(&var_name) {
-                if let Ok(raw_prof) = state.python_client.profile_dataset(sec_path).await {
-                    sec_map.insert(var_name, raw_prof);
-                }
-            }
-        }
-        profile.secondary_profiles = Some(serde_json::Value::Object(sec_map));
-        let _ = state.session.set_dataset_profile(Some(profile.clone()));
-    }
-
-    let csv_path = state.session.require_csv_path()?;
-
+async fn prepare_step_code(
+    app: &AppHandle,
+    state: &AppState,
+    step_id: &str,
+    step_type: &str,
+    profile: &DatasetProfile,
+) -> Result<(String, Option<String>, String, Option<Vec<StepParameter>>), String> {
     let db_script = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
-        db.get_step_script(&step_id).ok().flatten()
+        db.get_step_script(step_id).ok().flatten()
     };
 
-    let (script, explanation, provider_used, step_params) = if db_script.as_ref().map(|s| !s.trim().is_empty()).unwrap_or(false) {
-        let clean_script = crate::ai::parser::sanitize_generated_code(&db_script.unwrap());
-        (clean_script, Some("Eksekusi script pilihan user.".to_string()), "user".to_string(), None)
-    } else if step_type == "load_data" {
-        let sec_files = state.session.get_secondary_csvs().unwrap_or_default();
-        let clean_primary = csv_path.replace('\\', "/");
-        let mut load_script = format!(
-            "import pandas as pd\n\ndf = pd.read_csv(r\"{}\")\nprint(f\"Dataset utama (df) berhasil di-load: {{df.shape[0]}} baris, {{df.shape[1]}} kolom\")",
-            clean_primary
-        );
-        for (idx, sec_path) in sec_files.iter().enumerate() {
-            let var_name = format!("df{}", idx + 2);
-            let clean_sec = sec_path.replace('\\', "/");
-            load_script.push_str(&format!(
-                "\n\n# Load {}\n{} = pd.read_csv(r\"{}\")\nprint(f\"Dataset sekunder ({}) berhasil di-load: {{{}.shape[0]}} baris, {{{}.shape[1]}} kolom\")",
-                var_name, var_name, clean_sec, var_name, var_name, var_name
-            ));
-        }
-        (load_script, Some("Memuat dataset ke memory kernel.".to_string()), "system".to_string(), None)
-    } else {
-        let profile_json = serde_json::to_string_pretty(&profile)
-            .unwrap_or_default();
+    if let Some(raw_script) = db_script.filter(|s| !s.trim().is_empty()) {
+        let clean_script = crate::ai::parser::sanitize_generated_code(&raw_script);
+        return Ok((clean_script, Some("Eksekusi script pilihan user.".to_string()), "user".to_string(), None));
+    }
 
-        let target_col_name = state.session.get_target_column()
-            .ok()
-            .flatten()
-            .or_else(|| profile.target_candidates.first().cloned())
-            .unwrap_or_else(|| profile.columns.last().cloned().unwrap_or_default());
+    if step_type == "load_data" {
+        let load_script = state.session.build_load_data_script()?;
+        return Ok((load_script, Some("Memuat dataset ke memory kernel.".to_string()), "system".to_string(), None));
+    }
 
-        let step_history_text = {
-            let db = state.db.lock().map_err(|e| e.to_string())?;
-            if let Some(session) = state.session.get_current_session()? {
-                if let Ok(order) = db.get_step_order(&step_id) {
-                    if let Ok(history) = db.get_executed_steps_history(&session.id, order) {
-                        history.iter().enumerate().map(|(i, (name, stype, _status, script))| {
-                            let script_text = script.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()).unwrap_or("# (no script generated)");
-                            format!("# STEP {}: {} ({})\n{}", i + 1, name, stype, script_text)
-                        }).collect::<Vec<_>>().join("\n\n")
-                    } else {
-                        "Belum ada step sebelumnya.".to_string()
-                    }
+    let profile_json = serde_json::to_string_pretty(profile).unwrap_or_default();
+
+    let target_col_name = state.session.get_target_column()
+        .ok()
+        .flatten()
+        .or_else(|| profile.target_candidates.first().cloned())
+        .unwrap_or_else(|| profile.columns.last().cloned().unwrap_or_default());
+
+    let step_history_text = {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        if let Some(session) = state.session.get_current_session()? {
+            if let Ok(order) = db.get_step_order(step_id) {
+                if let Ok(history) = db.get_executed_steps_history(&session.id, order) {
+                    history.iter().enumerate().map(|(i, (name, stype, _status, script))| {
+                        let script_text = script.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()).unwrap_or("# (no script generated)");
+                        format!("# STEP {}: {} ({})\n{}", i + 1, name, stype, script_text)
+                    }).collect::<Vec<_>>().join("\n\n")
                 } else {
                     "Belum ada step sebelumnya.".to_string()
                 }
             } else {
                 "Belum ada step sebelumnya.".to_string()
             }
-        };
-
-        // Phase 5: Retrieval memori relevan sebelum penulisan kode step
-        let memory_text = if let Ok(db) = state.db.lock() {
-            let problem_type = profile.problem_type.as_deref().unwrap_or("classification");
-            let memories = retrieve_relevant_memories(
-                &db, problem_type, Some(&step_type), Some(&profile), &[]
-            );
-            format_memories_for_prompt(&memories)
         } else {
-            String::new()
-        };
-
-        let system_prompt = render_step_prompt_with_memory("pipeline/run-step.system.md", &step_type, &[], &memory_text)?;
-        let user_prompt = render_prompt(
-            "pipeline/run-step.user.md",
-            &[
-                ("profile_json", profile_json),
-                ("step_type", step_type.clone()),
-                ("technique", step_type.clone()),
-                ("target_column", target_col_name),
-                ("step_history", step_history_text),
-            ],
-        )?;
-
-        let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
-
-        let ai_response = match router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt).await {
-            Ok(res) => {
-                state.session.track_usage_and_emit(&app, res.prompt_tokens, res.completion_tokens);
-                res
-            },
-            Err(e) => {
-                let db = state.db.lock().map_err(|e| e.to_string())?;
-                let _ = db.update_step_status(&step_id, "failed");
-                return Err(format!("AI error: {}", e));
-            }
-        };
-
-        let parsed = parse_code_response(&ai_response.content);
-        let code = parsed.code;
-        let exp = parsed.explanation.or_else(|| Some("Kode ditransformasikan sesuai kebutuhan step ini.".to_string()));
-        let params = parsed.parameters;
-        (code, exp, ai_response.provider, params)
+            "Belum ada step sebelumnya.".to_string()
+        }
     };
 
-    {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
-        db.save_step_script(&step_id, &script)
-            .map_err(|e| format!("Gagal simpan step script: {}", e))?;
+    let memory_text = if let Ok(db) = state.db.lock() {
+        let problem_type = profile.problem_type.as_deref().unwrap_or("classification");
+        let memories = retrieve_relevant_memories(
+            &db, problem_type, Some(step_type), Some(profile), &[]
+        );
+        format_memories_for_prompt(&memories)
+    } else {
+        String::new()
+    };
 
-        if let Some(ref params) = step_params {
-            let _ = db.save_step_parameters(&step_id, params);
+    let system_prompt = render_step_prompt_with_memory("pipeline/run-step.system.md", step_type, &[], &memory_text)?;
+    let user_prompt = render_prompt(
+        "pipeline/run-step.user.md",
+        &[
+            ("profile_json", profile_json),
+            ("step_type", step_type.to_string()),
+            ("technique", step_type.to_string()),
+            ("target_column", target_col_name),
+            ("step_history", step_history_text),
+        ],
+    )?;
+
+    let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
+
+    let ai_response = match router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt).await {
+        Ok(res) => {
+            state.session.track_usage_and_emit(app, res.prompt_tokens, res.completion_tokens);
+            res
+        },
+        Err(e) => {
+            let db = state.db.lock().map_err(|e| e.to_string())?;
+            if let Err(db_err) = db.update_step_status(step_id, "failed") {
+                eprintln!("[execution] Warning: Failed to update step status to failed: {}", db_err);
+            }
+            return Err(format!("AI error: {}", e));
         }
-    }
+    };
 
-    app.emit("step:script_ready", &serde_json::json!({
-        "step_id": step_id,
-        "script": script,
-        "parameters": step_params
-    })).map_err(|e| e.to_string())?;
+    let parsed = parse_code_response(&ai_response.content);
+    let code = parsed.code;
+    let exp = parsed.explanation.or_else(|| Some("Kode ditransformasikan sesuai kebutuhan step ini.".to_string()));
+    let params = parsed.parameters;
+    Ok((code, exp, ai_response.provider, params))
+}
 
+async fn execute_step_script(
+    state: &AppState,
+    step_type: &str,
+    script: &str,
+    csv_path: &str,
+) -> Result<serde_json::Value, String> {
     let session_id_opt = state.session.get_python_session_id()?;
 
-    let exec_res = if let Some(ref sid) = session_id_opt {
+    if let Some(ref sid) = session_id_opt {
         if step_type != "load_data" {
             let needs_load = if let Some(session) = state.session.get_current_session()? {
                 let db = state.db.lock().map_err(|e| e.to_string())?;
@@ -270,46 +220,217 @@ pub async fn cmd_run_step(
 
                 let (load_id, load_code) = match load_info {
                     Some((id, Some(code))) if !code.trim().is_empty() => (Some(id), crate::ai::parser::sanitize_generated_code(&code)),
-                    Some((id, _)) => {
-                        let sec_files = state.session.get_secondary_csvs().unwrap_or_default();
-                        let clean_primary = csv_path.replace('\\', "/");
-                        let mut code = format!(
-                            "import pandas as pd\n\ndf = pd.read_csv(r\"{}\")\nprint(f\"Dataset berhasil di-load: {{df.shape[0]}} baris, {{df.shape[1]}} kolom\")",
-                            clean_primary
-                        );
-                        for (idx, sec_path) in sec_files.iter().enumerate() {
-                            let var_name = format!("df{}", idx + 2);
-                            let clean_sec = sec_path.replace('\\', "/");
-                            code.push_str(&format!(
-                                "\n{} = pd.read_csv(r\"{}\")\nprint(f\"Dataset sekunder ({}) berhasil di-load: {{{}.shape[0]}} baris, {{{}.shape[1]}} kolom\")",
-                                var_name, clean_sec, var_name, var_name, var_name
-                            ));
-                        }
-                        (Some(id), code)
-                    }
+                    Some((id, _)) => (Some(id), state.session.build_load_data_script().unwrap_or_default()),
                     None => (None, String::new()),
                 };
 
                 if !load_code.is_empty() {
-                    let _ = state.python_client.execute_in_session(sid, &load_code).await;
+                    if let Err(load_err) = state.python_client.execute_in_session(sid, &load_code).await {
+                        eprintln!("[execution] Warning: Failed to execute load_data step: {}", load_err);
+                    }
                     if let Some(lid) = load_id {
                         let db = state.db.lock().map_err(|e| e.to_string())?;
-                        let _ = db.update_step_status(&lid, "success");
+                        if let Err(db_err) = db.update_step_status(&lid, "success") {
+                            eprintln!("[execution] Warning: Failed to update load_data step status: {}", db_err);
+                        }
                     }
                 }
             }
         }
 
-        state.python_client.execute_in_session(sid, &script).await.map_err(|e| e.to_string())
+        state.python_client.execute_in_session(sid, script).await.map_err(|e| e.to_string())
     } else {
-        state.python_client.execute_step(&script, &csv_path, &step_type).await.map_err(|e| e.to_string())
-    };
+        state.python_client.execute_step(script, csv_path, step_type).await.map_err(|e| e.to_string())
+    }
+}
 
+fn process_execution_metrics(
+    state: &AppState,
+    exec_raw: &mut serde_json::Value,
+    step_type: &str,
+    success: bool,
+) {
+    if exec_raw.get("metrics").is_none() || exec_raw["metrics"].is_null() {
+        if let Some(stdout_str) = exec_raw["stdout"].as_str() {
+            if let Some(parsed_metrics) = extract_metrics_from_stdout(stdout_str) {
+                if let Some(obj) = exec_raw.as_object_mut() {
+                    obj.insert("metrics".to_string(), parsed_metrics);
+                }
+            }
+        }
+    }
+
+    if step_type == "training" || step_type == "evaluation" {
+        if let Err(sess_err) = state.session.set_last_training_result(exec_raw.clone()) {
+            eprintln!("[execution] Warning: Failed to cache last training result in session: {}", sess_err);
+        }
+    }
+
+    if (step_type == "training" || step_type == "evaluation") && success {
+        if let Some(metrics) = exec_raw.get("metrics") {
+            let score = metrics.get("accuracy")
+                .or_else(|| metrics.get("r2"))
+                .or_else(|| metrics.get("f1"))
+                .or_else(|| metrics.get("val_accuracy"))
+                .or_else(|| metrics.get("roc_auc"))
+                .and_then(|v| v.as_f64());
+
+            if let Some(acc) = score {
+                if let Ok(Some(session)) = state.session.get_current_session() {
+                    if let Ok(db) = state.db.lock() {
+                        if let Err(db_err) = db.update_session_accuracy(&session.id, acc) {
+                            eprintln!("[execution] Warning: Failed to update session accuracy: {}", db_err);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+async fn record_step_outcomes_and_memory(
+    app: &AppHandle,
+    state: &AppState,
+    step_id: &str,
+    step_type: &str,
+    script: &str,
+    explanation: Option<&str>,
+    stderr: &str,
+    success: bool,
+) {
+    if let Ok(db) = state.db.lock() {
+        let status = if success { "success" } else { "failed" };
+        if let Err(db_err) = db.update_step_status(step_id, status) {
+            eprintln!("[execution] Warning: Failed to update step final status: {}", db_err);
+        }
+    }
+
+    if !success {
+        let current_session_id = state.session.get_current_session().ok().flatten().map(|s| s.id);
+        if let Err(diag_err) = crate::ai::self_learning::diagnose_execution_failure(
+            app,
+            state,
+            step_type,
+            script,
+            stderr,
+            current_session_id.as_deref(),
+        ).await {
+            eprintln!("[execution] Warning: Failure diagnosis error: {}", diag_err);
+        }
+    } else {
+        let excluded = matches!(
+            step_type,
+            "load_data" | "training" | "evaluation" | "download_model"
+        );
+
+        if !excluded && !script.trim().is_empty() {
+            if let Ok(Some(current_session)) = state.session.get_current_session() {
+                if let Ok(db) = state.db.lock() {
+                    if let Err(db_err) = db.update_step_decision(step_id, "approved") {
+                        eprintln!("[execution] Warning: Failed to update step decision to approved: {}", db_err);
+                    }
+                    let session_steps = db.get_session_steps(&current_session.id).ok();
+                    let current_step = session_steps.as_ref()
+                        .and_then(|steps| steps.into_iter().find(|s| s.id == step_id));
+
+                    let is_library_step = current_step
+                        .and_then(|s| s.memory_used.as_deref()) == Some("library");
+
+                    if is_library_step {
+                        if let Err(db_err) = db.increment_library_step_usage(step_type, script) {
+                            eprintln!("[execution] Warning: Failed to increment library step usage: {}", db_err);
+                        }
+                    } else {
+                        let step_name = current_step
+                            .map(|s| s.step_name.clone())
+                            .unwrap_or_else(|| step_type.to_string());
+
+                        let is_user_created = step_type == "custom" || step_type == "custom_transformation";
+                        let input = crate::models::SaveCustomStepInput {
+                            step_type: step_type.to_string(),
+                            step_name,
+                            python_script: script.to_string(),
+                            trigger_condition: explanation.map(|s| s.to_string()).unwrap_or_else(|| "Auto-saved on successful execution".into()),
+                            dataset_pattern: None,
+                            score_improvement: 0.01,
+                            session_id: current_session.id,
+                            is_user_created,
+                            is_library_validated: false,
+                            validation_reasoning: None,
+                        };
+                        if let Err(db_err) = db.upsert_procedural_memory(&input) {
+                            eprintln!("[execution] Warning: Failed to upsert procedural memory: {}", db_err);
+                        }
+                    }
+                }
+            }
+        }
+
+        if step_type == "evaluation" {
+            if let Ok(Some(current_session)) = state.session.get_current_session() {
+                let app_handle = app.clone();
+                let state_handle = state.clone();
+                let sess_id = current_session.id;
+
+                tauri::async_runtime::spawn(async move {
+                    if let Err(val_err) = crate::ai::self_learning::validate_custom_steps_after_evaluation(
+                        &app_handle,
+                        &state_handle,
+                        &sess_id,
+                    ).await {
+                        eprintln!("[execution] Warning: Custom step validation error: {}", val_err);
+                    }
+                });
+            }
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn cmd_run_step(
+    step_id: String,
+    step_type: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<StepResult, String> {
+    {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        db.update_step_status(&step_id, "running")
+            .map_err(|e| format!("Gagal update step status running: {}", e))?;
+    }
+
+    let profile = state.session.ensure_secondary_profiles(&state.python_client).await?;
+    let csv_path = state.session.require_csv_path()?;
+
+    let (script, explanation, provider_used, step_params) =
+        prepare_step_code(&app, &state, &step_id, &step_type, &profile).await?;
+
+    {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        db.save_step_script(&step_id, &script)
+            .map_err(|e| format!("Gagal simpan step script: {}", e))?;
+
+        if let Some(ref params) = step_params {
+            if let Err(db_err) = db.save_step_parameters(&step_id, params) {
+                eprintln!("[execution] Warning: Failed to save step parameters: {}", db_err);
+            }
+        }
+    }
+
+    app.emit("step:script_ready", &serde_json::json!({
+        "step_id": step_id,
+        "script": script,
+        "parameters": step_params
+    })).map_err(|e| e.to_string())?;
+
+    let exec_res = execute_step_script(&state, &step_type, &script, &csv_path).await;
     let mut exec_raw = match exec_res {
         Ok(raw) => raw,
         Err(e) => {
             let db = state.db.lock().map_err(|e| e.to_string())?;
-            let _ = db.update_step_status(&step_id, "failed");
+            if let Err(db_err) = db.update_step_status(&step_id, "failed") {
+                eprintln!("[execution] Warning: Failed to update step status to failed: {}", db_err);
+            }
             return Ok(StepResult {
                 success: false,
                 stdout: String::new(),
@@ -327,42 +448,11 @@ pub async fn cmd_run_step(
         }
     };
 
-    // Extract metrics from stdout if not present in exec_raw JSON directly
-    if exec_raw.get("metrics").is_none() || exec_raw["metrics"].is_null() {
-        if let Some(stdout_str) = exec_raw["stdout"].as_str() {
-            if let Some(parsed_metrics) = extract_metrics_from_stdout(stdout_str) {
-                if let Some(obj) = exec_raw.as_object_mut() {
-                    obj.insert("metrics".to_string(), parsed_metrics);
-                }
-            }
-        }
-    }
-
-    if step_type == "training" || step_type == "evaluation" {
-        let _ = state.session.set_last_training_result(exec_raw.clone());
-    }
-
     let success = exec_raw["success"].as_bool()
         .unwrap_or_else(|| exec_raw["status"].as_str() == Some("success") || exec_raw.get("metrics").is_some());
 
-    if (step_type == "training" || step_type == "evaluation") && success {
-        if let Some(metrics) = exec_raw.get("metrics") {
-            let score = metrics.get("accuracy")
-                .or_else(|| metrics.get("r2"))
-                .or_else(|| metrics.get("f1"))
-                .or_else(|| metrics.get("val_accuracy"))
-                .or_else(|| metrics.get("roc_auc"))
-                .and_then(|v| v.as_f64());
+    process_execution_metrics(&state, &mut exec_raw, &step_type, success);
 
-            if let Some(acc) = score {
-                if let Ok(Some(session)) = state.session.get_current_session() {
-                    if let Ok(db) = state.db.lock() {
-                        let _ = db.update_session_accuracy(&session.id, acc);
-                    }
-                }
-            }
-        }
-    }
     let stdout = exec_raw["stdout"].as_str().unwrap_or("").to_string();
     let mut stderr = exec_raw["stderr"].as_str().unwrap_or("").to_string();
     if stderr.trim().is_empty() && !success {
@@ -381,68 +471,16 @@ pub async fn cmd_run_step(
         .or_else(|| exec_raw["duration_ms"].as_i64())
         .unwrap_or(0);
 
-    {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
-        let status = if success { "success" } else { "failed" };
-        db.update_step_status(&step_id, status)
-            .map_err(|e| format!("Gagal update step final status: {}", e))?;
-    }
-
-    // Phase 5: Run Auto-Post-Mortem failure diagnosis jika eksekusi gagal
-    if !success {
-        let current_session_id = state.session.get_current_session().ok().flatten().map(|s| s.id);
-        let _ = crate::ai::self_learning::diagnose_execution_failure(
-            &app,
-            &state,
-            &step_type,
-            &script,
-            &stderr,
-            current_session_id.as_deref(),
-        ).await;
-    } else {
-        // Auto-save setiap step yang berhasil dijalankan ke procedural_memory
-        let excluded = matches!(
-            step_type.as_str(),
-            "load_data" | "training" | "evaluation" | "download_model"
-        );
-
-        if !excluded && !script.trim().is_empty() {
-            if let Ok(Some(current_session)) = state.session.get_current_session() {
-                if let Ok(db) = state.db.lock() {
-                    let _ = db.update_step_decision(&step_id, "approved");
-                    let session_steps = db.get_session_steps(&current_session.id).ok();
-                    let current_step = session_steps.as_ref()
-                        .and_then(|steps| steps.into_iter().find(|s| s.id == step_id));
-
-                    let is_library_step = current_step
-                        .and_then(|s| s.memory_used.as_deref()) == Some("library");
-
-                    if is_library_step {
-                        let _ = db.increment_library_step_usage(&step_type, &script);
-                    } else {
-                        let step_name = current_step
-                            .map(|s| s.step_name.clone())
-                            .unwrap_or_else(|| step_type.clone());
-
-                        let is_user_created = step_type == "custom" || step_type == "custom_transformation";
-                        let input = crate::models::SaveCustomStepInput {
-                            step_type: step_type.clone(),
-                            step_name,
-                            python_script: script.clone(),
-                            trigger_condition: explanation.clone().unwrap_or_else(|| "Auto-saved on successful execution".into()),
-                            dataset_pattern: None,
-                            score_improvement: 0.01,
-                            session_id: current_session.id,
-                            is_user_created,
-                            is_library_validated: false,
-                            validation_reasoning: None,
-                        };
-                        let _ = db.upsert_procedural_memory(&input);
-                    }
-                }
-            }
-        }
-    }
+    record_step_outcomes_and_memory(
+        &app,
+        &state,
+        &step_id,
+        &step_type,
+        &script,
+        explanation.as_deref(),
+        &stderr,
+        success,
+    ).await;
 
     let new_profile: Option<DatasetProfile> = if success {
         exec_raw["new_profile"].as_object()
@@ -452,23 +490,6 @@ pub async fn cmd_run_step(
     };
 
     state.session.update_after_step(new_profile.clone(), output_csv_path.clone())?;
-
-    // Fire-and-forget: Jika step evaluation sukses, jalankan validasi custom step ke AI Step Library
-    if success && step_type == "evaluation" {
-        if let Ok(Some(current_session)) = state.session.get_current_session() {
-            let app_handle = app.clone();
-            let state_handle = state.inner().clone();
-            let sess_id = current_session.id;
-
-            tauri::async_runtime::spawn(async move {
-                let _ = crate::ai::self_learning::validate_custom_steps_after_evaluation(
-                    &app_handle,
-                    &state_handle,
-                    &sess_id,
-                ).await;
-            });
-        }
-    }
 
     let metrics = exec_raw.get("metrics").cloned();
     let plots = exec_raw.get("plots").cloned();
@@ -567,7 +588,9 @@ pub async fn cmd_reset_session_kernel(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     if let Ok(Some(sid)) = state.session.get_python_session_id() {
-        let _ = state.python_client.reset_session_kernel(&sid).await;
+        if let Err(e) = state.python_client.reset_session_kernel(&sid).await {
+            eprintln!("[cmd_reset_session_kernel] Warning: Failed to reset session kernel: {}", e);
+        }
     }
     Ok(())
 }
