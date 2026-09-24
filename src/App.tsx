@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { usePipelineStore } from './stores/pipeline'
-import { generateLoadDataScript } from './stores/pipeline/datasetSlice'
+import { createInitialLoadStep } from './features/pipeline/pipeline.service'
 import { PipelinePanel } from './features/pipeline/components/PipelinePanel'
 import { ObjectiveInterview, ObjectiveSpecCard } from './features/objective'
 import { PipelineToolbar } from './features/pipeline/components/PipelineToolbar'
@@ -48,12 +48,6 @@ export default function App() {
 
   const handleConfirmResetObjective = () => {
     if (pendingNewObjective) {
-      usePipelineStore.setState({
-        plannedSteps: [],
-        steps: [],
-        activeStepId: null,
-        isAlgorithmLocked: false,
-      })
       void interpretObjective(pendingNewObjective)
       setPendingNewObjective(null)
     }
@@ -62,32 +56,7 @@ export default function App() {
 
   const initialLoadStep = useMemo<PlannedStep | null>(() => {
     if (!datasetProfile) return null
-    const [rows, cols] = datasetProfile.shape
-    const script = generateLoadDataScript(csvPath, secondaryFiles)
-    return {
-      id: 'step-load-data-initial',
-      step_type: 'load_data',
-      step_name: 'Import & Load Data',
-      step_order: 1,
-      reason: 'Dataset telah dimuat ke memori session.',
-      status: 'success',
-      generated_script: script,
-      execution_result: {
-        success: true,
-        stdout: '',
-        stderr: '',
-        output_csv_path: csvPath,
-        new_profile: datasetProfile,
-        execution_time_ms: 0,
-        generated_script: script,
-        provider_used: 'system',
-        summary: `Dataset berhasil dimuat: ${rows} baris, ${cols} kolom`,
-        rows_before: rows,
-        rows_after: rows,
-        cols_before: cols,
-        cols_after: cols,
-      },
-    }
+    return createInitialLoadStep(datasetProfile, csvPath, secondaryFiles)
   }, [datasetProfile, csvPath, secondaryFiles])
 
   const displaySteps = plannedSteps.length > 0 ? plannedSteps : (initialLoadStep ? [initialLoadStep] : [])

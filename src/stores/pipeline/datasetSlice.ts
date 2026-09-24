@@ -14,77 +14,92 @@ export const generateLoadDataScript = (primaryCsvPath: string | null, secondaryF
   return script
 }
 
+export const initialWorkspaceState = {
+  csvPath: null,
+  datasetProfile: null,
+  secondaryFiles: [] as SecondaryFile[],
+  selectedPreviewVar: 'df',
+  targetColumn: null,
+  targetColumns: [] as string[],
+  objective: '',
+  objectiveSpec: null,
+  isInterviewDone: false,
+  interviewPhase: 'interview' as const,
+  goalMode: null,
+  objectiveExplanation: null,
+  isInterpretingObjective: false,
+  currentSession: null,
+  algorithm: null,
+  planMode: 'not_selected' as const,
+  algorithmRecommendation: null,
+  datasetAlgorithmCandidates: [],
+  algorithmValidationResult: null,
+  isValidatingAlgorithm: false,
+  isRecommendingAlgorithm: false,
+  userOverrodeWarning: false,
+  isAlgorithmLocked: false,
+  plannedSteps: [],
+  steps: [],
+  activeStepId: null,
+  customStepReview: null,
+  chatHistory: [],
+  pendingProposal: null,
+  regeneratingStepId: null,
+  error: null,
+}
+
 export const createDatasetSlice: StateCreator<
   PipelineStore,
   [],
   [],
   DatasetSlice
 > = (set, get) => ({
-  csvPath: null,
-  datasetProfile: null,
-  secondaryFiles: [],
-  selectedPreviewVar: 'df',
+  ...initialWorkspaceState,
   setSelectedPreviewVar: (varName) => set({ selectedPreviewVar: varName }),
-  targetColumn: null,
-  targetColumns: [],
-  objective: '',
-  objectiveSpec: null,
-  isInterviewDone: false,
-  interviewPhase: 'interview',
-  goalMode: null,
-  objectiveExplanation: null,
-  isInterpretingObjective: false,
   setTargetColumn: (col) => set({ targetColumn: col }),
   setObjective: (val) => set({ objective: val }),
   setObjectiveSpec: (spec) => set({ objectiveSpec: spec }),
   setIsInterviewDone: (done) => set({ isInterviewDone: done, interviewPhase: done ? 'done' : 'interview' }),
   setInterviewPhase: (phase) => set({ interviewPhase: phase, isInterviewDone: phase === 'done' }),
+  resetWorkspaceState: () => set(initialWorkspaceState),
 
   addSecondaryFile: (filePath: string, config) => {
+    const state = get()
+    if (state.secondaryFiles.some((f) => f.filePath === filePath) || filePath === state.csvPath) {
+      return
+    }
+
     const fileName = filePath.split(/[/\\]/).pop() || 'secondary.csv'
-    let assignedVarName = ''
-    set((state) => {
-      if (state.secondaryFiles.some((f) => f.filePath === filePath) || filePath === state.csvPath) {
-        return state
-      }
-      const nextIdx = state.secondaryFiles.length + 2
-      const defaultVar = `df${nextIdx}`
-      assignedVarName = config?.varName || defaultVar
-      const newFile: SecondaryFile = {
-        filePath,
-        fileName,
-        varName: assignedVarName,
-      }
-      const updatedSecFiles = [...state.secondaryFiles, newFile]
+    const nextIdx = state.secondaryFiles.length + 2
+    const assignedVarName = config?.varName || `df${nextIdx}`
+    const newFile: SecondaryFile = {
+      filePath,
+      fileName,
+      varName: assignedVarName,
+    }
+    const updatedSecFiles = [...state.secondaryFiles, newFile]
 
-      const loadStep = state.plannedSteps.find((s) => s.step_type === 'load_data')
-      if (loadStep) {
-        const updatedScript = generateLoadDataScript(state.csvPath, updatedSecFiles)
-        void state.saveStepScript(loadStep.id, updatedScript)
-      }
+    set({ secondaryFiles: updatedSecFiles })
 
-      return {
-        secondaryFiles: updatedSecFiles,
-      }
-    })
+    const loadStep = state.plannedSteps.find((s) => s.step_type === 'load_data')
+    if (loadStep) {
+      const updatedScript = generateLoadDataScript(state.csvPath, updatedSecFiles)
+      void state.saveStepScript(loadStep.id, updatedScript)
+    }
 
-    if (!assignedVarName) return
-
-    // Auto-profile secondary CSV so preview is immediately available before kernel step execution
     void tauriInvoke<DatasetProfile>('cmd_profile_secondary_csv', { path: filePath })
       .then((secProf) => {
-        set((state) => {
-          if (!state.datasetProfile) return state
-          const existingSecProfiles = state.datasetProfile.secondary_profiles || {}
-          return {
-            datasetProfile: {
-              ...state.datasetProfile,
-              secondary_profiles: {
-                ...existingSecProfiles,
-                [assignedVarName]: secProf,
-              },
+        const currentProfile = get().datasetProfile
+        if (!currentProfile) return
+        const existingSecProfiles = currentProfile.secondary_profiles || {}
+        set({
+          datasetProfile: {
+            ...currentProfile,
+            secondary_profiles: {
+              ...existingSecProfiles,
+              [assignedVarName]: secProf,
             },
-          }
+          },
         })
       })
       .catch((err) => {
@@ -101,16 +116,18 @@ export const createDatasetSlice: StateCreator<
   },
 
   removeSecondaryFile: (filePath: string) => {
-    set((state) => {
-      const updatedSecFiles = state.secondaryFiles.filter((f) => f.filePath !== filePath)
-      const loadStep = state.plannedSteps.find((s) => s.step_type === 'load_data')
-      if (loadStep) {
-        const updatedScript = generateLoadDataScript(state.csvPath, updatedSecFiles)
-        void state.saveStepScript(loadStep.id, updatedScript)
-      }
-      void tauriInvoke('cmd_sync_secondary_csvs', { paths: updatedSecFiles.map((f) => f.filePath) })
-      return { secondaryFiles: updatedSecFiles }
-    })
+    const state = get()
+    const updatedSecFiles = state.secondaryFiles.filter((f) => f.filePath !== filePath)
+
+    set({ secondaryFiles: updatedSecFiles })
+
+    const loadStep = state.plannedSteps.find((s) => s.step_type === 'load_data')
+    if (loadStep) {
+      const updatedScript = generateLoadDataScript(state.csvPath, updatedSecFiles)
+      void state.saveStepScript(loadStep.id, updatedScript)
+    }
+
+    void tauriInvoke('cmd_sync_secondary_csvs', { paths: updatedSecFiles.map((f) => f.filePath) })
   },
 
   uploadCSV: async (path) => {
@@ -120,33 +137,12 @@ export const createDatasetSlice: StateCreator<
       const initialTarget = profile.target_candidates && profile.target_candidates.length > 0 ? profile.target_candidates[0] : null
       const initialTargets = initialTarget ? [initialTarget] : []
 
+      get().resetWorkspaceState()
       set({
         csvPath: path,
         datasetProfile: profile,
-        secondaryFiles: [],
-        selectedPreviewVar: 'df',
         targetColumn: initialTarget,
         targetColumns: initialTargets,
-        objective: '',
-        objectiveSpec: null,
-        isInterviewDone: false,
-        interviewPhase: 'interview',
-        goalMode: null,
-        objectiveExplanation: null,
-        isInterpretingObjective: false,
-        algorithm: null,
-        planMode: 'not_selected',
-        algorithmRecommendation: null,
-        datasetAlgorithmCandidates: [],
-        algorithmValidationResult: null,
-        isRecommendingAlgorithm: false,
-        userOverrodeWarning: false,
-        isAlgorithmLocked: false,
-        plannedSteps: [],
-        steps: [],
-        activeStepId: null,
-        chatHistory: [],
-        pendingProposal: null,
       })
       void get().fetchDatasetAlgorithms()
     } catch (e) {
@@ -157,7 +153,16 @@ export const createDatasetSlice: StateCreator<
   },
 
   interpretObjective: async (objective) => {
-    set({ isInterpretingObjective: true, error: null, algorithmRecommendation: null, algorithm: null })
+    set({
+      isInterpretingObjective: true,
+      error: null,
+      algorithmRecommendation: null,
+      algorithm: null,
+      plannedSteps: [],
+      steps: [],
+      activeStepId: null,
+      isAlgorithmLocked: false,
+    })
     try {
       const result = await tauriInvoke<ObjectiveResult>('cmd_interpret_objective', { objective })
       const currentProfile = get().datasetProfile

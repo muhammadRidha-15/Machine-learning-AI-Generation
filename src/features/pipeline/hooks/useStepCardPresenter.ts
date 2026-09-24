@@ -1,12 +1,13 @@
 // filepath: src/features/pipeline/hooks/useStepCardPresenter.ts
 import { useState, useEffect } from 'react'
 import { listen } from '@tauri-apps/api/event'
-import { tauriInvoke } from '../../../shared/utils/tauri'
-import { save } from '@tauri-apps/plugin-dialog'
 import { usePipelineStore } from '../../../stores/pipeline'
 import type { PlannedStep, StepResult, RegenerateResult } from '../../../types'
 import { STEP_TECHNIQUES } from '../../../types'
-import { cleanTechniqueName, stripTryExceptWrapper } from '../components/step-card/formatters'
+import { cleanTechniqueName } from '../components/step-card/formatters'
+import { useStepExecution } from './useStepExecution'
+import { useStepScriptEdit } from './useStepScriptEdit'
+import { useStepExport } from './useStepExport'
 
 interface UseStepCardPresenterProps {
   step: PlannedStep
@@ -29,8 +30,6 @@ export function useStepCardPresenter({
   const [previewVisible, setPreviewVisible] = useState(false)
   const [explanationVisible, setExplanationVisible] = useState(true)
   const [decided, setDecided] = useState(Boolean(step.user_decision))
-  const [running, setRunning] = useState(step.status === 'running')
-  const [showCascadeDialog, setShowCascadeDialog] = useState(false)
 
   const baseTechniques = (STEP_TECHNIQUES[step.step_type as keyof typeof STEP_TECHNIQUES] as readonly string[]) ?? []
   const rawRecommended = step.recommended_technique ? cleanTechniqueName(step.recommended_technique) : ''
@@ -59,20 +58,53 @@ export function useStepCardPresenter({
   const [pendingTechnique, setPendingTechnique] = useState<string | null>(null)
   const [isRegenerating, setIsRegenerating] = useState(false)
   const [parameters, setParameters] = useState(step.parameters ?? result?.parameters ?? [])
-  const [isSingleEditing, setIsSingleEditing] = useState(false)
-  const [singleScript, setSingleScript] = useState('')
 
   const regeneratingStepId = usePipelineStore((s) => s.regeneratingStepId)
   const isCurrentlyRegenerating = isRegenerating || (regeneratingStepId === step.id)
+  const { isLoading, regenerateStep } = usePipelineStore()
 
   const {
-    runStep,
-    isLoading,
-    regenerateStep,
-    saveStepScript,
-    rerunStepAndCascade,
-    analyzeCustomStep,
-  } = usePipelineStore()
+    isSingleEditing,
+    setIsSingleEditing,
+    singleScript,
+    editedScript,
+    handleStartSingleEdit,
+    handleApplySingleEdit,
+    handleCancelSingleEdit,
+    handleScriptChange,
+  } = useStepScriptEdit({
+    stepId: step.id,
+    script,
+    fullEditMode,
+    fullEditScript,
+    setScript,
+    setScriptVisible,
+    onFullEditScriptChange,
+  })
+
+  const {
+    running,
+    setRunning,
+    showCascadeDialog,
+    setShowCascadeDialog,
+    handleRun,
+    handleRerun,
+    handleConfirmCascade,
+  } = useStepExecution({
+    step,
+    locked,
+    script,
+    singleScript,
+    fullEditMode,
+    fullEditScript,
+    isSingleEditing,
+    setScript,
+    setResult,
+    setScriptVisible,
+    setIsSingleEditing,
+  })
+
+  const { handleDownloadDataset } = useStepExport({ step, result })
 
   useEffect(() => {
     setScript(step.generated_script ?? null)
@@ -88,12 +120,12 @@ export function useStepCardPresenter({
     } else if (step.execution_result?.parameters && step.execution_result.parameters.length > 0) {
       setParameters(step.execution_result.parameters)
     }
-  }, [step.id, step.generated_script, step.execution_result, step.user_decision, step.status, step.parameters, fullEditMode])
+  }, [step.id, step.generated_script, step.execution_result, step.user_decision, step.status, step.parameters, fullEditMode, setRunning])
 
   useEffect(() => {
     setAppliedTechnique(initialTech)
     setSelectedTechnique(initialTech)
-  }, [step.id])
+  }, [step.id, initialTech])
 
   useEffect(() => {
     const unlisten = listen<{ step_id: string; script: string; parameters?: any }>('step:script_ready', (event) => {
@@ -105,7 +137,9 @@ export function useStepCardPresenter({
         }
       }
     })
-    return () => { unlisten.then(f => f()) }
+    return () => {
+      unlisten.then((f) => f()).catch(() => {})
+    }
   }, [step.id])
 
   useEffect(() => {
@@ -120,95 +154,10 @@ export function useStepCardPresenter({
         }
       }
     })
-    return () => { unlisten.then(f => f()) }
+    return () => {
+      unlisten.then((f) => f()).catch(() => {})
+    }
   }, [step.id])
-
-  async function handleRun() {
-    if (locked) return
-    if (isSingleEditing && singleScript.trim()) {
-      await saveStepScript(step.id, singleScript)
-      setScript(singleScript)
-      setIsSingleEditing(false)
-    }
-    if (step.step_type === 'custom') {
-      const targetScript = script || (fullEditMode ? fullEditScript : singleScript) || ''
-      await analyzeCustomStep(step.id, step.step_name, targetScript, step.reason)
-      return
-    }
-    setRunning(true)
-    const r = await runStep(step.id, step.step_type)
-    if (r) {
-      setResult(r)
-      if (r.generated_script) {
-        setScript(r.generated_script)
-        setScriptVisible(true)
-      }
-    }
-    setRunning(false)
-  }
-
-  async function handleRerun() {
-    if (locked) return
-    if (isSingleEditing && singleScript.trim()) {
-      await saveStepScript(step.id, singleScript)
-      setScript(singleScript)
-      setIsSingleEditing(false)
-    }
-    setRunning(true)
-    const r = await runStep(step.id, step.step_type)
-    if (r) {
-      setResult(r)
-      if (r.generated_script) {
-        setScript(r.generated_script)
-        setScriptVisible(true)
-      }
-    }
-    setRunning(false)
-  }
-
-  async function handleDownloadDataset() {
-    try {
-      if (step.step_type === 'download_model') {
-        const dest = await save({
-          defaultPath: 'model_trained.joblib',
-          filters: [
-            { name: 'Joblib Model Artifact', extensions: ['joblib'] },
-            { name: 'Pickle File', extensions: ['pkl'] },
-            { name: 'All Files', extensions: ['*'] },
-          ],
-        })
-        if (!dest) return
-
-        await tauriInvoke('cmd_export_trained_model', { destinationPath: dest })
-
-        try {
-          await tauriInvoke('cmd_finalize_session', {
-            userFeedback: 'positive',
-            notes: 'Finalized on model export step',
-          })
-          const loadMemoryStats = usePipelineStore.getState().loadMemoryStats
-          void loadMemoryStats()
-        } catch (finalizeErr) {
-          console.warn('Finalize session on download_model failed:', finalizeErr)
-        }
-        return
-      }
-
-      const dest = await save({
-        defaultPath: `dataset_${step.step_type}.csv`,
-        filters: [{ name: 'CSV File', extensions: ['csv'] }],
-      })
-      if (!dest) return
-
-      if (result?.output_csv_path) {
-        await tauriInvoke('cmd_export_file', { destPath: dest, sourcePath: result.output_csv_path, content: null })
-      } else {
-        await tauriInvoke('cmd_export_dataset_from_session', { destPath: dest })
-      }
-    } catch (e) {
-      console.error('Failed to export dataset/model:', e)
-    }
-  }
 
   async function handleConfirmTechniqueChange() {
     if (!pendingTechnique || isRegenerating) return
@@ -241,35 +190,6 @@ export function useStepCardPresenter({
     }
   }
 
-  function handleStartSingleEdit() {
-    setIsSingleEditing(true)
-    setScriptVisible(true)
-    setSingleScript(stripTryExceptWrapper(script ?? ''))
-  }
-
-  async function handleApplySingleEdit() {
-    await saveStepScript(step.id, singleScript)
-    setScript(singleScript)
-    setIsSingleEditing(false)
-  }
-
-  function handleCancelSingleEdit() {
-    setIsSingleEditing(false)
-  }
-
-  function handleScriptChange(newCode: string) {
-    if (fullEditMode) {
-      onFullEditScriptChange?.(step.id, newCode)
-    } else {
-      setSingleScript(newCode)
-    }
-  }
-
-  async function handleConfirmCascade() {
-    setShowCascadeDialog(false)
-    await rerunStepAndCascade(step.id)
-  }
-
   const currentStatus = running
     ? 'running'
     : result
@@ -297,7 +217,6 @@ export function useStepCardPresenter({
   const sampleData = result?.new_profile?.sample ?? []
   const secondaryProfiles = result?.new_profile?.secondary_profiles
   const explanationText = result?.explanation || step.reason || null
-  const editedScript = fullEditMode ? fullEditScript : singleScript
 
   return {
     script,

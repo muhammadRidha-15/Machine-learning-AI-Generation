@@ -6,7 +6,7 @@ export function CSVUploader() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const isProcessingRef = useRef(false)
 
-  const { uploadCSV, datasetProfile, csvPath, isLoading, error, clearError } = usePipelineStore()
+  const { uploadCSV, addSecondaryFile, datasetProfile, csvPath, isLoading, error, clearError } = usePipelineStore()
 
   const handleSelectedPath = async (path: string) => {
     if (isProcessingRef.current) return
@@ -19,7 +19,7 @@ export function CSVUploader() {
           return
         }
         // Masukkan file baru ke Secondary Files Storage (staging)
-        usePipelineStore.getState().addSecondaryFile(path)
+        addSecondaryFile(path)
       } else {
         await uploadCSV(path)
       }

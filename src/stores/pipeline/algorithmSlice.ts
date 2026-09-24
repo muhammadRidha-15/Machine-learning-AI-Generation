@@ -34,7 +34,7 @@ export const createAlgorithmSlice: StateCreator<
 
   recommendAlgorithm: async () => {
     const { objective, targetColumn, datasetProfile, goalMode } = get()
-    if (!goalMode || !datasetProfile) return
+    if (!goalMode || !datasetProfile) return null
 
     const objectiveText = objective || (targetColumn ? `Prediksi kolom ${targetColumn}` : 'Analisis dataset')
 
@@ -42,6 +42,7 @@ export const createAlgorithmSlice: StateCreator<
     try {
       const rec = await tauriInvoke<RecommendedAlgorithm>('cmd_recommend_algorithm', { objective: objectiveText })
       set({ algorithmRecommendation: rec, algorithm: rec.algorithm, isRecommendingAlgorithm: false })
+      return rec.algorithm
     } catch (e) {
       console.warn('AI recommendation fallback:', e)
       const probType = (datasetProfile.problem_type || '').toLowerCase()
@@ -60,6 +61,7 @@ export const createAlgorithmSlice: StateCreator<
         algorithm: fallbackAlgo,
         isRecommendingAlgorithm: false,
       })
+      return fallbackAlgo
     }
   },
 

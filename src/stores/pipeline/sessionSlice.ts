@@ -28,7 +28,7 @@ export const createSessionSlice: StateCreator<
   [],
   [],
   SessionSlice
-> = (set) => ({
+> = (set, get) => ({
   currentSession: null,
   sessionsList: [],
 
@@ -107,30 +107,6 @@ export const createSessionSlice: StateCreator<
       await tauriInvoke('cmd_end_python_session')
     } catch {
     }
-    set({
-      csvPath: null,
-      datasetProfile: null,
-      targetColumn: null,
-      targetColumns: [],
-      objective: '',
-      goalMode: null,
-      objectiveExplanation: null,
-      isInterpretingObjective: false,
-      currentSession: null,
-      algorithm: null,
-      planMode: 'not_selected',
-      algorithmRecommendation: null,
-      algorithmValidationResult: null,
-      isRecommendingAlgorithm: false,
-      userOverrodeWarning: false,
-      isAlgorithmLocked: false,
-      steps: [],
-      plannedSteps: [],
-      activeStepId: null,
-      chatHistory: [],
-      pendingProposal: null,
-      customStepReview: null,
-      error: null,
-    })
+    get().resetWorkspaceState()
   },
 })

@@ -1,6 +1,10 @@
 import { useState, useEffect } from 'react'
 import { LuInfo, LuSettings, LuRefreshCw, LuCheck } from 'react-icons/lu'
 import type { StepParameter } from '../../../../types'
+import { NumberParamInput } from './params/NumberParamInput'
+import { SelectParamInput } from './params/SelectParamInput'
+import { BooleanParamInput } from './params/BooleanParamInput'
+import { StringParamInput } from './params/StringParamInput'
 
 interface StepParameterPanelProps {
   parameters: StepParameter[]
@@ -175,91 +179,39 @@ export function StepParameterPanel({
                 </div>
               )}
 
-              {/* Number Input */}
               {param.param_type === 'number' && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
-                    type="number"
-                    value={val as number}
-                    min={param.min}
-                    max={param.max}
-                    step={param.step ?? 'any'}
-                    disabled={disabled || isSubmitting}
-                    onChange={(e) => handleChange(param.key, parseFloat(e.target.value) || 0)}
-                    style={{
-                      flex: 1,
-                      fontSize: '12px',
-                      padding: '4px 8px',
-                      borderRadius: '6px',
-                      border: '1px solid var(--color-border)',
-                      backgroundColor: 'var(--color-surface)',
-                      color: 'var(--color-text-primary)',
-                      outline: 'none',
-                    }}
-                  />
-                  {param.unit && (
-                    <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)', flexShrink: 0 }}>
-                      {param.unit}
-                    </span>
-                  )}
-                </div>
+                <NumberParamInput
+                  param={param}
+                  value={val}
+                  disabled={disabled || isSubmitting}
+                  onChange={handleChange}
+                />
               )}
 
-              {/* Select Input */}
               {param.param_type === 'select' && (
-                <select
-                  value={String(val)}
+                <SelectParamInput
+                  param={param}
+                  value={val}
                   disabled={disabled || isSubmitting}
-                  onChange={(e) => handleChange(param.key, e.target.value)}
-                  style={{
-                    fontSize: '12px',
-                    padding: '4px 8px',
-                    borderRadius: '6px',
-                    border: '1px solid var(--color-border)',
-                    backgroundColor: 'var(--color-surface)',
-                    color: 'var(--color-text-primary)',
-                    outline: 'none',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {(param.options ?? []).map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
+                  onChange={handleChange}
+                />
               )}
 
-              {/* Boolean Input */}
               {param.param_type === 'boolean' && (
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12px', color: 'var(--color-text-primary)' }}>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(val)}
-                    disabled={disabled || isSubmitting}
-                    onChange={(e) => handleChange(param.key, e.target.checked)}
-                    style={{ cursor: 'pointer' }}
-                  />
-                  <span>{val ? 'Ya / Aktif' : 'Tidak / Nonaktif'}</span>
-                </label>
+                <BooleanParamInput
+                  param={param}
+                  value={val}
+                  disabled={disabled || isSubmitting}
+                  onChange={handleChange}
+                />
               )}
 
-              {/* String Input fallback */}
               {param.param_type === 'string' && (
-                <input
-                  type="text"
-                  value={String(val)}
+                <StringParamInput
+                  param={param}
+                  value={val}
                   disabled={disabled || isSubmitting}
-                  onChange={(e) => handleChange(param.key, e.target.value)}
-                  style={{
-                    fontSize: '12px',
-                    padding: '4px 8px',
-                    borderRadius: '6px',
-                    border: '1px solid var(--color-border)',
-                    backgroundColor: 'var(--color-surface)',
-                    color: 'var(--color-text-primary)',
-                    outline: 'none',
-                  }}
+                  onChange={handleChange}
                 />
               )}
             </div>

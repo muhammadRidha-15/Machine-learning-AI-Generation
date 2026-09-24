@@ -9,7 +9,9 @@ import { tauriInvoke } from '../../shared/utils/tauri'
 import { generateLoadDataScript } from '../../stores/pipeline/datasetSlice'
 import type {
   CustomStepAnalysisResult,
+  DatasetProfile,
   PlannedStep,
+  SecondaryFile,
   StepParameter,
   StepResult,
   StepStatus,
@@ -22,6 +24,35 @@ type StoreSetter = (
   partial: Partial<PipelineStore> | ((state: PipelineStore) => Partial<PipelineStore>),
 ) => void
 type StoreGetter = () => PipelineStore
+
+export function createInitialLoadStep(
+  datasetProfile: DatasetProfile,
+  csvPath: string | null,
+  secondaryFiles: SecondaryFile[] = [],
+): PlannedStep {
+  const [rows, cols] = datasetProfile.shape
+  const script = generateLoadDataScript(csvPath, secondaryFiles)
+  return {
+    id: 'step-load-data-initial',
+    step_type: 'load_data',
+    step_name: 'Import & Load Data',
+    step_order: 1,
+    reason: 'Dataset telah dimuat ke memori session.',
+    status: 'success',
+    generated_script: script,
+    execution_result: {
+      success: true,
+      stdout: '',
+      stderr: '',
+      output_csv_path: csvPath,
+      new_profile: datasetProfile,
+      execution_time_ms: 0,
+      generated_script: script,
+      provider_used: 'system',
+      explanation: `Dataset berhasil dimuat: ${rows} baris, ${cols} kolom`,
+    },
+  }
+}
 
 export const PipelineOrchestrator = {
   _abortController: null as AbortController | null,

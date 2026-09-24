@@ -20,7 +20,18 @@ export function ChatPanel() {
   // jumlah pesan saat user mulai scroll ke atas
   const msgCountRef = useRef(0)
 
-  const { chatHistory, isSendingChat, sendChat, pendingProposal, setPendingProposal, regenerateStep } = usePipelineStore()
+  const {
+    chatHistory,
+    isSendingChat,
+    sendChat,
+    pendingProposal,
+    setPendingProposal,
+    regenerateStep,
+    applyProposalScript,
+    insertStep,
+    deleteStep,
+    steps,
+  } = usePipelineStore()
   const sending = isSendingChat || localSending
 
   // ── Model label ────────────────────────────────────────────
@@ -214,23 +225,7 @@ export function ChatPanel() {
             onApprove={async () => {
               if ((pendingProposal.intent === 'regenerate_step' || pendingProposal.intent === 'modify_step') && pendingProposal.step_id) {
                 if (pendingProposal.generated_script) {
-                  usePipelineStore.setState({ regeneratingStepId: pendingProposal.step_id })
-                  await new Promise((r) => setTimeout(r, 600))
-                  await usePipelineStore.getState().saveStepScript(pendingProposal.step_id, pendingProposal.generated_script)
-                  usePipelineStore.setState((state) => ({
-                    regeneratingStepId: null,
-                    plannedSteps: state.plannedSteps.map((s) =>
-                      s.id === pendingProposal.step_id
-                        ? {
-                            ...s,
-                            status: 'pending',
-                            generated_script: pendingProposal.generated_script || undefined,
-                            execution_result: undefined,
-                            user_decision: undefined,
-                          }
-                        : s
-                    ),
-                  }))
+                  await applyProposalScript(pendingProposal.step_id, pendingProposal.generated_script)
                 } else {
                   await regenerateStep(
                     pendingProposal.step_id,
@@ -240,8 +235,7 @@ export function ChatPanel() {
                   )
                 }
               } else if (pendingProposal.intent === 'add_step') {
-                const steps = usePipelineStore.getState().steps
-                await usePipelineStore.getState().insertStep({
+                await insertStep({
                   step_type: pendingProposal.step_type || 'custom',
                   step_name: pendingProposal.step_name || 'Penyesuaian Custom Data',
                   target_position: pendingProposal.target_position ?? steps.length,
@@ -249,7 +243,7 @@ export function ChatPanel() {
                   reason: pendingProposal.instruction || undefined,
                 })
               } else if (pendingProposal.intent === 'delete_step' && pendingProposal.step_id) {
-                await usePipelineStore.getState().deleteStep(pendingProposal.step_id)
+                await deleteStep(pendingProposal.step_id)
               }
               setPendingProposal(null)
             }}

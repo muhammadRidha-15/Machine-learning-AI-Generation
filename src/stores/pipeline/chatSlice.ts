@@ -82,6 +82,31 @@ export const createChatSlice: StateCreator<
 
   setPendingProposal: (proposal) => set({ pendingProposal: proposal }),
 
+  applyProposalScript: async (stepId: string, script: string) => {
+    set({ regeneratingStepId: stepId })
+    try {
+      await get().saveStepScript(stepId, script)
+      set((state) => ({
+        plannedSteps: state.plannedSteps.map((s) =>
+          s.id === stepId
+            ? {
+                ...s,
+                status: 'pending' as StepStatus,
+                generated_script: script,
+                execution_result: undefined,
+                user_decision: undefined,
+              }
+            : s
+        ),
+        pendingProposal: null,
+      }))
+    } catch (e) {
+      set({ error: String(e) })
+    } finally {
+      set({ regeneratingStepId: null })
+    }
+  },
+
   regenerateStep: async (stepId, stepType, technique, instruction, parameters) => {
     set({ regeneratingStepId: stepId })
     try {

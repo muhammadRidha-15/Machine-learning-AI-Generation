@@ -51,6 +51,7 @@ export interface DatasetSlice {
   setIsInterviewDone: (done: boolean) => void
   setInterviewPhase: (phase: InterviewPhase) => void
   uploadCSV: (path: string) => Promise<void>
+  resetWorkspaceState: () => void
   addSecondaryFile: (filePath: string, config?: Partial<SecondaryFile>) => void
   updateSecondaryFile: (filePath: string, config: Partial<SecondaryFile>) => void
   removeSecondaryFile: (filePath: string) => void
@@ -77,7 +78,7 @@ export interface AlgorithmSlice {
   isAlgorithmLocked: boolean
   setPlanMode: (mode: PlanMode) => void
   setSelectedAlgorithm: (algo: string | null) => void
-  recommendAlgorithm: () => Promise<void>
+  recommendAlgorithm: () => Promise<string | null>
   fetchDatasetAlgorithms: () => Promise<void>
   validateAlgorithm: (algo: string) => Promise<boolean>
   overrideWarning: () => void
@@ -119,6 +120,7 @@ export interface ChatSlice {
   isSendingChat: boolean
   sendChat: (message: string) => Promise<void>
   setPendingProposal: (proposal: ChatProposal | null) => void
+  applyProposalScript: (stepId: string, script: string) => Promise<void>
   regenerateStep: (
     stepId: string,
     stepType: string,
