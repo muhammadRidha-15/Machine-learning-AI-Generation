@@ -1,7 +1,11 @@
 import os
 import tempfile
+import joblib
 import pandas as pd
+import numpy as np
 import pytest
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
 from core.trainer import train_model
 
 
@@ -102,6 +106,57 @@ def test_train_regression_with_categorical_features():
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
+
+
+def test_joblib_artifact_contains_pipeline(sample_classification_csv):
+    res = train_model(
+        csv_path=sample_classification_csv,
+        target_column="target",
+        problem_type="classification",
+        algorithm="LogisticRegression",
+        test_size=0.2,
+    )
+    artifact = joblib.load(res["model_path"])
+    assert "pipeline" in artifact
+    assert isinstance(artifact["pipeline"], Pipeline)
+    assert "model" in artifact
+
+    # Test inference on raw unseen data including unknown category and NaNs
+    new_data = pd.DataFrame({
+        "age": [29, np.nan],
+        "salary": [55000, 70000],
+        "department": ["Engineering", "IT"],  # 'Engineering' is unseen
+    })
+    preds = artifact["pipeline"].predict(new_data)
+    assert len(preds) == 2
+
+
+def test_scale_sensitive_model_includes_scaler(sample_classification_csv):
+    # Logistic Regression is scale sensitive -> should have scaler
+    res_lr = train_model(
+        csv_path=sample_classification_csv,
+        target_column="target",
+        problem_type="classification",
+        algorithm="LogisticRegression",
+        test_size=0.2,
+    )
+    art_lr = joblib.load(res_lr["model_path"])
+    num_pipe_lr = art_lr["pipeline"].named_steps["preprocessor"].named_transformers_["num"]
+    has_scaler_lr = any(isinstance(step, StandardScaler) for _, step in num_pipe_lr.steps)
+    assert has_scaler_lr is True
+
+    # Random Forest is not scale sensitive -> should not have scaler
+    res_rf = train_model(
+        csv_path=sample_classification_csv,
+        target_column="target",
+        problem_type="classification",
+        algorithm="RandomForestClassifier",
+        test_size=0.2,
+    )
+    art_rf = joblib.load(res_rf["model_path"])
+    num_pipe_rf = art_rf["pipeline"].named_steps["preprocessor"].named_transformers_["num"]
+    has_scaler_rf = any(isinstance(step, StandardScaler) for _, step in num_pipe_rf.steps)
+    assert has_scaler_rf is False
 
 
 def test_invalid_algorithm(sample_classification_csv):

@@ -69,7 +69,7 @@ def build_profile(df: pd.DataFrame) -> dict:
         "numeric_cols": [str(c) for c in df.select_dtypes(include="number").columns],
         "categorical_cols": [str(c) for c in df.select_dtypes(include="object").columns],
         "unique_counts": unique_counts,
-        "sample": df.head(100).fillna("").astype(str).to_dict(orient="records"),
+        "sample": df.head(5).fillna("").astype(str).to_dict(orient="records"),
         "problem_type": detect_problem_type(df),
         "target_candidates": suggest_target_columns(df),
     }
