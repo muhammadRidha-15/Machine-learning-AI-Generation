@@ -83,6 +83,16 @@ export type StepStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped
 
 export type UserDecision = 'approved' | 'skipped' | 'rejected'
 
+export interface ModelComparisonItem {
+  algorithm: string
+  cv_metric: string
+  cv_mean: number
+  cv_std: number
+  fit_time_ms: number
+  status: 'success' | 'failed'
+  error_message?: string | null
+}
+
 export interface StepResult {
   success: boolean
   stdout: string
@@ -97,6 +107,7 @@ export interface StepResult {
   metrics?: Record<string, any>
   plots?: Record<string, string>
   model_id?: string
+  model_comparison?: ModelComparisonItem[]
 }
 
 export interface Step {

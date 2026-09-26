@@ -47,9 +47,10 @@ SUPPORTED step_type:
 - data_splitting_leakage
 - datetime_text
 - training
+- model_comparison
 - evaluation
 
-Use the most specific step_type available. Prefer the canonical guide-aligned names: categorical_encoding, split_data, scaling_normalization, feature_engineering, dimensionality_reduction, train_test_data, datetime_text, training, evaluation.
+Use the most specific step_type available. Prefer the canonical guide-aligned names: categorical_encoding, split_data, scaling_normalization, feature_engineering, dimensionality_reduction, train_test_data, datetime_text, training, model_comparison, evaluation.
 
 MULTI-DATASET PLANNING RULES:
 - If `secondary_profiles` are present in dataset profile (`df2`, `df3`, etc.):

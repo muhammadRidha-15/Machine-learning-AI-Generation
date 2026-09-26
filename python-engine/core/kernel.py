@@ -102,25 +102,44 @@ class PythonKernel:
         if not target or target not in df_curr.columns:
             target = df_curr.columns[-1]
 
-        exclude_cols = [target, 'split_set'] + [c for c in df_curr.columns if c.lower() == 'id' or c.lower().endswith('_id') or c.startswith('final_grade')]
-        feature_cols = [c for c in df_curr.columns if c not in exclude_cols and pd.api.types.is_numeric_dtype(df_curr[c])]
+        exclude_cols = [target, 'split_set'] + [
+            c for c in df_curr.columns
+            if c.lower() == 'id'
+            or c.lower().endswith('_id')
+            or c.lower().startswith('id_')
+            or c.lower().startswith('student_id')
+            or c.lower().startswith('final_grade')
+        ]
+        feature_cols = [c for c in df_curr.columns if c not in exclude_cols]
 
         if not feature_cols:
             return
 
-        if 'split_set' in df_curr.columns:
+        if 'split_set' in df_curr.columns and (df_curr['split_set'] == 'test').any():
             train_mask = df_curr['split_set'] == 'train'
             test_mask = df_curr['split_set'] == 'test'
-            if not test_mask.any():
-                test_mask = train_mask
+            X_tr = df_curr.loc[train_mask, feature_cols]
+            y_tr = df_curr.loc[train_mask, target]
+            X_te = df_curr.loc[test_mask, feature_cols]
+            y_te = df_curr.loc[test_mask, target]
         else:
-            train_mask = np.ones(len(df_curr), dtype=bool)
-            test_mask = train_mask
+            n_samples = len(df_curr)
+            if n_samples >= 5:
+                n_train = int(n_samples * 0.8)
+                rng = np.random.RandomState(42)
+                shuffled = rng.permutation(n_samples)
+                train_idx = df_curr.index[shuffled[:n_train]]
+                test_idx = df_curr.index[shuffled[n_train:]]
 
-        X_tr = df_curr.loc[train_mask, feature_cols]
-        y_tr = df_curr.loc[train_mask, target]
-        X_te = df_curr.loc[test_mask, feature_cols]
-        y_te = df_curr.loc[test_mask, target]
+                X_tr = df_curr.loc[train_idx, feature_cols]
+                y_tr = df_curr.loc[train_idx, target]
+                X_te = df_curr.loc[test_idx, feature_cols]
+                y_te = df_curr.loc[test_idx, target]
+            else:
+                X_tr = df_curr[feature_cols]
+                y_tr = df_curr[target]
+                X_te = X_tr
+                y_te = y_tr
 
         self.globals_dict.setdefault('X_train', X_tr)
         self.globals_dict.setdefault('y_train', y_tr)
@@ -139,7 +158,26 @@ class PythonKernel:
             m = RandomForestRegressor(n_estimators=50, random_state=42)
 
         try:
-            m.fit(X_tr, y_tr)
+            X_fit = X_tr.copy()
+            for col in X_fit.columns:
+                if not pd.api.types.is_numeric_dtype(X_fit[col]):
+                    X_fit[col] = X_fit[col].fillna("Missing").astype(str)
+            if not all(pd.api.types.is_numeric_dtype(X_fit[c]) for c in X_fit.columns):
+                X_fit = pd.get_dummies(X_fit, drop_first=True)
+            for col in X_fit.columns:
+                if pd.api.types.is_numeric_dtype(X_fit[col]):
+                    median_val = X_fit[col].median() if not X_fit[col].dropna().empty else 0
+                    X_fit[col] = X_fit[col].fillna(median_val)
+                else:
+                    X_fit[col] = pd.to_numeric(X_fit[col], errors="coerce").fillna(0)
+
+            if is_classif:
+                from sklearn.preprocessing import LabelEncoder
+                y_fit = LabelEncoder().fit_transform(y_tr.astype(str))
+            else:
+                y_fit = pd.to_numeric(y_tr, errors="coerce").fillna(0).values
+
+            m.fit(X_fit, y_fit)
             self.globals_dict['model'] = m
         except Exception:
             pass

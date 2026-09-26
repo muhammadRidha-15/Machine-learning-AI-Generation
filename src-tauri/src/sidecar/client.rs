@@ -11,7 +11,7 @@ pub struct PythonSidecarClient {
 impl PythonSidecarClient {
     pub fn new(base_url: &str) -> Self {
         let client = Client::builder()
-            .timeout(Duration::from_secs(35))
+            .timeout(Duration::from_secs(120))
             .build()
             .expect("Failed to build HTTP client");
 
@@ -320,6 +320,7 @@ impl PythonSidecarClient {
         train_ratio: Option<f64>,
         random_state: Option<u64>,
         cv_folds: Option<u64>,
+        candidates: Option<Vec<String>>,
     ) -> Result<Value, String> {
         self.ensure_alive()
             .await
@@ -331,6 +332,7 @@ impl PythonSidecarClient {
             "target_column": target_column,
             "task_type": task_type,
             "algorithm": algorithm,
+            "candidates": candidates,
             "hyperparameters": hyperparameters.unwrap_or_else(|| serde_json::json!({})),
             "train_ratio": train_ratio.unwrap_or(0.8),
             "random_state": random_state.unwrap_or(42),

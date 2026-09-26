@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from typing import Dict, Any, Optional
-from core.trainer import train_model
+from typing import Dict, Any, Optional, List
+from core.trainer import train_model, compare_and_train_models
 
 router = APIRouter()
 
@@ -11,7 +11,9 @@ class TrainRequest(BaseModel):
     target_column: Optional[str] = None
     problem_type: Optional[str] = None
     task_type: Optional[str] = None
-    algorithm: str
+    algorithm: Optional[str] = "Random Forest"
+    candidates: Optional[List[str]] = None
+    candidate_algorithms: Optional[List[str]] = None
     test_size: Optional[float] = Field(default=0.2, ge=0.05, le=0.5)
     train_ratio: Optional[float] = None
     hyperparams: Optional[Dict[str, Any]] = None
@@ -24,7 +26,7 @@ class TrainRequest(BaseModel):
 @router.post("/train")
 @router.post("/")
 async def train_endpoint(request: TrainRequest):
-    """API endpoint to train a model."""
+    """API endpoint to train a model or compare multiple candidate models."""
     try:
         if not request.csv_path:
             raise ValueError("csv_path must be provided for model training.")
@@ -35,15 +37,31 @@ async def train_endpoint(request: TrainRequest):
         if request.train_ratio is not None:
             t_size = max(0.05, min(0.5, round(1.0 - request.train_ratio, 4)))
 
-        result = train_model(
-            csv_path=request.csv_path,
-            target_column=request.target_column,
-            problem_type=prob_type,
-            algorithm=request.algorithm,
-            test_size=t_size,
-            hyperparams=hparams,
-            task_id=request.task_id,
-        )
+        candidate_list = request.candidates or request.candidate_algorithms
+        cv_folds_count = request.cv_folds if request.cv_folds is not None else 5
+
+        if candidate_list and len(candidate_list) > 1:
+            result = compare_and_train_models(
+                csv_path=request.csv_path,
+                target_column=request.target_column,
+                problem_type=prob_type,
+                candidate_algorithms=candidate_list,
+                test_size=t_size,
+                cv_folds=cv_folds_count,
+                hyperparams=hparams,
+                task_id=request.task_id,
+            )
+        else:
+            algo = candidate_list[0] if (candidate_list and len(candidate_list) == 1) else (request.algorithm or "Random Forest")
+            result = train_model(
+                csv_path=request.csv_path,
+                target_column=request.target_column,
+                problem_type=prob_type,
+                algorithm=algo,
+                test_size=t_size,
+                hyperparams=hparams,
+                task_id=request.task_id,
+            )
         return result
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))

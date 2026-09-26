@@ -26,7 +26,7 @@ This concept governs **all steps**. Before fitting imputers, encoders, scalers, 
 
 ### 2-Phase Data Splitting (MLFlow Studio Pattern)
 
-#### Phase 1: `split_data` (Executed BEFORE Scaling)
+#### Phase 1: `split_data` (Executed BEFORE Stateful Preprocessing)
 Creates `df['split_set']` column with values `'train'` and `'test'` to mark data boundaries without modifying features yet.
 
 ```python
@@ -37,17 +37,58 @@ df['split_set'] = 'test'
 df.loc[train_idx, 'split_set'] = 'train'
 ```
 
-#### Intermediate Preprocessing (e.g., Scaling)
-Scalers and stateful transformers fit ONLY on `df['split_set'] == 'train'`, then transform the whole `df`.
+#### Intermediate Preprocessing (Imputation, Encoding, Scaling)
+Stateful transformers and statistic calculations fit ONLY on `df['split_set'] == 'train'`, then transform the whole `df`.
 
+##### 1. Safe Imputation (Mean/Median/Mode from Train Only)
 ```python
 is_train = df['split_set'] == 'train'
+for col in num_cols:
+    median_val = df.loc[is_train, col].median()
+    df[col] = df[col].fillna(median_val)
+
+for col in cat_cols:
+    mode_series = df.loc[is_train, col].mode()
+    mode_val = mode_series.iloc[0] if not mode_series.empty else "Missing"
+    df[col] = df[col].fillna(mode_val)
+```
+
+##### 2. Safe One-Hot Encoding (Categories from Train Only)
+```python
+is_train = df['split_set'] == 'train'
+# Get dummy categories only present in training set
+encoded_train = pd.get_dummies(df.loc[is_train, cat_cols], drop_first=True)
+train_dummy_cols = encoded_train.columns
+
+# Transform full dataframe and align columns
+encoded_full = pd.get_dummies(df[cat_cols], drop_first=True)
+encoded_full = encoded_full.reindex(columns=train_dummy_cols, fill_value=0)
+
+df = df.drop(columns=cat_cols).join(encoded_full)
+```
+
+##### 3. Safe Target / Frequency Encoding
+```python
+is_train = df['split_set'] == 'train'
+target_col = target_column
+
+for col in cat_cols:
+    target_map = df[is_train].groupby(col)[target_col].mean()
+    global_mean = df.loc[is_train, target_col].mean()
+    df[col] = df[col].map(target_map).fillna(global_mean)
+```
+
+##### 4. Safe Scaling & Normalization
+```python
+is_train = df['split_set'] == 'train'
+from sklearn.preprocessing import StandardScaler
+
 scaler = StandardScaler()
 scaler.fit(df.loc[is_train, num_cols])
 df[num_cols] = scaler.transform(df[num_cols])
 ```
 
-#### Phase 2: `train_test_data` (Executed AFTER Scaling, BEFORE Training)
+#### Phase 2: `train_test_data` (Executed AFTER All Preprocessing, BEFORE Training)
 Extracts the preprocessed feature matrix `X_train`, `X_test` and target vector `y_train`, `y_test`.
 
 ```python

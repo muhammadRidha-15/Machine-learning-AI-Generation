@@ -4,9 +4,9 @@ import time
 import joblib
 import numpy as np
 import pandas as pd
-from typing import Dict, Any, Optional, Type
+from typing import Dict, Any, Optional, Type, List
 
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import train_test_split, KFold, StratifiedKFold, cross_val_score
 from sklearn.pipeline import Pipeline
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
@@ -36,6 +36,11 @@ SCALE_SENSITIVE_MODELS = (
     MLPClassifier, MLPRegressor
 )
 
+DEFAULT_CANDIDATES = {
+    "regression": ["Ridge", "Random Forest Regressor", "Gradient Boosting Regressor"],
+    "classification": ["Logistic Regression", "Random Forest Classifier", "Gradient Boosting Classifier"]
+}
+
 
 def is_scale_sensitive(model_cls: Type) -> bool:
     try:
@@ -52,6 +57,27 @@ def is_unsupervised_task(problem_type: str, model_cls: Type) -> bool:
     if any(m in mod_name for m in ("cluster", "anomaly", "decomposition")):
         return True
     return False
+
+
+def _build_preprocessor(numeric_cols: List[str], categorical_cols: List[str], model_cls: Type) -> ColumnTransformer:
+    transformers = []
+    if numeric_cols:
+        num_steps = [("imputer", SimpleImputer(strategy="median"))]
+        if is_scale_sensitive(model_cls):
+            num_steps.append(("scaler", StandardScaler()))
+        transformers.append(("num", Pipeline(steps=num_steps), numeric_cols))
+
+    if categorical_cols:
+        cat_steps = [
+            ("imputer", SimpleImputer(strategy="constant", fill_value="Missing")),
+            ("onehot", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
+        ]
+        transformers.append(("cat", Pipeline(steps=cat_steps), categorical_cols))
+
+    if not transformers:
+        raise ValueError("No feature columns available for model training.")
+
+    return ColumnTransformer(transformers=transformers, remainder="drop")
 
 
 def train_model(
@@ -248,24 +274,7 @@ def train_model(
     numeric_cols = [c for c in X_train.columns if pd.api.types.is_numeric_dtype(X_train[c])]
     categorical_cols = [c for c in X_train.columns if c not in numeric_cols]
 
-    transformers = []
-    if numeric_cols:
-        num_steps = [("imputer", SimpleImputer(strategy="median"))]
-        if is_scale_sensitive(model_cls):
-            num_steps.append(("scaler", StandardScaler()))
-        transformers.append(("num", Pipeline(steps=num_steps), numeric_cols))
-
-    if categorical_cols:
-        cat_steps = [
-            ("imputer", SimpleImputer(strategy="constant", fill_value="Missing")),
-            ("onehot", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
-        ]
-        transformers.append(("cat", Pipeline(steps=cat_steps), categorical_cols))
-
-    if not transformers:
-        raise ValueError("No feature columns available for model training.")
-
-    preprocessor = ColumnTransformer(transformers=transformers, remainder="drop")
+    preprocessor = _build_preprocessor(numeric_cols, categorical_cols, model_cls)
     model = create_model(model_cls, hyperparams)
     pipeline = Pipeline(steps=[("preprocessor", preprocessor), ("model", model)])
 
@@ -354,6 +363,245 @@ def train_model(
         "target_column": target_column,
         "problem_type": problem_type,
         "algorithm": algorithm,
+        "cm": cm,
+        "confusion_matrix": cm,
+        "roc_auc": roc_auc,
+    }
+
+
+def compare_and_train_models(
+    csv_path: str,
+    target_column: Optional[str] = None,
+    problem_type: str = "classification",
+    candidate_algorithms: Optional[List[str]] = None,
+    test_size: float = 0.2,
+    cv_folds: int = 5,
+    hyperparams: Optional[Dict[str, Any]] = None,
+    task_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Evaluate candidate models via CV on train set, fit the best on full train set, and evaluate on test set."""
+    if not os.path.exists(csv_path):
+        raise FileNotFoundError(f"CSV file not found: {csv_path}")
+
+    df = read_csv_robust(csv_path)
+
+    if not target_column or target_column not in df.columns:
+        raise ValueError(f"Target column '{target_column}' not found in dataset. Available: {list(df.columns)}")
+
+    df = df.dropna(subset=[target_column]).copy()
+    if len(df) < 4:
+        raise ValueError("Dataset must contain at least 4 valid samples for training.")
+
+    norm_prob = (problem_type or "").lower()
+    is_classification = norm_prob in ("classification", "binary_classification", "multiclass_classification")
+
+    y_raw = df[target_column]
+    cols_to_drop = [target_column]
+    if "split_set" in df.columns:
+        cols_to_drop.append("split_set")
+    for c in df.columns:
+        if c.lower() == "id" or c.lower().endswith("_id"):
+            cols_to_drop.append(c)
+    X = df.drop(columns=[c for c in cols_to_drop if c in df.columns])
+
+    label_encoder: Optional[LabelEncoder] = None
+    if is_classification:
+        label_encoder = LabelEncoder()
+        y = label_encoder.fit_transform(y_raw.astype(str))
+    else:
+        y = pd.to_numeric(y_raw, errors="coerce").values
+        valid_mask = ~np.isnan(y)
+        X = X.iloc[valid_mask]
+        y = y[valid_mask]
+        if len(y) < 4:
+            raise ValueError(f"Target column '{target_column}' contains insufficient numeric samples for training.")
+
+    if X.shape[1] == 0:
+        raise ValueError("No feature columns available for model training.")
+
+    for col in X.columns:
+        if not pd.api.types.is_numeric_dtype(X[col]):
+            X[col] = X[col].apply(lambda v: str(v) if pd.notna(v) else np.nan)
+
+    if not (0.0 < test_size < 1.0):
+        test_size = 0.2
+
+    stratify = None
+    if is_classification:
+        unique, counts = np.unique(y, return_counts=True)
+        if len(unique) > 1 and np.min(counts) >= 2:
+            stratify = y
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=test_size, random_state=42, stratify=stratify
+    )
+
+    numeric_cols = [c for c in X_train.columns if pd.api.types.is_numeric_dtype(X_train[c])]
+    categorical_cols = [c for c in X_train.columns if c not in numeric_cols]
+
+    # Configure Cross-Validation Splitter
+    effective_cv_folds = cv_folds if cv_folds >= 2 else 5
+    if len(X_train) < effective_cv_folds:
+        effective_cv_folds = max(2, len(X_train) // 2)
+
+    if is_classification:
+        _, class_counts = np.unique(y_train, return_counts=True)
+        min_class_count = int(np.min(class_counts)) if len(class_counts) > 0 else 0
+        if min_class_count >= effective_cv_folds and len(class_counts) > 1:
+            cv = StratifiedKFold(n_splits=effective_cv_folds, shuffle=True, random_state=42)
+        else:
+            cv = KFold(n_splits=effective_cv_folds, shuffle=True, random_state=42)
+        scoring = "f1_weighted" if len(np.unique(y_train)) > 2 else "accuracy"
+    else:
+        cv = KFold(n_splits=effective_cv_folds, shuffle=True, random_state=42)
+        scoring = "r2"
+
+    candidates = candidate_algorithms if candidate_algorithms and len(candidate_algorithms) > 0 else (
+        DEFAULT_CANDIDATES.get("classification" if is_classification else "regression", ["Random Forest"])
+    )
+
+    comparison_results: List[Dict[str, Any]] = []
+    best_score = -float("inf")
+    best_algo = None
+    best_pipeline = None
+
+    for algo_name in candidates:
+        try:
+            model_cls = get_model_class(problem_type, algo_name)
+            model_instance = create_model(model_cls, hyperparams)
+            preprocessor = _build_preprocessor(numeric_cols, categorical_cols, model_cls)
+            pipeline = Pipeline(steps=[("preprocessor", preprocessor), ("model", model_instance)])
+
+            start_t = time.time()
+            scores = cross_val_score(pipeline, X_train, y_train, cv=cv, scoring=scoring, n_jobs=-1)
+            duration_ms = int((time.time() - start_t) * 1000)
+
+            mean_score = float(np.mean(scores))
+            std_score = float(np.std(scores))
+
+            comparison_results.append({
+                "algorithm": algo_name,
+                "cv_metric": scoring,
+                "cv_mean": round(mean_score, 4),
+                "cv_std": round(std_score, 4),
+                "fit_time_ms": duration_ms,
+                "status": "success",
+                "error_message": None,
+            })
+
+            if mean_score > best_score:
+                best_score = mean_score
+                best_algo = algo_name
+                best_pipeline = pipeline
+
+        except Exception as e:
+            comparison_results.append({
+                "algorithm": algo_name,
+                "cv_metric": scoring,
+                "cv_mean": 0.0,
+                "cv_std": 0.0,
+                "fit_time_ms": 0,
+                "status": "failed",
+                "error_message": str(e),
+            })
+
+    if best_pipeline is None or best_algo is None:
+        raise ValueError(f"Seluruh kandidat algoritma gagal dievaluasi cross-validation: {[r.get('error_message') for r in comparison_results]}")
+
+    # Fit best model on entire X_train
+    start_time = time.time()
+    best_pipeline.fit(X_train, y_train)
+    preds = best_pipeline.predict(X_test)
+    duration_ms = int((time.time() - start_time) * 1000)
+
+    try:
+        raw_names = list(best_pipeline.named_steps["preprocessor"].get_feature_names_out())
+        feature_names = [str(f).replace("num__", "").replace("cat__", "") for f in raw_names]
+    except Exception:
+        feature_names = list(X.columns)
+
+    if is_classification:
+        acc = float(accuracy_score(y_test, preds))
+        prec = float(precision_score(y_test, preds, average="weighted", zero_division=0))
+        rec = float(recall_score(y_test, preds, average="weighted", zero_division=0))
+        f1 = float(f1_score(y_test, preds, average="weighted", zero_division=0))
+        cm = confusion_matrix(y_test, preds).tolist()
+
+        metrics = {
+            "accuracy": round(acc, 4),
+            "precision": round(prec, 4),
+            "recall": round(rec, 4),
+            "f1": round(f1, 4),
+            "cv_best_score": round(best_score, 4),
+            "cv_metric": scoring,
+        }
+
+        roc_auc = None
+        if len(np.unique(y_test)) == 2:
+            try:
+                if hasattr(best_pipeline, "predict_proba"):
+                    probas = best_pipeline.predict_proba(X_test)[:, 1]
+                    roc_auc = round(float(roc_auc_score(y_test, probas)), 4)
+                elif hasattr(best_pipeline, "decision_function"):
+                    scores = best_pipeline.decision_function(X_test)
+                    roc_auc = round(float(roc_auc_score(y_test, scores)), 4)
+            except Exception:
+                roc_auc = None
+    else:
+        r2 = float(r2_score(y_test, preds))
+        mae = float(mean_absolute_error(y_test, preds))
+        mse = float(mean_squared_error(y_test, preds))
+        rmse = float(np.sqrt(mse))
+
+        metrics = {
+            "r2": round(r2, 4),
+            "mae": round(mae, 4),
+            "mse": round(mse, 4),
+            "rmse": round(rmse, 4),
+            "cv_best_score": round(best_score, 4),
+            "cv_metric": scoring,
+        }
+        cm = None
+        roc_auc = None
+
+    if not task_id:
+        task_id = uuid.uuid4().hex[:10]
+
+    model_id = f"model_{task_id}"
+    models_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "models"))
+    os.makedirs(models_dir, exist_ok=True)
+    model_path = os.path.join(models_dir, f"{model_id}.joblib")
+
+    raw_model = best_pipeline.named_steps.get("model", best_pipeline)
+    artifact = {
+        "pipeline": best_pipeline,
+        "model": best_pipeline,
+        "raw_model": raw_model,
+        "label_encoder": label_encoder,
+        "feature_names": feature_names,
+        "target_column": target_column,
+        "problem_type": problem_type,
+        "algorithm": best_algo,
+        "metrics": metrics,
+        "model_comparison": comparison_results,
+    }
+    joblib.dump(artifact, model_path)
+
+    return {
+        "success": True,
+        "status": "success",
+        "stdout": f"Perbandingan {len(candidates)} model selesai. Model terbaik: {best_algo} (CV {scoring}: {round(best_score, 4)}).",
+        "stderr": "",
+        "execution_time_ms": duration_ms,
+        "model_id": model_id,
+        "model_path": model_path,
+        "metrics": metrics,
+        "feature_names": feature_names,
+        "target_column": target_column,
+        "problem_type": problem_type,
+        "algorithm": best_algo,
+        "best_algorithm": best_algo,
+        "model_comparison": comparison_results,
         "cm": cm,
         "confusion_matrix": cm,
         "roc_auc": roc_auc,

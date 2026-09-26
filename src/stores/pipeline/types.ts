@@ -69,6 +69,8 @@ export interface SessionSlice {
 export interface AlgorithmSlice {
   algorithm: string | null
   planMode: PlanMode
+  trainingMode: 'single' | 'multi'
+  multiModelCandidates: string[]
   algorithmRecommendation: RecommendedAlgorithm | null
   datasetAlgorithmCandidates: DatasetAlgorithmCandidate[]
   algorithmValidationResult: string | null
@@ -77,6 +79,8 @@ export interface AlgorithmSlice {
   userOverrodeWarning: boolean
   isAlgorithmLocked: boolean
   setPlanMode: (mode: PlanMode) => void
+  setTrainingMode: (mode: 'single' | 'multi') => void
+  setMultiModelCandidates: (candidates: string[]) => void
   setSelectedAlgorithm: (algo: string | null) => void
   recommendAlgorithm: () => Promise<string | null>
   fetchDatasetAlgorithms: () => Promise<void>

@@ -4,23 +4,25 @@
 //! **Modul Utama Penentu Posisi Otomatis Step Card Machine Learning.**
 //!
 //! Modul ini bertugas menganalisis urutan langkah pipeline MLFlow Studio secara cerdas.
-//! Mencegah kesalahan fatal (seperti menyisipkan langkah sebelum memuat data) dan
+//! Mencegah kesalahan fatal (seperti menyisipkan langkah sebelum memuat data atau
+//! melakukan transformasi stateful sebelum pemisahan data) dan
 //! secara otomatis menentukan lokasi terbaik untuk *Custom Step* atau *Standard Step*
 //! berdasarkan konteks instruksi pengguna (misal: "setelah drop_irrelevant", "print dataset").
 //!
-//! ### Hirarki Urutan Standar ML (Prioritas 0 s/d 11):
-//! - **0: DataIngestion** -> `load_data` (Harus selalu langkah pertama)
-//! - **1: DataCleaning** -> Pembersihan data, buang kolom (`drop`), imputasi `missing_values`, `outlier_handling`
-//! - **2: FeatureTransformation** -> `encoding` kategorikal, pengolahan `datetime_text`
-//! - **3: FeatureEngineering** -> Rekayasa fitur baru, reduksi dimensi `dimensionality_reduction` (PCA)
-//! - **4: DataSplitting** -> Pemisahan label index data latih & uji (`split_data`)
-//! - **5: Scaling** -> Normalisasi & standardisasi angka (`scaling`, `scaling_normalization`)
-//! - **6: ClassBalancing** -> Penanganan data tidak seimbang (`class_balancing`)
-//! - **7: TrainTestData** -> Ekstraksi variabel subset X & y (`train_test_data`)
-//! - **8: CustomProcessing** -> Langkah kustom pengguna, inspeksi data, cetak (`print df`)
-//! - **9: ModelTraining** -> Pelatihan algoritma (`model_training`)
-//! - **10: ModelEvaluation** -> Evaluasi dan visualisasi hasil (`evaluation`)
-//! - **11: ModelExport** -> Ekspor & Unduh Model ML (`download_model`)
+//! ### Hirarki Urutan Standar ML (Two-Zone Precedence, Prioritas 0 s/d 12):
+//! - **0: DataIngestion** -> `load_data`, `merge_data` (Harus selalu langkah pertama)
+//! - **1: StatelessCleaning** -> Pembersihan data stateless, drop kolom ID/konstan (`drop_columns`, `clean_text`)
+//! - **2: DataSplitting** -> Pemisahan label index data latih & uji (`split_data`, `data_splitting`)
+//! - **3: StatefulCleaning** -> Imputasi `missing_values`, `outlier_handling` (fit HANYA pada baris train)
+//! - **4: FeatureTransformation** -> `encoding` kategorikal, pengolahan `datetime_text` (fit HANYA pada baris train)
+//! - **5: FeatureEngineering** -> Rekayasa fitur baru, reduksi dimensi `dimensionality_reduction` (PCA)
+//! - **6: Scaling** -> Normalisasi & standardisasi angka (`scaling`, `scaling_normalization`) (fit HANYA pada baris train)
+//! - **7: ClassBalancing** -> Penanganan data tidak seimbang (`class_balancing`, SMOTE pada baris train)
+//! - **8: TrainTestData** -> Ekstraksi variabel subset X & y (`train_test_data`, `train_test_split`)
+//! - **9: CustomProcessing** -> Langkah kustom pengguna, inspeksi data, cetak (`custom`, `print df`)
+//! - **10: ModelTraining** -> Pelatihan algoritma (`model_training`, `training`)
+//! - **11: ModelEvaluation** -> Evaluasi dan visualisasi hasil (`evaluation`, `model_evaluation`, `plot_*`)
+//! - **12: ModelExport** -> Ekspor & Unduh Model ML (`download_model`)
 
 use crate::models::PlannedStep;
 
@@ -28,30 +30,32 @@ use crate::models::PlannedStep;
 /// Angka lebih kecil menandakan langkah yang harus dieksekusi lebih awal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum StepCategoryRank {
-    /// Rank 0: Pemuatan Dataset Utama (`load_data`)
+    /// Rank 0: Pemuatan Dataset Utama (`load_data`, `merge_data`)
     DataIngestion = 0,
-    /// Rank 1: Pembersihan Data, Imputasi, Drop Kolom (`imputation`, `outlier_handling`)
-    DataCleaning = 1,
-    /// Rank 2: Transformasi Fitur & Encoding (`encoding`, `datetime_text`)
-    FeatureTransformation = 2,
-    /// Rank 3: Rekayasa Fitur & Reduksi Dimensi (`feature_engineering`, `dimensionality_reduction`)
-    FeatureEngineering = 3,
-    /// Rank 4: Data Splitting (`split_data`)
-    DataSplitting = 4,
-    /// Rank 5: Skaling & Normalisasi (`scaling`)
-    Scaling = 5,
-    /// Rank 6: Penyeimbangan Kelas (`class_balancing`)
-    ClassBalancing = 6,
-    /// Rank 7: TrainTestData (train_test_data)
-    TrainTestData = 7,
-    /// Rank 8: Eksekusi Kustom / Inspeksi Data (`custom`, `print df`)
-    CustomProcessing = 8,
-    /// Rank 9: Pelatihan Model ML (`model_training`)
-    ModelTraining = 9,
-    /// Rank 10: Evaluasi & Metrik Model (`evaluation`)
-    ModelEvaluation = 10,
-    /// Rank 11: Ekspor & Unduh Model ML (`download_model`)
-    ModelExport = 11,
+    /// Rank 1: Pembersihan Data Stateless / Drop Kolom (`drop_columns`, `clean_text`)
+    StatelessCleaning = 1,
+    /// Rank 2: Data Splitting (`split_data`, `data_splitting`)
+    DataSplitting = 2,
+    /// Rank 3: Pembersihan Stateful / Imputasi / Outlier (`imputation`, `missing_values`, `outlier_handling`)
+    StatefulCleaning = 3,
+    /// Rank 4: Transformasi Fitur & Encoding (`encoding`, `categorical_encoding`, `datetime_text`)
+    FeatureTransformation = 4,
+    /// Rank 5: Rekayasa Fitur & Reduksi Dimensi (`feature_engineering`, `dimensionality_reduction`)
+    FeatureEngineering = 5,
+    /// Rank 6: Skaling & Normalisasi (`scaling`, `scaling_normalization`)
+    Scaling = 6,
+    /// Rank 7: Penyeimbangan Kelas (`class_balancing`)
+    ClassBalancing = 7,
+    /// Rank 8: TrainTestData (`train_test_data`, `train_test_split`)
+    TrainTestData = 8,
+    /// Rank 9: Eksekusi Kustom / Inspeksi Data (`custom`, `print df`)
+    CustomProcessing = 9,
+    /// Rank 10: Pelatihan Model ML (`model_training`, `training`)
+    ModelTraining = 10,
+    /// Rank 11: Evaluasi & Metrik Model (`evaluation`, `model_evaluation`, `plot_*`)
+    ModelEvaluation = 11,
+    /// Rank 12: Ekspor & Unduh Model ML (`download_model`)
+    ModelExport = 12,
 }
 
 impl StepCategoryRank {
@@ -59,17 +63,17 @@ impl StepCategoryRank {
     pub fn from_step_type(step_type: &str) -> Self {
         match step_type.trim().to_lowercase().as_str() {
             "load_data" | "merge_data" => Self::DataIngestion,
-            "imputation" | "outlier_handling" | "missing_values" | "drop_columns" => {
-                Self::DataCleaning
-            }
+            "drop_columns" | "drop_irrelevant" | "clean_text" => Self::StatelessCleaning,
+            "split_data" | "data_splitting" => Self::DataSplitting,
+            "imputation" | "outlier_handling" | "missing_values" => Self::StatefulCleaning,
             "encoding" | "categorical_encoding" | "datetime_text" => Self::FeatureTransformation,
             "feature_engineering" | "dimensionality_reduction" => Self::FeatureEngineering,
-            "split_data" | "data_splitting" => Self::DataSplitting,
             "scaling" | "scaling_normalization" => Self::Scaling,
             "class_balancing" => Self::ClassBalancing,
-            "train_test_data" | "train_test_split" => Self::TrainTestData,
+            "train_test_data" | "train_test_split" | "data_splitting_leakage" => Self::TrainTestData,
             "model_training" | "training" => Self::ModelTraining,
             "evaluation" | "model_evaluation" => Self::ModelEvaluation,
+            s if s.starts_with("plot_") => Self::ModelEvaluation,
             "download_model" => Self::ModelExport,
             _ => Self::CustomProcessing,
         }
@@ -78,8 +82,8 @@ impl StepCategoryRank {
     /// Menentukan Rank secara cerdas dengan menganalisis instruksi & nama langkah custom.
     ///
     /// Contoh:
-    /// - `step_type: "custom"`, `instruction: "hapus kolom ID yang tidak relevan"` -> Dikategorikan sebagai `DataCleaning` (Rank 1).
-    /// - `step_type: "custom"`, `instruction: "buat fitur baru rasio harga"` -> Dikategorikan sebagai `FeatureEngineering` (Rank 3).
+    /// - `step_type: "custom"`, `instruction: "hapus kolom ID yang tidak relevan"` -> Dikategorikan sebagai `StatelessCleaning` (Rank 1).
+    /// - `step_type: "custom"`, `instruction: "buat fitur baru rasio harga"` -> Dikategorikan sebagai `FeatureEngineering` (Rank 5).
     pub fn infer_rank_from_context(
         step_type: &str,
         step_name: Option<&str>,
@@ -96,19 +100,33 @@ impl StepCategoryRank {
         let combined_text =
             format!("{} {}", step_name.unwrap_or(""), instruction.unwrap_or("")).to_lowercase();
 
-        // 1. Deteksi Operasi Pembersihan / Drop Kolom / Imputasi (Rank 1)
+        // 1. Deteksi Operasi Pembersihan Stateless / Drop Kolom (Rank 1)
         if combined_text.contains("drop")
             || combined_text.contains("buang")
             || combined_text.contains("hapus")
             || combined_text.contains("remove")
-            || combined_text.contains("clean")
-            || combined_text.contains("impute")
-            || combined_text.contains("missing")
         {
-            return Self::DataCleaning;
+            return Self::StatelessCleaning;
         }
 
-        // 2. Deteksi Operasi Transformasi / Encoding (Rank 2)
+        // 2. Deteksi Operasi Pemisahan Index Data (Rank 2)
+        if combined_text.contains("split_data")
+            || combined_text.contains("bagi dataset")
+            || combined_text.contains("train_test_split")
+        {
+            return Self::DataSplitting;
+        }
+
+        // 3. Deteksi Operasi Imputasi / Outlier Stateful (Rank 3)
+        if combined_text.contains("impute")
+            || combined_text.contains("missing")
+            || combined_text.contains("outlier")
+            || combined_text.contains("isi kosong")
+        {
+            return Self::StatefulCleaning;
+        }
+
+        // 4. Deteksi Operasi Transformasi / Encoding (Rank 4)
         if combined_text.contains("encode")
             || combined_text.contains("kategori")
             || combined_text.contains("onehot")
@@ -118,7 +136,7 @@ impl StepCategoryRank {
             return Self::FeatureTransformation;
         }
 
-        // 3. Deteksi Operasi Rekayasa Fitur / Dimensi (Rank 3)
+        // 5. Deteksi Operasi Rekayasa Fitur / Dimensi (Rank 5)
         if combined_text.contains("pca")
             || combined_text.contains("fitur baru")
             || combined_text.contains("feature")
@@ -127,12 +145,7 @@ impl StepCategoryRank {
             return Self::FeatureEngineering;
         }
 
-        // 4. Deteksi Operasi Pemisahan Index Data (Rank 4)
-        if combined_text.contains("split_data") || combined_text.contains("bagi dataset") {
-            return Self::DataSplitting;
-        }
-
-        // 5. Deteksi Operasi Scaling / Normalisasi (Rank 5)
+        // 6. Deteksi Operasi Scaling / Normalisasi (Rank 6)
         if combined_text.contains("scale")
             || combined_text.contains("normalize")
             || combined_text.contains("standard")
@@ -140,12 +153,12 @@ impl StepCategoryRank {
             return Self::Scaling;
         }
 
-        // 6. Deteksi Operasi Ekstraksi Train/Test Subset (Rank 7)
+        // 7. Deteksi Operasi Ekstraksi Train/Test Subset (Rank 8)
         if combined_text.contains("train_test_data") || combined_text.contains("siapkan x_train") {
             return Self::TrainTestData;
         }
 
-        // Jika hanya inspeksi/print data tanpa mengubah struktur (e.g., "print df"), tetap CustomProcessing (Rank 8)
+        // Jika hanya inspeksi/print data tanpa mengubah struktur (e.g., "print df"), tetap CustomProcessing (Rank 9)
         Self::CustomProcessing
     }
 }
@@ -316,6 +329,87 @@ pub fn resolve_optimal_step_position_with_context(
     }
 }
 
+/// **Pipeline Order Validator**
+///
+/// Memeriksa daftar langkah pipeline yang telah dirancang untuk mendeteksi potensi anomali urutan:
+/// 1. Memastikan langkah pemuatan data (`load_data`) berada di indeks 0.
+/// 2. Memberi peringatan jika transformasi stateful (imputasi, encoding, scaling) berada sebelum `split_data`.
+/// 3. Memberi peringatan jika pelatihan model dilakukan sebelum pemisahan train/test subset.
+/// 4. Memberi peringatan jika evaluasi atau plot dijalankan sebelum pelatihan model.
+#[allow(dead_code)]
+pub fn validate_pipeline_order(steps: &[PlannedStep]) -> Vec<String> {
+    let mut warnings = Vec::new();
+    if steps.is_empty() {
+        return warnings;
+    }
+
+    // 1. Verifikasi step pertama adalah data ingestion
+    if let Some(first) = steps.first() {
+        let first_rank = StepCategoryRank::from_step_type(&first.step_type);
+        if first_rank != StepCategoryRank::DataIngestion {
+            warnings.push("Langkah pertama sebaiknya memuat data (load_data).".to_string());
+        }
+    }
+
+    let split_pos = steps.iter().position(|s| {
+        let r = StepCategoryRank::from_step_type(&s.step_type);
+        r == StepCategoryRank::DataSplitting
+    });
+
+    let train_test_pos = steps.iter().position(|s| {
+        let r = StepCategoryRank::from_step_type(&s.step_type);
+        r == StepCategoryRank::TrainTestData
+    });
+
+    let training_pos = steps.iter().position(|s| {
+        let r = StepCategoryRank::from_step_type(&s.step_type);
+        r == StepCategoryRank::ModelTraining
+    });
+
+    // 2. Deteksi stateful transformations yang mendahului split_data
+    if let Some(split_idx) = split_pos {
+        for (idx, step) in steps.iter().enumerate() {
+            if idx < split_idx {
+                let rank = StepCategoryRank::from_step_type(&step.step_type);
+                if rank >= StepCategoryRank::StatefulCleaning && rank <= StepCategoryRank::Scaling {
+                    warnings.push(format!(
+                        "Langkah '{}' berada sebelum 'split_data' — risiko data leakage jika statistik data uji ikut terhitung.",
+                        step.step_name
+                    ));
+                }
+            }
+        }
+    }
+
+    // 3. Verifikasi training tidak mendahului train_test_data atau split_data
+    if let Some(train_idx) = training_pos {
+        if let Some(tt_idx) = train_test_pos {
+            if train_idx < tt_idx {
+                warnings.push("Langkah pelatihan model mendahului penyiapan subset train/test data.".to_string());
+            }
+        } else if let Some(split_idx) = split_pos {
+            if train_idx < split_idx {
+                warnings.push("Langkah pelatihan model mendahului pemisahan data train/test (split_data).".to_string());
+            }
+        }
+    }
+
+    // 4. Verifikasi evaluasi tidak mendahului training
+    if let Some(train_idx) = training_pos {
+        for (idx, step) in steps.iter().enumerate() {
+            let rank = StepCategoryRank::from_step_type(&step.step_type);
+            if rank == StepCategoryRank::ModelEvaluation && idx < train_idx {
+                warnings.push(format!(
+                    "Langkah evaluasi/visualisasi '{}' berada sebelum pelatihan model.",
+                    step.step_name
+                ));
+            }
+        }
+    }
+
+    warnings
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -346,31 +440,34 @@ mod tests {
     fn test_resolve_position_after_load_data() {
         let steps = vec![
             make_step("load_data", "Import Dataset", 0),
-            make_step("encoding", "Categorical Encoding", 1),
-            make_step("model_training", "Pelatihan Model", 2),
+            make_step("drop_columns", "Drop ID Columns", 1),
+            make_step("split_data", "Split Data", 2),
+            make_step("encoding", "Categorical Encoding", 3),
+            make_step("model_training", "Pelatihan Model", 4),
         ];
 
-        // "imputation" rank (1) < "encoding" rank (2), disisipkan di posisi 1
-        assert_eq!(resolve_optimal_step_position(&steps, "imputation"), 1);
+        // "imputation" rank (3) > "split_data" rank (2) dan < "encoding" rank (4), disisipkan di posisi 3
+        assert_eq!(resolve_optimal_step_position(&steps, "imputation"), 3);
 
-        // "scaling" rank (5) > "encoding" rank (2) dan < "model_training" rank (9), disisipkan di posisi 2
-        assert_eq!(resolve_optimal_step_position(&steps, "scaling"), 2);
+        // "scaling" rank (6) > "encoding" rank (4) dan < "model_training" rank (10), disisipkan di posisi 4
+        assert_eq!(resolve_optimal_step_position(&steps, "scaling"), 4);
     }
 
     #[test]
     fn test_resolve_position_split_data_and_train_test_data() {
         let steps = vec![
             make_step("load_data", "Import Dataset", 0),
-            make_step("encoding", "Categorical Encoding", 1),
-            make_step("scaling", "StandardScaler", 2),
-            make_step("model_training", "Pelatihan Model", 3),
+            make_step("drop_columns", "Drop ID Columns", 1),
+            make_step("imputation", "Median Imputer", 2),
+            make_step("scaling", "StandardScaler", 3),
+            make_step("model_training", "Pelatihan Model", 4),
         ];
 
-        // "split_data" rank (4) > "encoding" rank (2) & < "scaling" rank (5) -> disisipkan di posisi 2 (sebelum scaling)
+        // "split_data" rank (2) > "drop_columns" rank (1) & < "imputation" rank (3) -> disisipkan di posisi 2 (sebelum imputation)
         assert_eq!(resolve_optimal_step_position(&steps, "split_data"), 2);
 
-        // "train_test_data" rank (7) > "scaling" rank (5) & < "model_training" rank (9) -> disisipkan di posisi 3 (setelah scaling, sebelum training)
-        assert_eq!(resolve_optimal_step_position(&steps, "train_test_data"), 3);
+        // "train_test_data" rank (8) > "scaling" rank (6) & < "model_training" rank (10) -> disisipkan di posisi 4 (setelah scaling, sebelum training)
+        assert_eq!(resolve_optimal_step_position(&steps, "train_test_data"), 4);
     }
 
     #[test]
@@ -389,12 +486,12 @@ mod tests {
     fn test_context_infer_custom_drop_step() {
         let steps = vec![
             make_step("load_data", "Import Data", 0),
-            make_step("encoding", "Categorical Encoding", 1),
+            make_step("split_data", "Split Data", 1),
             make_step("model_training", "Pelatihan Model", 2),
         ];
 
-        // Custom step dengan instruksi "drop kolom ID" harus dikenali sebagai DataCleaning (Rank 1)
-        // Sehinga diletakkan di posisi 1 (sebelum encoding)
+        // Custom step dengan instruksi "drop kolom ID" harus dikenali sebagai StatelessCleaning (Rank 1)
+        // Sehingga diletakkan di posisi 1 (sebelum split_data)
         let pos = resolve_optimal_step_position_with_context(
             &steps,
             "custom",
@@ -421,5 +518,37 @@ mod tests {
             Some("Print df setelah drop_irrelevant"),
         );
         assert_eq!(pos, 2);
+    }
+
+    #[test]
+    fn test_validate_pipeline_order_clean() {
+        let steps = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("drop_columns", "Drop ID Columns", 1),
+            make_step("split_data", "Split Data", 2),
+            make_step("imputation", "Median Imputer", 3),
+            make_step("scaling", "StandardScaler", 4),
+            make_step("train_test_data", "Train Test Data", 5),
+            make_step("model_training", "Pelatihan Model", 6),
+            make_step("evaluation", "Evaluasi Model", 7),
+        ];
+
+        let warnings = validate_pipeline_order(&steps);
+        assert!(warnings.is_empty(), "Expected no warnings for valid pipeline sequence, got: {:?}", warnings);
+    }
+
+    #[test]
+    fn test_validate_pipeline_order_warnings() {
+        let steps = vec![
+            make_step("scaling", "StandardScaler", 0), // Not load_data & scaling before split
+            make_step("split_data", "Split Data", 1),
+            make_step("evaluation", "Evaluasi Model", 2), // Evaluation before training
+            make_step("model_training", "Pelatihan Model", 3),
+        ];
+
+        let warnings = validate_pipeline_order(&steps);
+        assert!(warnings.len() >= 2);
+        assert!(warnings.iter().any(|w| w.contains("load_data")));
+        assert!(warnings.iter().any(|w| w.contains("sebelum pelatihan model")));
     }
 }

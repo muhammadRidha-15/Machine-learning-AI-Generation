@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
-from core.trainer import train_model
+from core.trainer import train_model, compare_and_train_models
 
 
 @pytest.fixture
@@ -176,4 +176,94 @@ def test_invalid_target(sample_classification_csv):
             target_column="non_existent",
             problem_type="classification",
             algorithm="RandomForestClassifier",
+        )
+
+
+def test_compare_and_train_models_classification(sample_classification_csv):
+    res = compare_and_train_models(
+        csv_path=sample_classification_csv,
+        target_column="target",
+        problem_type="classification",
+        test_size=0.2,
+        cv_folds=3,
+    )
+    assert res["success"] is True
+    assert "model_comparison" in res
+    assert len(res["model_comparison"]) == 3
+    assert res["best_algorithm"] in ["Logistic Regression", "Random Forest Classifier", "Gradient Boosting Classifier"]
+    assert "cv_best_score" in res["metrics"]
+    assert "accuracy" in res["metrics"]
+    assert os.path.exists(res["model_path"])
+
+    artifact = joblib.load(res["model_path"])
+    assert "model_comparison" in artifact
+    assert "pipeline" in artifact
+
+
+def test_compare_and_train_models_regression(sample_regression_csv):
+    res = compare_and_train_models(
+        csv_path=sample_regression_csv,
+        target_column="target",
+        problem_type="regression",
+        candidate_algorithms=["Ridge", "Random Forest Regressor"],
+        test_size=0.2,
+        cv_folds=3,
+    )
+    assert res["success"] is True
+    assert len(res["model_comparison"]) == 2
+    assert "r2" in res["metrics"]
+    assert "cv_best_score" in res["metrics"]
+
+
+def test_compare_and_train_models_candidate_error_recovery(sample_classification_csv):
+    res = compare_and_train_models(
+        csv_path=sample_classification_csv,
+        target_column="target",
+        problem_type="classification",
+        candidate_algorithms=["NonExistentModel", "RandomForestClassifier", "LogisticRegression"],
+        test_size=0.2,
+        cv_folds=3,
+    )
+    assert res["success"] is True
+    assert len(res["model_comparison"]) == 3
+    failed_entries = [r for r in res["model_comparison"] if r["status"] == "failed"]
+    assert len(failed_entries) == 1
+    assert failed_entries[0]["algorithm"] == "NonExistentModel"
+    assert res["best_algorithm"] in ["RandomForestClassifier", "LogisticRegression"]
+
+
+def test_compare_and_train_models_small_dataset():
+    df = pd.DataFrame({
+        "feature_1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        "feature_2": [10.0, 20.0, 15.0, 25.0, 30.0, 35.0],
+        "target": [0, 1, 0, 1, 0, 1],
+    })
+    with tempfile.NamedTemporaryFile(suffix=".csv", mode="w", delete=False, encoding="utf-8") as f:
+        df.to_csv(f.name, index=False)
+        temp_path = f.name
+
+    try:
+        res = compare_and_train_models(
+            csv_path=temp_path,
+            target_column="target",
+            problem_type="classification",
+            candidate_algorithms=["LogisticRegression", "RandomForestClassifier"],
+            test_size=0.2,
+            cv_folds=5,
+        )
+        assert res["success"] is True
+        assert len(res["model_comparison"]) == 2
+    finally:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+
+
+def test_compare_and_train_models_all_candidates_fail(sample_classification_csv):
+    with pytest.raises(ValueError, match="Seluruh kandidat algoritma gagal"):
+        compare_and_train_models(
+            csv_path=sample_classification_csv,
+            target_column="target",
+            problem_type="classification",
+            candidate_algorithms=["FakeModel1", "FakeModel2"],
+            test_size=0.2,
         )

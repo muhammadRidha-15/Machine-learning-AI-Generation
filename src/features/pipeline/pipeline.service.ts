@@ -72,7 +72,7 @@ export const PipelineOrchestrator = {
   ): Promise<void> {
     set({ isLoading: true, error: null })
     try {
-      const { algorithm, userOverrodeWarning, secondaryFiles, csvPath, plannedSteps: currentPlanned } = get()
+      const { algorithm, trainingMode, multiModelCandidates, userOverrodeWarning, secondaryFiles, csvPath, plannedSteps: currentPlanned } = get()
       const customStepsToPreserve = currentPlanned.filter((s) => s.step_type === 'custom')
 
       const steps = await tauriInvoke<PlannedStep[]>('cmd_plan_pipeline', {
@@ -84,6 +84,24 @@ export const PipelineOrchestrator = {
       })
 
       let finalSteps = steps.map((s) => ({ ...s, status: 'pending' as StepStatus }))
+
+      if (trainingMode === 'multi' && !finalSteps.some((s) => s.step_type === 'model_comparison')) {
+        const trainIdx = finalSteps.findIndex((s) => s.step_type === 'training')
+        const insertPos = trainIdx !== -1 ? trainIdx + 1 : finalSteps.length
+        const candidateNames = multiModelCandidates.length > 0 ? multiModelCandidates.join(', ') : 'Kandidat Multi-Model'
+        const comparisonStep: PlannedStep = {
+          id: 'step-model-comparison',
+          step_type: 'model_comparison',
+          step_name: 'Perbandingan Model (Multi-Model)',
+          step_order: insertPos,
+          reason: `Evaluasi 5-fold cross-validation empiris pada ${candidateNames} untuk memilih model terbaik.`,
+          status: 'pending' as StepStatus,
+        }
+        finalSteps.splice(insertPos, 0, comparisonStep)
+        finalSteps.forEach((s, idx) => {
+          s.step_order = idx
+        })
+      }
 
       if (customStepsToPreserve.length > 0) {
         for (const custStep of customStepsToPreserve) {

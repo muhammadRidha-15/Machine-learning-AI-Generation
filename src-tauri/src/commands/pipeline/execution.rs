@@ -85,6 +85,24 @@ fn extract_metrics_from_stdout(stdout: &str) -> Option<serde_json::Value> {
         }
     }
 
+    // Best Algorithm from CV comparison
+    if let Ok(re) = Regex::new(r"(?i)Best\s+Algorithm\s*:\s*([^\n\r,]+)") {
+        if let Some(caps) = re.captures(stdout) {
+            let algo = caps[1].trim().to_string();
+            map.insert("best_algorithm".to_string(), serde_json::json!(algo));
+            map.insert("algorithm".to_string(), serde_json::json!(algo));
+        }
+    }
+
+    // CV Best Score
+    if let Ok(re) = Regex::new(r"(?i)CV\s+score\s*[:=]?\s*([\d\.]+)") {
+        if let Some(caps) = re.captures(stdout) {
+            if let Ok(val) = caps[1].parse::<f64>() {
+                map.insert("cv_best_score".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
+            }
+        }
+    }
+
     if map.is_empty() {
         None
     } else {
@@ -444,6 +462,7 @@ pub async fn cmd_run_step(
                 parameters: step_params,
                 metrics: None,
                 plots: None,
+                model_comparison: None,
             });
         }
     };
@@ -493,6 +512,7 @@ pub async fn cmd_run_step(
 
     let metrics = exec_raw.get("metrics").cloned();
     let plots = exec_raw.get("plots").cloned();
+    let model_comparison = exec_raw.get("model_comparison").cloned();
 
     Ok(StepResult {
         success,
@@ -507,6 +527,7 @@ pub async fn cmd_run_step(
         parameters: step_params,
         metrics,
         plots,
+        model_comparison,
     })
 }
 

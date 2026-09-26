@@ -97,6 +97,84 @@ class TestEnsureModelContext:
         assert 'y_train' in kernel.globals_dict
         assert 'y_test' in kernel.globals_dict
 
+    def test_x_train_x_test_disjoint_when_no_split_set(self, kernel):
+        kernel._ensure_model_context()
+        X_train = kernel.globals_dict['X_train']
+        X_test = kernel.globals_dict['X_test']
+        # Must be disjoint indices
+        assert set(X_train.index).isdisjoint(set(X_test.index))
+        assert len(X_train) == 8
+        assert len(X_test) == 2
+        assert len(X_train) + len(X_test) == 10
+
+    def test_split_set_respected_when_present(self, tmp_path):
+        csv_file = tmp_path / "with_split.csv"
+        df = pd.DataFrame({
+            "age": [20, 25, 30, 35, 40, 22, 28, 33, 38, 45],
+            "score": [80.5, 90.0, 75.5, 88.0, 92.5, 70.0, 85.0, 78.0, 91.0, 60.0],
+            "label": [0, 1, 0, 1, 1, 0, 1, 0, 1, 0],
+            "split_set": ["train", "train", "train", "train", "train", "train", "train", "test", "test", "test"]
+        })
+        df.to_csv(csv_file, index=False)
+        k = PythonKernel(session_id="test-split", csv_path=str(csv_file))
+        k.target_column = "label"
+        k._ensure_model_context()
+        assert len(k.globals_dict['X_train']) == 7
+        assert len(k.globals_dict['X_test']) == 3
+        assert set(k.globals_dict['X_train'].index).isdisjoint(set(k.globals_dict['X_test'].index))
+
+    def test_id_and_target_derivatives_excluded(self, tmp_path):
+        csv_file = tmp_path / "with_ids.csv"
+        df = pd.DataFrame({
+            "student_id": [f"STD_{i}" for i in range(10)],
+            "id": list(range(10)),
+            "user_id": list(range(100, 110)),
+            "id_card": [f"C_{i}" for i in range(10)],
+            "final_grade": ["A", "B", "A", "C", "B", "A", "B", "C", "A", "B"],
+            "study_hours": [2.5, 3.0, 5.5, 1.0, 4.0, 6.0, 2.0, 3.5, 5.0, 4.5],
+            "exam_score": [75.0, 82.0, 95.0, 60.0, 88.0, 98.0, 70.0, 80.0, 92.0, 85.0]
+        })
+        df.to_csv(csv_file, index=False)
+        k = PythonKernel(session_id="test-ids", csv_path=str(csv_file))
+        k.target_column = "exam_score"
+        k._ensure_model_context()
+        feature_cols = k.globals_dict['feature_cols']
+        assert "study_hours" in feature_cols
+        assert "student_id" not in feature_cols
+        assert "id" not in feature_cols
+        assert "user_id" not in feature_cols
+        assert "id_card" not in feature_cols
+        assert "final_grade" not in feature_cols
+        assert "exam_score" not in feature_cols
+
+    def test_fallback_with_categorical_features(self, tmp_path):
+        csv_file = tmp_path / "with_cats.csv"
+        df = pd.DataFrame({
+            "gender": ["M", "F", "F", "M", "F", "M", "F", "M", "F", "M"],
+            "city": ["NY", "LA", "NY", "CHI", "LA", "NY", "CHI", "LA", "NY", "CHI"],
+            "score": [80.5, 90.0, 75.5, 88.0, 92.5, 70.0, 85.0, 78.0, 91.0, 60.0],
+            "label": [0, 1, 0, 1, 1, 0, 1, 0, 1, 0],
+        })
+        df.to_csv(csv_file, index=False)
+        k = PythonKernel(session_id="test-cats", csv_path=str(csv_file))
+        k.target_column = "label"
+        k._ensure_model_context()
+        assert k.globals_dict.get('model') is not None
+
+    def test_small_dataset_fallback(self, tmp_path):
+        csv_file = tmp_path / "tiny.csv"
+        df = pd.DataFrame({
+            "age": [20, 25, 30],
+            "label": [0, 1, 0]
+        })
+        df.to_csv(csv_file, index=False)
+        k = PythonKernel(session_id="test-tiny", csv_path=str(csv_file))
+        k.target_column = "label"
+        k._ensure_model_context()
+        assert len(k.globals_dict['X_train']) == 3
+        assert len(k.globals_dict['X_test']) == 3
+        assert k.globals_dict.get('model') is not None
+
     def test_existing_model_not_overwritten(self, kernel):
         from sklearn.ensemble import RandomForestClassifier
         dummy_model = RandomForestClassifier(n_estimators=1)

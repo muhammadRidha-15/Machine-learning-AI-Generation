@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import type { StepResult } from '../../../../types'
 import { PlotVisualizer } from '../../../training/components/PlotVisualizer'
+import { ModelComparisonStepView } from './ModelComparisonStepView'
 import { hasAnyPlot } from '../../../../shared/utils/plotUtils'
 import { LuLoaderCircle, LuCircleCheck, LuCircleAlert, LuActivity, LuTerminal, LuCopy, LuCheck } from 'react-icons/lu'
 
@@ -122,6 +123,14 @@ export function StepResultSection({ result, running, status }: StepResultSection
             })}
           </div>
         </div>
+      )}
+
+      {/* Multi-Model Comparison Table if available */}
+      {result.success && result.model_comparison && result.model_comparison.length > 0 && (
+        <ModelComparisonStepView
+          comparisons={result.model_comparison}
+          bestAlgorithm={typeof result.metrics?.algorithm === 'string' ? result.metrics.algorithm : undefined}
+        />
       )}
 
       {/* Evaluation Plot Visualizer */}

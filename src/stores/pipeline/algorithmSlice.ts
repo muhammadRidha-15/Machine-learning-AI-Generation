@@ -11,6 +11,8 @@ export const createAlgorithmSlice: StateCreator<
 > = (set, get) => ({
   algorithm: null,
   planMode: 'not_selected',
+  trainingMode: 'multi',
+  multiModelCandidates: [],
   algorithmRecommendation: null,
   datasetAlgorithmCandidates: [],
   algorithmValidationResult: null,
@@ -19,6 +21,8 @@ export const createAlgorithmSlice: StateCreator<
   userOverrodeWarning: false,
   isAlgorithmLocked: false,
   setPlanMode: (mode) => set({ planMode: mode }),
+  setTrainingMode: (mode) => set({ trainingMode: mode }),
+  setMultiModelCandidates: (candidates) => set({ multiModelCandidates: candidates }),
   setSelectedAlgorithm: (algo) => set({ algorithm: algo }),
   lockAlgorithm: () => set({ isAlgorithmLocked: true }),
   unlockAlgorithm: () => set({ isAlgorithmLocked: false }),
