@@ -4,9 +4,9 @@ import time
 import joblib
 import numpy as np
 import pandas as pd
-from typing import Dict, Any, Optional, Type, List
+from typing import Dict, Any, Optional, Type, List, Tuple
 
-from sklearn.model_selection import train_test_split, KFold, StratifiedKFold, cross_val_score
+from sklearn.model_selection import train_test_split, KFold, StratifiedKFold, cross_val_score, RandomizedSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
@@ -22,7 +22,7 @@ from sklearn.metrics import (
 )
 
 from core.kernel import read_csv_robust
-from core.algorithm_registry import get_model_class, create_model
+from core.algorithm_registry import get_model_class, create_model, get_search_space
 
 UNSUPERVISED_PROBLEM_TYPES = {
     "clustering", "unsupervised", "anomaly_detection", "anomaly",
@@ -80,12 +80,74 @@ def _build_preprocessor(numeric_cols: List[str], categorical_cols: List[str], mo
     return ColumnTransformer(transformers=transformers, remainder="drop")
 
 
+def train_with_tuning(
+    pipeline: Pipeline,
+    algorithm_name: str,
+    X_train: pd.DataFrame,
+    y_train: np.ndarray,
+    tuning_mode: str = "balanced",
+    cv_folds: int = 5,
+    scoring: str = "accuracy",
+) -> Tuple[Pipeline, Dict[str, Any], float]:
+    """Tune pipeline hyperparameters on X_train using RandomizedSearchCV or fit directly if quick mode."""
+    norm_mode = (tuning_mode or "balanced").lower()
+    search_space = get_search_space(algorithm_name)
+
+    if norm_mode == "quick" or not search_space:
+        pipeline.fit(X_train, y_train)
+        return pipeline, {}, 0.0
+
+    n_iter = 10 if norm_mode == "balanced" else 30
+
+    total_combinations = 1
+    for vals in search_space.values():
+        total_combinations *= max(1, len(vals))
+    n_iter = max(1, min(n_iter, total_combinations))
+
+    effective_cv = cv_folds if cv_folds >= 2 else 5
+    if len(X_train) < effective_cv:
+        effective_cv = max(2, len(X_train) // 2)
+
+    unique_labels, counts = np.unique(y_train, return_counts=True)
+    if len(unique_labels) > 1 and (np.issubdtype(y_train.dtype, np.integer) or str(y_train.dtype) in ("int32", "int64", "object")):
+        min_count = int(np.min(counts)) if len(counts) > 0 else 0
+        if min_count >= effective_cv and len(unique_labels) > 1:
+            cv_splitter = StratifiedKFold(n_splits=effective_cv, shuffle=True, random_state=42)
+        else:
+            cv_splitter = KFold(n_splits=effective_cv, shuffle=True, random_state=42)
+    else:
+        cv_splitter = KFold(n_splits=effective_cv, shuffle=True, random_state=42)
+
+    try:
+        search = RandomizedSearchCV(
+            estimator=pipeline,
+            param_distributions=search_space,
+            n_iter=n_iter,
+            cv=cv_splitter,
+            scoring=scoring,
+            random_state=42,
+            n_jobs=-1,
+            refit=True,
+        )
+        search.fit(X_train, y_train)
+
+        best_params = {
+            k.replace("model__", ""): v for k, v in search.best_params_.items()
+        }
+        return search.best_estimator_, best_params, float(search.best_score_)
+    except Exception:
+        pipeline.fit(X_train, y_train)
+        return pipeline, {}, 0.0
+
+
 def train_model(
     csv_path: str,
     target_column: Optional[str] = None,
     problem_type: str = "classification",
     algorithm: str = "Random Forest",
     test_size: float = 0.2,
+    cv_folds: int = 5,
+    tuning_mode: str = "balanced",
     hyperparams: Optional[Dict[str, Any]] = None,
     task_id: Optional[str] = None,
 ) -> Dict[str, Any]:
@@ -278,8 +340,18 @@ def train_model(
     model = create_model(model_cls, hyperparams)
     pipeline = Pipeline(steps=[("preprocessor", preprocessor), ("model", model)])
 
+    scoring = "f1_weighted" if (is_classification and len(np.unique(y_train)) > 2) else ("accuracy" if is_classification else "r2")
+
     start_time = time.time()
-    pipeline.fit(X_train, y_train)
+    pipeline, best_params, cv_score = train_with_tuning(
+        pipeline=pipeline,
+        algorithm_name=algorithm,
+        X_train=X_train,
+        y_train=y_train,
+        tuning_mode=tuning_mode,
+        cv_folds=cv_folds,
+        scoring=scoring,
+    )
     preds = pipeline.predict(X_test)
     duration_ms = int((time.time() - start_time) * 1000)
 
@@ -301,6 +373,8 @@ def train_model(
             "precision": round(prec, 4),
             "recall": round(rec, 4),
             "f1": round(f1, 4),
+            "cv_best_score": round(cv_score, 4) if cv_score > 0.0 else None,
+            "cv_metric": scoring if cv_score > 0.0 else None,
         }
 
         roc_auc = None
@@ -325,6 +399,8 @@ def train_model(
             "mae": round(mae, 4),
             "mse": round(mse, 4),
             "rmse": round(rmse, 4),
+            "cv_best_score": round(cv_score, 4) if cv_score > 0.0 else None,
+            "cv_metric": scoring if cv_score > 0.0 else None,
         }
         cm = None
         roc_auc = None
@@ -337,23 +413,26 @@ def train_model(
     os.makedirs(models_dir, exist_ok=True)
     model_path = os.path.join(models_dir, f"{model_id}.joblib")
 
+    raw_model = pipeline.named_steps.get("model", model)
     artifact = {
         "pipeline": pipeline,
         "model": pipeline,
-        "raw_model": model,
+        "raw_model": raw_model,
         "label_encoder": label_encoder,
         "feature_names": feature_names,
         "target_column": target_column,
         "problem_type": problem_type,
         "algorithm": algorithm,
         "metrics": metrics,
+        "best_hyperparameters": best_params,
+        "tuning_mode": tuning_mode,
     }
     joblib.dump(artifact, model_path)
 
     return {
         "success": True,
         "status": "success",
-        "stdout": f"Model {algorithm} ({problem_type}) berhasil dilatih pada target '{target_column}'.",
+        "stdout": f"Model {algorithm} ({problem_type}) berhasil dilatih pada target '{target_column}' (Tuning: {tuning_mode}).",
         "stderr": "",
         "execution_time_ms": duration_ms,
         "model_id": model_id,
@@ -363,6 +442,8 @@ def train_model(
         "target_column": target_column,
         "problem_type": problem_type,
         "algorithm": algorithm,
+        "best_hyperparameters": best_params,
+        "tuning_mode": tuning_mode,
         "cm": cm,
         "confusion_matrix": cm,
         "roc_auc": roc_auc,
@@ -376,10 +457,11 @@ def compare_and_train_models(
     candidate_algorithms: Optional[List[str]] = None,
     test_size: float = 0.2,
     cv_folds: int = 5,
+    tuning_mode: str = "balanced",
     hyperparams: Optional[Dict[str, Any]] = None,
     task_id: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Evaluate candidate models via CV on train set, fit the best on full train set, and evaluate on test set."""
+    """Evaluate candidate models via CV on train set, fit the best on full train set with tuning, and evaluate on test set."""
     if not os.path.exists(csv_path):
         raise FileNotFoundError(f"CSV file not found: {csv_path}")
 
@@ -508,9 +590,17 @@ def compare_and_train_models(
     if best_pipeline is None or best_algo is None:
         raise ValueError(f"Seluruh kandidat algoritma gagal dievaluasi cross-validation: {[r.get('error_message') for r in comparison_results]}")
 
-    # Fit best model on entire X_train
+    # Fit best model on entire X_train with tuning
     start_time = time.time()
-    best_pipeline.fit(X_train, y_train)
+    best_pipeline, best_params, tuned_cv_score = train_with_tuning(
+        pipeline=best_pipeline,
+        algorithm_name=best_algo,
+        X_train=X_train,
+        y_train=y_train,
+        tuning_mode=tuning_mode,
+        cv_folds=effective_cv_folds,
+        scoring=scoring,
+    )
     preds = best_pipeline.predict(X_test)
     duration_ms = int((time.time() - start_time) * 1000)
 
@@ -584,13 +674,15 @@ def compare_and_train_models(
         "algorithm": best_algo,
         "metrics": metrics,
         "model_comparison": comparison_results,
+        "best_hyperparameters": best_params,
+        "tuning_mode": tuning_mode,
     }
     joblib.dump(artifact, model_path)
 
     return {
         "success": True,
         "status": "success",
-        "stdout": f"Perbandingan {len(candidates)} model selesai. Model terbaik: {best_algo} (CV {scoring}: {round(best_score, 4)}).",
+        "stdout": f"Perbandingan {len(candidates)} model selesai. Model terbaik: {best_algo} (CV {scoring}: {round(best_score, 4)}, Tuning: {tuning_mode}).",
         "stderr": "",
         "execution_time_ms": duration_ms,
         "model_id": model_id,
@@ -602,6 +694,8 @@ def compare_and_train_models(
         "algorithm": best_algo,
         "best_algorithm": best_algo,
         "model_comparison": comparison_results,
+        "best_hyperparameters": best_params,
+        "tuning_mode": tuning_mode,
         "cm": cm,
         "confusion_matrix": cm,
         "roc_auc": roc_auc,

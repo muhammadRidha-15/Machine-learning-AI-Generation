@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { LuPlay, LuLoaderCircle } from 'react-icons/lu'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { AlgorithmWarningModal } from './AlgorithmWarningModal'
-import { AlgorithmConfirmationModal } from './AlgorithmConfirmationModal'
 
 export function PipelineHeaderActions() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
@@ -16,17 +15,11 @@ export function PipelineHeaderActions() {
 
   const planMode = usePipelineStore((s) => s.planMode)
   const algorithm = usePipelineStore((s) => s.algorithm)
-  const trainingMode = usePipelineStore((s) => s.trainingMode)
-  const setTrainingMode = usePipelineStore((s) => s.setTrainingMode)
-  const multiModelCandidates = usePipelineStore((s) => s.multiModelCandidates)
-  const setMultiModelCandidates = usePipelineStore((s) => s.setMultiModelCandidates)
   const validateAlgorithm = usePipelineStore((s) => s.validateAlgorithm)
   const isValidatingAlgorithm = usePipelineStore((s) => s.isValidatingAlgorithm)
   const overrideWarning = usePipelineStore((s) => s.overrideWarning)
   const recommendation = usePipelineStore((s) => s.algorithmRecommendation)
   const setSelectedAlgorithm = usePipelineStore((s) => s.setSelectedAlgorithm)
-  const isAlgorithmLocked = usePipelineStore((s) => s.isAlgorithmLocked)
-  const lockAlgorithm = usePipelineStore((s) => s.lockAlgorithm)
 
   const error = usePipelineStore((s) => s.error)
   const clearError = usePipelineStore((s) => s.clearError)
@@ -36,7 +29,6 @@ export function PipelineHeaderActions() {
   const runAllSteps = usePipelineStore((s) => s.runAllSteps)
 
   const [isWarningModalOpen, setIsWarningModalOpen] = useState(false)
-  const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false)
 
   const effectiveTargets =
     goalMode === 'whole_data' || datasetProfile?.problem_type === 'clustering'
@@ -91,11 +83,6 @@ export function PipelineHeaderActions() {
       }
     }
 
-    if (!isAlgorithmLocked) {
-      setIsConfirmModalOpen(true)
-      return
-    }
-
     await startPipeline(algoToUse)
   }
 
@@ -115,10 +102,6 @@ export function PipelineHeaderActions() {
         setIsWarningModalOpen(true)
         return
       }
-    }
-
-    if (!isAlgorithmLocked) {
-      lockAlgorithm()
     }
 
     if (algoToUse) {
@@ -145,19 +128,9 @@ export function PipelineHeaderActions() {
     void runAllSteps()
   }
 
-  const handleConfirmLockAndStart = async () => {
-    lockAlgorithm()
-    setIsConfirmModalOpen(false)
-    await startPipeline()
-  }
-
   const handleKeepChoice = async () => {
     overrideWarning()
     setIsWarningModalOpen(false)
-    if (!isAlgorithmLocked) {
-      setIsConfirmModalOpen(true)
-      return
-    }
     await startPipeline()
   }
 
@@ -166,10 +139,6 @@ export function PipelineHeaderActions() {
       setSelectedAlgorithm(recommendation.algorithm)
     }
     setIsWarningModalOpen(false)
-    if (!isAlgorithmLocked) {
-      setIsConfirmModalOpen(true)
-      return
-    }
     await startPipeline()
   }
 
@@ -335,19 +304,6 @@ export function PipelineHeaderActions() {
         onClose={() => setIsWarningModalOpen(false)}
         onKeepChoice={handleKeepChoice}
         onSwitchToRecommended={handleSwitchToRecommended}
-      />
-
-      <AlgorithmConfirmationModal
-        isOpen={isConfirmModalOpen}
-        onClose={() => setIsConfirmModalOpen(false)}
-        onConfirm={handleConfirmLockAndStart}
-        algorithmName={effectiveAlgorithm || 'Algoritma ML'}
-        planMode={planMode === 'auto' ? 'auto' : 'manual'}
-        trainingMode={trainingMode}
-        onTrainingModeChange={setTrainingMode}
-        candidates={multiModelCandidates}
-        onCandidatesChange={setMultiModelCandidates}
-        problemType={datasetProfile?.problem_type || 'classification'}
       />
     </div>
   )

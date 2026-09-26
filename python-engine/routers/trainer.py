@@ -20,13 +20,14 @@ class TrainRequest(BaseModel):
     hyperparameters: Optional[Dict[str, Any]] = None
     random_state: Optional[int] = 42
     cv_folds: Optional[int] = 5
+    tuning_mode: Optional[str] = "balanced"
     task_id: Optional[str] = None
 
 
 @router.post("/train")
 @router.post("/")
 async def train_endpoint(request: TrainRequest):
-    """API endpoint to train a model or compare multiple candidate models."""
+    """API endpoint to train a model or compare multiple candidate models with tuning."""
     try:
         if not request.csv_path:
             raise ValueError("csv_path must be provided for model training.")
@@ -39,6 +40,7 @@ async def train_endpoint(request: TrainRequest):
 
         candidate_list = request.candidates or request.candidate_algorithms
         cv_folds_count = request.cv_folds if request.cv_folds is not None else 5
+        tuning_strategy = request.tuning_mode or "balanced"
 
         if candidate_list and len(candidate_list) > 1:
             result = compare_and_train_models(
@@ -48,6 +50,7 @@ async def train_endpoint(request: TrainRequest):
                 candidate_algorithms=candidate_list,
                 test_size=t_size,
                 cv_folds=cv_folds_count,
+                tuning_mode=tuning_strategy,
                 hyperparams=hparams,
                 task_id=request.task_id,
             )
@@ -59,6 +62,8 @@ async def train_endpoint(request: TrainRequest):
                 problem_type=prob_type,
                 algorithm=algo,
                 test_size=t_size,
+                cv_folds=cv_folds_count,
+                tuning_mode=tuning_strategy,
                 hyperparams=hparams,
                 task_id=request.task_id,
             )

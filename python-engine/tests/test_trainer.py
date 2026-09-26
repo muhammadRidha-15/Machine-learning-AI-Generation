@@ -267,3 +267,69 @@ def test_compare_and_train_models_all_candidates_fail(sample_classification_csv)
             candidate_algorithms=["FakeModel1", "FakeModel2"],
             test_size=0.2,
         )
+
+
+def test_hyperparameter_tuning_single_model_balanced(sample_classification_csv):
+    res = train_model(
+        csv_path=sample_classification_csv,
+        target_column="target",
+        problem_type="classification",
+        algorithm="RandomForestClassifier",
+        test_size=0.2,
+        cv_folds=3,
+        tuning_mode="balanced",
+    )
+    assert res["success"] is True
+    assert res["tuning_mode"] == "balanced"
+    assert isinstance(res["best_hyperparameters"], dict)
+    assert len(res["best_hyperparameters"]) > 0
+    assert os.path.exists(res["model_path"])
+    artifact = joblib.load(res["model_path"])
+    assert "best_hyperparameters" in artifact
+    assert artifact["tuning_mode"] == "balanced"
+
+
+def test_hyperparameter_tuning_single_model_quick(sample_classification_csv):
+    res = train_model(
+        csv_path=sample_classification_csv,
+        target_column="target",
+        problem_type="classification",
+        algorithm="RandomForestClassifier",
+        test_size=0.2,
+        tuning_mode="quick",
+    )
+    assert res["success"] is True
+    assert res["tuning_mode"] == "quick"
+    assert res["best_hyperparameters"] == {}
+
+
+def test_hyperparameter_tuning_multi_model_thorough(sample_regression_csv):
+    res = compare_and_train_models(
+        csv_path=sample_regression_csv,
+        target_column="target",
+        problem_type="regression",
+        candidate_algorithms=["Ridge", "Random Forest Regressor"],
+        test_size=0.2,
+        cv_folds=3,
+        tuning_mode="thorough",
+    )
+    assert res["success"] is True
+    assert res["tuning_mode"] == "thorough"
+    assert isinstance(res["best_hyperparameters"], dict)
+    artifact = joblib.load(res["model_path"])
+    assert "best_hyperparameters" in artifact
+    assert artifact["tuning_mode"] == "thorough"
+
+
+def test_hyperparameter_tuning_unsupported_model_fallback(sample_regression_csv):
+    res = train_model(
+        csv_path=sample_regression_csv,
+        target_column="target",
+        problem_type="regression",
+        algorithm="LinearRegression",
+        test_size=0.2,
+        tuning_mode="balanced",
+    )
+    assert res["success"] is True
+    assert res["best_hyperparameters"] == {}
+
