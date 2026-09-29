@@ -7,6 +7,7 @@ import pandas as pd
 from typing import Dict, Any, Optional, Type, List, Tuple
 
 from sklearn.model_selection import train_test_split, KFold, StratifiedKFold, cross_val_score, RandomizedSearchCV
+from sklearn.inspection import permutation_importance
 from sklearn.pipeline import Pipeline
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
@@ -78,6 +79,54 @@ def _build_preprocessor(numeric_cols: List[str], categorical_cols: List[str], mo
         raise ValueError("No feature columns available for model training.")
 
     return ColumnTransformer(transformers=transformers, remainder="drop")
+
+
+def get_clean_feature_names(preprocessor: ColumnTransformer) -> List[str]:
+    try:
+        raw_names = preprocessor.get_feature_names_out()
+        return [name.split("__", 1)[1] if "__" in name else name for name in raw_names]
+    except Exception:
+        return []
+
+
+def extract_feature_importances(
+    pipeline: Pipeline,
+    feature_names: List[str],
+    X_test: pd.DataFrame,
+    y_test: np.ndarray,
+) -> Tuple[List[str], List[float]]:
+    raw_model = pipeline.named_steps.get("model")
+    if raw_model is None or len(feature_names) == 0:
+        return [], []
+
+    importances = None
+
+    if hasattr(raw_model, "feature_importances_"):
+        importances = raw_model.feature_importances_
+
+    elif hasattr(raw_model, "coef_"):
+        coefs = np.asarray(raw_model.coef_)
+        if coefs.ndim == 1:
+            importances = coefs
+        elif coefs.ndim == 2:
+            importances = coefs[0] if coefs.shape[0] == 1 else np.mean(np.abs(coefs), axis=0)
+
+    if importances is None or len(importances) != len(feature_names):
+        try:
+            perm_res = permutation_importance(
+                pipeline, X_test, y_test, n_repeats=5, random_state=42, n_jobs=-1
+            )
+            perm_importances = perm_res.importances_mean
+            if len(perm_importances) == len(feature_names):
+                importances = perm_importances
+            elif len(perm_importances) == X_test.shape[1]:
+                return list(X_test.columns), [float(v) for v in perm_importances]
+        except Exception:
+            importances = None
+
+    if importances is not None and len(feature_names) == len(importances):
+        return feature_names, [float(v) for v in importances]
+    return [], []
 
 
 def train_with_tuning(
@@ -355,11 +404,8 @@ def train_model(
     preds = pipeline.predict(X_test)
     duration_ms = int((time.time() - start_time) * 1000)
 
-    try:
-        raw_names = list(pipeline.named_steps["preprocessor"].get_feature_names_out())
-        feature_names = [str(f).replace("num__", "").replace("cat__", "") for f in raw_names]
-    except Exception:
-        feature_names = list(X.columns)
+    feature_names = get_clean_feature_names(pipeline.named_steps["preprocessor"]) or list(X.columns)
+    imp_names, imp_values = extract_feature_importances(pipeline, feature_names, X_test, y_test)
 
     if is_classification:
         acc = float(accuracy_score(y_test, preds))
@@ -420,6 +466,7 @@ def train_model(
         "raw_model": raw_model,
         "label_encoder": label_encoder,
         "feature_names": feature_names,
+        "importances": imp_values,
         "target_column": target_column,
         "problem_type": problem_type,
         "algorithm": algorithm,
@@ -438,7 +485,8 @@ def train_model(
         "model_id": model_id,
         "model_path": model_path,
         "metrics": metrics,
-        "feature_names": feature_names,
+        "feature_names": imp_names if imp_names else feature_names,
+        "importances": imp_values,
         "target_column": target_column,
         "problem_type": problem_type,
         "algorithm": algorithm,
@@ -604,11 +652,8 @@ def compare_and_train_models(
     preds = best_pipeline.predict(X_test)
     duration_ms = int((time.time() - start_time) * 1000)
 
-    try:
-        raw_names = list(best_pipeline.named_steps["preprocessor"].get_feature_names_out())
-        feature_names = [str(f).replace("num__", "").replace("cat__", "") for f in raw_names]
-    except Exception:
-        feature_names = list(X.columns)
+    feature_names = get_clean_feature_names(best_pipeline.named_steps["preprocessor"]) or list(X.columns)
+    imp_names, imp_values = extract_feature_importances(best_pipeline, feature_names, X_test, y_test)
 
     if is_classification:
         acc = float(accuracy_score(y_test, preds))
@@ -669,6 +714,7 @@ def compare_and_train_models(
         "raw_model": raw_model,
         "label_encoder": label_encoder,
         "feature_names": feature_names,
+        "importances": imp_values,
         "target_column": target_column,
         "problem_type": problem_type,
         "algorithm": best_algo,
@@ -688,7 +734,8 @@ def compare_and_train_models(
         "model_id": model_id,
         "model_path": model_path,
         "metrics": metrics,
-        "feature_names": feature_names,
+        "feature_names": imp_names if imp_names else feature_names,
+        "importances": imp_values,
         "target_column": target_column,
         "problem_type": problem_type,
         "algorithm": best_algo,

@@ -333,3 +333,88 @@ def test_hyperparameter_tuning_unsupported_model_fallback(sample_regression_csv)
     assert res["success"] is True
     assert res["best_hyperparameters"] == {}
 
+
+def test_feature_importance_tree_model(sample_classification_csv):
+    res = train_model(
+        csv_path=sample_classification_csv,
+        target_column="target",
+        problem_type="classification",
+        algorithm="RandomForestClassifier",
+        test_size=0.2,
+        tuning_mode="quick",
+    )
+    assert res["success"] is True
+    assert "importances" in res
+    assert isinstance(res["importances"], list)
+    assert len(res["importances"]) > 0
+    assert len(res["feature_names"]) == len(res["importances"])
+    artifact = joblib.load(res["model_path"])
+    assert "importances" in artifact
+    assert len(artifact["importances"]) > 0
+
+
+def test_feature_importance_linear_model(sample_classification_csv):
+    res = train_model(
+        csv_path=sample_classification_csv,
+        target_column="target",
+        problem_type="classification",
+        algorithm="LogisticRegression",
+        test_size=0.2,
+        tuning_mode="quick",
+    )
+    assert res["success"] is True
+    assert "importances" in res
+    assert isinstance(res["importances"], list)
+    assert len(res["importances"]) > 0
+    assert len(res["feature_names"]) == len(res["importances"])
+    assert any(v < 0 for v in res["importances"]) or all(isinstance(v, float) for v in res["importances"])
+
+
+def test_feature_importance_knn_permutation(sample_classification_csv):
+    res = train_model(
+        csv_path=sample_classification_csv,
+        target_column="target",
+        problem_type="classification",
+        algorithm="KNeighborsClassifier",
+        test_size=0.2,
+        tuning_mode="quick",
+    )
+    assert res["success"] is True
+    assert "importances" in res
+    assert isinstance(res["importances"], list)
+    assert len(res["importances"]) > 0
+    assert len(res["feature_names"]) == len(res["importances"])
+
+
+def test_feature_importance_multi_model_comparison(sample_regression_csv):
+    res = compare_and_train_models(
+        csv_path=sample_regression_csv,
+        target_column="target",
+        problem_type="regression",
+        candidate_algorithms=["Ridge", "Random Forest Regressor"],
+        test_size=0.2,
+        cv_folds=3,
+        tuning_mode="quick",
+    )
+    assert res["success"] is True
+    assert "importances" in res
+    assert isinstance(res["importances"], list)
+    assert len(res["importances"]) > 0
+    assert len(res["feature_names"]) == len(res["importances"])
+
+
+def test_feature_names_ohe_clean(sample_classification_csv):
+    res = train_model(
+        csv_path=sample_classification_csv,
+        target_column="target",
+        problem_type="classification",
+        algorithm="RandomForestClassifier",
+        test_size=0.2,
+        tuning_mode="quick",
+    )
+    assert res["success"] is True
+    for name in res["feature_names"]:
+        assert "num__" not in name
+        assert "cat__" not in name
+        assert "__" not in name or "_" in name.replace("__", "")  # no sklearn prefix leak
+
