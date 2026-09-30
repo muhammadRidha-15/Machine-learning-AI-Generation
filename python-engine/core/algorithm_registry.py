@@ -206,6 +206,20 @@ def get_search_space(algorithm_name: str) -> Dict[str, List[Any]]:
     return {}
 
 
+def get_model_import_info(model) -> tuple:
+    cls = type(model) if not isinstance(model, type) else model
+    module = cls.__module__
+    name = cls.__name__
+
+    # Normalize internal private submodules (e.g. sklearn.ensemble._forest -> sklearn.ensemble)
+    if module.startswith("sklearn."):
+        parts = module.split(".")
+        if len(parts) >= 3 and parts[2].startswith("_"):
+            module = f"{parts[0]}.{parts[1]}"
+
+    return (module, name)
+
+
 def create_model(model_cls: Type, hyperparams: Optional[Dict[str, Any]] = None):
     params: Dict[str, Any] = {}
     

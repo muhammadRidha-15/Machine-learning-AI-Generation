@@ -23,7 +23,7 @@ from sklearn.metrics import (
 )
 
 from core.kernel import read_csv_robust
-from core.algorithm_registry import get_model_class, create_model, get_search_space
+from core.algorithm_registry import get_model_class, create_model, get_search_space, get_model_import_info
 
 UNSUPERVISED_PROBLEM_TYPES = {
     "clustering", "unsupervised", "anomaly_detection", "anomaly",
@@ -127,6 +127,289 @@ def extract_feature_importances(
     if importances is not None and len(feature_names) == len(importances):
         return feature_names, [float(v) for v in importances]
     return [], []
+
+
+def _format_python_value(val: Any) -> str:
+    if val is None:
+        return "None"
+    if isinstance(val, bool):
+        return "True" if val else "False"
+    if isinstance(val, (int, float)):
+        return repr(val)
+    if isinstance(val, str):
+        return repr(val)
+    if isinstance(val, type):
+        if getattr(val, "__module__", "").startswith("numpy"):
+            return f"np.{val.__name__}"
+        return val.__name__
+    if callable(val) and hasattr(val, "__name__"):
+        return val.__name__
+    if isinstance(val, (list, tuple)):
+        inner = ", ".join(_format_python_value(v) for v in val)
+        if isinstance(val, tuple):
+            return f"({inner},)" if len(val) == 1 else f"({inner})"
+        return f"[{inner}]"
+    if isinstance(val, dict):
+        inner = ", ".join(f"{repr(k)}: {_format_python_value(v)}" for k, v in val.items())
+        return "{" + inner + "}"
+    return repr(val)
+
+
+def _format_transformer_init(step_obj: Any) -> Tuple[str, str, str]:
+    """Return (import_line, class_name, init_args_string) for a transformer step."""
+    cls = type(step_obj)
+    cls_name = cls.__name__
+    mod = cls.__module__
+
+    if mod.startswith("sklearn."):
+        parts = mod.split(".")
+        if len(parts) >= 3 and parts[2].startswith("_"):
+            mod = f"{parts[0]}.{parts[1]}"
+
+    import_line = f"from {mod} import {cls_name}"
+
+    if cls_name == "SimpleImputer":
+        strategy = getattr(step_obj, "strategy", "median")
+        fill_val = getattr(step_obj, "fill_value", None)
+        if strategy == "constant" and fill_val is not None:
+            init_args = f"strategy={repr(strategy)}, fill_value={repr(fill_val)}"
+        else:
+            init_args = f"strategy={repr(strategy)}"
+    elif cls_name == "OneHotEncoder":
+        init_args = "handle_unknown='ignore', sparse_output=False"
+    elif cls_name in ("StandardScaler", "RobustScaler", "MinMaxScaler"):
+        init_args = ""
+    else:
+        params = step_obj.get_params()
+        init_args = ", ".join(f"{k}={_format_python_value(v)}" for k, v in sorted(params.items()))
+
+    return import_line, cls_name, init_args
+
+
+def generate_standalone_pipeline_code(
+    pipeline: Pipeline,
+    target_column: str,
+    problem_type: str,
+    numeric_cols: List[str],
+    categorical_cols: List[str],
+    test_size: float = 0.2,
+    label_encoder: Optional[LabelEncoder] = None,
+) -> str:
+    norm_prob = (problem_type or "").lower()
+    is_classif = "classif" in norm_prob
+
+    raw_model = pipeline.named_steps.get("model")
+    if raw_model is None:
+        return ""
+
+    model_module, model_class_name = get_model_import_info(raw_model)
+    model_params = raw_model.get_params()
+    model_params_str = ", ".join(f"{k}={_format_python_value(v)}" for k, v in sorted(model_params.items()))
+
+    preprocessor = pipeline.named_steps.get("preprocessor")
+    num_steps_code = []
+    cat_steps_code = []
+    extra_imports = set()
+
+    if preprocessor is not None and hasattr(preprocessor, "transformers"):
+        for name, transformer, cols in preprocessor.transformers:
+            if name == "remainder":
+                continue
+            if isinstance(transformer, Pipeline):
+                for step_name, step_obj in transformer.steps:
+                    imp_line, cls_name, init_args = _format_transformer_init(step_obj)
+                    extra_imports.add(imp_line)
+                    step_line = f'("{step_name}", {cls_name}({init_args}))'
+                    if name == "num":
+                        num_steps_code.append(step_line)
+                    elif name == "cat":
+                        cat_steps_code.append(step_line)
+
+    extra_imports.add(f"from {model_module} import {model_class_name}")
+
+    imports_block = "\n".join(sorted(extra_imports))
+
+    num_pipeline_code = ""
+    if num_steps_code:
+        steps_joined = ",\n            ".join(num_steps_code)
+        num_pipeline_code = f"""
+    if numeric_cols:
+        num_pipeline = Pipeline([
+            {steps_joined},
+        ])
+        transformers.append(("num", num_pipeline, numeric_cols))
+"""
+
+    cat_pipeline_code = ""
+    if cat_steps_code:
+        steps_joined = ",\n            ".join(cat_steps_code)
+        cat_pipeline_code = f"""
+    if categorical_cols:
+        cat_pipeline = Pipeline([
+            {steps_joined},
+        ])
+        transformers.append(("cat", cat_pipeline, categorical_cols))
+"""
+
+    if is_classif:
+        metrics_imports = "from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score"
+        metrics_block = """    print(f"Accuracy  : {accuracy_score(y_test, preds):.4f}")
+    print(f"Precision : {precision_score(y_test, preds, average='weighted', zero_division=0):.4f}")
+    print(f"Recall    : {recall_score(y_test, preds, average='weighted', zero_division=0):.4f}")
+    print(f"F1-Score  : {f1_score(y_test, preds, average='weighted', zero_division=0):.4f}")"""
+    else:
+        metrics_imports = "from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error"
+        metrics_block = """    import math
+    print(f"R2-Score : {r2_score(y_test, preds):.4f}")
+    print(f"MAE      : {mean_absolute_error(y_test, preds):.4f}")
+    print(f"MSE      : {mean_squared_error(y_test, preds):.4f}")
+    print(f"RMSE     : {math.sqrt(mean_squared_error(y_test, preds)):.4f}")"""
+
+    label_encode_block = ""
+    if is_classif and label_encoder is not None:
+        label_encode_block = """
+    from sklearn.preprocessing import LabelEncoder
+    le = LabelEncoder()
+    y = le.fit_transform(y.astype(str))
+"""
+
+    stratify_line = "stratify=y" if is_classif else "stratify=None"
+
+    script = f'''"""
+Machine Learning Pipeline Script
+Generated by MLFlow Studio — Reproducible & Self-Contained.
+"""
+import numpy as np
+import pandas as pd
+import joblib
+
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.compose import ColumnTransformer
+{imports_block}
+{metrics_imports}
+
+
+def run_pipeline(csv_path: str = "dataset.csv"):
+    df = pd.read_csv(csv_path)
+
+    target_col = "{target_column}"
+    df = df.dropna(subset=[target_col]).copy()
+
+    exclude_cols = [target_col] + [c for c in df.columns if c.lower() == "id" or c.lower().endswith("_id")]
+    X = df.drop(columns=[c for c in exclude_cols if c in df.columns])
+    y = df[target_col]
+{label_encode_block}
+    numeric_cols = {repr(numeric_cols)}
+    categorical_cols = {repr(categorical_cols)}
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size={test_size}, random_state=42, {stratify_line}
+    )
+
+    transformers = []
+{num_pipeline_code}{cat_pipeline_code}
+    preprocessor = ColumnTransformer(transformers=transformers, remainder="drop")
+
+    model = {model_class_name}({model_params_str})
+    pipeline = Pipeline([
+        ("preprocessor", preprocessor),
+        ("model", model),
+    ])
+
+    pipeline.fit(X_train, y_train)
+
+    preds = pipeline.predict(X_test)
+
+{metrics_block}
+
+    joblib.dump(pipeline, "trained_pipeline.joblib")
+    print("Pipeline disimpan ke 'trained_pipeline.joblib'")
+
+    return pipeline
+
+
+if __name__ == "__main__":
+    run_pipeline()
+'''
+    return script.strip()
+
+
+def generate_quality_warnings(
+    problem_type: str,
+    X: pd.DataFrame,
+    y: np.ndarray,
+    y_test: np.ndarray,
+    metrics: Dict[str, Any],
+    cv_score: Optional[float] = None,
+) -> List[Dict[str, str]]:
+    warnings = []
+    norm_prob = (problem_type or "").lower()
+    is_classif = "classif" in norm_prob
+
+    if cv_score is not None:
+        test_score = metrics.get("accuracy" if is_classif else "r2")
+        if test_score is not None and (cv_score - test_score) > 0.15:
+            warnings.append({
+                "type": "overfitting",
+                "severity": "warning",
+                "title": "Potensi Overfitting Terdeteksi",
+                "message": f"Skor validasi latih ({cv_score:.2f}) jauh lebih tinggi dibanding skor data uji ({test_score:.2f}). Model kemungkinan menghafal data latih.",
+            })
+
+    if not is_classif and len(y_test) > 0:
+        y_range = float(np.max(y_test) - np.min(y_test))
+        mae = metrics.get("mae")
+        r2 = metrics.get("r2")
+
+        if r2 is not None and r2 < 0.30:
+            warnings.append({
+                "type": "low_r2",
+                "severity": "warning",
+                "title": "Kemampuan Prediksi Terbatas (R² Rendah)",
+                "message": f"Model hanya menjelaskan {r2*100:.1f}% variasi target (R² = {r2:.2f}). Pertimbangkan rekayasa fitur (feature engineering) atau model non-linier.",
+            })
+
+        if mae is not None and y_range > 0 and (mae / y_range) > 0.25:
+            warnings.append({
+                "type": "high_error",
+                "severity": "info",
+                "title": "Tingkat Kesalahan Rata-rata Cukup Besar",
+                "message": f"Rata-rata kesalahan prediksi (MAE: {mae:.2f}) mencapai {(mae/y_range)*100:.1f}% dari rentang data target ({y_range:.2f}).",
+            })
+
+    if is_classif and len(y_test) > 0:
+        unique, counts = np.unique(y_test, return_counts=True)
+        if len(counts) > 1:
+            min_ratio = float(np.min(counts) / np.sum(counts))
+            if min_ratio < 0.15:
+                warnings.append({
+                    "type": "class_imbalance",
+                    "severity": "warning",
+                    "title": "Distribusi Kelas Tidak Seimbang",
+                    "message": f"Proporsi kelas minoritas hanya {min_ratio*100:.1f}%. Perhatikan metrik F1-Score dan Recall, karena Akurasi dapat memberikan kesimpulan yang bias.",
+                })
+
+    try:
+        numeric_cols = [c for c in X.columns if pd.api.types.is_numeric_dtype(X[c])]
+        for col in numeric_cols:
+            valid = X[col].dropna()
+            if len(valid) < 2 or valid.std() == 0:
+                continue
+            corr = np.corrcoef(valid, y[:len(valid)])[0, 1]
+            if np.isnan(corr):
+                continue
+            if np.abs(corr) > 0.98:
+                warnings.append({
+                    "type": "leakage_risk",
+                    "severity": "warning",
+                    "title": "Risiko Data Leakage pada Fitur",
+                    "message": f"Fitur '{col}' memiliki korelasi sangat tinggi ({corr:.4f}) dengan target. Pastikan kolom ini bukan merupakan turunan langsung dari target.",
+                })
+    except Exception:
+        pass
+
+    return warnings
 
 
 def train_with_tuning(
@@ -329,6 +612,8 @@ def train_model(
             "cm": None,
             "confusion_matrix": None,
             "roc_auc": None,
+            "warnings": [],
+            "export_script": None,
         }
 
     # Supervised Classification / Regression / Time Series
@@ -451,6 +736,25 @@ def train_model(
         cm = None
         roc_auc = None
 
+    quality_warnings = generate_quality_warnings(
+        problem_type=problem_type,
+        X=X,
+        y=y,
+        y_test=y_test,
+        metrics=metrics,
+        cv_score=cv_score if cv_score > 0.0 else None,
+    )
+
+    export_script = generate_standalone_pipeline_code(
+        pipeline=pipeline,
+        target_column=target_column,
+        problem_type=problem_type,
+        numeric_cols=numeric_cols,
+        categorical_cols=categorical_cols,
+        test_size=test_size,
+        label_encoder=label_encoder,
+    )
+
     if not task_id:
         task_id = uuid.uuid4().hex[:10]
 
@@ -495,6 +799,8 @@ def train_model(
         "cm": cm,
         "confusion_matrix": cm,
         "roc_auc": roc_auc,
+        "warnings": quality_warnings,
+        "export_script": export_script,
     }
 
 
@@ -699,6 +1005,25 @@ def compare_and_train_models(
         cm = None
         roc_auc = None
 
+    quality_warnings = generate_quality_warnings(
+        problem_type=problem_type,
+        X=X,
+        y=y,
+        y_test=y_test,
+        metrics=metrics,
+        cv_score=best_score if best_score > -float("inf") else None,
+    )
+
+    export_script = generate_standalone_pipeline_code(
+        pipeline=best_pipeline,
+        target_column=target_column,
+        problem_type=problem_type,
+        numeric_cols=numeric_cols,
+        categorical_cols=categorical_cols,
+        test_size=test_size,
+        label_encoder=label_encoder,
+    )
+
     if not task_id:
         task_id = uuid.uuid4().hex[:10]
 
@@ -746,4 +1071,6 @@ def compare_and_train_models(
         "cm": cm,
         "confusion_matrix": cm,
         "roc_auc": roc_auc,
+        "warnings": quality_warnings,
+        "export_script": export_script,
     }
