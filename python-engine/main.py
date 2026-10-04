@@ -12,9 +12,16 @@ app.include_router(executor.router, prefix="/execute")
 app.include_router(session.router, prefix="/session")
 app.include_router(trainer.router, prefix="/trainer")
 app.include_router(visualizer.router, prefix="/plots")
-app.include_router(visualizer.router, prefix="/visualizer")
 app.include_router(packages.router, prefix="/packages")
-app.include_router(trainer.router, prefix="")
+
+# Backward-compatibility aliases
+@app.post("/train", include_in_schema=False)
+async def train_alias(request: trainer.TrainRequest):
+    return await trainer.train_endpoint(request)
+
+@app.post("/profiler/preview", include_in_schema=False)
+async def profiler_preview_alias(request: profiler.FilePreviewRequest):
+    return await profiler.preview_file(request)
 
 @app.get("/health")
 async def health():

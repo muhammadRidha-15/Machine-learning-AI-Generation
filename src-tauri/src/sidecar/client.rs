@@ -260,7 +260,7 @@ impl PythonSidecarClient {
     ) -> anyhow::Result<Value> {
         let limit_val = limit.unwrap_or(500);
         let offset_val = offset.unwrap_or(0);
-        let url = format!("{}/profiler/preview", self.base_url);
+        let url = format!("{}/profile/preview", self.base_url);
         let payload = serde_json::json!({
             "csv_path": csv_path,
             "limit": limit_val,
@@ -327,7 +327,7 @@ impl PythonSidecarClient {
             .await
             .map_err(|e| format!("Sidecar unavailable: {}", e))?;
 
-        let url = format!("{}/train", self.base_url);
+        let url = format!("{}/trainer/train", self.base_url);
         let payload = serde_json::json!({
             "csv_path": csv_path,
             "target_column": target_column,

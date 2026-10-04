@@ -6,12 +6,40 @@ Maintains DataFrame state across multiple step executions (Jupyter-like).
 import pandas as pd
 import numpy as np
 from datetime import datetime
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, cast
 import warnings
+import builtins
 
 from core.profiling import build_profile
+from utils.validator import FORBIDDEN_IMPORTS
 
 warnings.filterwarnings('ignore')
+
+
+def create_safe_builtins() -> Dict[str, Any]:
+    """
+    Buat dictionary __builtins__ aman untuk sandbox execution.
+    Membuang fungsi I/O dan eksekusi dinamis berbahaya, serta membatasi runtime __import__.
+    """
+    safe_builtins = builtins.__dict__.copy()
+
+    dangerous_builtins = [
+        "open", "eval", "exec", "compile",
+        "breakpoint", "exit", "quit", "input", "help"
+    ]
+    for name in dangerous_builtins:
+        safe_builtins.pop(name, None)
+
+    real_import = safe_builtins.get("__import__", builtins.__import__)
+
+    def safe_import(name: str, *args: Any, **kwargs: Any) -> Any:
+        root_module = name.split(".")[0]
+        if root_module in FORBIDDEN_IMPORTS:
+            raise ImportError(f"Import '{root_module}' dilarang dalam sandbox kernel.")
+        return real_import(name, *args, **kwargs)
+
+    safe_builtins["__import__"] = safe_import
+    return safe_builtins
 
 
 def read_csv_robust(csv_path: str) -> pd.DataFrame:
@@ -68,6 +96,7 @@ class PythonKernel:
         self.csv_path = csv_path
         self.target_column: Optional[str] = None
         self.globals_dict: Dict[str, Any] = {
+            '__builtins__': create_safe_builtins(),
             'pd': pd,
             'np': np,
             'df': None,
@@ -169,13 +198,13 @@ class PythonKernel:
                     median_val = X_fit[col].median() if not X_fit[col].dropna().empty else 0
                     X_fit[col] = X_fit[col].fillna(median_val)
                 else:
-                    X_fit[col] = pd.to_numeric(X_fit[col], errors="coerce").fillna(0)
+                    X_fit[col] = cast(pd.Series, pd.to_numeric(X_fit[col], errors="coerce")).fillna(0)
 
             if is_classif:
                 from sklearn.preprocessing import LabelEncoder
                 y_fit = LabelEncoder().fit_transform(y_tr.astype(str))
             else:
-                y_fit = pd.to_numeric(y_tr, errors="coerce").fillna(0).values
+                y_fit = cast(pd.Series, pd.to_numeric(y_tr, errors="coerce")).fillna(0).values
 
             m.fit(X_fit, y_fit)
             self.globals_dict['model'] = m
@@ -386,6 +415,7 @@ class PythonKernel:
         self._df_checkpoint = None
         self.code_history.clear()
         self.globals_dict = {
+            '__builtins__': create_safe_builtins(),
             'pd': pd,
             'np': np,
             'df': read_csv_robust(self.csv_path),

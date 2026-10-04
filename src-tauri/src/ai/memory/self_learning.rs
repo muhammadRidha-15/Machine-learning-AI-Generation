@@ -178,7 +178,9 @@ pub async fn validate_custom_steps_after_evaluation(
     };
 
     for step in custom_steps {
-        let script = step.generated_script.as_ref().unwrap();
+        let Some(script) = step.generated_script.as_deref().filter(|s| !s.trim().is_empty()) else {
+            continue;
+        };
 
         let already_in_lib = {
             let db = state.db.lock().map_err(|e| e.to_string())?;
@@ -217,7 +219,7 @@ pub async fn validate_custom_steps_after_evaluation(
                 let input = SaveCustomStepInput {
                     step_type: step.step_type.clone(),
                     step_name: step.step_name.clone(),
-                    python_script: script.clone(),
+                    python_script: script.to_string(),
                     trigger_condition: validation
                         .suggested_trigger_condition
                         .unwrap_or_else(|| step.reason.clone()),

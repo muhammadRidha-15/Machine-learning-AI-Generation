@@ -251,3 +251,39 @@ class TestKernelPreview:
         kernel.reset()
         assert "extra" not in kernel.globals_dict["df"].columns
         assert len(kernel.globals_dict["df"]) == 10
+
+
+class TestHardenedSandbox:
+    def test_open_blocked(self, kernel):
+        res = kernel.execute("f = open('test.txt', 'w')")
+        assert res['success'] is False
+        assert "open" in res['stderr']
+
+    def test_eval_blocked(self, kernel):
+        res = kernel.execute("x = eval('1 + 1')")
+        assert res['success'] is False
+        assert "eval" in res['stderr']
+
+    def test_exec_blocked(self, kernel):
+        res = kernel.execute("exec('x = 1')")
+        assert res['success'] is False
+        assert "exec" in res['stderr']
+
+    def test_compile_blocked(self, kernel):
+        res = kernel.execute("c = compile('1 + 1', '<string>', 'eval')")
+        assert res['success'] is False
+        assert "compile" in res['stderr']
+
+    def test_forbidden_import_blocked(self, kernel):
+        res = kernel.execute("import os")
+        assert res['success'] is False
+        assert "dilarang" in res['stderr'] or "forbidden" in res['stderr'].lower()
+
+    def test_safe_import_and_reset(self, kernel):
+        res = kernel.execute("import math\nres_sqrt = math.sqrt(25)")
+        assert res['success'] is True
+        assert kernel.globals_dict.get('res_sqrt') == 5.0
+        kernel.reset()
+        res_after = kernel.execute("f = open('test.txt', 'w')")
+        assert res_after['success'] is False
+        assert "open" in res_after['stderr']

@@ -101,7 +101,7 @@ body {
   --color-text-inverse: var(--color-text-inverse);
 
   --color-primary: var(--color-primary);
-  --color-primary-hover: var(--color-primary-subtle);
+  --color-primary-hover: var(--color-primary-hover);
   --color-primary-subtle: var(--color-primary-subtle);
   --color-primary-text: var(--color-primary-text);
 
