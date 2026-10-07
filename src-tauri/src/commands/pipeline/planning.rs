@@ -2,11 +2,10 @@
 
 use tauri::State;
 use crate::state::AppState;
-use crate::models::{PlannedStep, RawPlannedStep, DatasetProfile};
+use crate::models::{PlannedStep, RawPlannedStep, DatasetProfile, ColumnAdvisorResult};
 use crate::models::memory::ProceduralSnippet;
 use crate::ai::parser::extract_json;
-use crate::ai::prompt_engine::{render_prompt, render_step_prompt_with_memory};
-use crate::ai::memory_retriever::{format_memories_for_prompt, retrieve_relevant_memories};
+use crate::ai::prompt_engine::render_prompt;
 use crate::ai::router::TaskType;
 use crate::workspace::pipeline_semantics::resolve_optimal_step_position_with_context;
 
@@ -235,29 +234,16 @@ fn resolve_planning_target(
     Ok((resolved_targets, is_clustering))
 }
 
-fn build_planning_prompts(
+fn build_step_a_prompts(
     profile: &DatasetProfile,
-    profile_json: &str,
-    session: &crate::workspace::session::WorkspaceSession,
-    db_mutex: &std::sync::Mutex<crate::db::Database>,
     resolved_targets: &[String],
-    _is_clustering: bool,
     user_objective: &str,
+    training_mode: &str,
 ) -> Result<(String, String), String> {
     let target_columns_text = if resolved_targets.is_empty() {
         "none (whole data analysis)".to_string()
     } else {
         resolved_targets.join(", ")
-    };
-
-    let memory_text = if let Ok(db) = db_mutex.lock() {
-        let prob_type = profile.problem_type.as_deref().unwrap_or("classification");
-        let memories = retrieve_relevant_memories(
-            &db, prob_type, Some("overview"), Some(profile), &[]
-        );
-        format_memories_for_prompt(&memories)
-    } else {
-        String::new()
     };
 
     let effective_objective = if user_objective.trim().is_empty() {
@@ -270,38 +256,74 @@ fn build_planning_prompts(
         user_objective.to_string()
     };
 
-    let label_transform_instruction = if let Ok(Some(spec)) = session.get_objective_spec() {
-        if let Some(lt) = spec.target_label_transform {
-            if lt.transform_type == "binary_threshold" {
-                let thresh = lt.threshold.unwrap_or(0.0);
-                let op = lt.operator.unwrap_or_else(|| ">=".to_string());
-                let t_label = lt.label_true.unwrap_or_else(|| "good".to_string());
-                let f_label = lt.label_false.unwrap_or_else(|| "not good".to_string());
-                format!(
-                    "INSTRUKSI TERSTRUKTUR DARI INTERVIEW:\n- Target Binarization/Labeling Wajib: df['{}'] = np.where(df['{}'] {} {}, '{}', '{}')\n- WAJIB sertakan step ini di urutan pertama Feature Engineering (feature_engineering) SEBELUM split_data.",
-                    lt.column, lt.column, op, thresh, t_label, f_label
-                )
-            } else {
-                String::new()
-            }
-        } else {
-            String::new()
-        }
-    } else {
-        String::new()
-    };
+    let profile_summary = serde_json::json!({
+        "num_rows": profile.shape.get(0).copied().unwrap_or(0),
+        "num_columns": profile.shape.get(1).copied().unwrap_or(0),
+        "numeric_columns_count": profile.numeric_cols.len(),
+        "categorical_columns_count": profile.categorical_cols.len(),
+        "problem_type": profile.problem_type.as_deref().unwrap_or("classification"),
+        "has_missing_values": profile.missing_values.as_object().map_or(false, |m| !m.is_empty()),
+    });
 
-    let system_prompt = render_step_prompt_with_memory(
-        "pipeline/plan-pipeline.system.md", "overview", &[], &memory_text
-    )?;
+    let system_prompt = render_prompt("pipeline/plan-pipeline-steps.system.md", &[])?;
     let user_prompt = render_prompt(
-        "pipeline/plan-pipeline.user.md",
+        "pipeline/plan-pipeline-steps.user.md",
         &[
-            ("dataset_profile", profile_json.to_string()),
-            ("profile_json", profile_json.to_string()),
+            ("dataset_profile_summary", serde_json::to_string_pretty(&profile_summary).unwrap_or_default()),
             ("objective", effective_objective),
             ("target_columns", target_columns_text),
-            ("label_transform_instruction", label_transform_instruction),
+            ("training_mode", training_mode.to_string()),
+        ],
+    )?;
+
+    Ok((system_prompt, user_prompt))
+}
+
+fn build_step_b_prompts(
+    step_list: &[RawPlannedStep],
+    column_advisor: &[ColumnAdvisorResult],
+    profile: &DatasetProfile,
+    resolved_targets: &[String],
+    user_objective: &str,
+) -> Result<(String, String), String> {
+    let guide_path = std::path::Path::new("ai-reference/preprocessing/method-selection-guide.md");
+    let skill_reference = std::fs::read_to_string(guide_path)
+        .unwrap_or_else(|_| "Master guide not found.".to_string());
+
+    let target_columns_text = if resolved_targets.is_empty() {
+        "none (whole data analysis)".to_string()
+    } else {
+        resolved_targets.join(", ")
+    };
+
+    let effective_objective = if user_objective.trim().is_empty() {
+        if resolved_targets.is_empty() {
+            "Analisis dataset dan bangun model Machine Learning yang optimal.".to_string()
+        } else {
+            format!("Prediksi target kolom: {}", resolved_targets.join(", "))
+        }
+    } else {
+        user_objective.to_string()
+    };
+
+    let profile_summary = serde_json::json!({
+        "num_rows": profile.shape.get(0).copied().unwrap_or(0),
+        "num_columns": profile.shape.get(1).copied().unwrap_or(0),
+        "problem_type": profile.problem_type.as_deref().unwrap_or("classification"),
+    });
+
+    let system_prompt = render_prompt(
+        "pipeline/plan-pipeline-methods.system.md",
+        &[("skill_reference", skill_reference)],
+    )?;
+    let user_prompt = render_prompt(
+        "pipeline/plan-pipeline-methods.user.md",
+        &[
+            ("step_list", serde_json::to_string_pretty(&step_list).unwrap_or_default()),
+            ("column_advisor_results", serde_json::to_string_pretty(&column_advisor).unwrap_or_default()),
+            ("dataset_profile_summary", serde_json::to_string_pretty(&profile_summary).unwrap_or_default()),
+            ("objective", effective_objective),
+            ("target_columns", target_columns_text),
         ],
     )?;
 
@@ -548,28 +570,36 @@ pub async fn cmd_plan_pipeline(
     }
 
     let profile = state.session.ensure_secondary_profiles(&state.python_client).await?;
-    let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
-
     let (resolved_targets, is_clustering) = resolve_planning_target(&profile, &state.session, target_columns)?;
 
-    let (system_prompt, user_prompt) = build_planning_prompts(
-        &profile,
-        &profile_json,
-        &state.session,
-        &state.db,
-        &resolved_targets,
-        is_clustering,
-        &objective,
-    )?;
+    // Get column advisor results from session (populated by TICK-910)
+    let column_advisor = state.session.get_column_advisor()?
+        .ok_or_else(|| "Column advisor results not found. Upload CSV first.".to_string())?;
 
+    let training_mode = if objective.to_lowercase().contains("multi") || objective.to_lowercase().contains("comparison") {
+        "multi"
+    } else {
+        "single"
+    };
+
+    // ── Step A: Structure Planning (AI Call 1) ──
+    let (system_a, user_a) = build_step_a_prompts(&profile, &resolved_targets, &objective, training_mode)?;
     let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
-    let ai_response = router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt)
+    let ai_response_a = router.route(TaskType::CodeGeneration, &user_a, &system_a)
         .await
-        .map_err(|e| format!("AI error: {}", e))?;
+        .map_err(|e| format!("Step A AI error: {}", e))?;
+    state.session.track_usage_and_emit(&app, ai_response_a.prompt_tokens, ai_response_a.completion_tokens);
 
-    state.session.track_usage_and_emit(&app, ai_response.prompt_tokens, ai_response.completion_tokens);
+    let step_list_raw: Vec<RawPlannedStep> = extract_json(&ai_response_a.content)?;
 
-    let raw_steps: Vec<RawPlannedStep> = extract_json(&ai_response.content)?;
+    // ── Step B: Method & Column Alignment (AI Call 2) ──
+    let (system_b, user_b) = build_step_b_prompts(&step_list_raw, &column_advisor, &profile, &resolved_targets, &objective)?;
+    let ai_response_b = router.route(TaskType::CodeGeneration, &user_b, &system_b)
+        .await
+        .map_err(|e| format!("Step B AI error: {}", e))?;
+    state.session.track_usage_and_emit(&app, ai_response_b.prompt_tokens, ai_response_b.completion_tokens);
+
+    let raw_steps: Vec<RawPlannedStep> = extract_json(&ai_response_b.content)?;
     let mut planned_steps: Vec<PlannedStep> = raw_steps.into_iter().enumerate().map(|(idx, step)| {
         let rec_tech = ensure_recommended_technique(&step.step_type, step.recommended_technique);
         let rec_reason = ensure_technique_reason(&step.step_type, step.technique_reason);

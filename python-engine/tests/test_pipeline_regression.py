@@ -10,12 +10,16 @@ Verifies harmonization of TICK-901 to TICK-908 fixes:
 """
 import os
 import sys
+from pathlib import Path
+
+# Ensure python-engine root is in sys.path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 import tempfile
 import subprocess
 import pytest
 import pandas as pd
 import numpy as np
-from pathlib import Path
 
 
 @pytest.fixture(scope="module")
