@@ -3,7 +3,7 @@
 use tauri::State;
 use serde::{Deserialize, Serialize};
 use crate::state::AppState;
-use crate::models::{ChatMessagePayload, DatasetProfile, PlannedStep, SessionInfo};
+use crate::models::{ChatMessagePayload, ColumnAdvisorResult, DatasetProfile, PlannedStep, SessionInfo};
 
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -73,4 +73,12 @@ pub async fn cmd_load_session(
         planned_steps,
         chat_history,
     })
+}
+
+#[tauri::command]
+pub async fn cmd_get_column_advisor(
+    state: State<'_, AppState>,
+) -> Result<Vec<ColumnAdvisorResult>, String> {
+    state.session.get_column_advisor()?
+        .ok_or_else(|| "Column advisor belum dijalankan. Upload CSV terlebih dahulu.".to_string())
 }

@@ -17,7 +17,7 @@ import pytest
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from core.profiling import build_profile, profile_from_csv, suggest_target_columns, detect_problem_type
+from core.profiling import build_profile, profile_from_csv, suggest_target_columns, detect_problem_type, analyze_columns
 
 
 # ── Fixtures ──────────────────────────────────────────────
@@ -204,3 +204,150 @@ class TestProfileFromCsv:
             assert result is None or isinstance(result, dict)
         finally:
             os.unlink(path)
+
+
+# ── analyze_columns ───────────────────────────────────────
+
+
+class TestAnalyzeColumns:
+    def test_normal_distribution_numeric(self):
+        """Normal distribution → StandardScaler, mean imputer."""
+        df = pd.DataFrame({
+            "feature": [10, 12, 11, 13, 10, 12, 11, 10, 12, 11],
+            "target": [1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+        })
+        results = analyze_columns(df, target_column="target")
+        assert len(results) == 1
+        col = results[0]
+        assert col["column"] == "feature"
+        assert col["dtype"] == "numeric"
+        assert col["distribution"] == "normal"
+        assert col["recommended_scaler"] == "StandardScaler"
+        assert abs(col["skewness"]) < 1.0
+        assert col["outlier_ratio"] < 0.05
+
+    def test_skewed_distribution_with_outliers(self):
+        """Skewed distribution with outliers → RobustScaler, median imputer."""
+        df = pd.DataFrame({
+            "income": [30, 35, 32, 31, 33, 34, 31, 32, 200, 250],  # Two outliers
+            "target": [0] * 10,
+        })
+        results = analyze_columns(df, target_column="target")
+        col = results[0]
+        assert col["dtype"] == "numeric"
+        assert col["distribution"] == "skewed"
+        assert col["recommended_scaler"] == "RobustScaler"
+        assert col["needs_outlier_removal"] is True
+        assert col["outlier_ratio"] >= 0.05
+
+    def test_zero_variance_no_outliers(self):
+        """Constant column (IQR=0) → no false outliers."""
+        df = pd.DataFrame({
+            "constant": [5, 5, 5, 5, 5, 5, 5, 5, 5, 5],
+            "target": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
+        })
+        results = analyze_columns(df, target_column="target")
+        col = results[0]
+        assert col["dtype"] == "numeric"
+        assert col["outlier_ratio"] == 0.0
+        assert col["needs_outlier_removal"] is False
+        assert col["distribution"] == "normal"  # abs(skew) < 1.0
+
+    def test_high_missing_ratio_recommends_drop(self):
+        """Missing > 40% → drop_column_or_indicator."""
+        df = pd.DataFrame({
+            "sparse": [1, None, None, None, None, 2, None, None, None, None],
+            "target": [0] * 10,
+        })
+        results = analyze_columns(df, target_column="target")
+        col = results[0]
+        assert col["dtype"] == "numeric"
+        assert col["missing_ratio"] >= 0.40
+        assert col["recommended_imputer"] == "drop_column_or_indicator"
+
+    def test_low_cardinality_categorical(self):
+        """Cardinality ≤ 10 → OneHotEncoder."""
+        df = pd.DataFrame({
+            "category": ["A", "B", "C", "A", "B", "C", "A", "B"],
+            "target": [0, 1, 0, 1, 0, 1, 0, 1],
+        })
+        results = analyze_columns(df, target_column="target")
+        col = results[0]
+        assert col["dtype"] == "categorical"
+        assert col["cardinality"] == 3
+        assert col["has_high_cardinality"] is False
+        assert col["recommended_encoder"] == "OneHotEncoder"
+
+    def test_high_cardinality_categorical_with_target(self):
+        """Cardinality > 10 with target → TargetEncoder."""
+        df = pd.DataFrame({
+            "city": [f"city_{i}" for i in range(50)],
+            "target": [i % 2 for i in range(50)],
+        })
+        results = analyze_columns(df, target_column="target")
+        col = results[0]
+        assert col["dtype"] == "categorical"
+        assert col["cardinality"] > 10
+        assert col["has_high_cardinality"] is True
+        assert col["recommended_encoder"] == "TargetEncoder"
+
+    def test_high_cardinality_categorical_no_target(self):
+        """Cardinality > 10 without target → FrequencyEncoder."""
+        df = pd.DataFrame({
+            "city": [f"city_{i}" for i in range(50)],
+        })
+        results = analyze_columns(df, target_column=None)
+        col = results[0]
+        assert col["dtype"] == "categorical"
+        assert col["cardinality"] > 10
+        assert col["recommended_encoder"] == "FrequencyEncoder"
+
+    def test_identifier_column_detected(self):
+        """Column with 'id' in name or 100% unique → dtype 'id'."""
+        df = pd.DataFrame({
+            "user_id": range(20),
+            "target": [0] * 20,
+        })
+        results = analyze_columns(df, target_column="target")
+        col = results[0]
+        assert col["column"] == "user_id"
+        assert col["dtype"] == "id"
+
+    def test_no_missing_values_no_imputer(self):
+        """Column with no nulls → recommended_imputer = None."""
+        df = pd.DataFrame({
+            "clean": [1, 2, 3, 4, 5],
+            "target": [0, 1, 0, 1, 0],
+        })
+        results = analyze_columns(df, target_column="target")
+        col = results[0]
+        assert col["missing_ratio"] == 0.0
+        assert col["recommended_imputer"] is None
+        assert col["imputer_reason"] == "No missing values"
+
+    def test_already_scaled_no_scaling_needed(self):
+        """Values in [0,1] → NoScalingNeeded."""
+        df = pd.DataFrame({
+            "normalized": [0.1, 0.3, 0.5, 0.7, 0.9],
+            "target": [0, 1, 0, 1, 0],
+        })
+        results = analyze_columns(df, target_column="target")
+        col = results[0]
+        assert col["dtype"] == "numeric"
+        assert col["recommended_scaler"] == "NoScalingNeeded"
+
+    def test_empty_dataframe(self):
+        """Empty DataFrame → returns empty list."""
+        df = pd.DataFrame({"target": pd.Series([], dtype=int)})
+        results = analyze_columns(df, target_column="target")
+        assert results == []
+
+    def test_target_column_excluded(self):
+        """Target column itself is not analyzed."""
+        df = pd.DataFrame({
+            "feature": [1, 2, 3],
+            "target": [0, 1, 0],
+        })
+        results = analyze_columns(df, target_column="target")
+        assert len(results) == 1
+        assert results[0]["column"] == "feature"

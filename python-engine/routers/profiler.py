@@ -1,14 +1,20 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+from typing import Optional
 
 from core.kernel import read_csv_robust
-from core.profiling import build_profile
+from core.profiling import build_profile, analyze_columns
 
 router = APIRouter()
 
 
 class ProfileRequest(BaseModel):
     csv_path: str
+
+
+class ColumnAdvisorRequest(BaseModel):
+    csv_path: str
+    target_column: Optional[str] = None
 
 
 class FilePreviewRequest(BaseModel):
@@ -27,6 +33,26 @@ async def profile_dataset(request: ProfileRequest):
         raise HTTPException(status_code=400, detail=f"Failed to read CSV: {str(e)}")
 
     return build_profile(df)
+
+
+@router.post("/column-advisor")
+async def column_advisor(request: ColumnAdvisorRequest):
+    """
+    Statistical analysis engine for Column Advisor.
+    Returns detailed column statistics with recommendations for imputation, scaling, encoding.
+    """
+    try:
+        df = read_csv_robust(request.csv_path)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail=f"File not found: {request.csv_path}")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Failed to read CSV: {str(e)}")
+
+    try:
+        results = analyze_columns(df, request.target_column)
+        return {"columns": results}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
 
 
 @router.post("/preview")

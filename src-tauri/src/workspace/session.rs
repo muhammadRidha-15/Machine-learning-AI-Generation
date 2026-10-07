@@ -4,7 +4,7 @@
 // Commands call these methods instead of manually locking individual mutexes.
 
 use std::sync::Mutex;
-use crate::models::{DatasetProfile, ObjectiveSpec, SessionInfo, TokenUsage};
+use crate::models::{ColumnAdvisorResult, DatasetProfile, ObjectiveSpec, SessionInfo, TokenUsage};
 
 /// Internal mutable state for the current workspace session.
 /// All fields are private — access only through `WorkspaceSession` methods.
@@ -18,6 +18,7 @@ struct SessionState {
     objective_spec: Option<ObjectiveSpec>,
     last_training_result: Option<serde_json::Value>,
     token_usage: TokenUsage,
+    column_advisor: Option<Vec<ColumnAdvisorResult>>,
 }
 
 /// Deep domain kernel that owns all mutable session state.
@@ -40,6 +41,7 @@ impl WorkspaceSession {
                 objective_spec: None,
                 last_training_result: None,
                 token_usage: TokenUsage::default(),
+                column_advisor: None,
             })),
         }
     }
@@ -166,9 +168,20 @@ impl WorkspaceSession {
         usage
     }
 
-    // ── Composite: Upload Dataset ────────────────────────────
+    // ── Column Advisor ───────────────────────────────────────
 
-    /// Atomically stores all state produced by a CSV upload.
+    pub fn set_column_advisor(&self, results: Vec<ColumnAdvisorResult>) -> Result<(), String> {
+        self.with_state(|s| {
+            s.column_advisor = Some(results);
+        })
+    }
+
+    pub fn get_column_advisor(&self) -> Result<Option<Vec<ColumnAdvisorResult>>, String> {
+        self.with_state(|s| s.column_advisor.clone())
+    }
+
+    // ── Composite: Store upload state ────────────────────────
+
     pub fn store_upload(
         &self,
         csv_path: String,
@@ -182,6 +195,7 @@ impl WorkspaceSession {
             s.python_session_id = python_sid;
             s.dataset_profile = Some(profile);
             s.current_session = Some(session);
+            s.column_advisor = None; // Reset column advisor on new upload
         })
     }
 

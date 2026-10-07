@@ -33,6 +33,7 @@ pub fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::pipeline::export::cmd_finalize_session,
         crate::commands::pipeline::session::cmd_list_sessions,
         crate::commands::pipeline::session::cmd_load_session,
+        crate::commands::pipeline::session::cmd_get_column_advisor,
         // Chat commands
         crate::commands::chat::send::cmd_send_chat,
         crate::commands::chat::actions::cmd_apply_chat_action,

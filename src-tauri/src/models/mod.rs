@@ -8,7 +8,7 @@ pub mod pipeline;
 pub mod token;
 
 pub use chat::{ChatMessagePayload, ChatResult, RegenerateResult, StepContext};
-pub use dataset::{DatasetProfile, SessionInfo};
+pub use dataset::{ColumnAdvisorResult, DatasetProfile, SessionInfo};
 pub use memory::{
     CreatePromptPatchInput, RelevantMemories, SaveCustomStepInput, SaveFailureInput,
     UpsertChatContextInput,

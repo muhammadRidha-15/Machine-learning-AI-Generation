@@ -6,6 +6,7 @@ All callers (routers, kernel, session_manager) use this module instead of duplic
 """
 
 import pandas as pd
+import numpy as np
 from typing import Optional
 
 
@@ -86,3 +87,220 @@ def profile_from_csv(csv_path: str) -> Optional[dict]:
         return build_profile(df)
     except Exception:
         return None
+
+
+def analyze_columns(df: pd.DataFrame, target_column: Optional[str] = None) -> list[dict]:
+    """
+    Statistical analysis engine for Column Advisor.
+    
+    Returns list of column analysis dicts with:
+    - Type detection (id/datetime/numeric/categorical)
+    - Statistical measures (mean, median, std, skewness, outliers)
+    - Recommendations (imputer, scaler, encoder, outlier handling) with factual reasons
+    
+    Guards against zero-division, zero-variance, inf/NaN, empty datasets.
+    """
+    results = []
+    total_rows = len(df)
+    
+    for col in df.columns:
+        col_str = str(col)
+        
+        # Skip target column itself from analysis
+        if target_column and col_str == target_column:
+            continue
+        
+        col_data = df[col]
+        null_count = int(col_data.isnull().sum())  # type: ignore
+        missing_ratio = float(null_count / total_rows) if total_rows > 0 else 0.0
+        
+        # Detect identifier columns
+        col_lower = col_str.lower()
+        is_identifier = ("id" in col_lower or "uuid" in col_lower)
+        non_null_data = col_data.dropna()
+        # Only auto-detect as ID if name contains id/uuid OR (numeric AND 100% unique)
+        if not is_identifier and total_rows > 10 and len(non_null_data) > 0:
+            if col_str != target_column and non_null_data.nunique() == len(non_null_data):
+                # Only flag as ID if it's numeric type
+                if pd.api.types.is_numeric_dtype(col_data):
+                    is_identifier = True
+        
+        # Detect datetime
+        is_datetime = pd.api.types.is_datetime64_any_dtype(col_data)
+        if not is_datetime and col_data.dtype == object and len(non_null_data) > 0:
+            try:
+                pd.to_datetime(non_null_data.head(10), errors='raise')
+                is_datetime = True
+            except:
+                pass
+        
+        # Assign dtype
+        if is_identifier:
+            dtype = "id"
+        elif is_datetime:
+            dtype = "datetime"
+        elif pd.api.types.is_numeric_dtype(col_data):
+            dtype = "numeric"
+        else:
+            dtype = "categorical"
+        
+        analysis = {
+            "column": col_str,
+            "dtype": dtype,
+            "null_count": null_count,
+            "missing_ratio": round(missing_ratio, 4),
+        }
+        
+        # Numeric analysis
+        if dtype == "numeric":
+            numeric_data = col_data.dropna()
+            n = len(numeric_data)
+            
+            # Basic stats with fallback - convert to Python scalars immediately
+            if n > 0:
+                try:
+                    analysis["mean"] = round(float(numeric_data.mean()), 4)  # type: ignore
+                    analysis["median"] = round(float(numeric_data.median()), 4)  # type: ignore
+                    analysis["std"] = round(float(numeric_data.std()), 4)  # type: ignore
+                    analysis["min"] = round(float(numeric_data.min()), 4)  # type: ignore
+                    analysis["max"] = round(float(numeric_data.max()), 4)  # type: ignore
+                    analysis["range"] = round(analysis["max"] - analysis["min"], 4)
+                except (ValueError, TypeError):
+                    analysis["mean"] = 0.0
+                    analysis["median"] = 0.0
+                    analysis["std"] = 0.0
+                    analysis["min"] = 0.0
+                    analysis["max"] = 0.0
+                    analysis["range"] = 0.0
+            else:
+                analysis["mean"] = 0.0
+                analysis["median"] = 0.0
+                analysis["std"] = 0.0
+                analysis["min"] = 0.0
+                analysis["max"] = 0.0
+                analysis["range"] = 0.0
+            
+            # Skewness with guards
+            skewness = 0.0
+            if n >= 3:
+                try:
+                    raw_skew = float(numeric_data.skew())  # type: ignore
+                    if np.isnan(raw_skew) or np.isinf(raw_skew):
+                        skewness = 0.0
+                    else:
+                        skewness = raw_skew
+                except:
+                    skewness = 0.0
+            analysis["skewness"] = round(skewness, 4)
+            
+            # Outlier detection with IQR guard
+            outlier_ratio = 0.0
+            if n > 0:
+                Q1 = numeric_data.quantile(0.25)
+                Q3 = numeric_data.quantile(0.75)
+                IQR = Q3 - Q1
+                
+                if IQR > 0:
+                    lower_bound = Q1 - 1.5 * IQR
+                    upper_bound = Q3 + 1.5 * IQR
+                    outliers = ((numeric_data < lower_bound) | (numeric_data > upper_bound)).sum()
+                    outlier_ratio = float(outliers / n)  # type: ignore
+                # else: IQR == 0 means constant/zero variance, no outliers
+            
+            analysis["outlier_ratio"] = round(outlier_ratio, 4)
+            
+            # Distribution classification
+            distribution = "normal"
+            if abs(skewness) >= 1.0 or outlier_ratio >= 0.05:
+                distribution = "skewed"
+            analysis["distribution"] = distribution
+            
+            # Imputer recommendation
+            recommended_imputer = None
+            imputer_reason = None
+            if missing_ratio == 0:
+                recommended_imputer = None
+                imputer_reason = "No missing values"
+            elif missing_ratio <= 0.40:
+                if distribution == "normal":
+                    recommended_imputer = "mean"
+                    imputer_reason = f"Normal distribution (skew={skewness:.2f}), missing={missing_ratio*100:.1f}%"
+                else:
+                    recommended_imputer = "median"
+                    imputer_reason = f"Skewed distribution (skew={skewness:.2f}), robust to outliers"
+            else:
+                recommended_imputer = "drop_column_or_indicator"
+                imputer_reason = f"High missing ratio ({missing_ratio*100:.1f}%), imputation unreliable"
+            
+            analysis["recommended_imputer"] = recommended_imputer
+            analysis["imputer_reason"] = imputer_reason
+            
+            # Scaler recommendation
+            min_val = analysis["min"]
+            max_val = analysis["max"]
+            
+            if min_val >= 0 and max_val <= 1:
+                recommended_scaler = "NoScalingNeeded"
+                scaler_reason = "Values already in [0,1] range"
+            elif distribution == "normal" and outlier_ratio < 0.05:
+                recommended_scaler = "StandardScaler"
+                scaler_reason = "Normal distribution, low outliers"
+            else:
+                recommended_scaler = "RobustScaler"
+                scaler_reason = f"Skewed or has outliers ({outlier_ratio*100:.1f}%)"
+            
+            analysis["recommended_scaler"] = recommended_scaler
+            analysis["scaler_reason"] = scaler_reason
+            
+            # Outlier removal recommendation
+            needs_outlier_removal = outlier_ratio >= 0.05
+            outlier_reason = f"{outlier_ratio*100:.1f}% outliers detected" if needs_outlier_removal else "Low outlier ratio"
+            
+            analysis["needs_outlier_removal"] = needs_outlier_removal
+            analysis["outlier_reason"] = outlier_reason
+        
+        # Categorical analysis
+        elif dtype == "categorical":
+            cardinality = int(col_data.nunique(dropna=True))  # type: ignore
+            analysis["cardinality"] = cardinality
+            
+            # Top values
+            value_counts = col_data.value_counts().head(5)
+            top_values = [{"value": str(k), "count": int(v)} for k, v in value_counts.items()]
+            analysis["top_values"] = top_values
+            
+            has_high_cardinality = cardinality > 10
+            analysis["has_high_cardinality"] = has_high_cardinality
+            
+            # Imputer recommendation
+            if missing_ratio == 0:
+                recommended_imputer = None
+                imputer_reason = "No missing values"
+            elif missing_ratio <= 0.40:
+                recommended_imputer = "most_frequent"
+                imputer_reason = f"Missing={missing_ratio*100:.1f}%, mode imputation suitable"
+            else:
+                recommended_imputer = "constant_Missing"
+                imputer_reason = f"High missing ratio ({missing_ratio*100:.1f}%), explicit 'Missing' category"
+            
+            analysis["recommended_imputer"] = recommended_imputer
+            analysis["imputer_reason"] = imputer_reason
+            
+            # Encoder recommendation
+            if cardinality <= 10:
+                recommended_encoder = "OneHotEncoder"
+                encoder_reason = f"Low cardinality ({cardinality} categories), one-hot safe"
+            else:
+                if target_column:
+                    recommended_encoder = "TargetEncoder"
+                    encoder_reason = f"High cardinality ({cardinality}), target-based encoding prevents dimension explosion"
+                else:
+                    recommended_encoder = "FrequencyEncoder"
+                    encoder_reason = f"High cardinality ({cardinality}), no target available, frequency encoding"
+            
+            analysis["recommended_encoder"] = recommended_encoder
+            analysis["encoder_reason"] = encoder_reason
+        
+        results.append(analysis)
+    
+    return results

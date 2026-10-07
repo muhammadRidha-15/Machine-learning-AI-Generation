@@ -2,6 +2,8 @@ use reqwest::Client;
 use serde_json::Value;
 use std::time::Duration;
 
+use crate::models::ColumnAdvisorResult;
+
 pub struct PythonSidecarClient {
     base_url: String,
     client: Client,
@@ -112,6 +114,63 @@ impl PythonSidecarClient {
 
         Err(anyhow::anyhow!(
             "Gagal menghubungkan ke sidecar profiling: {}",
+            last_err.map(|e| e.to_string()).unwrap_or_default()
+        ))
+    }
+
+    pub async fn call_column_advisor(
+        &self,
+        csv_path: &str,
+        target_col: Option<&str>,
+    ) -> Result<Vec<ColumnAdvisorResult>, String> {
+        self.ensure_alive()
+            .await
+            .map_err(|e| format!("Sidecar not alive: {}", e))?;
+
+        let url = format!("{}/profile/column-advisor", self.base_url);
+        let mut last_err = None;
+
+        for attempt in 1..=3 {
+            let payload = serde_json::json!({
+                "csv_path": csv_path,
+                "target_column": target_col,
+            });
+
+            match self.client.post(&url).json(&payload).send().await {
+                Ok(resp) => {
+                    if !resp.status().is_success() {
+                        let status = resp.status();
+                        let body = resp.text().await.unwrap_or_default();
+                        return Err(format!("Column advisor failed ({}): {}", status, body));
+                    }
+
+                    let body: Value = resp
+                        .json()
+                        .await
+                        .map_err(|e| format!("JSON parse error: {}", e))?;
+
+                    let columns_array = body["columns"]
+                        .as_array()
+                        .ok_or_else(|| "Response missing 'columns' array".to_string())?;
+
+                    let results: Vec<ColumnAdvisorResult> = serde_json::from_value(
+                        serde_json::Value::Array(columns_array.clone()),
+                    )
+                    .map_err(|e| format!("Failed to deserialize results: {}", e))?;
+
+                    return Ok(results);
+                }
+                Err(err) => {
+                    last_err = Some(err);
+                    if attempt < 3 {
+                        tokio::time::sleep(Duration::from_millis(500)).await;
+                    }
+                }
+            }
+        }
+
+        Err(format!(
+            "Failed to call column advisor after 3 attempts: {}",
             last_err.map(|e| e.to_string()).unwrap_or_default()
         ))
     }

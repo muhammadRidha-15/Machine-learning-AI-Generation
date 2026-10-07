@@ -88,7 +88,21 @@ pub async fn cmd_upload_csv(
 
     // Simpan ke state
     let session_info = SessionInfo { id: session_id, dataset_name };
-    state.session.store_upload(path, python_sid, profile.clone(), session_info)?;
+    state.session.store_upload(path.clone(), python_sid, profile.clone(), session_info)?;
+
+    // Trigger column advisor analysis
+    let target_col = profile.target_candidates.first().map(|s| s.as_str());
+    match state.python_client.call_column_advisor(&path, target_col).await {
+        Ok(advisor_results) => {
+            if let Err(e) = state.session.set_column_advisor(advisor_results) {
+                eprintln!("[upload] Warning: Failed to store column advisor results: {}", e);
+            }
+        }
+        Err(e) => {
+            eprintln!("[upload] Warning: Column advisor analysis failed: {}", e);
+            // Non-fatal: proceed with upload even if advisor fails
+        }
+    }
 
     Ok(profile)
 }
