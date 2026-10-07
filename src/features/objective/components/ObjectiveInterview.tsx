@@ -64,11 +64,13 @@ export function ObjectiveInterview() {
   const setObjective = usePipelineStore((s) => s.setObjective)
   const setTargetColumn = usePipelineStore((s) => s.setTargetColumn)
   const setObjectiveSpec = usePipelineStore((s) => s.setObjectiveSpec)
-  const setInterviewPhase = usePipelineStore((s) => s.setInterviewPhase)
   const setSelectedAlgorithm = usePipelineStore((s) => s.setSelectedAlgorithm)
   const fetchDatasetAlgorithms = usePipelineStore((s) => s.fetchDatasetAlgorithms)
   const isPipelineLoading = usePipelineStore((s) => s.isLoading)
-  const planPipeline = usePipelineStore((s) => s.planPipeline)
+  const previewPlan = usePipelineStore((s) => s.previewPlan)
+  const isPlanningPreview = usePipelineStore((s) => s.isPlanningPreview)
+  const buildPreviewPlan = usePipelineStore((s) => s.buildPreviewPlan)
+  const confirmPreviewPlan = usePipelineStore((s) => s.confirmPreviewPlan)
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -113,8 +115,9 @@ export function ObjectiveInterview() {
         if (response.spec.algorithm) {
           setSelectedAlgorithm(response.spec.algorithm)
         }
-        void finalizeObjectiveSpec(response.spec).then(() => {
-          void fetchDatasetAlgorithms()
+        void finalizeObjectiveSpec(response.spec).then(async () => {
+          await fetchDatasetAlgorithms()
+          void buildPreviewPlan()
         })
       }
     } catch (err) {
@@ -129,25 +132,18 @@ export function ObjectiveInterview() {
     }
   }
 
-  const handleFinalizeAndPlan = async () => {
-    if (!currentSpec) return
+  useEffect(() => {
+    if (isComplete && currentSpec && previewPlan.length === 0 && !isPlanningPreview) {
+      void buildPreviewPlan()
+    }
+  }, [isComplete, currentSpec, previewPlan.length, isPlanningPreview, buildPreviewPlan])
 
-    try {
-      setObjectiveSpec(currentSpec)
-      setObjective(currentSpec.objective_text)
-      setTargetColumn(currentSpec.target_column)
-
-      if (currentSpec.algorithm) {
-        setSelectedAlgorithm(currentSpec.algorithm)
-      }
-
-      await finalizeObjectiveSpec(currentSpec)
-      await fetchDatasetAlgorithms()
-      const targets = currentSpec.target_column ? [currentSpec.target_column] : []
-      await planPipeline(targets, currentSpec.objective_text)
-      setInterviewPhase('done')
-    } catch (err) {
-      console.error('Finalize objective error:', err)
+  const handleConfirm = async () => {
+    if (previewPlan.length > 0) {
+      confirmPreviewPlan()
+    } else {
+      await buildPreviewPlan()
+      confirmPreviewPlan()
     }
   }
 
@@ -445,9 +441,9 @@ export function ObjectiveInterview() {
           <ObjectiveSpecCard
             spec={currentSpec}
             onEdit={() => setIsComplete(false)}
-            onConfirm={handleFinalizeAndPlan}
-            isConfirmLoading={isPipelineLoading}
-            confirmText="Setuju & Mulai Pipeline"
+            onConfirm={handleConfirm}
+            isConfirmLoading={isPlanningPreview || isPipelineLoading}
+            confirmText="Setuju & Jalankan Pipeline"
           />
         )}
 

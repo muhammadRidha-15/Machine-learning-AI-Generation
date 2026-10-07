@@ -1,6 +1,6 @@
 import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
-import type { DatasetAlgorithmCandidate, RecommendedAlgorithm } from '../../types'
+import type { DatasetAlgorithmCandidate, RecommendedAlgorithm, PlannedStep } from '../../types'
 import type { AlgorithmSlice, PipelineStore } from './types'
 
 export const createAlgorithmSlice: StateCreator<
@@ -22,8 +22,51 @@ export const createAlgorithmSlice: StateCreator<
   userOverrodeWarning: false,
   isAlgorithmLocked: false,
   setPlanMode: (mode) => set({ planMode: mode }),
-  setTrainingMode: (mode) => set({ trainingMode: mode }),
-  setMultiModelCandidates: (candidates) => set({ multiModelCandidates: candidates }),
+  setTrainingMode: (mode) => {
+    set({ trainingMode: mode })
+    const { previewPlan, multiModelCandidates } = get()
+    if (!previewPlan || previewPlan.length === 0) return
+
+    if (mode === 'single') {
+      const filtered = previewPlan.filter((s) => s.step_type !== 'model_comparison')
+      const reindexed = filtered.map((s, idx) => ({ ...s, step_order: idx + 1 }))
+      set({ previewPlan: reindexed })
+    } else if (mode === 'multi' && !previewPlan.some((s) => s.step_type === 'model_comparison')) {
+      const trainIdx = previewPlan.findIndex((s) => s.step_type === 'training')
+      const insertPos = trainIdx !== -1 ? trainIdx + 1 : previewPlan.length
+      const candidateNames =
+        multiModelCandidates.length > 0 ? multiModelCandidates.join(', ') : 'Kandidat Multi-Model'
+      const comparisonStep: PlannedStep = {
+        id: 'step-model-comparison',
+        step_type: 'model_comparison',
+        step_name: 'Perbandingan Model (Multi-Model)',
+        step_order: insertPos + 1,
+        reason: `Evaluasi 5-fold cross-validation empiris pada ${candidateNames} untuk memilih model terbaik.`,
+        status: 'pending',
+        recommended_technique: '5-Fold Cross Validation',
+        technique_reason: 'Evaluasi empiris kandidat model pada data train',
+      }
+      const updated = [...previewPlan]
+      updated.splice(insertPos, 0, comparisonStep)
+      const reindexed = updated.map((s, idx) => ({ ...s, step_order: idx + 1 }))
+      set({ previewPlan: reindexed })
+    }
+  },
+  setMultiModelCandidates: (candidates) => {
+    set({ multiModelCandidates: candidates })
+    const { previewPlan } = get()
+    if (!previewPlan || previewPlan.length === 0) return
+    const compIdx = previewPlan.findIndex((s) => s.step_type === 'model_comparison')
+    if (compIdx !== -1) {
+      const candidateNames = candidates.length > 0 ? candidates.join(', ') : 'Kandidat Multi-Model'
+      const updated = [...previewPlan]
+      updated[compIdx] = {
+        ...updated[compIdx],
+        reason: `Evaluasi 5-fold cross-validation empiris pada ${candidateNames} untuk memilih model terbaik.`,
+      }
+      set({ previewPlan: updated })
+    }
+  },
   setTuningMode: (mode) => set({ tuningMode: mode }),
   setSelectedAlgorithm: (algo) => set({ algorithm: algo }),
   lockAlgorithm: () => set({ isAlgorithmLocked: true }),

@@ -45,6 +45,9 @@ export interface DatasetSlice {
   goalMode: GoalMode | null
   objectiveExplanation: string | null
   isInterpretingObjective: boolean
+  isPlanningPreview: boolean
+  previewPlan: PlannedStep[]
+  planningPreviewError: string | null
   setTargetColumn: (col: string) => void
   setObjective: (val: string) => void
   setObjectiveSpec: (spec: ObjectiveSpec | null) => void
@@ -56,6 +59,8 @@ export interface DatasetSlice {
   updateSecondaryFile: (filePath: string, config: Partial<SecondaryFile>) => void
   removeSecondaryFile: (filePath: string) => void
   interpretObjective: (objective: string) => Promise<void>
+  buildPreviewPlan: () => Promise<void>
+  confirmPreviewPlan: () => void
 }
 
 export interface SessionSlice {

@@ -1,6 +1,6 @@
 import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
-import type { DatasetProfile, ObjectiveResult, SecondaryFile } from '../../types'
+import type { DatasetProfile, ObjectiveResult, SecondaryFile, PlannedStep, StepStatus } from '../../types'
 import type { DatasetSlice, PipelineStore } from './types'
 
 export const generateLoadDataScript = (primaryCsvPath: string | null, secondaryFiles: SecondaryFile[]) => {
@@ -28,6 +28,9 @@ export const initialWorkspaceState = {
   goalMode: null,
   objectiveExplanation: null,
   isInterpretingObjective: false,
+  isPlanningPreview: false,
+  previewPlan: [] as PlannedStep[],
+  planningPreviewError: null,
   currentSession: null,
   algorithm: null,
   planMode: 'not_selected' as const,
@@ -186,5 +189,103 @@ export const createDatasetSlice: StateCreator<
     } finally {
       set({ isInterpretingObjective: false })
     }
+  },
+
+  buildPreviewPlan: async () => {
+    set({ isPlanningPreview: true, planningPreviewError: null })
+    try {
+      const state = get()
+      const {
+        objectiveSpec,
+        objective,
+        targetColumn,
+        targetColumns,
+        datasetProfile,
+        algorithm,
+        trainingMode,
+        multiModelCandidates,
+        userOverrodeWarning,
+        secondaryFiles,
+      } = state
+
+      const effectiveTargets = objectiveSpec?.target_column
+        ? [objectiveSpec.target_column]
+        : targetColumns.length > 0
+        ? targetColumns
+        : targetColumn
+        ? [targetColumn]
+        : datasetProfile?.target_candidates ?? []
+
+      const effectiveObj =
+        objectiveSpec?.objective_text ||
+        objective ||
+        (effectiveTargets.length > 0
+          ? `Prediksi target ${effectiveTargets.join(', ')}`
+          : 'Analisis dataset dan bangun model Machine Learning')
+
+      const effectiveAlgo = algorithm || objectiveSpec?.algorithm || 'Tidak Spesifik'
+
+      const steps = await tauriInvoke<PlannedStep[]>('cmd_plan_pipeline', {
+        targetColumns: effectiveTargets,
+        objective: effectiveObj,
+        algorithm: effectiveAlgo,
+        userOverrodeWarning,
+        secondaryFiles: secondaryFiles.map((f) => f.filePath),
+      })
+
+      let finalSteps = steps.map((s) => ({ ...s, status: 'pending' as StepStatus }))
+
+      if (trainingMode === 'multi' && !finalSteps.some((s) => s.step_type === 'model_comparison')) {
+        const trainIdx = finalSteps.findIndex((s) => s.step_type === 'training')
+        const insertPos = trainIdx !== -1 ? trainIdx + 1 : finalSteps.length
+        const candidateNames =
+          multiModelCandidates.length > 0 ? multiModelCandidates.join(', ') : 'Kandidat Multi-Model'
+        const comparisonStep: PlannedStep = {
+          id: 'step-model-comparison',
+          step_type: 'model_comparison',
+          step_name: 'Perbandingan Model (Multi-Model)',
+          step_order: insertPos + 1,
+          reason: `Evaluasi 5-fold cross-validation empiris pada ${candidateNames} untuk memilih model terbaik.`,
+          status: 'pending',
+          recommended_technique: '5-Fold Cross Validation',
+          technique_reason: 'Evaluasi empiris kandidat model pada data train',
+        }
+        finalSteps.splice(insertPos, 0, comparisonStep)
+        finalSteps.forEach((s, idx) => {
+          s.step_order = idx + 1
+        })
+      }
+
+      set({
+        previewPlan: finalSteps,
+        isPlanningPreview: false,
+        planningPreviewError: null,
+      })
+    } catch (err) {
+      console.error('buildPreviewPlan error:', err)
+      set({
+        isPlanningPreview: false,
+        planningPreviewError: String(err),
+      })
+    }
+  },
+
+  confirmPreviewPlan: () => {
+    const { previewPlan, targetColumns, targetColumn, objectiveSpec } = get()
+    const effTargets = objectiveSpec?.target_column
+      ? [objectiveSpec.target_column]
+      : targetColumns.length > 0
+      ? targetColumns
+      : targetColumn
+      ? [targetColumn]
+      : []
+
+    set({
+      plannedSteps: previewPlan,
+      targetColumns: effTargets,
+      targetColumn: effTargets[0] ?? null,
+      interviewPhase: 'done',
+      isInterviewDone: true,
+    })
   },
 })

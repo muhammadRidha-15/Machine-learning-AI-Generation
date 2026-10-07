@@ -148,6 +148,7 @@ export interface PlannedStep {
   execution_result?: StepResult
   user_decision?: UserDecision
   parameters?: StepParameter[]
+  columns_affected?: string[]
 }
 
 export interface CustomStepAnalysisResult {
