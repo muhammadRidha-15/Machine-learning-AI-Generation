@@ -189,6 +189,7 @@ pub async fn cmd_send_chat(
                 generated_script: None,
                 parameters: None,
                 memory_used: None,
+                columns_affected: None,
             })
             .collect();
 

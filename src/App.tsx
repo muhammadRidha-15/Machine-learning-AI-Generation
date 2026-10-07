@@ -331,7 +331,6 @@ export default function App() {
                   <ObjectiveSpecCard
                     spec={objectiveSpec}
                     showActions={false}
-                    showAlgoExpand={false}
                   />
                 )}
                 {/* Konfigurasi & Pipeline Steps */}

@@ -92,6 +92,7 @@ pub async fn cmd_insert_step(
         generated_script: None,
         parameters: None,
         memory_used: None,
+        columns_affected: None,
     };
 
     db.insert_step_at_position(&session.id, &step, safe_target_position)
@@ -155,6 +156,7 @@ pub async fn cmd_generate_custom_step_script(
         generated_script: Some(script),
         parameters: None,
         memory_used: None,
+        columns_affected: None,
     })
 }
 

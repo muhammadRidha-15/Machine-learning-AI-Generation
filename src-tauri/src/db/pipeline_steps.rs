@@ -137,6 +137,7 @@ impl Database {
                 generated_script: script,
                 parameters: params,
                 memory_used: row.get(7)?,
+                columns_affected: None,
             })
         })?;
 

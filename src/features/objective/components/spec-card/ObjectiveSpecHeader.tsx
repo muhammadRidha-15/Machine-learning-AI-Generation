@@ -1,22 +1,13 @@
-import { LuCircleCheck, LuChevronDown, LuChevronUp } from 'react-icons/lu'
+import { LuCircleCheck, LuTarget, LuBrain, LuGitBranch } from 'react-icons/lu'
 import { IoBulbSharp } from 'react-icons/io5'
 import type { ObjectiveSpec } from '../../interview.types'
 
 interface ObjectiveSpecHeaderProps {
   spec: ObjectiveSpec
   currentDisplayAlgo: string
-  showAlgoExpand?: boolean
-  isAlgoExpanded?: boolean
-  onToggleAlgoExpand?: () => void
 }
 
-export function ObjectiveSpecHeader({
-  spec,
-  currentDisplayAlgo,
-  showAlgoExpand = true,
-  isAlgoExpanded = false,
-  onToggleAlgoExpand,
-}: ObjectiveSpecHeaderProps) {
+export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecHeaderProps) {
   return (
     <>
       {/* Title Bar */}
@@ -51,20 +42,24 @@ export function ObjectiveSpecHeader({
       </div>
 
       {/* Grid Summary Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
         {/* Tujuan Analisis */}
         <div
           style={{
             backgroundColor: 'var(--color-surface)',
             border: '1px solid var(--color-border-subtle)',
-            borderRadius: '8px',
-            padding: '10px 12px',
+            borderRadius: '10px',
+            padding: '12px 14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
           }}
         >
-          <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', display: 'block', marginBottom: '2px' }}>
-            Tujuan Analisis
-          </span>
-          <p style={{ fontSize: '13px', fontWeight: 500, color: 'var(--color-text-primary)', margin: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+            <LuTarget size={14} style={{ color: 'var(--color-primary)' }} />
+            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-tertiary)' }}>
+              Tujuan Analisis
+            </span>
+          </div>
+          <p style={{ fontSize: '13px', fontWeight: 500, color: 'var(--color-text-primary)', margin: 0, lineHeight: 1.4 }}>
             {spec.objective_text}
           </p>
         </div>
@@ -74,13 +69,17 @@ export function ObjectiveSpecHeader({
           style={{
             backgroundColor: 'var(--color-surface)',
             border: '1px solid var(--color-border-subtle)',
-            borderRadius: '8px',
-            padding: '10px 12px',
+            borderRadius: '10px',
+            padding: '12px 14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
           }}
         >
-          <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', display: 'block', marginBottom: '2px' }}>
-            Tipe Masalah ML
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+            <LuGitBranch size={14} style={{ color: 'var(--color-primary)' }} />
+            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-tertiary)' }}>
+              Tipe Masalah ML
+            </span>
+          </div>
           <p
             style={{
               fontSize: '13px',
@@ -99,13 +98,17 @@ export function ObjectiveSpecHeader({
           style={{
             backgroundColor: 'var(--color-surface)',
             border: '1px solid var(--color-border-subtle)',
-            borderRadius: '8px',
-            padding: '10px 12px',
+            borderRadius: '10px',
+            padding: '12px 14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
           }}
         >
-          <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', display: 'block', marginBottom: '2px' }}>
-            Kolom Target
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+            <LuTarget size={14} style={{ color: 'var(--color-primary)' }} />
+            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-tertiary)' }}>
+              Kolom Target
+            </span>
+          </div>
           <p style={{ fontSize: '13px', fontWeight: 500, color: 'var(--color-text-primary)', margin: 0, fontFamily: 'monospace' }}>
             {spec.target_column || '(Tanpa Target)'}
           </p>
@@ -113,35 +116,19 @@ export function ObjectiveSpecHeader({
 
         {/* Algoritma Model Terpilih */}
         <div
-          onClick={showAlgoExpand ? onToggleAlgoExpand : undefined}
           style={{
             backgroundColor: 'var(--color-surface)',
-            border: showAlgoExpand && isAlgoExpanded ? '1px solid var(--color-primary)' : '1px solid var(--color-border-subtle)',
-            borderRadius: '8px',
-            padding: '10px 12px',
-            cursor: showAlgoExpand ? 'pointer' : 'default',
-            transition: 'border-color 150ms ease-out, background-color 150ms ease-out',
-            userSelect: showAlgoExpand ? 'none' : 'auto',
+            border: '1px solid var(--color-border-subtle)',
+            borderRadius: '10px',
+            padding: '12px 14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', display: 'block', marginBottom: '2px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+            <LuBrain size={14} style={{ color: 'var(--color-primary)' }} />
+            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-tertiary)' }}>
               Algoritma Terpilih
             </span>
-            {showAlgoExpand && (
-              <div
-                style={{
-                  color: 'var(--color-primary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                }}
-              >
-                {isAlgoExpanded ? <LuChevronUp size={16} /> : <LuChevronDown size={16} />}
-              </div>
-            )}
           </div>
           <p style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
             {currentDisplayAlgo}

@@ -45,10 +45,10 @@ export function AlgorithmSelectionGrid({
           }}
         >
           <LuSparkles style={{ color: 'var(--color-primary)' }} />
-          Pilih Algoritma Model (Tingkat Kesesuaian / Confidence %):
+          Rekomendasi Algoritma Berbasis Data
         </span>
         <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
-          Klik kandidat untuk memilih
+          Klik untuk override algoritma terpilih
         </span>
       </div>
 

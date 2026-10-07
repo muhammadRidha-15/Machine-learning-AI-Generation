@@ -1,6 +1,6 @@
 // filepath: src/commands/pipeline/planning.rs
 
-use tauri::State;
+use tauri::{Emitter, State};
 use crate::state::AppState;
 use crate::models::{PlannedStep, RawPlannedStep, DatasetProfile, ColumnAdvisorResult};
 use crate::models::memory::ProceduralSnippet;
@@ -137,6 +137,7 @@ fn make_plot_step(def: &PlotStepDef, order: i32) -> PlannedStep {
         generated_script: None,
         parameters: None,
         memory_used: None,
+        columns_affected: None,
     }
 }
 
@@ -356,6 +357,7 @@ fn ensure_required_pipeline_steps(
             generated_script: None,
             parameters: None,
             memory_used: None,
+            columns_affected: None,
         });
     }
 
@@ -373,6 +375,7 @@ fn ensure_required_pipeline_steps(
             generated_script: None,
             parameters: None,
             memory_used: None,
+            columns_affected: None,
         });
     }
 
@@ -413,6 +416,7 @@ fn ensure_required_pipeline_steps(
             generated_script: None,
             parameters: None,
             memory_used: None,
+            columns_affected: None,
         });
     }
 
@@ -444,6 +448,7 @@ fn ensure_required_pipeline_steps(
             generated_script: None,
             parameters: None,
             memory_used: None,
+            columns_affected: None,
         });
     }
 
@@ -472,6 +477,7 @@ fn ensure_required_pipeline_steps(
             generated_script: None,
             parameters: None,
             memory_used: None,
+            columns_affected: None,
         });
     }
 
@@ -488,6 +494,7 @@ fn ensure_required_pipeline_steps(
             generated_script: Some(load_script),
             parameters: None,
             memory_used: None,
+            columns_affected: None,
         });
     } else if let Some(load_step) = planned_steps.iter_mut().find(|s| s.step_type == "load_data") {
         load_step.generated_script = Some(load_script);
@@ -535,6 +542,7 @@ fn inject_validated_library_steps(
                                     generated_script: Some(lib_step.python_script),
                                     parameters: None,
                                     memory_used: Some("library".to_string()),
+                                    columns_affected: None,
                                 },
                             );
                         }
@@ -555,6 +563,25 @@ fn inject_validated_library_steps(
     }
 }
 
+fn emit_planning_progress(
+    app: &tauri::AppHandle,
+    phase: &str,
+    step: usize,
+    total_steps: usize,
+    step_name: &str,
+    status: &str,
+    message: &str,
+) {
+    let _ = app.emit("pipeline:planning_progress", serde_json::json!({
+        "phase": phase,
+        "step": step,
+        "total_steps": total_steps,
+        "step_name": step_name,
+        "status": status,
+        "message": message,
+    }));
+}
+
 #[tauri::command]
 pub async fn cmd_plan_pipeline(
     app: tauri::AppHandle,
@@ -565,6 +592,17 @@ pub async fn cmd_plan_pipeline(
     secondary_files: Option<Vec<String>>,
     state: State<'_, AppState>,
 ) -> Result<Vec<PlannedStep>, String> {
+    // ── Fase 1, Tahap 1: Analisis Karakteristik Dataset & Profil Kolom ──
+    emit_planning_progress(
+        &app,
+        "planning",
+        1,
+        4,
+        "Analisis Karakteristik Dataset",
+        "in_progress",
+        "Menganalisis karakteristik dataset dan parameter target...",
+    );
+
     if let Some(ref sec) = secondary_files {
         let _ = state.session.set_secondary_csvs(sec.clone());
     }
@@ -576,13 +614,34 @@ pub async fn cmd_plan_pipeline(
     let column_advisor = state.session.get_column_advisor()?
         .ok_or_else(|| "Column advisor results not found. Upload CSV first.".to_string())?;
 
+    emit_planning_progress(
+        &app,
+        "planning",
+        1,
+        4,
+        "Analisis Karakteristik Dataset",
+        "completed",
+        "Karakteristik dataset dan advisor kolom siap",
+    );
+    tokio::time::sleep(tokio::time::Duration::from_millis(150)).await;
+
     let training_mode = if objective.to_lowercase().contains("multi") || objective.to_lowercase().contains("comparison") {
         "multi"
     } else {
         "single"
     };
 
-    // ── Step A: Structure Planning (AI Call 1) ──
+    // ── Fase 1, Tahap 2: AI Merancang Arsitektur Pipeline (AI Call 1) ──
+    emit_planning_progress(
+        &app,
+        "planning",
+        2,
+        4,
+        "AI Merancang Arsitektur Pipeline",
+        "in_progress",
+        "AI sedang merancang urutan card tahapan pipeline...",
+    );
+
     let (system_a, user_a) = build_step_a_prompts(&profile, &resolved_targets, &objective, training_mode)?;
     let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
     let ai_response_a = router.route(TaskType::CodeGeneration, &user_a, &system_a)
@@ -592,7 +651,28 @@ pub async fn cmd_plan_pipeline(
 
     let step_list_raw: Vec<RawPlannedStep> = extract_json(&ai_response_a.content)?;
 
-    // ── Step B: Method & Column Alignment (AI Call 2) ──
+    emit_planning_progress(
+        &app,
+        "planning",
+        2,
+        4,
+        "AI Merancang Arsitektur Pipeline",
+        "completed",
+        "Arsitektur dasar pipeline berhasil dirancang",
+    );
+    tokio::time::sleep(tokio::time::Duration::from_millis(150)).await;
+
+    // ── Fase 1, Tahap 3: AI Optimasi Fitur & Parameter Kolom (AI Call 2) ──
+    emit_planning_progress(
+        &app,
+        "planning",
+        3,
+        4,
+        "AI Optimasi Fitur & Parameter Kolom",
+        "in_progress",
+        "AI sedang menyelaraskan parameter teknis card pipeline...",
+    );
+
     let (system_b, user_b) = build_step_b_prompts(&step_list_raw, &column_advisor, &profile, &resolved_targets, &objective)?;
     let ai_response_b = router.route(TaskType::CodeGeneration, &user_b, &system_b)
         .await
@@ -615,13 +695,50 @@ pub async fn cmd_plan_pipeline(
             generated_script: None,
             parameters: None,
             memory_used: None,
+            columns_affected: step.columns_affected,
         }
     }).collect();
 
+    emit_planning_progress(
+        &app,
+        "planning",
+        3,
+        4,
+        "AI Optimasi Fitur & Parameter Kolom",
+        "completed",
+        "Parameter teknis dan metode berhasil dioptimasi",
+    );
+    tokio::time::sleep(tokio::time::Duration::from_millis(150)).await;
+
+    // ── Fase 1, Tahap 4: Validasi Script & Dependensi Pipeline ──
+    emit_planning_progress(
+        &app,
+        "planning",
+        4,
+        4,
+        "Validasi Script & Dependensi",
+        "in_progress",
+        "Memvalidasi script eksekusi dan dependensi library...",
+    );
+
     let load_script = state.session.build_load_data_script()?;
     ensure_required_pipeline_steps(&mut planned_steps, &profile, is_clustering, &algorithm, load_script);
+
+    // Procedural Library Snippets
     inject_validated_library_steps(&state.db, &mut planned_steps, &profile);
 
+    emit_planning_progress(
+        &app,
+        "planning",
+        4,
+        4,
+        "Validasi Script & Dependensi",
+        "completed",
+        "Validasi script dan dependensi selesai",
+    );
+    tokio::time::sleep(tokio::time::Duration::from_millis(350)).await;
+
+    // ── Simpan ke Database ──
     if let Some(session) = state.session.get_current_session()? {
         let db = state.db.lock().map_err(|e| e.to_string())?;
         db.create_pipeline_steps(&session.id, &planned_steps)
@@ -630,6 +747,43 @@ pub async fn cmd_plan_pipeline(
         let mode = if user_overrode_warning { "manual_override" } else { "auto" };
         db.update_session_algorithm(&session.id, &algorithm, mode)
             .map_err(|e| format!("Gagal update session: {}", e))?;
+    }
+
+    // ── Fase 2: Playback Card Pipeline (Pacing Manusiawi ~1.000ms per card) ──
+    let total_cards = planned_steps.len();
+    for (idx, step) in planned_steps.iter().enumerate() {
+        let card_num = idx + 1;
+        let summary_msg = if let Some(ref tech) = step.recommended_technique {
+            format!("Teknik: {}", tech)
+        } else if !step.reason.is_empty() {
+            step.reason.clone()
+        } else {
+            format!("Card {} selesai dikonfigurasi", step.step_name)
+        };
+
+        // Pancarkan status in_progress untuk card yang sedang diproses
+        emit_planning_progress(
+            &app,
+            "playback",
+            card_num,
+            total_cards,
+            &step.step_name,
+            "in_progress",
+            &format!("Mengonfigurasi card {}: {}...", card_num, step.step_name),
+        );
+        tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
+
+        // Pancarkan status completed saat card selesai
+        emit_planning_progress(
+            &app,
+            "playback",
+            card_num,
+            total_cards,
+            &step.step_name,
+            "completed",
+            &summary_msg,
+        );
+        tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
     }
 
     Ok(planned_steps)

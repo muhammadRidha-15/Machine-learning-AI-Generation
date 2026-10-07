@@ -1,11 +1,11 @@
-import { LuLoaderCircle, LuSparkles, LuRotateCcw, LuWorkflow } from 'react-icons/lu'
+import { LuRotateCcw, LuWorkflow } from 'react-icons/lu'
 import type { PlannedStep } from '../../../../types'
 import {
   getStepCategoryMeta,
-  extractStepColumns,
   extractStepTechnique,
-  extractStepReason,
 } from './formatters'
+import { StepProgressIndicator } from './StepProgressIndicator'
+import { usePipelinePlanningProgress } from '../../hooks/usePipelinePlanningProgress'
 
 interface PipelinePlanPreviewProps {
   isPlanningPreview: boolean
@@ -20,56 +20,26 @@ export function PipelinePlanPreview({
   planningPreviewError,
   onRetry,
 }: PipelinePlanPreviewProps) {
+  const planningProgress = usePipelinePlanningProgress(isPlanningPreview)
+
   // ── 1. Loading State ──
   if (isPlanningPreview) {
     return (
       <div
         style={{
+          minHeight: '260px',
           padding: '24px 20px',
           borderRadius: '10px',
           backgroundColor: 'var(--color-surface)',
-          border: '1px dashed var(--color-primary)',
+          border: '1px dashed var(--color-border)',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: '10px',
           textAlign: 'center',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <LuLoaderCircle
-            style={{
-              width: '20px',
-              height: '20px',
-              color: 'var(--color-primary)',
-              animation: 'spin 1s linear infinite',
-            }}
-          />
-          <LuSparkles style={{ width: '18px', height: '18px', color: 'var(--color-accent)' }} />
-        </div>
-        <div>
-          <h4
-            style={{
-              fontSize: '13px',
-              fontWeight: 600,
-              color: 'var(--color-text-primary)',
-              margin: '0 0 4px',
-            }}
-          >
-            Menganalisis karakteristik kolom &amp; merancang langkah pipeline...
-          </h4>
-          <p
-            style={{
-              fontSize: '12px',
-              color: 'var(--color-text-secondary)',
-              margin: 0,
-              lineHeight: 1.4,
-            }}
-          >
-            Menyelaraskan teknik preprocessing dan algoritma terbaik berdasarkan profil statistik dataset.
-          </p>
-        </div>
+        <StepProgressIndicator progress={planningProgress} />
       </div>
     )
   }
@@ -192,12 +162,6 @@ export function PipelinePlanPreview({
         {previewPlan.map((step, idx) => {
           const categoryMeta = getStepCategoryMeta(step.step_type, step.step_name)
           const technique = extractStepTechnique(step)
-          const columnsRaw = extractStepColumns(step)
-          const columnList = columnsRaw
-            .split(',')
-            .map((c) => c.trim())
-            .filter(Boolean)
-          const reason = extractStepReason(step)
           const isLast = idx === previewPlan.length - 1
 
           return (
@@ -273,11 +237,11 @@ export function PipelinePlanPreview({
                   </span>
                 </div>
 
-                {/* Horizontal 3-column layout */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
-                  {/* Column 1: TEKNIK */}
+                {/* Step Details Grid */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.5fr', gap: '16px', alignItems: 'start' }}>
+                  {/* Teknik */}
                   <div>
-                    <div style={{ fontSize: '10px', fontWeight: 600, color: 'var(--color-text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.3px', marginBottom: '4px' }}>
+                    <div style={{ fontSize: '10px', fontWeight: 600, color: 'var(--color-text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.3px', marginBottom: '6px' }}>
                       Teknik
                     </div>
                     <div style={{ fontSize: '12px', fontWeight: 500, color: 'var(--color-text-primary)' }}>
@@ -285,40 +249,44 @@ export function PipelinePlanPreview({
                     </div>
                   </div>
 
-                  {/* Column 2: KOLOM TERLIBAT */}
+                  {/* Kolom Terlibat */}
                   <div>
-                    <div style={{ fontSize: '10px', fontWeight: 600, color: 'var(--color-text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.3px', marginBottom: '4px' }}>
+                    <div style={{ fontSize: '10px', fontWeight: 600, color: 'var(--color-text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.3px', marginBottom: '6px' }}>
                       Kolom Terlibat
                     </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', maxWidth: '100%' }}>
-                      {columnList.map((col, i) => (
-                        <span
-                          key={i}
-                          style={{
-                            fontSize: '11px',
-                            fontWeight: 500,
-                            fontFamily: 'monospace',
-                            color: 'var(--color-text-secondary)',
-                            backgroundColor: 'var(--color-surface)',
-                            border: '1px solid var(--color-border)',
-                            padding: '2px 8px',
-                            borderRadius: '4px',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {col}
-                        </span>
-                      ))}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {step.columns_affected && step.columns_affected.length > 0 ? (
+                        step.columns_affected.map((col, idx) => (
+                          <span
+                            key={idx}
+                            style={{
+                              fontSize: '11px',
+                              fontFamily: 'monospace',
+                              fontWeight: 500,
+                              color: 'var(--color-text-primary)',
+                              backgroundColor: 'var(--color-surface)',
+                              border: '1px solid var(--color-border)',
+                              padding: '4px 8px',
+                              borderRadius: '4px',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {col}
+                          </span>
+                        ))
+                      ) : (
+                        <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>—</span>
+                      )}
                     </div>
                   </div>
 
-                  {/* Column 3: ALASAN BERBASIS DATA */}
+                  {/* Alasan Berbasis Data */}
                   <div>
-                    <div style={{ fontSize: '10px', fontWeight: 600, color: 'var(--color-text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.3px', marginBottom: '4px' }}>
+                    <div style={{ fontSize: '10px', fontWeight: 600, color: 'var(--color-text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.3px', marginBottom: '6px' }}>
                       Alasan Berbasis Data
                     </div>
-                    <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', fontStyle: 'italic', lineHeight: 1.5 }}>
-                      {reason}
+                    <div style={{ fontSize: '12px', fontWeight: 400, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+                      {step.reason || '—'}
                     </div>
                   </div>
                 </div>
