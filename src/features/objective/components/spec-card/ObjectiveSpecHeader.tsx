@@ -1,5 +1,4 @@
 import { LuCircleCheck, LuTarget, LuBrain, LuGitBranch } from 'react-icons/lu'
-import { IoBulbSharp } from 'react-icons/io5'
 import type { ObjectiveSpec } from '../../interview.types'
 
 interface ObjectiveSpecHeaderProps {
@@ -134,38 +133,6 @@ export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecH
             {currentDisplayAlgo}
           </p>
         </div>
-
-        {/* Target Label Transform (Binarisasi jika ada) */}
-        {spec.target_label_transform && (
-          <div
-            style={{
-              gridColumn: '1 / -1',
-              backgroundColor: 'var(--color-primary-subtle)',
-              border: '1px solid var(--color-primary)',
-              borderRadius: '8px',
-              padding: '10px 12px',
-            }}
-          >
-            <span
-              style={{
-                fontSize: '12px',
-                fontWeight: 600,
-                color: 'var(--color-primary-text)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                marginBottom: '2px',
-              }}
-            >
-              <IoBulbSharp style={{ fontSize: '14px', color: '#eab308' }} />
-              Transformasi Label Target (Binarisasi Wajib Feature Engineering)
-            </span>
-            <p style={{ fontSize: '12px', color: 'var(--color-text-primary)', margin: 0, fontFamily: 'monospace' }}>
-              {spec.target_label_transform.column} {spec.target_label_transform.operator}{' '}
-              {spec.target_label_transform.threshold} &rarr; &#39;{spec.target_label_transform.label_true}&#39; vs &#39;{spec.target_label_transform.label_false}&#39;
-            </p>
-          </div>
-        )}
       </div>
     </>
   )
