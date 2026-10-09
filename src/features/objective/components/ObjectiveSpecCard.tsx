@@ -351,6 +351,7 @@ export function ObjectiveSpecCard({
         selectedAlgorithm={selectedAlgorithm}
         currentDisplayAlgo={currentDisplayAlgo}
         onSelectAlgorithm={setSelectedAlgorithm}
+        isMultiModel={trainingMode === 'multi'}
       />
 
       {/* ── 4. Hyperparameter Tuning ── */}
