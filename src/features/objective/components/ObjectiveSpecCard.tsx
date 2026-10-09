@@ -366,6 +366,7 @@ export function ObjectiveSpecCard({
           previewPlan={previewPlan}
           planningPreviewError={planningPreviewError}
           onRetry={() => void buildPreviewPlan()}
+          onBuildPlan={() => void buildPreviewPlan()}
         />
       )}
 

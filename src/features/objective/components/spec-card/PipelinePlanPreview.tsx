@@ -12,6 +12,7 @@ interface PipelinePlanPreviewProps {
   previewPlan: PlannedStep[]
   planningPreviewError: string | null
   onRetry: () => void
+  onBuildPlan?: () => void
 }
 
 export function PipelinePlanPreview({
@@ -19,6 +20,7 @@ export function PipelinePlanPreview({
   previewPlan,
   planningPreviewError,
   onRetry,
+  onBuildPlan,
 }: PipelinePlanPreviewProps) {
   const planningProgress = usePipelinePlanningProgress(isPlanningPreview)
 
@@ -92,9 +94,61 @@ export function PipelinePlanPreview({
     )
   }
 
-  // ── 3. Empty State ──
+  // ── 3. Empty State (Initial Invitation) ──
   if (previewPlan.length === 0) {
-    return null
+    return (
+      <div
+        style={{
+          minHeight: '200px',
+          padding: '24px 20px',
+          borderRadius: '10px',
+          backgroundColor: 'var(--color-surface)',
+          border: '1px dashed var(--color-border)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          textAlign: 'center',
+          gap: '16px',
+        }}
+      >
+        <LuWorkflow size={40} color="var(--color-primary)" style={{ opacity: 0.6 }} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+            Pipeline Belum Dirancang
+          </span>
+          <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: 1.5, maxWidth: '400px', margin: 0 }}>
+            Klik tombol di bawah untuk memulai perancangan alur pipeline preprocessing & training oleh AI berdasarkan objective dan algoritma yang Anda pilih.
+          </p>
+        </div>
+        <button
+          onClick={onBuildPlan}
+          style={{
+            padding: '10px 20px',
+            fontSize: '13px',
+            fontWeight: 600,
+            color: 'white',
+            backgroundColor: 'var(--color-primary)',
+            border: 'none',
+            borderRadius: '8px',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            transition: 'background-color 150ms ease-out',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.backgroundColor = 'var(--color-primary-hover)'
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.backgroundColor = 'var(--color-primary)'
+          }}
+        >
+          <LuWorkflow size={16} />
+          Rancang Pipeline AI
+        </button>
+      </div>
+    )
   }
 
   // ── 4. Vertical Pipeline Flow Container ──

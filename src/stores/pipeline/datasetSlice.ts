@@ -229,6 +229,8 @@ export const createDatasetSlice: StateCreator<
         targetColumns: effectiveTargets,
         objective: effectiveObj,
         algorithm: effectiveAlgo,
+        trainingMode: trainingMode,
+        multiModelCandidates: multiModelCandidates,
         userOverrodeWarning,
         secondaryFiles: secondaryFiles.map((f) => f.filePath),
       })
