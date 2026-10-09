@@ -117,7 +117,6 @@ export function ObjectiveInterview() {
         }
         void finalizeObjectiveSpec(response.spec).then(async () => {
           await fetchDatasetAlgorithms()
-          void buildPreviewPlan()
         })
       }
     } catch (err) {
@@ -132,11 +131,7 @@ export function ObjectiveInterview() {
     }
   }
 
-  useEffect(() => {
-    if (isComplete && currentSpec && previewPlan.length === 0 && !isPlanningPreview) {
-      void buildPreviewPlan()
-    }
-  }, [isComplete, currentSpec, previewPlan.length, isPlanningPreview, buildPreviewPlan])
+
 
   const handleConfirm = async () => {
     if (previewPlan.length > 0) {

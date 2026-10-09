@@ -240,6 +240,7 @@ fn build_step_a_prompts(
     resolved_targets: &[String],
     user_objective: &str,
     training_mode: &str,
+    multi_model_list: &str,
 ) -> Result<(String, String), String> {
     let target_columns_text = if resolved_targets.is_empty() {
         "none (whole data analysis)".to_string()
@@ -274,6 +275,7 @@ fn build_step_a_prompts(
             ("objective", effective_objective),
             ("target_columns", target_columns_text),
             ("training_mode", training_mode.to_string()),
+            ("multi_model_candidates", multi_model_list.to_string()),
         ],
     )?;
 
@@ -286,6 +288,7 @@ fn build_step_b_prompts(
     profile: &DatasetProfile,
     resolved_targets: &[String],
     user_objective: &str,
+    multi_model_list: &str,
 ) -> Result<(String, String), String> {
     let guide_path = std::path::Path::new("ai-reference/preprocessing/method-selection-guide.md");
     let skill_reference = std::fs::read_to_string(guide_path)
@@ -325,6 +328,7 @@ fn build_step_b_prompts(
             ("dataset_profile_summary", serde_json::to_string_pretty(&profile_summary).unwrap_or_default()),
             ("objective", effective_objective),
             ("target_columns", target_columns_text),
+            ("multi_model_candidates", multi_model_list.to_string()),
         ],
     )?;
 
@@ -588,6 +592,8 @@ pub async fn cmd_plan_pipeline(
     target_columns: Vec<String>,
     objective: String,
     algorithm: String,
+    training_mode: Option<String>,
+    multi_model_candidates: Option<Vec<String>>,
     user_overrode_warning: bool,
     secondary_files: Option<Vec<String>>,
     state: State<'_, AppState>,
@@ -625,11 +631,11 @@ pub async fn cmd_plan_pipeline(
     );
     tokio::time::sleep(tokio::time::Duration::from_millis(150)).await;
 
-    let training_mode = if objective.to_lowercase().contains("multi") || objective.to_lowercase().contains("comparison") {
-        "multi"
-    } else {
-        "single"
-    };
+    let training_mode = training_mode.as_deref().unwrap_or("single");
+    let multi_model_list = multi_model_candidates
+        .as_ref()
+        .map(|v| v.join(", "))
+        .unwrap_or_default();
 
     // ── Fase 1, Tahap 2: AI Merancang Arsitektur Pipeline (AI Call 1) ──
     emit_planning_progress(
@@ -642,7 +648,7 @@ pub async fn cmd_plan_pipeline(
         "AI sedang merancang urutan card tahapan pipeline...",
     );
 
-    let (system_a, user_a) = build_step_a_prompts(&profile, &resolved_targets, &objective, training_mode)?;
+    let (system_a, user_a) = build_step_a_prompts(&profile, &resolved_targets, &objective, training_mode, &multi_model_list)?;
     let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
     let ai_response_a = router.route(TaskType::CodeGeneration, &user_a, &system_a)
         .await
@@ -673,7 +679,7 @@ pub async fn cmd_plan_pipeline(
         "AI sedang menyelaraskan parameter teknis card pipeline...",
     );
 
-    let (system_b, user_b) = build_step_b_prompts(&step_list_raw, &column_advisor, &profile, &resolved_targets, &objective)?;
+    let (system_b, user_b) = build_step_b_prompts(&step_list_raw, &column_advisor, &profile, &resolved_targets, &objective, &multi_model_list)?;
     let ai_response_b = router.route(TaskType::CodeGeneration, &user_b, &system_b)
         .await
         .map_err(|e| format!("Step B AI error: {}", e))?;
