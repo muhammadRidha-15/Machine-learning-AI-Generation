@@ -114,6 +114,10 @@ pub struct ObjectiveSpec {
     pub target_label_transform: Option<LabelTransform>,
     pub algorithm: Option<String>,
     pub notes: Option<String>,
+    #[serde(default)]
+    pub training_mode: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_optional_string_or_vec")]
+    pub multi_model_candidates: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -154,5 +158,113 @@ where
             }
         }
         StringOrVec::Vec(v) => Ok(v),
+    }
+}
+
+fn deserialize_optional_string_or_vec<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum StringOrVec {
+        String(String),
+        Vec(Vec<String>),
+    }
+
+    let opt: Option<StringOrVec> = Option::deserialize(deserializer)?;
+    match opt {
+        Some(StringOrVec::String(s)) => {
+            if s.trim().is_empty() {
+                Ok(Some(vec![]))
+            } else {
+                Ok(Some(
+                    s.split(',')
+                        .map(|item| item.trim().to_string())
+                        .filter(|item| !item.is_empty())
+                        .collect(),
+                ))
+            }
+        }
+        Some(StringOrVec::Vec(v)) => Ok(Some(v)),
+        None => Ok(None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_objective_spec_deserialization_single() {
+        let json = r#"{
+            "objective_text": "Prediksi kualitas",
+            "problem_type": "binary_classification",
+            "target_column": "quality",
+            "algorithm": "Random Forest",
+            "training_mode": "single",
+            "multi_model_candidates": []
+        }"#;
+        let spec: ObjectiveSpec = serde_json::from_str(json).expect("Failed to deserialize spec");
+        assert_eq!(spec.training_mode.as_deref(), Some("single"));
+        assert_eq!(spec.multi_model_candidates, Some(vec![]));
+        assert_eq!(spec.algorithm.as_deref(), Some("Random Forest"));
+    }
+
+    #[test]
+    fn test_objective_spec_deserialization_multi() {
+        let json = r#"{
+            "objective_text": "Prediksi kualitas",
+            "problem_type": "binary_classification",
+            "target_column": "quality",
+            "algorithm": "Random Forest",
+            "training_mode": "multi",
+            "multi_model_candidates": ["Random Forest", "Logistic Regression", "Gradient Boosting"]
+        }"#;
+        let spec: ObjectiveSpec = serde_json::from_str(json).expect("Failed to deserialize spec");
+        assert_eq!(spec.training_mode.as_deref(), Some("multi"));
+        assert_eq!(
+            spec.multi_model_candidates,
+            Some(vec![
+                "Random Forest".to_string(),
+                "Logistic Regression".to_string(),
+                "Gradient Boosting".to_string(),
+            ])
+        );
+    }
+
+    #[test]
+    fn test_objective_spec_deserialization_backwards_compatible() {
+        let json = r#"{
+            "objective_text": "Prediksi kualitas",
+            "problem_type": "binary_classification",
+            "target_column": "quality",
+            "algorithm": "Random Forest"
+        }"#;
+        let spec: ObjectiveSpec = serde_json::from_str(json).expect("Failed to deserialize spec");
+        assert_eq!(spec.training_mode, None);
+        assert_eq!(spec.multi_model_candidates, None);
+    }
+
+    #[test]
+    fn test_objective_spec_deserialization_comma_separated_string() {
+        let json = r#"{
+            "objective_text": "Prediksi kualitas",
+            "problem_type": "binary_classification",
+            "target_column": "quality",
+            "algorithm": "Random Forest",
+            "training_mode": "multi",
+            "multi_model_candidates": "Random Forest, Logistic Regression, XGBoost"
+        }"#;
+        let spec: ObjectiveSpec = serde_json::from_str(json).expect("Failed to deserialize spec");
+        assert_eq!(spec.training_mode.as_deref(), Some("multi"));
+        assert_eq!(
+            spec.multi_model_candidates,
+            Some(vec![
+                "Random Forest".to_string(),
+                "Logistic Regression".to_string(),
+                "XGBoost".to_string(),
+            ])
+        );
     }
 }

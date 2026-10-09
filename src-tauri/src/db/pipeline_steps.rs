@@ -12,6 +12,9 @@ impl Database {
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7)",
                 params![step.id, session_id, step.step_order, step.step_type, step.step_name, step.generated_script, step.memory_used],
             )?;
+            if let Some(ref params_list) = step.parameters {
+                self.save_step_parameters(&step.id, params_list)?;
+            }
         }
         Ok(())
     }

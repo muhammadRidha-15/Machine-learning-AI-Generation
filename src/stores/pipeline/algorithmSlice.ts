@@ -45,6 +45,17 @@ export const createAlgorithmSlice: StateCreator<
         status: 'pending',
         recommended_technique: '5-Fold Cross Validation',
         technique_reason: 'Evaluasi empiris kandidat model pada data train',
+        parameters: [
+          {
+            key: 'candidates',
+            label: 'Kandidat Algoritma',
+            description: 'Daftar algoritma yang dievaluasi dalam 5-Fold Cross Validation',
+            param_type: 'list',
+            value: multiModelCandidates,
+            default: multiModelCandidates,
+            options: multiModelCandidates,
+          },
+        ],
       }
       const updated = [...previewPlan]
       updated.splice(insertPos, 0, comparisonStep)
@@ -63,6 +74,17 @@ export const createAlgorithmSlice: StateCreator<
       updated[compIdx] = {
         ...updated[compIdx],
         reason: `Evaluasi 5-fold cross-validation empiris pada ${candidateNames} untuk memilih model terbaik.`,
+        parameters: [
+          {
+            key: 'candidates',
+            label: 'Kandidat Algoritma',
+            description: 'Daftar algoritma yang dievaluasi dalam 5-Fold Cross Validation',
+            param_type: 'list',
+            value: candidates,
+            default: candidates,
+            options: candidates,
+          },
+        ],
       }
       set({ previewPlan: updated })
     }

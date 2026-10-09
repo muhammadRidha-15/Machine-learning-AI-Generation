@@ -13,6 +13,8 @@ export interface ObjectiveSpec {
   target_column: string;
   target_label_transform?: LabelTransform | null;
   algorithm?: string | null;
+  training_mode?: 'single' | 'multi' | null;
+  multi_model_candidates?: string[] | null;
   notes?: string | null;
 }
 

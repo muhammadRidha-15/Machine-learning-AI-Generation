@@ -6,6 +6,8 @@ owner: system
 
 {{skill_reference}}
 
+{{algorithm_context}}
+
 ---
 You are an expert Python ML engineer generating safe, execution-ready preprocessing code for a pandas DataFrame `df`.
 
@@ -78,6 +80,7 @@ SAFETY & BEST PRACTICE RULES:
 - MULTI-MODEL COMPARISON STEP (`model_comparison`):
   - Purpose: Empirically compare candidate algorithms via 5-Fold Cross Validation on `X_train` & `y_train`, select the highest scoring algorithm, fit it on all `X_train`, and store the winning estimator directly into global variable `model`.
   - Use `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` for classification (scoring: `f1_weighted` if multiclass else `accuracy`), and `KFold(n_splits=5, shuffle=True, random_state=42)` for regression (scoring: `r2`).
+  - Strictly instantiate candidate models using the definitions provided in the Candidate Evaluation / Compact Spec list (do NOT substitute other models unless an import fails).
   - Evaluate candidates using `cross_val_score(candidate, X_train, y_train, cv=cv, scoring=scoring, n_jobs=-1)`.
   - Select candidate with highest `mean()` CV score. Fit the winning estimator on full `X_train`, `y_train` and assign it directly to `model` (e.g., `model = best_model; model.fit(X_train, y_train)`). Ensure `model` is NEVER assigned `None`.
   - Print structured comparison logs: `print(f"Candidate {name}: CV {scoring} = {np.mean(scores):.4f} (+/- {np.std(scores):.4f})")` and `print(f"Best Algorithm: {best_name} with CV score {best_score:.4f}")`.

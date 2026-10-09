@@ -39,9 +39,14 @@ pub fn render_step_prompt_with_memory(
         format!("{}\n\n---\n\n{}", skill_content, preprocessing_guide)
     };
 
-    let mut vars = Vec::with_capacity(extra_vars.len() + 2);
+    let mut vars = Vec::with_capacity(extra_vars.len() + 3);
     vars.push(("skill_reference", skill_reference));
     vars.push(("memory_context", memory_formatted.to_string()));
+
+    let has_algo_context = extra_vars.iter().any(|(k, _)| *k == "algorithm_context");
+    if !has_algo_context {
+        vars.push(("algorithm_context", String::new()));
+    }
 
     for (k, v) in extra_vars {
         vars.push((*k, v.clone()));
@@ -190,6 +195,206 @@ fn guide_paths(filename: &str) -> Vec<PathBuf> {
     paths
 }
 
+/// Resolve single algorithm guide markdown content by `algo_name` and optional `problem_type`.
+pub fn read_algorithm_guide(algo_name: &str, problem_type: Option<&str>) -> String {
+    if let Some((subfolder, filename)) = resolve_algorithm_guide_file(algo_name, problem_type) {
+        for path in algorithm_paths(subfolder, filename) {
+            if let Ok(content) = std::fs::read_to_string(&path) {
+                return content;
+            }
+        }
+    }
+    String::new()
+}
+
+/// Map an algorithm name to subfolder and markdown filename in `ai-reference/algorithms/`.
+pub fn resolve_algorithm_guide_file(
+    algo_name: &str,
+    problem_type: Option<&str>,
+) -> Option<(&'static str, &'static str)> {
+    let lower = algo_name.trim().to_lowercase();
+    let is_regression = problem_type.map_or(false, |p| p.eq_ignore_ascii_case("regression"))
+        || lower.contains("regressor")
+        || (lower.contains("regression") && !lower.contains("logistic"));
+
+    if lower.contains("random forest") || lower.contains("random_forest") || lower == "rf" {
+        if is_regression {
+            Some(("regression", "random-forest-regressor.md"))
+        } else {
+            Some(("classification", "random-forest.md"))
+        }
+    } else if lower.contains("logistic") {
+        Some(("classification", "logistic-regression.md"))
+    } else if lower.contains("linear") || lower.contains("ridge") || lower.contains("lasso") {
+        Some(("regression", "linear-ridge-lasso.md"))
+    } else if lower.contains("xgboost") || lower.contains("lightgbm") || lower.contains("catboost") || lower.contains("xgb") || lower.contains("lgbm") {
+        if is_regression {
+            Some(("regression", "xgboost-lightgbm-regressor.md"))
+        } else {
+            Some(("classification", "xgboost-lightgbm-catboost.md"))
+        }
+    } else if lower.contains("decision tree") || lower.contains("decision_tree") || lower == "dt" {
+        if is_regression {
+            Some(("regression", "decision-tree-regressor.md"))
+        } else {
+            Some(("classification", "decision-tree.md"))
+        }
+    } else if lower.contains("svr") {
+        Some(("regression", "SVR.md"))
+    } else if lower.contains("svm") || lower.contains("svc") || lower.contains("support vector") {
+        Some(("classification", "svm.md"))
+    } else if lower.contains("knn") || lower.contains("neighbor") {
+        Some(("classification", "knn.md"))
+    } else if lower.contains("naive") || lower.contains("bayes") {
+        Some(("classification", "naive-bayes.md"))
+    } else if lower.contains("kmeans") || lower.contains("k-means") {
+        Some(("clustering", "kmeans.md"))
+    } else if lower.contains("hierarchical") || lower.contains("agglomerative") {
+        Some(("clustering", "hierarchical.md"))
+    } else if lower.contains("dbscan") {
+        Some(("clustering", "dbscan.md"))
+    } else if lower.contains("gmm") || lower.contains("gaussian mixture") {
+        Some(("clustering", "gmm.md"))
+    } else if lower.contains("isolation") {
+        Some(("anomaly-detection", "isolation-forest.md"))
+    } else if lower.contains("prophet") {
+        Some(("time-series", "prophet.md"))
+    } else if lower.contains("arima") || lower.contains("sarimax") {
+        Some(("time-series", "arima-sarimax.md"))
+    } else if lower.contains("mlp") || lower.contains("neural") {
+        Some(("deep-learning", "mlp-neural-network.md"))
+    } else if lower.contains("collaborative") || lower.contains("recommend") {
+        Some(("recommendation", "collaborative-filtering.md"))
+    } else {
+        None
+    }
+}
+
+/// Generates compact snippet mapping for candidate algorithms for multi-model comparison (~80 tokens).
+pub fn generate_compact_candidate_spec(candidates: &[String], problem_type: Option<&str>) -> String {
+    if candidates.is_empty() {
+        return String::new();
+    }
+
+    let is_regression = problem_type.map_or(false, |p| p.eq_ignore_ascii_case("regression"));
+    let mut specs = Vec::new();
+
+    for cand in candidates {
+        let trimmed = cand.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let snippet = get_algorithm_init_snippet(trimmed, is_regression);
+        specs.push(format!("- {}: {}", trimmed, snippet));
+    }
+
+    if specs.is_empty() {
+        return String::new();
+    }
+
+    format!(
+        "Kandidat evaluasi (Gunakan 5-Fold Cross Validation):\n{}",
+        specs.join("\n")
+    )
+}
+
+/// Maps an algorithm name into minimal sklearn/xgboost/lightgbm Python init code.
+pub fn get_algorithm_init_snippet(name: &str, is_regression: bool) -> String {
+    let lower = name.trim().to_lowercase();
+    let is_reg = is_regression || lower.contains("regressor") || (lower.contains("regression") && !lower.contains("logistic"));
+
+    if lower.contains("random forest") || lower.contains("random_forest") || lower == "rf" {
+        if is_reg {
+            "from sklearn.ensemble import RandomForestRegressor; RandomForestRegressor(random_state=42)".to_string()
+        } else {
+            "from sklearn.ensemble import RandomForestClassifier; RandomForestClassifier(random_state=42)".to_string()
+        }
+    } else if lower.contains("logistic") {
+        "from sklearn.linear_model import LogisticRegression; LogisticRegression(max_iter=1000, random_state=42)".to_string()
+    } else if lower.contains("ridge") {
+        "from sklearn.linear_model import Ridge; Ridge(random_state=42)".to_string()
+    } else if lower.contains("lasso") {
+        "from sklearn.linear_model import Lasso; Lasso(random_state=42)".to_string()
+    } else if lower.contains("linear") {
+        "from sklearn.linear_model import LinearRegression; LinearRegression()".to_string()
+    } else if lower.contains("gradient boosting") || lower.contains("gradient_boosting") || lower == "gb" {
+        if is_reg {
+            "from sklearn.ensemble import GradientBoostingRegressor; GradientBoostingRegressor(random_state=42)".to_string()
+        } else {
+            "from sklearn.ensemble import GradientBoostingClassifier; GradientBoostingClassifier(random_state=42)".to_string()
+        }
+    } else if lower.contains("xgboost") || lower.contains("xgb") {
+        if is_reg {
+            "from xgboost import XGBRegressor; XGBRegressor(random_state=42)".to_string()
+        } else {
+            "from xgboost import XGBClassifier; XGBClassifier(random_state=42, eval_metric='logloss')".to_string()
+        }
+    } else if lower.contains("lightgbm") || lower.contains("lgbm") {
+        if is_reg {
+            "from lightgbm import LGBMRegressor; LGBMRegressor(random_state=42, verbose=-1)".to_string()
+        } else {
+            "from lightgbm import LGBMClassifier; LGBMClassifier(random_state=42, verbose=-1)".to_string()
+        }
+    } else if lower.contains("catboost") {
+        if is_reg {
+            "from catboost import CatBoostRegressor; CatBoostRegressor(random_state=42, verbose=0)".to_string()
+        } else {
+            "from catboost import CatBoostClassifier; CatBoostClassifier(random_state=42, verbose=0)".to_string()
+        }
+    } else if lower.contains("decision tree") || lower.contains("decision_tree") || lower == "dt" {
+        if is_reg {
+            "from sklearn.tree import DecisionTreeRegressor; DecisionTreeRegressor(random_state=42)".to_string()
+        } else {
+            "from sklearn.tree import DecisionTreeClassifier; DecisionTreeClassifier(random_state=42)".to_string()
+        }
+    } else if lower.contains("svr") {
+        "from sklearn.svm import SVR; SVR()".to_string()
+    } else if lower.contains("svm") || lower.contains("svc") || lower.contains("support vector") {
+        "from sklearn.svm import SVC; SVC(probability=True, random_state=42)".to_string()
+    } else if lower.contains("knn") || lower.contains("neighbor") {
+        if is_reg {
+            "from sklearn.neighbors import KNeighborsRegressor; KNeighborsRegressor()".to_string()
+        } else {
+            "from sklearn.neighbors import KNeighborsClassifier; KNeighborsClassifier()".to_string()
+        }
+    } else if lower.contains("naive") || lower.contains("bayes") {
+        "from sklearn.naive_bayes import GaussianNB; GaussianNB()".to_string()
+    } else if lower.contains("kmeans") || lower.contains("k-means") {
+        "from sklearn.cluster import KMeans; KMeans(n_clusters=3, random_state=42)".to_string()
+    } else if lower.contains("dbscan") {
+        "from sklearn.cluster import DBSCAN; DBSCAN(eps=0.5, min_samples=5)".to_string()
+    } else if lower.contains("hierarchical") || lower.contains("agglomerative") {
+        "from sklearn.cluster import AgglomerativeClustering; AgglomerativeClustering(n_clusters=3)".to_string()
+    } else if lower.contains("gmm") || lower.contains("gaussian mixture") {
+        "from sklearn.mixture import GaussianMixture; GaussianMixture(n_components=3, random_state=42)".to_string()
+    } else if lower.contains("isolation") {
+        "from sklearn.ensemble import IsolationForest; IsolationForest(random_state=42)".to_string()
+    } else if is_reg {
+        format!("from sklearn.ensemble import RandomForestRegressor; RandomForestRegressor(random_state=42) # {}", name)
+    } else {
+        format!("from sklearn.ensemble import RandomForestClassifier; RandomForestClassifier(random_state=42) # {}", name)
+    }
+}
+
+fn algorithm_paths(subfolder: &str, filename: &str) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+
+    if let Ok(curr_dir) = std::env::current_dir() {
+        paths.push(curr_dir.join("ai-reference").join("algorithms").join(subfolder).join(filename));
+    }
+
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(parent) = exe_path.parent().and_then(|p| p.parent()) {
+            paths.push(parent.join("ai-reference").join("algorithms").join(subfolder).join(filename));
+        }
+    }
+
+    paths.push(PathBuf::from("ai-reference").join("algorithms").join(subfolder).join(filename));
+    paths.push(PathBuf::from("C:\\ProjectCoding\\Ai-Dekstop-ML\\ai-reference\\algorithms").join(subfolder).join(filename));
+
+    paths
+}
+
 fn strip_frontmatter(content: &str) -> String {
     let trimmed = content.trim_start();
     if !trimmed.starts_with("---") {
@@ -236,5 +441,47 @@ mod tests {
         let guide_name_scaling = read_preprocessing_guide("scaling");
         assert!(guide_name_missing.is_empty() || guide_name_missing.len() > 0);
         assert!(guide_name_scaling.is_empty() || guide_name_scaling.len() > 0);
+    }
+
+    #[test]
+    fn test_generate_compact_candidate_spec() {
+        let candidates = vec![
+            "Random Forest Classifier".to_string(),
+            "Logistic Regression".to_string(),
+            "Gradient Boosting Classifier".to_string(),
+        ];
+        let spec = generate_compact_candidate_spec(&candidates, Some("classification"));
+        assert!(spec.contains("Kandidat evaluasi"));
+        assert!(spec.contains("RandomForestClassifier(random_state=42)"));
+        assert!(spec.contains("LogisticRegression(max_iter=1000, random_state=42)"));
+        assert!(spec.contains("GradientBoostingClassifier(random_state=42)"));
+    }
+
+    #[test]
+    fn test_get_algorithm_init_snippet_regression() {
+        let rf = get_algorithm_init_snippet("Random Forest Regressor", true);
+        assert!(rf.contains("RandomForestRegressor"));
+
+        let ridge = get_algorithm_init_snippet("Ridge Regression", true);
+        assert!(ridge.contains("Ridge(random_state=42)"));
+    }
+
+    #[test]
+    fn test_resolve_algorithm_guide_file() {
+        let file_rf = resolve_algorithm_guide_file("Random Forest", Some("classification"));
+        assert_eq!(file_rf, Some(("classification", "random-forest.md")));
+
+        let file_lr = resolve_algorithm_guide_file("Linear Regression", Some("regression"));
+        assert_eq!(file_lr, Some(("regression", "linear-ridge-lasso.md")));
+
+        let file_rf_reg = resolve_algorithm_guide_file("Random Forest Regressor", Some("regression"));
+        assert_eq!(file_rf_reg, Some(("regression", "random-forest-regressor.md")));
+    }
+
+    #[test]
+    fn test_read_algorithm_guide() {
+        let content = read_algorithm_guide("Random Forest", Some("classification"));
+        assert!(!content.is_empty());
+        assert!(content.contains("Random Forest"));
     }
 }

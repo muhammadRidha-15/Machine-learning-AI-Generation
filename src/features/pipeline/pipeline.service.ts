@@ -79,6 +79,8 @@ export const PipelineOrchestrator = {
         targetColumns,
         objective,
         algorithm: algorithm || 'Tidak Spesifik',
+        trainingMode,
+        multiModelCandidates,
         userOverrodeWarning,
         secondaryFiles: secondaryFiles.map((f) => f.filePath),
       })
@@ -96,6 +98,17 @@ export const PipelineOrchestrator = {
           step_order: insertPos,
           reason: `Evaluasi 5-fold cross-validation empiris pada ${candidateNames} untuk memilih model terbaik.`,
           status: 'pending' as StepStatus,
+          parameters: [
+            {
+              key: 'candidates',
+              label: 'Kandidat Algoritma',
+              description: 'Daftar algoritma yang dievaluasi dalam 5-Fold Cross Validation',
+              param_type: 'list',
+              value: multiModelCandidates,
+              default: multiModelCandidates,
+              options: multiModelCandidates,
+            },
+          ],
         }
         finalSteps.splice(insertPos, 0, comparisonStep)
         finalSteps.forEach((s, idx) => {

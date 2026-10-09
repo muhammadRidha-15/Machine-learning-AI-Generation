@@ -17,6 +17,8 @@ Task: Generate Python preprocessing code for step type:
 {{step_type}}
 Technique: {{technique}}
 
+{{candidate_spec}}
+
 {{#if parameters}}
 User-configured parameters:
 {{parameters}}

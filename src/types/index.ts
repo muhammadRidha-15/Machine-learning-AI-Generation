@@ -19,6 +19,8 @@ export interface ObjectiveSpec {
   target_column: string
   target_label_transform?: LabelTransform | null
   algorithm?: string | null
+  training_mode?: 'single' | 'multi' | null
+  multi_model_candidates?: string[] | null
   notes?: string | null
 }
 
@@ -125,9 +127,9 @@ export interface StepParameter {
   key: string
   label: string
   description: string
-  param_type: 'number' | 'string' | 'boolean' | 'select'
-  value: string | number | boolean
-  default: string | number | boolean
+  param_type: 'number' | 'string' | 'boolean' | 'select' | 'list'
+  value: string | number | boolean | string[]
+  default: string | number | boolean | string[]
   options?: string[]
   min?: number
   max?: number

@@ -16,6 +16,7 @@ export interface ObjectiveSpecCardProps {
   onEdit?: () => void
   onConfirm?: () => void
   isConfirmLoading?: boolean
+  isPlanningPreview?: boolean
   showActions?: boolean
   confirmText?: string
 }
@@ -70,11 +71,15 @@ export function ObjectiveSpecCard({
 
   useEffect(() => {
     if (multiModelCandidates.length === 0) {
-      const primary = currentDisplayAlgo !== 'Auto Select' ? currentDisplayAlgo : defaultList[0]
-      const initial = Array.from(new Set([primary, ...defaultList]))
-      setMultiModelCandidates(initial)
+      if (spec.multi_model_candidates && spec.multi_model_candidates.length > 0) {
+        setMultiModelCandidates(spec.multi_model_candidates)
+      } else {
+        const primary = currentDisplayAlgo !== 'Auto Select' ? currentDisplayAlgo : defaultList[0]
+        const initial = Array.from(new Set([primary, ...defaultList]))
+        setMultiModelCandidates(initial)
+      }
     }
-  }, [currentDisplayAlgo, defaultList, multiModelCandidates.length, setMultiModelCandidates])
+  }, [currentDisplayAlgo, defaultList, multiModelCandidates.length, setMultiModelCandidates, spec.multi_model_candidates])
 
   const category = isRegression ? 'regression' : isClustering ? 'clustering' : 'classification'
   const availableAlgMeta = getAlgorithmsByCategory(category)
@@ -391,7 +396,7 @@ export function ObjectiveSpecCard({
               Ubah / Tanya Lagi
             </button>
           )}
-          {onConfirm && (
+          {onConfirm && !isPlanningPreview && previewPlan.length > 0 && (
             <button
               onClick={onConfirm}
               disabled={isActionDisabled}

@@ -2,7 +2,7 @@
 
 use tauri::{Emitter, State};
 use crate::state::AppState;
-use crate::models::{PlannedStep, RawPlannedStep, DatasetProfile, ColumnAdvisorResult};
+use crate::models::{PlannedStep, RawPlannedStep, DatasetProfile, ColumnAdvisorResult, StepParameter};
 use crate::models::memory::ProceduralSnippet;
 use crate::ai::parser::extract_json;
 use crate::ai::prompt_engine::render_prompt;
@@ -341,10 +341,13 @@ fn ensure_required_pipeline_steps(
     is_clustering: bool,
     algorithm: &str,
     load_script: String,
+    training_mode: &str,
+    resolved_candidates: &[String],
 ) {
     let has_split_data = planned_steps.iter().any(|s| s.step_type == "split_data");
     let has_train_test_data = planned_steps.iter().any(|s| s.step_type == "train_test_data" || s.step_type == "train_test_split" || s.step_type == "data_splitting_leakage");
     let has_training = planned_steps.iter().any(|s| s.step_type == "training");
+    let has_comparison = planned_steps.iter().any(|s| s.step_type == "model_comparison");
     let has_eval = planned_steps.iter().any(|s| s.step_type == "evaluation");
 
     if !has_split_data && !is_clustering {
@@ -383,7 +386,59 @@ fn ensure_required_pipeline_steps(
         });
     }
 
-    if !has_training {
+    if training_mode == "multi" {
+        if !has_comparison && !is_clustering {
+            let optimal_pos = resolve_optimal_step_position_with_context(planned_steps, "model_comparison", None, None);
+            let candidate_names = resolved_candidates.join(", ");
+            planned_steps.insert(optimal_pos, PlannedStep {
+                id: Uuid::new_v4().to_string(),
+                step_type: "model_comparison".to_string(),
+                step_name: "Perbandingan Model (Multi-Model)".to_string(),
+                step_order: (optimal_pos + 1) as i32,
+                reason: format!("Evaluasi 5-fold cross-validation empiris pada {} untuk memilih model terbaik.", candidate_names),
+                user_decision: None,
+                recommended_technique: Some("5-Fold Cross Validation".to_string()),
+                technique_reason: Some("Evaluasi empiris kandidat model pada data train".to_string()),
+                generated_script: None,
+                parameters: Some(vec![StepParameter {
+                    key: "candidates".to_string(),
+                    label: "Kandidat Algoritma".to_string(),
+                    description: "Daftar algoritma yang dievaluasi dalam 5-Fold Cross Validation".to_string(),
+                    param_type: "list".to_string(),
+                    value: serde_json::json!(resolved_candidates),
+                    default: serde_json::json!(resolved_candidates),
+                    options: Some(resolved_candidates.to_vec()),
+                    min: None,
+                    max: None,
+                    step: None,
+                    unit: None,
+                }]),
+                memory_used: None,
+                columns_affected: None,
+            });
+        }
+
+        // Pastikan seluruh step model_comparison memiliki parameter kandidat terstruktur
+        for step in planned_steps.iter_mut() {
+            if step.step_type == "model_comparison" {
+                if step.parameters.as_ref().map_or(true, |p| !p.iter().any(|x| x.key == "candidates")) {
+                    step.parameters = Some(vec![StepParameter {
+                        key: "candidates".to_string(),
+                        label: "Kandidat Algoritma".to_string(),
+                        description: "Daftar algoritma yang dievaluasi dalam 5-Fold Cross Validation".to_string(),
+                        param_type: "list".to_string(),
+                        value: serde_json::json!(resolved_candidates),
+                        default: serde_json::json!(resolved_candidates),
+                        options: Some(resolved_candidates.to_vec()),
+                        min: None,
+                        max: None,
+                        step: None,
+                        unit: None,
+                    }]);
+                }
+            }
+        }
+    } else if !has_training {
         let alg_name = if algorithm.trim().is_empty() || algorithm == "Tidak Spesifik" {
             if is_clustering {
                 "K-Means Clustering".to_string()
@@ -632,10 +687,25 @@ pub async fn cmd_plan_pipeline(
     tokio::time::sleep(tokio::time::Duration::from_millis(150)).await;
 
     let training_mode = training_mode.as_deref().unwrap_or("single");
-    let multi_model_list = multi_model_candidates
-        .as_ref()
-        .map(|v| v.join(", "))
-        .unwrap_or_default();
+    let resolved_candidates: Vec<String> = match &multi_model_candidates {
+        Some(cands) if !cands.is_empty() => cands.clone(),
+        _ => {
+            if profile.problem_type.as_deref() == Some("regression") {
+                vec![
+                    "Random Forest Regressor".to_string(),
+                    "Ridge Regression".to_string(),
+                    "Gradient Boosting Regressor".to_string(),
+                ]
+            } else {
+                vec![
+                    "Random Forest Classifier".to_string(),
+                    "Logistic Regression".to_string(),
+                    "Gradient Boosting Classifier".to_string(),
+                ]
+            }
+        }
+    };
+    let multi_model_list = resolved_candidates.join(", ");
 
     // ── Fase 1, Tahap 2: AI Merancang Arsitektur Pipeline (AI Call 1) ──
     emit_planning_progress(
@@ -689,6 +759,23 @@ pub async fn cmd_plan_pipeline(
     let mut planned_steps: Vec<PlannedStep> = raw_steps.into_iter().enumerate().map(|(idx, step)| {
         let rec_tech = ensure_recommended_technique(&step.step_type, step.recommended_technique);
         let rec_reason = ensure_technique_reason(&step.step_type, step.technique_reason);
+        let step_params = if step.step_type == "model_comparison" {
+            Some(vec![StepParameter {
+                key: "candidates".to_string(),
+                label: "Kandidat Algoritma".to_string(),
+                description: "Daftar algoritma yang dievaluasi dalam 5-Fold Cross Validation".to_string(),
+                param_type: "list".to_string(),
+                value: serde_json::json!(resolved_candidates),
+                default: serde_json::json!(resolved_candidates),
+                options: Some(resolved_candidates.clone()),
+                min: None,
+                max: None,
+                step: None,
+                unit: None,
+            }])
+        } else {
+            None
+        };
         PlannedStep {
             id: Uuid::new_v4().to_string(),
             step_type: step.step_type,
@@ -699,7 +786,7 @@ pub async fn cmd_plan_pipeline(
             recommended_technique: rec_tech,
             technique_reason: rec_reason,
             generated_script: None,
-            parameters: None,
+            parameters: step_params,
             memory_used: None,
             columns_affected: step.columns_affected,
         }
@@ -728,7 +815,15 @@ pub async fn cmd_plan_pipeline(
     );
 
     let load_script = state.session.build_load_data_script()?;
-    ensure_required_pipeline_steps(&mut planned_steps, &profile, is_clustering, &algorithm, load_script);
+    ensure_required_pipeline_steps(
+        &mut planned_steps,
+        &profile,
+        is_clustering,
+        &algorithm,
+        load_script,
+        training_mode,
+        &resolved_candidates,
+    );
 
     // Procedural Library Snippets
     inject_validated_library_steps(&state.db, &mut planned_steps, &profile);

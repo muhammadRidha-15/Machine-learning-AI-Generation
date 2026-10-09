@@ -251,6 +251,17 @@ export const createDatasetSlice: StateCreator<
           status: 'pending',
           recommended_technique: '5-Fold Cross Validation',
           technique_reason: 'Evaluasi empiris kandidat model pada data train',
+          parameters: [
+            {
+              key: 'candidates',
+              label: 'Kandidat Algoritma',
+              description: 'Daftar algoritma yang dievaluasi dalam 5-Fold Cross Validation',
+              param_type: 'list',
+              value: multiModelCandidates,
+              default: multiModelCandidates,
+              options: multiModelCandidates,
+            },
+          ],
         }
         finalSteps.splice(insertPos, 0, comparisonStep)
         finalSteps.forEach((s, idx) => {

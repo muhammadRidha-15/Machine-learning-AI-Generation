@@ -65,6 +65,8 @@ export function ObjectiveInterview() {
   const setTargetColumn = usePipelineStore((s) => s.setTargetColumn)
   const setObjectiveSpec = usePipelineStore((s) => s.setObjectiveSpec)
   const setSelectedAlgorithm = usePipelineStore((s) => s.setSelectedAlgorithm)
+  const setTrainingMode = usePipelineStore((s) => s.setTrainingMode)
+  const setMultiModelCandidates = usePipelineStore((s) => s.setMultiModelCandidates)
   const fetchDatasetAlgorithms = usePipelineStore((s) => s.fetchDatasetAlgorithms)
   const isPipelineLoading = usePipelineStore((s) => s.isLoading)
   const previewPlan = usePipelineStore((s) => s.previewPlan)
@@ -112,9 +114,21 @@ export function ObjectiveInterview() {
         setObjectiveSpec(response.spec)
         setObjective(response.spec.objective_text)
         setTargetColumn(response.spec.target_column)
+
+        if (response.spec.training_mode) {
+          setTrainingMode(response.spec.training_mode)
+        }
+        if (
+          response.spec.training_mode === 'multi' &&
+          response.spec.multi_model_candidates &&
+          response.spec.multi_model_candidates.length > 0
+        ) {
+          setMultiModelCandidates(response.spec.multi_model_candidates)
+        }
         if (response.spec.algorithm) {
           setSelectedAlgorithm(response.spec.algorithm)
         }
+
         void finalizeObjectiveSpec(response.spec).then(async () => {
           await fetchDatasetAlgorithms()
         })
@@ -438,6 +452,7 @@ export function ObjectiveInterview() {
             onEdit={() => setIsComplete(false)}
             onConfirm={handleConfirm}
             isConfirmLoading={isPlanningPreview || isPipelineLoading}
+            isPlanningPreview={isPlanningPreview}
             confirmText="Setuju & Jalankan Pipeline"
           />
         )}

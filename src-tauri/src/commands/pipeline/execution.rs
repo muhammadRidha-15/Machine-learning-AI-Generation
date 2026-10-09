@@ -4,7 +4,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::state::AppState;
 use crate::models::{DatasetProfile, StepParameter, StepResult};
 use crate::ai::parser::parse_code_response;
-use crate::ai::prompt_engine::{render_prompt, render_step_prompt_with_memory};
+use crate::ai::prompt_engine::{render_prompt, render_step_prompt_with_memory, generate_compact_candidate_spec, read_algorithm_guide};
 use crate::ai::memory_retriever::{format_memories_for_prompt, retrieve_relevant_memories};
 use crate::ai::router::TaskType;
 
@@ -170,7 +170,65 @@ async fn prepare_step_code(
         String::new()
     };
 
-    let system_prompt = render_step_prompt_with_memory("pipeline/run-step.system.md", step_type, &[], &memory_text)?;
+    // Context spesifik algoritma: Compact Spec untuk multi-model comparison, single MD untuk training/tuning
+    let (algorithm_context, candidate_spec_for_user, resolved_candidates_opt) = if step_type == "model_comparison" {
+        let candidates = {
+            let db = state.db.lock().map_err(|e| e.to_string())?;
+            db.get_step_parameters(step_id).ok().and_then(|params| {
+                params.into_iter().find(|p| p.key == "candidates").and_then(|p| {
+                    if let serde_json::Value::Array(arr) = p.value {
+                        let c: Vec<String> = arr.into_iter().filter_map(|v| v.as_str().map(String::from)).collect();
+                        if !c.is_empty() { Some(c) } else { None }
+                    } else if let serde_json::Value::String(s) = p.value {
+                        let c: Vec<String> = s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
+                        if !c.is_empty() { Some(c) } else { None }
+                    } else {
+                        None
+                    }
+                })
+            })
+        };
+
+        let candidates = candidates.unwrap_or_else(|| {
+            if profile.problem_type.as_deref() == Some("regression") {
+                vec![
+                    "Random Forest Regressor".to_string(),
+                    "Ridge Regression".to_string(),
+                    "Gradient Boosting Regressor".to_string(),
+                ]
+            } else {
+                vec![
+                    "Random Forest Classifier".to_string(),
+                    "Logistic Regression".to_string(),
+                    "Gradient Boosting Classifier".to_string(),
+                ]
+            }
+        });
+
+        let compact_spec = generate_compact_candidate_spec(&candidates, profile.problem_type.as_deref());
+        (compact_spec.clone(), compact_spec, Some(candidates))
+    } else if step_type == "training" || step_type == "hyperparameter_tuning" {
+        let algo_name = {
+            let db = state.db.lock().map_err(|e| e.to_string())?;
+            if let Some(session) = state.session.get_current_session()? {
+                db.get_session_info(&session.id).ok().flatten().and_then(|(_, _, algo)| algo)
+            } else {
+                None
+            }
+        }.unwrap_or_else(|| "Random Forest".to_string());
+
+        let guide = read_algorithm_guide(&algo_name, profile.problem_type.as_deref());
+        (guide, String::new(), None)
+    } else {
+        (String::new(), String::new(), None)
+    };
+
+    let system_prompt = render_step_prompt_with_memory(
+        "pipeline/run-step.system.md",
+        step_type,
+        &[("algorithm_context", algorithm_context)],
+        &memory_text,
+    )?;
     let user_prompt = render_prompt(
         "pipeline/run-step.user.md",
         &[
@@ -179,6 +237,7 @@ async fn prepare_step_code(
             ("technique", step_type.to_string()),
             ("target_column", target_col_name),
             ("step_history", step_history_text),
+            ("candidate_spec", candidate_spec_for_user),
         ],
     )?;
 
@@ -201,7 +260,32 @@ async fn prepare_step_code(
     let parsed = parse_code_response(&ai_response.content);
     let code = parsed.code;
     let exp = parsed.explanation.or_else(|| Some("Kode ditransformasikan sesuai kebutuhan step ini.".to_string()));
-    let params = parsed.parameters;
+    let mut params = parsed.parameters;
+
+    if let Some(cands) = resolved_candidates_opt {
+        let has_candidates_param = params.as_ref().map_or(false, |p| p.iter().any(|x| x.key == "candidates"));
+        if !has_candidates_param {
+            let cand_param = StepParameter {
+                key: "candidates".to_string(),
+                label: "Kandidat Algoritma".to_string(),
+                description: "Daftar algoritma yang dievaluasi dalam 5-Fold Cross Validation".to_string(),
+                param_type: "list".to_string(),
+                value: serde_json::json!(cands),
+                default: serde_json::json!(cands),
+                options: Some(cands.clone()),
+                min: None,
+                max: None,
+                step: None,
+                unit: None,
+            };
+            if let Some(ref mut list) = params {
+                list.push(cand_param);
+            } else {
+                params = Some(vec![cand_param]);
+            }
+        }
+    }
+
     Ok((code, exp, ai_response.provider, params))
 }
 

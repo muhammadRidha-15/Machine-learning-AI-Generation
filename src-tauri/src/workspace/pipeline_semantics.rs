@@ -71,7 +71,7 @@ impl StepCategoryRank {
             "scaling" | "scaling_normalization" => Self::Scaling,
             "class_balancing" => Self::ClassBalancing,
             "train_test_data" | "train_test_split" | "data_splitting_leakage" => Self::TrainTestData,
-            "model_training" | "training" => Self::ModelTraining,
+            "model_training" | "training" | "model_comparison" => Self::ModelTraining,
             "evaluation" | "model_evaluation" => Self::ModelEvaluation,
             s if s.starts_with("plot_") => Self::ModelEvaluation,
             "download_model" => Self::ModelExport,
@@ -427,6 +427,7 @@ mod tests {
             generated_script: None,
             parameters: None,
             memory_used: None,
+            columns_affected: None,
         }
     }
 
