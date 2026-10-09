@@ -12,6 +12,7 @@ interface AlgorithmSelectionGridProps {
   selectedAlgorithm: string | null
   currentDisplayAlgo: string
   onSelectAlgorithm: (name: string) => void
+  isMultiModel?: boolean
 }
 
 export function AlgorithmSelectionGrid({
@@ -19,6 +20,7 @@ export function AlgorithmSelectionGrid({
   selectedAlgorithm,
   currentDisplayAlgo,
   onSelectAlgorithm,
+  isMultiModel = false,
 }: AlgorithmSelectionGridProps) {
   return (
     <div
@@ -48,7 +50,9 @@ export function AlgorithmSelectionGrid({
           Rekomendasi Algoritma Berbasis Data
         </span>
         <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
-          Klik untuk override algoritma terpilih
+          {isMultiModel
+            ? 'Mode Multi-Model Aktif — Kartu sebagai referensi statistik (kandidat diatur di atas)'
+            : 'Klik untuk override algoritma terpilih'}
         </span>
       </div>
 
@@ -60,19 +64,21 @@ export function AlgorithmSelectionGrid({
         }}
       >
         {scoredAlgorithms.map((item) => {
-          const isSelected = (selectedAlgorithm || currentDisplayAlgo) === item.name
+          const isSelected = !isMultiModel && (selectedAlgorithm || currentDisplayAlgo) === item.name
           const barColor = item.confidence >= 80 ? '#10b981' : item.confidence >= 60 ? '#f59e0b' : '#ef4444'
 
           return (
             <div
               key={item.name}
-              onClick={() => onSelectAlgorithm(item.name)}
+              onClick={isMultiModel ? undefined : () => onSelectAlgorithm(item.name)}
               style={{
                 padding: '10px 12px',
                 borderRadius: '8px',
                 border: `1.5px solid ${isSelected ? 'var(--color-primary)' : 'var(--color-border-subtle)'}`,
                 backgroundColor: isSelected ? 'var(--color-primary-subtle)' : 'var(--color-ground)',
-                cursor: 'pointer',
+                cursor: isMultiModel ? 'default' : 'pointer',
+                opacity: isMultiModel ? 0.85 : 1,
+                pointerEvents: isMultiModel ? 'none' : 'auto',
                 transition: 'all 150ms ease-out',
                 display: 'flex',
                 flexDirection: 'column',
