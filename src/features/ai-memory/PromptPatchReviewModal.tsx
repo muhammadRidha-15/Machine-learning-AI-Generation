@@ -45,7 +45,7 @@ export function PromptPatchReviewModal() {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
       <div className="flex w-full max-w-3xl flex-col rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 px-6 py-4 bg-[var(--color-sage-bg,#3D7A5F0A)]">
+        <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 px-6 py-4 bg-[var(--color-sage-bg)]">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400">
               <IoSparklesSharp className="h-5 w-5" />
@@ -160,7 +160,7 @@ export function PromptPatchReviewModal() {
             <button
               disabled={isSubmitting}
               onClick={() => handleDecision(true)}
-              className="flex items-center gap-1.5 rounded-lg bg-[var(--color-sage,#3D7A5F)] px-4 py-2 text-xs font-medium text-white shadow-sm hover:bg-[#32644e] transition-colors"
+              className="flex items-center gap-1.5 rounded-lg bg-[var(--color-sage)] px-4 py-2 text-xs font-medium text-white shadow-sm hover:bg-[var(--color-primary-hover)] transition-colors"
             >
               <IoCheckmarkSharp className="h-4 w-4" />
               Setujui & Simpan Prompt
