@@ -82,7 +82,7 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <LuBrain size={20} style={{ color: '#3D7A5F' }} />
+            <LuBrain size={20} style={{ color: 'var(--color-primary)' }} />
             <div>
               <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
                 AI Memory & Step Library
@@ -121,9 +121,9 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
             style={{
               padding: '10px 16px',
               border: 'none',
-              borderBottom: activeTab === 'library' ? '2px solid #3D7A5F' : '2px solid transparent',
+              borderBottom: activeTab === 'library' ? '2px solid var(--color-primary)' : '2px solid transparent',
               backgroundColor: 'transparent',
-              color: activeTab === 'library' ? '#3D7A5F' : 'var(--color-text-secondary)',
+              color: activeTab === 'library' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
               fontWeight: activeTab === 'library' ? 600 : 400,
               fontSize: '13px',
               cursor: 'pointer',
@@ -141,9 +141,9 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
             style={{
               padding: '10px 16px',
               border: 'none',
-              borderBottom: activeTab === 'experiments' ? '2px solid #3D7A5F' : '2px solid transparent',
+              borderBottom: activeTab === 'experiments' ? '2px solid var(--color-primary)' : '2px solid transparent',
               backgroundColor: 'transparent',
-              color: activeTab === 'experiments' ? '#3D7A5F' : 'var(--color-text-secondary)',
+              color: activeTab === 'experiments' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
               fontWeight: activeTab === 'experiments' ? 600 : 400,
               fontSize: '13px',
               cursor: 'pointer',
@@ -163,7 +163,7 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
             <div>
               {librarySteps.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '40px 16px', color: 'var(--color-text-secondary)' }}>
-                  <LuBrain size={36} style={{ color: '#3D7A5F', marginBottom: '8px', opacity: 0.5 }} />
+                  <LuBrain size={36} style={{ color: 'var(--color-primary)', marginBottom: '8px', opacity: 0.5 }} />
                   <p style={{ margin: 0, fontSize: '14px', fontWeight: 500 }}>Belum Ada Step Library Tervalidasi</p>
                   <p style={{ margin: '4px 0 0', fontSize: '12px' }}>
                     Custom step yang Anda buat di pipeline akan divalidasi AI secara otomatis pasca tahap Evaluation.
@@ -211,7 +211,7 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
                                 padding: '2px 6px',
                                 borderRadius: '4px',
                                 backgroundColor: 'rgba(61, 122, 95, 0.15)',
-                                color: '#3D7A5F',
+                                color: 'var(--color-primary)',
                                 fontWeight: 500,
                               }}
                             >
@@ -329,7 +329,7 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
                       </div>
                       <div style={{ textAlign: 'right' }}>
                         {exp.final_accuracy != null ? (
-                          <div style={{ fontSize: '13px', fontWeight: 600, color: '#3D7A5F' }}>
+                          <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-primary)' }}>
                             {(exp.final_accuracy * 100).toFixed(1)}% {exp.final_score_metric || 'accuracy'}
                           </div>
                         ) : (

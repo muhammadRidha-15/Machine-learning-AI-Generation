@@ -154,7 +154,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: 'var(--color-primary, #3D7A5F)',
+                color: 'var(--color-primary)',
               }}
             >
               <LuPackage size={18} />
@@ -235,7 +235,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
               justifyContent: 'space-between',
               backgroundColor:
                 notification.type === 'success' ? 'rgba(61, 122, 95, 0.12)' : '#FEF2F2',
-              color: notification.type === 'success' ? '#3D7A5F' : '#DC2626',
+              color: notification.type === 'success' ? 'var(--color-primary)' : 'var(--color-error)',
               borderBottom: '1px solid var(--color-border, #e5e7eb)',
             }}
           >
@@ -258,7 +258,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
               padding: '10px 20px',
               fontSize: '12px',
               backgroundColor: '#FEF2F2',
-              color: '#DC2626',
+              color: 'var(--color-error)',
               borderBottom: '1px solid var(--color-border, #e5e7eb)',
               display: 'flex',
               alignItems: 'center',
@@ -346,7 +346,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
                 fontSize: '12px',
                 fontWeight: 500,
                 borderRadius: '6px',
-                backgroundColor: 'var(--color-primary, #3D7A5F)',
+                backgroundColor: 'var(--color-primary)',
                 color: '#ffffff',
                 border: 'none',
                 cursor: !customPackageInput.trim() || operatingPackage !== null ? 'not-allowed' : 'pointer',
@@ -383,11 +383,11 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
               fontWeight: 500,
               color:
                 activeTab === 'required'
-                  ? 'var(--color-primary, #3D7A5F)'
+                  ? 'var(--color-primary)'
                   : 'var(--color-text-secondary, #4b5563)',
               borderBottom:
                 activeTab === 'required'
-                  ? '2px solid var(--color-primary, #3D7A5F)'
+                  ? '2px solid var(--color-primary)'
                   : '2px solid transparent',
               background: 'none',
               borderLeft: 'none',
@@ -406,7 +406,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
                 padding: '1px 6px',
                 borderRadius: '9999px',
                 backgroundColor: 'rgba(61, 122, 95, 0.15)',
-                color: '#3D7A5F',
+                color: 'var(--color-primary)',
               }}
             >
               {requiredPackages.length}
@@ -421,11 +421,11 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
               fontWeight: 500,
               color:
                 activeTab === 'optional'
-                  ? 'var(--color-primary, #3D7A5F)'
+                  ? 'var(--color-primary)'
                   : 'var(--color-text-secondary, #4b5563)',
               borderBottom:
                 activeTab === 'optional'
-                  ? '2px solid var(--color-primary, #3D7A5F)'
+                  ? '2px solid var(--color-primary)'
                   : '2px solid transparent',
               background: 'none',
               borderLeft: 'none',
@@ -585,7 +585,7 @@ function PackageRow({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: isInstalled ? '#3D7A5F' : '#DC2626',
+            color: isInstalled ? 'var(--color-primary)' : 'var(--color-error)',
           }}
         >
           {isInstalled ? <LuCheck size={14} /> : <LuX size={14} />}
@@ -604,7 +604,7 @@ function PackageRow({
                   padding: '1px 5px',
                   borderRadius: '4px',
                   backgroundColor: 'rgba(61, 122, 95, 0.1)',
-                  color: '#3D7A5F',
+                  color: 'var(--color-primary)',
                 }}
               >
                 Required
@@ -630,7 +630,7 @@ function PackageRow({
               borderRadius: '6px',
               border: '1px solid #FCA5A5',
               backgroundColor: '#FEF2F2',
-              color: '#DC2626',
+              color: 'var(--color-error)',
               cursor: isOperating ? 'not-allowed' : 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -656,7 +656,7 @@ function PackageRow({
               fontWeight: 500,
               borderRadius: '6px',
               border: 'none',
-              backgroundColor: 'var(--color-primary, #3D7A5F)',
+              backgroundColor: 'var(--color-primary)',
               color: '#ffffff',
               cursor: isOperating ? 'not-allowed' : 'pointer',
               display: 'flex',

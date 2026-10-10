@@ -25,7 +25,7 @@ export function StepMemoryBadge({ memoryUsed, isUserCreated }: StepMemoryBadgePr
 
   return (
     <div
-      className="inline-flex items-center gap-1 rounded-full border border-[var(--color-sage-border,#3D7A5F44)] bg-[var(--color-sage-bg,#3D7A5F11)] px-2 py-0.5 text-[10px] font-medium text-[var(--color-sage,#3D7A5F)] dark:text-emerald-400"
+      className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary dark:text-emerald-400"
       title={`Menggunakan konteks ingatan historis: ${memoryUsed}`}
     >
       <LuBrain className="h-3 w-3" />

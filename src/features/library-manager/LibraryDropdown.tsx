@@ -164,7 +164,7 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
                       style={{
                         fontSize: '12px',
                         fontWeight: 600,
-                        color: '#DC2626',
+                        color: 'var(--color-error)',
                       }}
                     >
                       Missing
@@ -189,7 +189,7 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
                 style={{
                   ...menuItemStyle,
                   cursor: 'pointer',
-                  color: 'var(--color-primary, #3D7A5F)',
+                  color: 'var(--color-primary)',
                   fontWeight: 500,
                 }}
                 onClick={() => {
