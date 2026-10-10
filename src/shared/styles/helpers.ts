@@ -1,6 +1,6 @@
 /**
  * Style Helper Functions
- * Reusable factory functions for common inline styles
+ * @deprecated Legacy inline style factories. Use atomic UI primitives from `src/shared/components/ui` instead.
  */
 
 import type React from 'react'
