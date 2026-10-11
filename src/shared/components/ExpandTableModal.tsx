@@ -186,25 +186,16 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
             )}
             <button
               onClick={onClose}
+              title="Close (Esc)"
+              className="text-text-tertiary hover:text-text-primary hover:bg-surface-raised transition-colors duration-150 cursor-pointer"
               style={{
                 background: 'none',
                 border: 'none',
-                color: 'var(--color-text-tertiary)',
-                cursor: 'pointer',
                 padding: '6px',
                 borderRadius: '6px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                transition: 'all 120ms ease',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.color = 'var(--color-text-primary)'
-                e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.color = 'var(--color-text-tertiary)'
-                e.currentTarget.style.backgroundColor = 'transparent'
               }}
             >
               <LuX size={18} />
@@ -277,16 +268,9 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
               {rows.map((row, idx) => (
                 <tr
                   key={idx}
-                  style={{
-                    backgroundColor: idx % 2 === 0 ? 'transparent' : 'var(--color-surface-subtle)',
-                    transition: 'background-color 100ms ease',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = idx % 2 === 0 ? 'transparent' : 'var(--color-surface-subtle)'
-                  }}
+                  className={`hover:bg-surface-raised transition-colors duration-100 ${
+                    idx % 2 === 0 ? 'bg-transparent' : 'bg-surface-subtle'
+                  }`}
                 >
                   <td
                     style={{

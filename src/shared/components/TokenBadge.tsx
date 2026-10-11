@@ -79,17 +79,7 @@ export const TokenBadge: React.FC<TokenBadgeProps> = ({ usage, onReset }) => {
                     e.stopPropagation()
                     onReset()
                   }}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--color-text-secondary, #6b7280)',
-                    cursor: 'pointer',
-                    fontSize: '11px',
-                    textDecoration: 'underline',
-                    padding: 0,
-                  }}
-                  onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--color-danger, #ef4444)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text-secondary, #6b7280)')}
+                  className="bg-transparent border-none text-text-secondary hover:text-error transition-colors duration-150 cursor-pointer text-[11px] underline p-0"
                   title="Reset usage counter"
                 >
                   Reset

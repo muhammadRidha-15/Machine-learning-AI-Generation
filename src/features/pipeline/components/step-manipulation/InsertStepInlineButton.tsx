@@ -9,46 +9,17 @@ interface InsertStepInlineButtonProps {
 
 export function InsertStepInlineButton({ targetPosition }: InsertStepInlineButtonProps) {
   const [isOpen, setIsOpen] = useState(false)
-  const [isHovered, setIsHovered] = useState(false)
 
   return (
     <>
-      <div
-        style={{
-          position: 'relative',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          height: '24px',
-          margin: '-4px 0',
-          zIndex: 5,
-        }}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
-      >
+      <div className="group relative flex items-center justify-center h-6 -my-1 z-[5]">
         <button
           onClick={() => setIsOpen(true)}
           title={`Sisipkan langkah kustom di posisi ini (posisi #${targetPosition})`}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: isHovered ? '4px 14px' : '2px 8px',
-            borderRadius: '12px',
-            border: isHovered ? '1px solid var(--color-primary)' : '1px dashed var(--color-border)',
-            backgroundColor: isHovered ? 'var(--color-surface)' : 'var(--color-ground)',
-            color: isHovered ? 'var(--color-primary)' : 'var(--color-text-tertiary)',
-            fontSize: '11px',
-            fontWeight: 600,
-            fontFamily: 'inherit',
-            cursor: 'pointer',
-            opacity: isHovered ? 1 : 0.4,
-            transition: 'all 150ms ease-out',
-            boxShadow: isHovered ? '0 2px 8px rgba(0, 0, 0, 0.08)' : 'none',
-          }}
+          className="flex items-center gap-1.5 px-2 py-0.5 group-hover:px-3.5 group-hover:py-1 rounded-xl border border-dashed border-border group-hover:border-solid group-hover:border-primary bg-ground group-hover:bg-surface text-text-tertiary group-hover:text-primary text-[11px] font-semibold cursor-pointer opacity-40 group-hover:opacity-100 transition-all duration-150 ease-out shadow-none group-hover:shadow-[0_2px_8px_rgba(0,0,0,0.08)]"
         >
           <LuPlus size={12} />
-          {isHovered && <span>Sisipkan Langkah di Sini</span>}
+          <span className="hidden group-hover:inline">Sisipkan Langkah di Sini</span>
         </button>
       </div>
 

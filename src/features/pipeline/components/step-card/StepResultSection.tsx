@@ -163,10 +163,10 @@ export function StepResultSection({ result, running, status }: StepResultSection
           <button
             onClick={handleCopyOutput}
             title="Salin output terminal ke clipboard"
+            className="hover:bg-surface transition-colors duration-150 cursor-pointer"
             style={{
               background: 'none',
               border: 'none',
-              cursor: 'pointer',
               color: copied ? 'var(--color-success)' : 'var(--color-text-secondary)',
               display: 'flex',
               alignItems: 'center',
@@ -175,10 +175,7 @@ export function StepResultSection({ result, running, status }: StepResultSection
               fontWeight: 500,
               padding: '2px 6px',
               borderRadius: '4px',
-              transition: 'background-color 150ms ease, color 150ms ease',
             }}
-            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
-            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
           >
             {copied ? <LuCheck size={13} /> : <LuCopy size={13} />}
             <span>{copied ? 'Tersalin!' : 'Salin'}</span>

@@ -123,25 +123,16 @@ export function PipelinePlanPreview({
         </div>
         <button
           onClick={onBuildPlan}
+          className="bg-primary hover:bg-primary-hover text-white transition-colors duration-150 cursor-pointer"
           style={{
             padding: '10px 20px',
             fontSize: '13px',
             fontWeight: 600,
-            color: 'white',
-            backgroundColor: 'var(--color-primary)',
             border: 'none',
             borderRadius: '8px',
-            cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
-            transition: 'background-color 150ms ease-out',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'var(--color-primary-hover)'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'var(--color-primary)'
           }}
         >
           <LuWorkflow size={16} />
@@ -187,23 +178,14 @@ export function PipelinePlanPreview({
         <button
           onClick={onRetry}
           title="Rancang ulang langkah pipeline dengan AI"
+          className="bg-transparent border-none text-text-secondary hover:text-primary transition-colors duration-150 cursor-pointer"
           style={{
             fontSize: '11px',
-            color: 'var(--color-text-secondary)',
-            background: 'none',
-            border: 'none',
-            cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
             gap: '4px',
             padding: '2px 6px',
             borderRadius: '4px',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.color = 'var(--color-primary)'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.color = 'var(--color-text-secondary)'
           }}
         >
           <LuRotateCcw size={12} />

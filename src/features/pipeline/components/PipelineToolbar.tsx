@@ -143,12 +143,12 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
             disabled={isExecuting || displaySteps.length === 0}
             onMouseEnter={() => setActiveTooltip('auto_run')}
             onMouseLeave={() => setActiveTooltip(null)}
+            className="bg-transparent transition-colors duration-150 enabled:hover:bg-surface-raised"
             style={{
               width: '28px',
               height: '28px',
               borderRadius: '6px',
               border: 'none',
-              backgroundColor: 'transparent',
               color: isExecuting
                 ? 'var(--color-text-tertiary)'
                 : 'var(--color-text-secondary)',
@@ -158,14 +158,6 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
               justifyContent: 'center',
               transition: 'all 150ms ease-out',
               opacity: isExecuting || displaySteps.length === 0 ? 0.4 : 1,
-            }}
-            onMouseOver={(e) => {
-              if (!isExecuting && displaySteps.length > 0) {
-                e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--color-text-primary) 12%, transparent)'
-              }
-            }}
-            onMouseOut={(e) => {
-              e.currentTarget.style.backgroundColor = 'transparent'
             }}
           >
             {isAutoRunning ? (
@@ -186,12 +178,12 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
             disabled={isExecuting || displaySteps.length === 0}
             onMouseEnter={() => setActiveTooltip('run')}
             onMouseLeave={() => setActiveTooltip(null)}
+            className="bg-transparent transition-colors duration-150 enabled:hover:bg-surface-raised"
             style={{
               width: '28px',
               height: '28px',
               borderRadius: '6px',
               border: 'none',
-              backgroundColor: 'transparent',
               color: isExecuting
                 ? 'var(--color-text-tertiary)'
                 : 'var(--color-text-secondary)',
@@ -201,14 +193,6 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
               justifyContent: 'center',
               transition: 'all 150ms ease-out',
               opacity: isExecuting || displaySteps.length === 0 ? 0.4 : 1,
-            }}
-            onMouseOver={(e) => {
-              if (!isExecuting && displaySteps.length > 0) {
-                e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--color-text-primary) 12%, transparent)'
-              }
-            }}
-            onMouseOut={(e) => {
-              e.currentTarget.style.backgroundColor = 'transparent'
             }}
           >
             {isRerunningAll ? (
@@ -229,12 +213,12 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
             disabled={!isExecuting}
             onMouseEnter={() => setActiveTooltip('stop')}
             onMouseLeave={() => setActiveTooltip(null)}
+            className="bg-transparent transition-colors duration-150 enabled:hover:bg-error-bg"
             style={{
               width: '28px',
               height: '28px',
               borderRadius: '6px',
               border: 'none',
-              backgroundColor: 'transparent',
               color: isExecuting
                 ? '#ef4444'
                 : 'var(--color-text-tertiary)',
@@ -244,14 +228,6 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
               justifyContent: 'center',
               transition: 'all 150ms ease-out',
               opacity: !isExecuting ? 0.35 : 1,
-            }}
-            onMouseOver={(e) => {
-              if (isExecuting) {
-                e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.12)'
-              }
-            }}
-            onMouseOut={(e) => {
-              e.currentTarget.style.backgroundColor = 'transparent'
             }}
           >
             <FaStop size={13} />
@@ -268,12 +244,12 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
             disabled={displaySteps.length === 0}
             onMouseEnter={() => setActiveTooltip('edit')}
             onMouseLeave={() => setActiveTooltip(null)}
+            className="bg-transparent transition-colors duration-150 enabled:hover:bg-surface-raised"
             style={{
               width: '28px',
               height: '28px',
               borderRadius: '6px',
               border: 'none',
-              backgroundColor: 'transparent',
               color: 'var(--color-text-secondary)',
               cursor: displaySteps.length === 0 ? 'not-allowed' : 'pointer',
               display: 'flex',
@@ -281,14 +257,6 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
               justifyContent: 'center',
               transition: 'all 150ms ease-out',
               opacity: displaySteps.length === 0 ? 0.4 : 1,
-            }}
-            onMouseOver={(e) => {
-              if (displaySteps.length > 0) {
-                e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--color-text-primary) 12%, transparent)'
-              }
-            }}
-            onMouseOut={(e) => {
-              e.currentTarget.style.backgroundColor = 'transparent'
             }}
           >
             <LuPencil size={15} />
@@ -305,12 +273,12 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
             disabled={!hasCode}
             onMouseEnter={() => setActiveTooltip('download')}
             onMouseLeave={() => setActiveTooltip(null)}
+            className="bg-transparent transition-colors duration-150 enabled:hover:bg-surface-raised"
             style={{
               width: '28px',
               height: '28px',
               borderRadius: '6px',
               border: 'none',
-              backgroundColor: 'transparent',
               color: 'var(--color-text-secondary)',
               cursor: !hasCode ? 'not-allowed' : 'pointer',
               display: 'flex',
@@ -318,14 +286,6 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
               justifyContent: 'center',
               transition: 'all 150ms ease-out',
               opacity: !hasCode ? 0.4 : 1,
-            }}
-            onMouseOver={(e) => {
-              if (hasCode) {
-                e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--color-text-primary) 12%, transparent)'
-              }
-            }}
-            onMouseOut={(e) => {
-              e.currentTarget.style.backgroundColor = 'transparent'
             }}
           >
             <LuDownload size={15} />

@@ -145,22 +145,18 @@ export function StepScriptSection({
               <button
                 onClick={onStartSingleEdit}
                 title="Edit script untuk step ini"
+                className="bg-transparent hover:bg-surface transition-colors duration-150 cursor-pointer"
                 style={{
                   fontSize: '12px',
                   padding: '4px 10px',
                   borderRadius: '6px',
                   border: '1px solid var(--color-border)',
-                  backgroundColor: 'transparent',
                   color: 'var(--color-warning)',
-                  cursor: 'pointer',
                   fontFamily: 'inherit',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '4px',
-                  transition: 'all 150ms ease-out',
                 }}
-                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
-                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
                 <LuPencil size={14} />
                 Edit
@@ -169,6 +165,7 @@ export function StepScriptSection({
               {!running && (
                 <button
                   onClick={onRerun}
+                  className="hover:opacity-90 transition-opacity duration-150 cursor-pointer"
                   style={{
                     fontSize: '12px',
                     padding: '4px 10px',
@@ -176,15 +173,11 @@ export function StepScriptSection({
                     border: 'none',
                     backgroundColor: 'var(--color-primary)',
                     color: 'white',
-                    cursor: 'pointer',
                     fontFamily: 'inherit',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '4px',
-                    transition: 'all 150ms ease-out',
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.9')}
-                  onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
                 >
                   <LuPlay size={14} />
                   Run

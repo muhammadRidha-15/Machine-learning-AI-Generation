@@ -9,31 +9,21 @@ export function AddCustomStepButton() {
     <>
       <button
         onClick={() => setIsOpen(true)}
+        className="border-border text-text-secondary hover:border-primary hover:text-primary transition-colors duration-150 cursor-pointer"
         style={{
           width: '100%',
           marginTop: '12px',
           padding: '12px 16px',
           borderRadius: '10px',
-          border: '1px dashed var(--color-border)',
+          border: '1px dashed',
           backgroundColor: 'var(--color-surface)',
-          color: 'var(--color-text-secondary)',
           fontSize: '13px',
           fontWeight: 500,
           fontFamily: 'inherit',
-          cursor: 'pointer',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           gap: '8px',
-          transition: 'all 150ms ease-out',
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.borderColor = 'var(--color-primary)'
-          e.currentTarget.style.color = 'var(--color-primary)'
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.borderColor = 'var(--color-border)'
-          e.currentTarget.style.color = 'var(--color-text-secondary)'
         }}
       >
         <LuPlus size={16} />

@@ -107,27 +107,17 @@ export function PipelineOutline() {
             <div
               key={step.id}
               onClick={() => handleStepClick(step.id)}
+              className={`transition-colors duration-150 cursor-pointer ${
+                isRunning ? 'bg-primary-subtle' : 'bg-surface hover:bg-surface-raised'
+              }`}
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '8px 10px',
                 borderRadius: '6px',
-                backgroundColor: isRunning ? 'var(--color-primary-subtle)' : 'var(--color-surface)',
                 border: '1px solid',
                 borderColor: isRunning ? 'var(--color-primary)' : 'var(--color-border)',
-                cursor: 'pointer',
-                transition: 'all 120ms ease',
-              }}
-              onMouseEnter={(e) => {
-                if (!isRunning) {
-                  e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (!isRunning) {
-                  e.currentTarget.style.backgroundColor = 'var(--color-surface)'
-                }
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>

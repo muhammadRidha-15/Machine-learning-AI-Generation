@@ -119,24 +119,16 @@ export function DeleteStepButton({ stepId, status }: DeleteStepButtonProps) {
           setShowConfirm(true)
         }}
         title="Hapus Step"
+        className="opacity-70 hover:opacity-100 transition-opacity duration-150 cursor-pointer"
         style={{
           background: 'none',
           border: 'none',
-          cursor: 'pointer',
           color: 'var(--color-error)',
           padding: '4px',
           borderRadius: '6px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          opacity: 0.7,
-          transition: 'opacity 150ms ease-out',
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.opacity = '1'
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.opacity = '0.7'
         }}
       >
         <LuTrash2 size={16} />

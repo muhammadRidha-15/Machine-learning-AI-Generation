@@ -129,25 +129,15 @@ export function DatasetProfile({ profile: customProfile, varName, filePath }: Da
           <button
             onClick={() => setIsExpandOpen(true)}
             title="Expand Data Table"
+            className="text-text-tertiary hover:text-text-primary hover:bg-surface-raised transition-colors duration-150 cursor-pointer"
             style={{
               background: 'none',
               border: 'none',
-              color: 'var(--color-text-tertiary)',
-              cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               padding: '4px',
               borderRadius: '4px',
-              transition: 'all 120ms ease',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.color = 'var(--color-text-primary)'
-              e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.color = 'var(--color-text-tertiary)'
-              e.currentTarget.style.backgroundColor = 'transparent'
             }}
           >
             <RiExpandDiagonalLine size={16} />

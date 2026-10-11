@@ -245,14 +245,9 @@ export default function App() {
 
             {/* ── DIVIDER LEFT ── */}
             <div
+              className="bg-transparent hover:bg-primary/40 transition-colors duration-150"
               style={{ ...appStyles.divider.base, ...appStyles.divider.left }}
               onMouseDown={onDividerMouseDown('left')}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--color-primary) 40%, transparent)'
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = 'transparent'
-              }}
             />
           </>
         )}
@@ -347,10 +342,9 @@ export default function App() {
           <>
             {/* ── DIVIDER RIGHT ── */}
             <div
+              className="bg-transparent hover:bg-primary/40 transition-colors duration-150"
               style={{ ...appStyles.divider.base, ...appStyles.divider.right }}
               onMouseDown={onDividerMouseDown('right')}
-              onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--color-primary) 40%, transparent)' }}
-              onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent' }}
             />
 
             <div style={{ width: `${rightW}px`, flexShrink: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>

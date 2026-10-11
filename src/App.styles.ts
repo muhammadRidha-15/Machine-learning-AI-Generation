@@ -174,9 +174,7 @@ export const appStyles = {
     base: {
       width: '4px',
       flexShrink: 0,
-      backgroundColor: 'transparent',
       cursor: 'col-resize',
-      transition: 'background-color 150ms ease',
       zIndex: 10,
     } as React.CSSProperties,
     

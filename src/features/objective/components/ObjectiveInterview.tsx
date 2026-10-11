@@ -307,25 +307,14 @@ export function ObjectiveInterview() {
                   <button
                     key={idx}
                     onClick={() => handleSendMessage(item.prompt)}
+                    className="bg-ground border border-border hover:bg-primary-subtle hover:border-primary transition-colors duration-150 cursor-pointer"
                     style={{
                       display: 'flex',
                       alignItems: 'flex-start',
                       gap: '10px',
                       padding: '12px 14px',
-                      backgroundColor: 'var(--color-ground)',
-                      border: '1px solid var(--color-border)',
                       borderRadius: '10px',
-                      cursor: 'pointer',
                       textAlign: 'left',
-                      transition: 'all 150ms ease-out',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.backgroundColor = 'var(--color-primary-subtle)'
-                      e.currentTarget.style.borderColor = 'var(--color-primary)'
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.backgroundColor = 'var(--color-ground)'
-                      e.currentTarget.style.borderColor = 'var(--color-border)'
                     }}
                   >
                     <IconComponent style={{

@@ -10,6 +10,7 @@ export function AiMemoryDropdown() {
     <>
       <button
         onClick={() => setIsModalOpen(true)}
+        className="bg-transparent border-none text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors duration-150 cursor-pointer"
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -18,20 +19,7 @@ export function AiMemoryDropdown() {
           borderRadius: '4px',
           fontSize: '13px',
           fontWeight: 500,
-          color: 'var(--color-text-secondary)',
-          backgroundColor: 'transparent',
-          border: 'none',
-          cursor: 'pointer',
-          transition: 'background-color 120ms ease, color 120ms ease',
           position: 'relative',
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
-          e.currentTarget.style.color = 'var(--color-text-primary)'
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.backgroundColor = 'transparent'
-          e.currentTarget.style.color = 'var(--color-text-secondary)'
         }}
       >
         <span>Memory</span>
