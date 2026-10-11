@@ -127,6 +127,11 @@ export function ActivityBar({
               key={tab.id}
               onClick={() => onSelectTab(tab.id)}
               title={tab.title}
+              className={`transition-colors duration-150 cursor-pointer ${
+                isActive
+                  ? 'text-primary'
+                  : 'text-text-secondary hover:bg-surface-raised hover:text-text-primary'
+              }`}
               style={{
                 position: 'relative',
                 width: '38px',
@@ -137,21 +142,6 @@ export function ActivityBar({
                 justifyContent: 'center',
                 border: 'none',
                 backgroundColor: isActive ? 'var(--color-primary-subtle)' : 'transparent',
-                color: isActive ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-                cursor: 'pointer',
-                transition: 'all 150ms ease',
-              }}
-              onMouseEnter={(e) => {
-                if (!isActive) {
-                  e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
-                  e.currentTarget.style.color = 'var(--color-text-primary)'
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (!isActive) {
-                  e.currentTarget.style.backgroundColor = 'transparent'
-                  e.currentTarget.style.color = 'var(--color-text-secondary)'
-                }
               }}
             >
               {isActive && (
@@ -177,6 +167,11 @@ export function ActivityBar({
         <button
           onClick={onToggleRight}
           title={isRightOpen ? 'Sembunyikan AI Chat' : 'Tampilkan AI Chat'}
+          className={`transition-colors duration-150 cursor-pointer ${
+            isRightOpen
+              ? 'text-primary'
+              : 'text-text-secondary hover:bg-surface-raised hover:text-text-primary'
+          }`}
           style={{
             position: 'relative',
             width: '38px',
@@ -187,21 +182,6 @@ export function ActivityBar({
             justifyContent: 'center',
             border: 'none',
             backgroundColor: isRightOpen ? 'var(--color-primary-subtle)' : 'transparent',
-            color: isRightOpen ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-            cursor: 'pointer',
-            transition: 'all 150ms ease',
-          }}
-          onMouseEnter={(e) => {
-            if (!isRightOpen) {
-              e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
-              e.currentTarget.style.color = 'var(--color-text-primary)'
-            }
-          }}
-          onMouseLeave={(e) => {
-            if (!isRightOpen) {
-              e.currentTarget.style.backgroundColor = 'transparent'
-              e.currentTarget.style.color = 'var(--color-text-secondary)'
-            }
           }}
         >
           <LuSparkles style={{ fontSize: '18px' }} />
@@ -214,6 +194,7 @@ export function ActivityBar({
         <button
           onClick={onOpenLibraryManager}
           title="Library Manager (ML Packages)"
+          className="text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors duration-150 cursor-pointer"
           style={{
             width: '38px',
             height: '38px',
@@ -223,17 +204,6 @@ export function ActivityBar({
             justifyContent: 'center',
             border: 'none',
             backgroundColor: 'transparent',
-            color: 'var(--color-text-secondary)',
-            cursor: 'pointer',
-            transition: 'all 150ms ease',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
-            e.currentTarget.style.color = 'var(--color-text-primary)'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent'
-            e.currentTarget.style.color = 'var(--color-text-secondary)'
           }}
         >
           <LuPackage style={{ fontSize: '18px' }} />
@@ -243,6 +213,7 @@ export function ActivityBar({
         <button
           onClick={onOpenSettings}
           title="Pengaturan Studio"
+          className="text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors duration-150 cursor-pointer"
           style={{
             width: '38px',
             height: '38px',
@@ -252,17 +223,6 @@ export function ActivityBar({
             justifyContent: 'center',
             border: 'none',
             backgroundColor: 'transparent',
-            color: 'var(--color-text-secondary)',
-            cursor: 'pointer',
-            transition: 'all 150ms ease',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
-            e.currentTarget.style.color = 'var(--color-text-primary)'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent'
-            e.currentTarget.style.color = 'var(--color-text-secondary)'
           }}
         >
           <LuSettings style={{ fontSize: '18px' }} />

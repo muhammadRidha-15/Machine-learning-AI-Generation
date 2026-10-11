@@ -46,8 +46,7 @@ export function StepActionBar({
           <button
             onClick={onDownloadDataset}
             title="Download file model terlatih (.joblib)"
-            onMouseEnter={(e) => e.currentTarget.style.opacity = '0.9'}
-            onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
+            className="hover:opacity-90 transition-opacity duration-150"
             style={{
               fontSize: '13px',
               padding: '8px 16px',
@@ -62,7 +61,6 @@ export function StepActionBar({
               gap: '8px',
               fontWeight: 500,
               whiteSpace: 'nowrap',
-              transition: 'all 150ms ease-out',
             }}
           >
             <LuDownload size={15} />
@@ -77,8 +75,7 @@ export function StepActionBar({
           <button
             onClick={onDownloadDataset}
             title="Download dataset hasil step ini (.csv)"
-            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--color-surface)'}
-            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'var(--color-ground)'}
+            className="hover:bg-surface transition-colors duration-150"
             style={{
               fontSize: '12px',
               padding: '6px 12px',
@@ -93,7 +90,6 @@ export function StepActionBar({
               gap: '6px',
               whiteSpace: 'nowrap',
               flexShrink: 0,
-              transition: 'all 150ms ease-out',
             }}
           >
             <LuDownload size={14} />
@@ -106,8 +102,7 @@ export function StepActionBar({
           <button
             onClick={onRequestCascade}
             title="Re-run step ini dan semua step berikutnya yang pernah dijalankan"
-            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--color-surface)'}
-            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'var(--color-ground)'}
+            className="hover:bg-surface transition-colors duration-150"
             style={{
               fontSize: '12px',
               padding: '6px 12px',
@@ -122,7 +117,6 @@ export function StepActionBar({
               gap: '6px',
               whiteSpace: 'nowrap',
               flexShrink: 0,
-              transition: 'all 150ms ease-out',
             }}
           >
             <LuPlay size={14} />
@@ -144,12 +138,9 @@ export function StepActionBar({
                 ? 'Jalankan step sebelumnya terlebih dahulu'
                 : 'Jalankan kode Python di kernel'
             }
-            onMouseEnter={(e) => {
-              if (canRunStep && !running && !isLoading) {
-                e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
-              }
-            }}
-            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+            className={`transition-colors duration-150 ${
+              canRunStep && !running && !isLoading ? 'hover:bg-surface-raised cursor-pointer' : 'cursor-not-allowed'
+            }`}
             style={{
               padding: '7px 14px',
               borderRadius: '8px',
@@ -158,10 +149,8 @@ export function StepActionBar({
               color: 'var(--color-primary)',
               fontSize: '13px',
               fontWeight: 500,
-              cursor: (!canRunStep || running || isLoading) ? 'not-allowed' : 'pointer',
               fontFamily: 'inherit',
               opacity: (!canRunStep || running || isLoading) ? 0.45 : 1,
-              transition: 'all 150ms ease-out',
               display: 'flex',
               alignItems: 'center',
               gap: '6px',

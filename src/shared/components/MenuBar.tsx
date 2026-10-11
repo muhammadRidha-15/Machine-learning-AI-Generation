@@ -75,21 +75,7 @@ export function MenuBar({
     flexDirection: 'column',
   }
 
-  const menuItemStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: '12px',
-    padding: '6px 12px',
-    fontSize: '13px',
-    color: 'var(--color-text-primary)',
-    backgroundColor: 'transparent',
-    border: 'none',
-    width: '100%',
-    textAlign: 'left',
-    cursor: 'pointer',
-    whiteSpace: 'nowrap',
-  }
+  const menuItemBase = 'flex items-center justify-between gap-3 px-3 py-1.5 text-[13px] text-text-primary bg-transparent border-none w-full text-left whitespace-nowrap hover:bg-surface transition-colors duration-150 cursor-pointer'
 
   return (
     <div ref={menuRef} style={{ display: 'flex', alignItems: 'center', gap: '2px', position: 'relative' }}>
@@ -107,13 +93,11 @@ export function MenuBar({
           <div style={dropdownStyle}>
             {onNewFile && (
               <button
-                style={menuItemStyle}
+                className={menuItemBase}
                 onClick={() => {
                   onNewFile()
                   setActiveMenu(null)
                 }}
-                onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
-                onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <LuFilePlus size={15} style={{ color: 'var(--color-text-secondary)' }} />
@@ -124,13 +108,11 @@ export function MenuBar({
 
             {onResetWorkspace && (
               <button
-                style={menuItemStyle}
+                className={menuItemBase}
                 onClick={() => {
                   onResetWorkspace()
                   setActiveMenu(null)
                 }}
-                onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
-                onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <LuRotateCcw size={14} style={{ color: 'var(--color-text-secondary)' }} />
@@ -140,13 +122,11 @@ export function MenuBar({
             )}
 
             <button
-              style={menuItemStyle}
+              className={menuItemBase}
               onClick={() => {
                 onOpenSettings()
                 setActiveMenu(null)
               }}
-              onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
-              onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <IoMdSettings size={15} style={{ color: '#6b7280' }} />
@@ -171,13 +151,11 @@ export function MenuBar({
           <div style={dropdownStyle}>
             {onToggleLeftPanel && (
               <button
-                style={menuItemStyle}
+                className={menuItemBase}
                 onClick={() => {
                   onToggleLeftPanel()
                   setActiveMenu(null)
                 }}
-                onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
-                onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <LuPanelLeft size={14} style={{ color: 'var(--color-text-secondary)' }} />
@@ -193,13 +171,11 @@ export function MenuBar({
 
             {onToggleRightPanel && (
               <button
-                style={menuItemStyle}
+                className={menuItemBase}
                 onClick={() => {
                   onToggleRightPanel()
                   setActiveMenu(null)
                 }}
-                onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
-                onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <LuPanelRight size={14} style={{ color: 'var(--color-text-secondary)' }} />
@@ -215,13 +191,11 @@ export function MenuBar({
 
             {onToggleTokenBadge && (
               <button
-                style={menuItemStyle}
+                className={menuItemBase}
                 onClick={() => {
                   onToggleTokenBadge()
                   setActiveMenu(null)
                 }}
-                onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
-                onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <BiSolidZap size={14} style={{ color: '#eab308' }} />
@@ -237,13 +211,11 @@ export function MenuBar({
 
             {onResetPanels && (
               <button
-                style={menuItemStyle}
+                className={menuItemBase}
                 onClick={() => {
                   onResetPanels()
                   setActiveMenu(null)
                 }}
-                onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
-                onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <LuMaximize2 size={14} style={{ color: 'var(--color-text-secondary)' }} />
