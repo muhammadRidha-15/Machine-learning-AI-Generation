@@ -47,38 +47,32 @@ export function StepCascadeDialog({
         <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
           <button
             onClick={onClose}
+            className="hover:bg-surface-raised transition-colors duration-150 cursor-pointer"
             style={{
               padding: '8px 16px',
               borderRadius: '6px',
               border: '1px solid var(--color-border)',
               backgroundColor: 'transparent',
               color: 'var(--color-text-secondary)',
-              cursor: 'pointer',
               fontSize: '13px',
               fontFamily: 'inherit',
-              transition: 'all 150ms ease-out',
             }}
-            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'}
-            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
           >
             Cancel
           </button>
           <button
             onClick={onConfirm}
+            className="hover:opacity-90 transition-opacity duration-150 cursor-pointer"
             style={{
               padding: '8px 16px',
               borderRadius: '6px',
               border: 'none',
               backgroundColor: 'var(--color-primary)',
               color: 'white',
-              cursor: 'pointer',
               fontSize: '13px',
               fontWeight: 500,
               fontFamily: 'inherit',
-              transition: 'all 150ms ease-out',
             }}
-            onMouseEnter={(e) => e.currentTarget.style.opacity = '0.9'}
-            onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
           >
             Confirm & Re-run
           </button>
