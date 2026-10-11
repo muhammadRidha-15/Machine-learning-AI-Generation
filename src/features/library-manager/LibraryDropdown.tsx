@@ -31,18 +31,6 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
     }
   }
 
-  const menuButtonStyle: React.CSSProperties = {
-    padding: '4px 10px',
-    borderRadius: '4px',
-    fontSize: '13px',
-    fontWeight: 500,
-    color: isOpen ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
-    backgroundColor: isOpen ? 'var(--color-surface-raised)' : 'transparent',
-    border: 'none',
-    cursor: 'pointer',
-    transition: 'background-color 120ms ease, color 120ms ease',
-  }
-
   const dropdownStyle: React.CSSProperties = {
     position: 'absolute',
     top: '100%',
@@ -78,12 +66,17 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
   return (
     <div ref={dropdownRef} style={{ position: 'relative', display: 'inline-block' }}>
       <button
-        style={menuButtonStyle}
         onClick={handleToggle}
-        onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)')}
-        onMouseLeave={(e) =>
-          (e.currentTarget.style.backgroundColor = isOpen ? 'var(--color-surface-raised)' : 'transparent')
-        }
+        className={`transition-colors duration-[120ms] cursor-pointer hover:bg-surface-raised ${
+          isOpen ? 'text-text-primary bg-surface-raised' : 'text-text-secondary'
+        }`}
+        style={{
+          padding: '4px 10px',
+          borderRadius: '4px',
+          fontSize: '13px',
+          fontWeight: 500,
+          border: 'none',
+        }}
       >
         Library
       </button>
@@ -144,9 +137,8 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
               return (
                 <div
                   key={pkg.name}
+                  className="hover:bg-surface transition-colors duration-150"
                   style={menuItemStyle}
-                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                 >
                   <span style={{ fontWeight: 500 }}>{pkg.name}</span>
                   {isInstalled ? (
@@ -186,9 +178,9 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
                 }}
               />
               <button
+                className="hover:bg-surface transition-colors duration-150 cursor-pointer"
                 style={{
                   ...menuItemStyle,
-                  cursor: 'pointer',
                   color: 'var(--color-primary, #3D7A5F)',
                   fontWeight: 500,
                 }}
@@ -196,8 +188,6 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
                   setIsOpen(false)
                   onOpenManagerModal()
                 }}
-                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-surface)')}
-                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <LuSettings2 size={14} />

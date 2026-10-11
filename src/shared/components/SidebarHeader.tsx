@@ -75,23 +75,14 @@ export function SidebarHeader({
           <button
             onClick={onNewFile}
             title="Upload File CSV"
+            className="text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors duration-150 cursor-pointer"
             style={{
               padding: '4px',
               borderRadius: '4px',
               border: 'none',
               backgroundColor: 'transparent',
-              color: 'var(--color-text-secondary)',
-              cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
-              e.currentTarget.style.color = 'var(--color-text-primary)'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = 'transparent'
-              e.currentTarget.style.color = 'var(--color-text-secondary)'
             }}
           >
             <LuFilePlus style={{ fontSize: '14px' }} />
@@ -100,23 +91,14 @@ export function SidebarHeader({
         <button
           onClick={onToggleLeftPanel}
           title="Tutup Panel Kiri"
+          className="text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors duration-150 cursor-pointer"
           style={{
             padding: '4px',
             borderRadius: '4px',
             border: 'none',
             backgroundColor: 'transparent',
-            color: 'var(--color-text-secondary)',
-            cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'var(--color-surface-raised)'
-            e.currentTarget.style.color = 'var(--color-text-primary)'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent'
-            e.currentTarget.style.color = 'var(--color-text-secondary)'
           }}
         >
           <LuPanelLeftClose style={{ fontSize: '14px' }} />
