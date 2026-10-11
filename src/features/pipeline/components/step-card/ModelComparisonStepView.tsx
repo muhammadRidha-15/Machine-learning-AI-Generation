@@ -31,7 +31,7 @@ export function ModelComparisonStepView({ comparisons, bestAlgorithm }: ModelCom
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <LuActivity size={16} color="var(--color-primary, #3D7A5F)" />
+          <LuActivity size={16} color="var(--color-primary)" />
           <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
             Hasil Perbandingan 5-Fold Cross-Validation
           </span>
@@ -92,7 +92,7 @@ export function ModelComparisonStepView({ comparisons, bestAlgorithm }: ModelCom
                   <td style={{ padding: '10px', color: 'var(--color-text-secondary)', fontFamily: 'monospace' }}>
                     {item.cv_metric}
                   </td>
-                  <td style={{ padding: '10px', fontWeight: 600, color: isWinner ? 'var(--color-primary, #3D7A5F)' : 'var(--color-text-primary)' }}>
+                  <td style={{ padding: '10px', fontWeight: 600, color: isWinner ? 'var(--color-primary)' : 'var(--color-text-primary)' }}>
                     {isSuccess ? (
                       <span>
                         {(item.cv_mean * 100).toFixed(2)}%{' '}
@@ -117,7 +117,7 @@ export function ModelComparisonStepView({ comparisons, bestAlgorithm }: ModelCom
                           fontSize: '11px',
                           fontWeight: 600,
                           color: '#ffffff',
-                          backgroundColor: 'var(--color-primary, #3D7A5F)',
+                          backgroundColor: 'var(--color-primary)',
                           padding: '2px 8px',
                           borderRadius: '10px',
                           display: 'inline-flex',

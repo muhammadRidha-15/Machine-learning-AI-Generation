@@ -152,15 +152,15 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
                       {pkg.version ? `v${pkg.version}` : 'installed'}
                     </span>
                   ) : (
-                    <span
-                      style={{
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        color: '#DC2626',
-                      }}
-                    >
-                      Missing
-                    </span>
+                      <span
+                        style={{
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          color: 'var(--color-error)',
+                        }}
+                      >
+                        Missing
+                      </span>
                   )}
                 </div>
               )
@@ -181,7 +181,7 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
                 className="hover:bg-surface transition-colors duration-150 cursor-pointer"
                 style={{
                   ...menuItemStyle,
-                  color: 'var(--color-primary, #3D7A5F)',
+                  color: 'var(--color-primary)',
                   fontWeight: 500,
                 }}
                 onClick={() => {

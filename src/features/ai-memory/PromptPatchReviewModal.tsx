@@ -73,7 +73,7 @@ export function PromptPatchReviewModal() {
           {/* Metadata Bar */}
           <div className="flex items-center justify-between text-xs rounded-lg bg-gray-50 dark:bg-gray-800/50 p-3 border border-gray-200 dark:border-gray-700/50">
             <div className="flex items-center gap-2 text-gray-600 dark:text-gray-300">
-              <IoDocumentTextOutline className="h-4 w-4 text-[#3D7A5F]" />
+              <IoDocumentTextOutline className="h-4 w-4 text-primary" />
               <span>Target File:</span>
               <code className="font-mono bg-gray-200 dark:bg-gray-700 px-1.5 py-0.5 rounded text-gray-800 dark:text-gray-200">
                 {patch.target_file}

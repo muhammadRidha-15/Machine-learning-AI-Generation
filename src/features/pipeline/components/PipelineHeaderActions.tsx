@@ -262,9 +262,9 @@ export function PipelineHeaderActions() {
           style={{
             padding: '12px 24px',
             borderRadius: '10px',
-            border: '1px solid var(--color-primary,#3D7A5F)',
-            backgroundColor: canStart ? 'var(--color-primary-subtle,#3D7A5F1A)' : 'var(--color-surface)',
-            color: canStart ? 'var(--color-primary,#3D7A5F)' : 'var(--color-text-tertiary)',
+            border: '1px solid var(--color-primary)',
+            backgroundColor: canStart ? 'var(--color-primary-subtle)' : 'var(--color-surface)',
+            color: canStart ? 'var(--color-primary)' : 'var(--color-text-tertiary)',
             fontSize: '14px',
             fontWeight: 600,
             cursor: canStart && !isLoading && !isValidatingAlgorithm && !isPendingRecommendation ? 'pointer' : 'not-allowed',

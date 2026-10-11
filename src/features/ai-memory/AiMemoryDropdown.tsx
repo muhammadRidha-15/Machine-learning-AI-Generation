@@ -47,7 +47,7 @@ export function AiMemoryDropdown() {
               borderRadius: '8px',
               fontSize: '10px',
               fontWeight: 700,
-              backgroundColor: '#3D7A5F',
+              backgroundColor: 'var(--color-primary)',
               color: '#ffffff',
               lineHeight: 1,
             }}
