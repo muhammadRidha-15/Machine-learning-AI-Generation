@@ -111,7 +111,7 @@ export function ConfusionMatrixHeatmap({
                       </span>
 
                       {/* Tooltip on hover */}
-                      <div className="absolute bottom-full mb-1 hidden group-hover:flex flex-col z-20 px-2 py-1 bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900 text-[10px] rounded shadow-md whitespace-nowrap pointer-events-none">
+                      <div className="absolute bottom-full mb-1 hidden group-hover:flex flex-col z-20 px-2 py-1 bg-[var(--color-surface-raised)] text-[var(--color-text-primary)] border border-[var(--color-border)] text-[10px] rounded shadow-md whitespace-nowrap pointer-events-none">
                         <span>Actual: {defaultLabels[rIdx]}</span>
                         <span>Predicted: {defaultLabels[cIdx]}</span>
                         <span className="font-semibold">{val} samples ({percentage}%)</span>

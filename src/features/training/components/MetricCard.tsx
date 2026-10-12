@@ -69,7 +69,7 @@ export function MetricCard({
       case 'rmse':
         return <LuScale className="w-4 h-4 text-rose-600 dark:text-rose-400" />
       default:
-        return <LuActivity className="w-4 h-4 text-stone-500" />
+        return <LuActivity className="w-4 h-4 text-[var(--color-text-tertiary)]" />
     }
   }
 
@@ -88,7 +88,7 @@ export function MetricCard({
   const tooltipText = description || defaultDescriptions[keyName.toLowerCase()] || `${name} score`
 
   return (
-    <div className="flex flex-col justify-between p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] hover:border-stone-300 dark:hover:border-stone-700 transition-all shadow-xs">
+    <div className="flex flex-col justify-between p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[var(--color-primary)] transition-all shadow-xs">
       <div className="flex items-center justify-between gap-2 mb-2">
         <div className="flex items-center gap-2">
           <div className="p-1.5 rounded-lg bg-[var(--color-surface-raised)] border border-[var(--color-border-subtle)]">

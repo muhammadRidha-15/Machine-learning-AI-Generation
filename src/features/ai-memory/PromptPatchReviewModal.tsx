@@ -43,18 +43,18 @@ export function PromptPatchReviewModal() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="flex w-full max-w-3xl flex-col rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl overflow-hidden">
+      <div className="flex w-full max-w-3xl flex-col rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 px-6 py-4 bg-[var(--color-sage-bg)]">
+        <div className="flex items-center justify-between border-b border-[var(--color-border)] px-6 py-4 bg-[var(--color-sage-bg)]">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400">
               <IoSparklesSharp className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+              <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
                 Review Optimasi System Prompt (Human-in-the-Loop)
               </h3>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
+              <p className="text-xs text-[var(--color-text-secondary)]">
                 AI mengusulkan perbaikan aturan prompt berdasarkan riwayat eror eksekusi.
               </p>
             </div>
@@ -62,7 +62,7 @@ export function PromptPatchReviewModal() {
 
           <button
             onClick={() => setPatchModalOpen(false)}
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
+            className="rounded-lg p-1.5 text-[var(--color-text-tertiary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] transition-colors"
           >
             <IoCloseSharp className="h-5 w-5" />
           </button>
@@ -71,17 +71,17 @@ export function PromptPatchReviewModal() {
         {/* Content Body */}
         <div className="flex-1 space-y-4 p-6 overflow-y-auto max-h-[75vh]">
           {/* Metadata Bar */}
-          <div className="flex items-center justify-between text-xs rounded-lg bg-gray-50 dark:bg-gray-800/50 p-3 border border-gray-200 dark:border-gray-700/50">
-            <div className="flex items-center gap-2 text-gray-600 dark:text-gray-300">
+          <div className="flex items-center justify-between text-xs rounded-lg bg-[var(--color-surface-subtle)] p-3 border border-[var(--color-border)]">
+            <div className="flex items-center gap-2 text-[var(--color-text-secondary)]">
               <IoDocumentTextOutline className="h-4 w-4 text-primary" />
               <span>Target File:</span>
-              <code className="font-mono bg-gray-200 dark:bg-gray-700 px-1.5 py-0.5 rounded text-gray-800 dark:text-gray-200">
+              <code className="font-mono bg-[var(--color-surface-raised)] px-1.5 py-0.5 rounded text-[var(--color-text-primary)]">
                 {patch.target_file}
               </code>
             </div>
-            <div className="flex items-center gap-2 text-gray-500">
+            <div className="flex items-center gap-2 text-[var(--color-text-secondary)]">
               <span>Tipe:</span>
-              <span className="capitalize font-medium text-gray-700 dark:text-gray-300">
+              <span className="capitalize font-medium text-[var(--color-text-primary)]">
                 {patch.patch_type.replace('_', ' ')}
               </span>
             </div>
@@ -120,15 +120,15 @@ export function PromptPatchReviewModal() {
         </div>
 
         {/* Footer Controls */}
-        <div className="flex items-center justify-between border-t border-gray-100 dark:border-gray-800 px-6 py-4 bg-gray-50 dark:bg-gray-900">
+        <div className="flex items-center justify-between border-t border-[var(--color-border)] px-6 py-4 bg-[var(--color-surface-subtle)]">
           {/* Pagination Index */}
-          <div className="flex items-center gap-2 text-xs text-gray-500">
+          <div className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)]">
             {pendingPatches.length > 1 && (
               <>
                 <button
                   disabled={currentIndex === 0}
                   onClick={() => setCurrentIndex((prev) => prev - 1)}
-                  className="p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-30"
+                  className="p-1 rounded hover:bg-[var(--color-surface-hover)] disabled:opacity-30 transition-colors"
                 >
                   <IoChevronBackSharp className="h-4 w-4" />
                 </button>
@@ -138,7 +138,7 @@ export function PromptPatchReviewModal() {
                 <button
                   disabled={currentIndex === pendingPatches.length - 1}
                   onClick={() => setCurrentIndex((prev) => prev + 1)}
-                  className="p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-30"
+                  className="p-1 rounded hover:bg-[var(--color-surface-hover)] disabled:opacity-30 transition-colors"
                 >
                   <IoChevronForwardSharp className="h-4 w-4" />
                 </button>
@@ -151,9 +151,9 @@ export function PromptPatchReviewModal() {
             <button
               disabled={isSubmitting}
               onClick={() => handleDecision(false)}
-              className="flex items-center gap-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-4 py-2 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+              className="flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-xs font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] transition-colors"
             >
-              <IoCloseSharp className="h-4 w-4 text-gray-500" />
+              <IoCloseSharp className="h-4 w-4 text-[var(--color-text-secondary)]" />
               Tolak Usulan
             </button>
 
