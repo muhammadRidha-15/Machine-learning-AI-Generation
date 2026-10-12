@@ -36,7 +36,7 @@ export function StepCard(props: StepCardProps) {
         border: p.result?.success === false
           ? '2px solid var(--color-error)'
           : `1px solid ${p.result?.success ? 'var(--color-primary)' : 'var(--color-border)'}`,
-        borderRadius: '12px',
+        borderRadius: 'var(--radius-lg)',
         overflow: 'hidden',
         opacity: locked ? 0.5 : 1,
         cursor: locked ? 'not-allowed' : 'default',

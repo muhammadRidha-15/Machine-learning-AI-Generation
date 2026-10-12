@@ -30,7 +30,7 @@ export function StepExplanation({
         onClick={onToggle}
       >
         <span style={{
-          fontSize: '13px',
+          fontSize: '14px',
           fontWeight: 600,
           color: 'var(--color-primary-text)',
           display: 'flex',

@@ -135,7 +135,7 @@ export function UploadDropzone({
           border: dragging
             ? '2px dashed var(--color-primary)'
             : '2px dashed var(--color-border)',
-          borderRadius: '12px',
+          borderRadius: 'var(--radius-lg)',
           padding: '32px 20px',
           textAlign: 'center',
           cursor: isLoading ? 'not-allowed' : 'pointer',
@@ -159,7 +159,7 @@ export function UploadDropzone({
               style={{
                 width: '48px',
                 height: '48px',
-                borderRadius: '12px',
+                borderRadius: 'var(--radius-lg)',
                 backgroundColor: 'var(--color-primary-subtle)',
                 display: 'flex',
                 alignItems: 'center',
@@ -176,11 +176,11 @@ export function UploadDropzone({
               <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
                 Klik untuk buka file CSV
               </span>
-              <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)', display: 'block', marginTop: '2px' }}>
+              <span style={{ fontSize: '14px', color: 'var(--color-text-secondary)', display: 'block', marginTop: '2px' }}>
                 atau seret & lepaskan file CSV ke sini
               </span>
             </div>
-            <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
+            <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)' }}>
               Mendukung file .csv hingga 50MB
             </span>
           </div>
@@ -192,12 +192,12 @@ export function UploadDropzone({
         <div
           style={{
             marginTop: '12px',
-            padding: '10px 14px',
-            borderRadius: '8px',
+            padding: '12px 16px',
+            borderRadius: 'var(--radius-md)',
             backgroundColor: 'rgba(239, 68, 68, 0.1)',
             border: '1px solid var(--color-error, #ef4444)',
             color: 'var(--color-error, #ef4444)',
-            fontSize: '13px',
+            fontSize: '14px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',

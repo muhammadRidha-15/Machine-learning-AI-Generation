@@ -134,7 +134,7 @@ export function DataPreviewView({ onSelectFilesTab }: DataPreviewViewProps) {
           style={{
             width: '44px',
             height: '44px',
-            borderRadius: '12px',
+            borderRadius: 'var(--radius-lg)',
             backgroundColor: 'var(--color-surface-raised)',
             display: 'flex',
             alignItems: 'center',
@@ -142,9 +142,9 @@ export function DataPreviewView({ onSelectFilesTab }: DataPreviewViewProps) {
             marginBottom: '12px',
           }}
         >
-          <LuTable style={{ fontSize: '22px', color: 'var(--color-text-secondary)' }} />
+          <LuTable style={{ fontSize: '20px', color: 'var(--color-text-secondary)' }} />
         </div>
-        <p style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-secondary)', margin: '0 0 4px 0' }}>
+        <p style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-secondary)', margin: '0 0 4px 0' }}>
           Belum Ada Data
         </p>
         <p style={{ fontSize: '12px', margin: '0 0 16px 0', lineHeight: 1.5 }}>
@@ -155,9 +155,9 @@ export function DataPreviewView({ onSelectFilesTab }: DataPreviewViewProps) {
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: '6px',
-            padding: '7px 14px',
-            borderRadius: '6px',
+            gap: '8px',
+            padding: '8px 16px',
+            borderRadius: 'var(--radius-sm)',
             border: 'none',
             backgroundColor: 'var(--color-primary)',
             color: '#ffffff',
@@ -181,19 +181,19 @@ export function DataPreviewView({ onSelectFilesTab }: DataPreviewViewProps) {
           style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: '6px',
+            gap: '8px',
           }}
         >
           <label
             style={{
-              fontSize: '11px',
+              fontSize: '12px',
               fontWeight: 600,
               color: 'var(--color-text-tertiary)',
               textTransform: 'uppercase',
               letterSpacing: '0.04em',
               display: 'flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '8px',
             }}
           >
             <LuFileSpreadsheet size={13} />
@@ -208,7 +208,7 @@ export function DataPreviewView({ onSelectFilesTab }: DataPreviewViewProps) {
                 padding: '8px 12px',
                 fontSize: '12px',
                 fontWeight: 500,
-                borderRadius: '8px',
+                borderRadius: 'var(--radius-md)',
                 border: '1px solid var(--color-border)',
                 backgroundColor: 'var(--color-surface)',
                 color: 'var(--color-text-primary)',

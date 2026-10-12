@@ -59,7 +59,7 @@ export function SidebarHeader({
         {icon}
         <span
           style={{
-            fontSize: '11px',
+            fontSize: '12px',
             fontWeight: 700,
             letterSpacing: '0.05em',
             textTransform: 'uppercase',
@@ -78,7 +78,7 @@ export function SidebarHeader({
             className="text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors duration-150 cursor-pointer"
             style={{
               padding: '4px',
-              borderRadius: '4px',
+              borderRadius: 'var(--radius-xs)',
               border: 'none',
               backgroundColor: 'transparent',
               display: 'flex',
@@ -94,7 +94,7 @@ export function SidebarHeader({
           className="text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors duration-150 cursor-pointer"
           style={{
             padding: '4px',
-            borderRadius: '4px',
+            borderRadius: 'var(--radius-xs)',
             border: 'none',
             backgroundColor: 'transparent',
             display: 'flex',

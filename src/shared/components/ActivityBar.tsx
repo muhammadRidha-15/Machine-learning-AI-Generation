@@ -47,7 +47,7 @@ export function ActivityBar({
             right: '6px',
             width: '6px',
             height: '6px',
-            borderRadius: '9999px',
+            borderRadius: 'var(--radius-full)',
             backgroundColor: 'var(--color-primary)',
           }}
         />
@@ -65,9 +65,9 @@ export function ActivityBar({
             right: '4px',
             backgroundColor: 'var(--color-primary)',
             color: 'var(--color-text-inverse)',
-            fontSize: '9px',
+            fontSize: '10px',
             fontWeight: 700,
-            borderRadius: '9999px',
+            borderRadius: 'var(--radius-full)',
             padding: '1px 4px',
             lineHeight: 1,
           }}
@@ -88,7 +88,7 @@ export function ActivityBar({
             right: '6px',
             width: '6px',
             height: '6px',
-            borderRadius: '9999px',
+            borderRadius: 'var(--radius-full)',
             backgroundColor: 'var(--color-success)',
           }}
         />
@@ -136,7 +136,7 @@ export function ActivityBar({
                 position: 'relative',
                 width: '38px',
                 height: '38px',
-                borderRadius: '8px',
+                borderRadius: 'var(--radius-md)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -176,7 +176,7 @@ export function ActivityBar({
             position: 'relative',
             width: '38px',
             height: '38px',
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-md)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -198,7 +198,7 @@ export function ActivityBar({
           style={{
             width: '38px',
             height: '38px',
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-md)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -217,7 +217,7 @@ export function ActivityBar({
           style={{
             width: '38px',
             height: '38px',
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-md)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',

@@ -38,7 +38,7 @@ export function StepActionBar({
       borderTop: '1px solid var(--color-border)',
       backgroundColor: 'var(--color-surface)',
       flexWrap: 'wrap',
-      gap: '10px',
+      gap: '8px',
     }}>
       {/* Download Model Special Button */}
       {isDownloadModel && !fullEditMode && (
@@ -48,9 +48,9 @@ export function StepActionBar({
             title="Download file model terlatih (.joblib)"
             className="hover:opacity-90 transition-opacity duration-150"
             style={{
-              fontSize: '13px',
+              fontSize: '14px',
               padding: '8px 16px',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               border: 'none',
               backgroundColor: 'var(--color-primary)',
               color: 'white',
@@ -79,7 +79,7 @@ export function StepActionBar({
             style={{
               fontSize: '12px',
               padding: '6px 12px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'var(--color-ground)',
               color: 'var(--color-text-secondary)',
@@ -106,7 +106,7 @@ export function StepActionBar({
             style={{
               fontSize: '12px',
               padding: '6px 12px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'var(--color-ground)',
               color: 'var(--color-primary)',
@@ -142,12 +142,12 @@ export function StepActionBar({
               canRunStep && !running && !isLoading ? 'hover:bg-surface-raised cursor-pointer' : 'cursor-not-allowed'
             }`}
             style={{
-              padding: '7px 14px',
-              borderRadius: '8px',
+              padding: '8px 16px',
+              borderRadius: 'var(--radius-md)',
               border: '1px solid var(--color-primary)',
               backgroundColor: 'transparent',
               color: 'var(--color-primary)',
-              fontSize: '13px',
+              fontSize: '14px',
               fontWeight: 500,
               fontFamily: 'inherit',
               opacity: (!canRunStep || running || isLoading) ? 0.45 : 1,

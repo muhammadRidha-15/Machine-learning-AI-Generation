@@ -121,7 +121,7 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* Header Info */}
       <div
         style={{
@@ -129,24 +129,24 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
           justifyContent: 'space-between',
           alignItems: 'center',
           padding: '12px 16px',
-          borderRadius: '10px',
+          borderRadius: 'var(--radius-md)',
           backgroundColor: isActive ? 'var(--color-primary-subtle, rgba(61, 122, 95, 0.1))' : 'var(--color-surface-raised)',
           border: isActive ? '1px solid var(--color-primary)' : '1px solid var(--color-border)',
         }}
       >
         <div>
-          <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+          <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
             {meta.description}
           </span>
           {isActive && (
             <span
               style={{
                 marginLeft: '8px',
-                fontSize: '11px',
+                fontSize: '10px',
                 fontWeight: 600,
                 color: 'var(--color-primary)',
                 padding: '2px 8px',
-                borderRadius: '12px',
+                borderRadius: 'var(--radius-full)',
                 backgroundColor: 'var(--color-surface)',
                 border: '1px solid var(--color-primary)',
               }}
@@ -176,9 +176,9 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
           value={meta.endpoint}
           style={{
             width: '100%',
-            padding: '9px 12px',
-            fontSize: '13px',
-            borderRadius: '8px',
+            padding: '8px 12px',
+            fontSize: '14px',
+            borderRadius: 'var(--radius-md)',
             border: '1px solid var(--color-border)',
             backgroundColor: 'var(--color-surface-raised)',
             color: 'var(--color-text-tertiary)',
@@ -208,9 +208,9 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
           onBlur={handleKeyBlur}
           style={{
             width: '100%',
-            padding: '9px 12px',
-            fontSize: '13px',
-            borderRadius: '8px',
+            padding: '8px 12px',
+            fontSize: '14px',
+            borderRadius: 'var(--radius-md)',
             border: '1px solid var(--color-border)',
             backgroundColor: 'var(--color-ground)',
             color: 'var(--color-text-primary)',
@@ -219,7 +219,7 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
           }}
         />
         {keyHint && (
-          <span style={{ fontSize: '11px', color: 'var(--color-success)', marginTop: '4px', display: 'block' }}>
+          <span style={{ fontSize: '12px', color: 'var(--color-success)', marginTop: '4px', display: 'block' }}>
             Key tersimpan (akhiran: ...{keyHint})
           </span>
         )}
@@ -257,9 +257,9 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
             onChange={(e) => setSelectedModel(e.target.value)}
             style={{
               width: '100%',
-              padding: '9px 12px',
-              fontSize: '13px',
-              borderRadius: '8px',
+              padding: '8px 12px',
+              fontSize: '14px',
+              borderRadius: 'var(--radius-md)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'var(--color-ground)',
               color: 'var(--color-text-primary)',
@@ -278,9 +278,9 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
             disabled
             style={{
               width: '100%',
-              padding: '9px 12px',
-              fontSize: '13px',
-              borderRadius: '8px',
+              padding: '8px 12px',
+              fontSize: '14px',
+              borderRadius: 'var(--radius-md)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'var(--color-surface-raised)',
               color: 'var(--color-text-tertiary)',
@@ -301,8 +301,8 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
       {errorMsg && (
         <div
           style={{
-            padding: '10px 12px',
-            borderRadius: '8px',
+            padding: '8px 12px',
+            borderRadius: 'var(--radius-md)',
             backgroundColor: 'var(--color-error-subtle, rgba(239, 68, 68, 0.1))',
             border: '1px solid var(--color-error)',
             color: 'var(--color-error)',
@@ -320,8 +320,8 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
       {status === 'success' && (
         <div
           style={{
-            padding: '10px 12px',
-            borderRadius: '8px',
+            padding: '8px 12px',
+            borderRadius: 'var(--radius-md)',
             backgroundColor: 'var(--color-success-subtle, rgba(16, 185, 129, 0.1))',
             border: '1px solid var(--color-success)',
             color: 'var(--color-success)',
@@ -342,12 +342,12 @@ export function ProviderTabPanel({ meta, activeProviderId, onActiveProviderChang
           onClick={handleSaveAndTest}
           disabled={status === 'testing'}
           style={{
-            padding: '9px 20px',
-            borderRadius: '8px',
+            padding: '8px 20px',
+            borderRadius: 'var(--radius-md)',
             border: 'none',
             backgroundColor: 'var(--color-primary)',
             color: 'white',
-            fontSize: '13px',
+            fontSize: '14px',
             fontWeight: 500,
             cursor: status === 'testing' ? 'not-allowed' : 'pointer',
             opacity: status === 'testing' ? 0.7 : 1,

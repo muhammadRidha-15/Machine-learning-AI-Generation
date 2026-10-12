@@ -39,7 +39,7 @@ export const ObjectiveChangeConfirmModal: React.FC<ObjectiveChangeConfirmModalPr
           maxWidth: '460px',
           backgroundColor: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
-          borderRadius: '16px',
+          borderRadius: 'var(--radius-lg)',
           overflow: 'hidden',
           boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
         }}
@@ -59,7 +59,7 @@ export const ObjectiveChangeConfirmModal: React.FC<ObjectiveChangeConfirmModalPr
               style={{
                 width: '40px',
                 height: '40px',
-                borderRadius: '10px',
+                borderRadius: 'var(--radius-md)',
                 backgroundColor: 'rgba(234, 179, 8, 0.14)',
                 display: 'flex',
                 alignItems: 'center',
@@ -87,7 +87,7 @@ export const ObjectiveChangeConfirmModal: React.FC<ObjectiveChangeConfirmModalPr
               color: 'var(--color-text-secondary)',
               cursor: 'pointer',
               padding: '4px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -99,22 +99,22 @@ export const ObjectiveChangeConfirmModal: React.FC<ObjectiveChangeConfirmModalPr
 
         {/* Content */}
         <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+          <p style={{ margin: 0, fontSize: '14px', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
             Pipeline saat ini sudah memiliki daftar tahapan pemrosesan. Mengubah tujuan analisis akan mereset tahapan pipeline dan rekomendasi model agar selaras dengan target baru.
           </p>
 
           <div
             style={{
               padding: '12px 16px',
-              borderRadius: '10px',
+              borderRadius: 'var(--radius-md)',
               backgroundColor: 'var(--color-surface-raised, rgba(0, 0, 0, 0.03))',
               border: '1px solid var(--color-border)',
             }}
           >
-            <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               Tujuan Baru
             </span>
-            <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)', marginTop: '4px', wordBreak: 'break-word' }}>
+            <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)', marginTop: '4px', wordBreak: 'break-word' }}>
               "{newObjective}"
             </div>
           </div>
@@ -133,7 +133,7 @@ export const ObjectiveChangeConfirmModal: React.FC<ObjectiveChangeConfirmModalPr
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'flex-end',
-            gap: '10px',
+            gap: '8px',
             padding: '16px 24px',
             borderTop: '1px solid var(--color-border)',
             backgroundColor: 'var(--color-ground)',
@@ -143,11 +143,11 @@ export const ObjectiveChangeConfirmModal: React.FC<ObjectiveChangeConfirmModalPr
             onClick={onClose}
             style={{
               padding: '8px 16px',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'transparent',
               color: 'var(--color-text-secondary)',
-              fontSize: '13px',
+              fontSize: '14px',
               fontWeight: 500,
               cursor: 'pointer',
             }}
@@ -157,12 +157,12 @@ export const ObjectiveChangeConfirmModal: React.FC<ObjectiveChangeConfirmModalPr
           <button
             onClick={onConfirmReset}
             style={{
-              padding: '8px 18px',
-              borderRadius: '8px',
+              padding: '8px 20px',
+              borderRadius: 'var(--radius-md)',
               border: 'none',
               backgroundColor: 'var(--color-primary)',
               color: '#ffffff',
-              fontSize: '13px',
+              fontSize: '14px',
               fontWeight: 600,
               cursor: 'pointer',
               display: 'flex',

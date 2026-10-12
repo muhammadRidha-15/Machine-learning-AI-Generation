@@ -22,7 +22,7 @@ export function NumberParamInput({ param, value, disabled = false, onChange }: N
           flex: 1,
           fontSize: '12px',
           padding: '4px 8px',
-          borderRadius: '6px',
+          borderRadius: 'var(--radius-sm)',
           border: '1px solid var(--color-border)',
           backgroundColor: 'var(--color-surface)',
           color: 'var(--color-text-primary)',
@@ -30,7 +30,7 @@ export function NumberParamInput({ param, value, disabled = false, onChange }: N
         }}
       />
       {param.unit && (
-        <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)', flexShrink: 0 }}>
+        <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', flexShrink: 0 }}>
           {param.unit}
         </span>
       )}

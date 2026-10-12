@@ -45,10 +45,10 @@ export function MemorySettingsSection() {
         display: 'flex',
         flexDirection: 'column',
         gap: '16px',
-        borderRadius: '12px',
+        borderRadius: 'var(--radius-lg)',
         border: '1px solid var(--color-border)',
         backgroundColor: 'var(--color-surface-raised)',
-        padding: '18px',
+        padding: '16px',
       }}
     >
       {/* Header */}
@@ -61,7 +61,7 @@ export function MemorySettingsSection() {
           paddingBottom: '14px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <div
             style={{
               width: '36px',
@@ -69,7 +69,7 @@ export function MemorySettingsSection() {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               backgroundColor: 'var(--color-primary-subtle)',
               color: 'var(--color-primary)',
               flexShrink: 0,
@@ -136,10 +136,10 @@ export function MemorySettingsSection() {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-md)',
             border: '1px solid var(--color-warning)',
             backgroundColor: 'var(--color-warning-subtle)',
-            padding: '12px 14px',
+            padding: '12px 16px',
             fontSize: '12px',
             color: 'var(--color-warning)',
           }}
@@ -154,7 +154,7 @@ export function MemorySettingsSection() {
             onClick={() => setPatchModalOpen(true)}
             style={{
               padding: '6px 12px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               backgroundColor: 'var(--color-accent)',
               color: 'white',
               border: 'none',
@@ -174,13 +174,13 @@ export function MemorySettingsSection() {
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(105px, 1fr))',
-          gap: '10px',
+          gap: '8px',
         }}
       >
         {/* Prosedural */}
         <div
           style={{
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-md)',
             border: '1px solid var(--color-border)',
             backgroundColor: 'var(--color-surface)',
             padding: '12px 8px',
@@ -190,16 +190,16 @@ export function MemorySettingsSection() {
           <div style={{ display: 'flex', justifyContent: 'center', color: 'var(--color-primary)', marginBottom: '4px' }}>
             <IoCodeSlashOutline size={18} />
           </div>
-          <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+          <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
             {memoryStats?.procedural_count ?? 0}
           </div>
-          <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>Prosedural</div>
+          <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>Prosedural</div>
         </div>
 
         {/* Step User */}
         <div
           style={{
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-md)',
             border: '1px solid var(--color-primary)',
             backgroundColor: 'var(--color-primary-subtle)',
             padding: '12px 8px',
@@ -209,10 +209,10 @@ export function MemorySettingsSection() {
           <div style={{ display: 'flex', justifyContent: 'center', color: 'var(--color-primary)', marginBottom: '4px' }}>
             <IoCheckmarkCircleOutline size={18} />
           </div>
-          <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--color-primary-text)' }}>
+          <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-primary-text)' }}>
             {memoryStats?.user_created_steps_count ?? 0}
           </div>
-          <div style={{ fontSize: '11px', color: 'var(--color-primary-text)', fontWeight: 500, marginTop: '2px' }}>
+          <div style={{ fontSize: '12px', color: 'var(--color-primary-text)', fontWeight: 500, marginTop: '2px' }}>
             Step User
           </div>
         </div>
@@ -220,7 +220,7 @@ export function MemorySettingsSection() {
         {/* Eksperimen */}
         <div
           style={{
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-md)',
             border: '1px solid var(--color-border)',
             backgroundColor: 'var(--color-surface)',
             padding: '12px 8px',
@@ -230,16 +230,16 @@ export function MemorySettingsSection() {
           <div style={{ display: 'flex', justifyContent: 'center', color: 'var(--color-info)', marginBottom: '4px' }}>
             <LuBrain size={18} />
           </div>
-          <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+          <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
             {memoryStats?.episodic_count ?? 0}
           </div>
-          <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>Eksperimen</div>
+          <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>Eksperimen</div>
         </div>
 
         {/* Failure Warning */}
         <div
           style={{
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-md)',
             border: '1px solid var(--color-border)',
             backgroundColor: 'var(--color-surface)',
             padding: '12px 8px',
@@ -249,16 +249,16 @@ export function MemorySettingsSection() {
           <div style={{ display: 'flex', justifyContent: 'center', color: 'var(--color-error)', marginBottom: '4px' }}>
             <IoAlertCircleOutline size={18} />
           </div>
-          <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+          <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
             {memoryStats?.failure_count ?? 0}
           </div>
-          <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>Failure Warning</div>
+          <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>Failure Warning</div>
         </div>
 
         {/* Chat Context */}
         <div
           style={{
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-md)',
             border: '1px solid var(--color-border)',
             backgroundColor: 'var(--color-surface)',
             padding: '12px 8px',
@@ -268,10 +268,10 @@ export function MemorySettingsSection() {
           <div style={{ display: 'flex', justifyContent: 'center', color: 'var(--color-accent)', marginBottom: '4px' }}>
             <IoChatbubblesOutline size={18} />
           </div>
-          <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
+          <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-text-primary)' }}>
             {memoryStats?.chat_context_count ?? 0}
           </div>
-          <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>Chat Context</div>
+          <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>Chat Context</div>
         </div>
       </div>
 
@@ -287,7 +287,7 @@ export function MemorySettingsSection() {
             fontSize: '12px',
             fontWeight: 600,
             color: 'var(--color-text-secondary)',
-            margin: '0 0 10px 0',
+            margin: '0 0 8px 0',
           }}
         >
           Manajemen & Pembersihan Cache Memori Lokal
@@ -299,10 +299,10 @@ export function MemorySettingsSection() {
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'var(--color-surface)',
-              padding: '6px 10px',
+              padding: '6px 12px',
               fontSize: '12px',
               color: 'var(--color-text-primary)',
               cursor: 'pointer',
@@ -319,10 +319,10 @@ export function MemorySettingsSection() {
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'var(--color-surface)',
-              padding: '6px 10px',
+              padding: '6px 12px',
               fontSize: '12px',
               color: 'var(--color-text-primary)',
               cursor: 'pointer',
@@ -339,10 +339,10 @@ export function MemorySettingsSection() {
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'var(--color-surface)',
-              padding: '6px 10px',
+              padding: '6px 12px',
               fontSize: '12px',
               color: 'var(--color-text-primary)',
               cursor: 'pointer',
@@ -359,10 +359,10 @@ export function MemorySettingsSection() {
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'var(--color-surface)',
-              padding: '6px 10px',
+              padding: '6px 12px',
               fontSize: '12px',
               color: 'var(--color-text-primary)',
               cursor: 'pointer',
@@ -379,10 +379,10 @@ export function MemorySettingsSection() {
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'var(--color-surface)',
-              padding: '6px 10px',
+              padding: '6px 12px',
               fontSize: '12px',
               color: 'var(--color-text-primary)',
               cursor: 'pointer',
@@ -399,10 +399,10 @@ export function MemorySettingsSection() {
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: '1px solid var(--color-error)',
               backgroundColor: 'var(--color-error-subtle)',
-              padding: '6px 10px',
+              padding: '6px 12px',
               fontSize: '12px',
               color: 'var(--color-error)',
               cursor: 'pointer',
@@ -435,7 +435,7 @@ export function MemorySettingsSection() {
             style={{
               width: '100%',
               maxWidth: '420px',
-              borderRadius: '12px',
+              borderRadius: 'var(--radius-lg)',
               backgroundColor: 'var(--color-surface)',
               border: '1px solid var(--color-border)',
               padding: '20px',
@@ -444,7 +444,7 @@ export function MemorySettingsSection() {
           >
             <h4
               style={{
-                fontSize: '15px',
+                fontSize: '16px',
                 fontWeight: 600,
                 color: 'var(--color-text-primary)',
                 margin: 0,
@@ -454,9 +454,9 @@ export function MemorySettingsSection() {
             </h4>
             <p
               style={{
-                fontSize: '13px',
+                fontSize: '14px',
                 color: 'var(--color-text-secondary)',
-                margin: '10px 0 18px 0',
+                margin: '8px 0 16px 0',
                 lineHeight: 1.5,
               }}
             >
@@ -466,10 +466,10 @@ export function MemorySettingsSection() {
               <button
                 onClick={() => setConfirmClearType(null)}
                 style={{
-                  borderRadius: '6px',
+                  borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                   backgroundColor: 'transparent',
-                  padding: '7px 14px',
+                  padding: '8px 16px',
                   fontSize: '12px',
                   fontWeight: 500,
                   color: 'var(--color-text-secondary)',
@@ -483,11 +483,11 @@ export function MemorySettingsSection() {
                 onClick={() => handleClear(confirmClearType)}
                 disabled={isDeleting}
                 style={{
-                  borderRadius: '6px',
+                  borderRadius: 'var(--radius-sm)',
                   border: 'none',
                   backgroundColor: 'var(--color-error)',
                   color: 'white',
-                  padding: '7px 14px',
+                  padding: '8px 16px',
                   fontSize: '12px',
                   fontWeight: 500,
                   cursor: isDeleting ? 'not-allowed' : 'pointer',

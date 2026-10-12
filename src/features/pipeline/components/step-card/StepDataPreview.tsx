@@ -43,14 +43,14 @@ export function StepDataPreview({
         }}
         onClick={onToggle}
       >
-        <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <span style={{ fontSize: '14px', color: 'var(--color-text-secondary)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '6px' }}>
           <LuTable size={16} />
-          Preview Data (5 baris) {hasSecondary && <span style={{ fontSize: '11px', color: 'var(--color-primary)', fontWeight: 600 }}>• Multi-DataFrame</span>}
+          Preview Data (5 baris) {hasSecondary && <span style={{ fontSize: '12px', color: 'var(--color-primary)', fontWeight: 600 }}>• Multi-DataFrame</span>}
           {!visible && (
             <span style={{
               fontSize: '10px',
               padding: '2px 6px',
-              borderRadius: '4px',
+              borderRadius: 'var(--radius-xs)',
               backgroundColor: 'var(--color-success)',
               color: 'white',
               fontWeight: 600,
@@ -72,12 +72,12 @@ export function StepDataPreview({
               <button
                 onClick={(e) => { e.stopPropagation(); setSelectedDf('df') }}
                 style={{
-                  padding: '4px 10px',
-                  borderRadius: '6px',
+                  padding: '4px 12px',
+                  borderRadius: 'var(--radius-sm)',
                   border: `1px solid ${selectedDf === 'df' ? 'var(--color-primary)' : 'var(--color-border)'}`,
                   backgroundColor: selectedDf === 'df' ? 'var(--color-primary-subtle)' : 'var(--color-surface)',
                   color: selectedDf === 'df' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-                  fontSize: '11px',
+                  fontSize: '12px',
                   fontWeight: 600,
                   fontFamily: 'monospace',
                   cursor: 'pointer',
@@ -95,12 +95,12 @@ export function StepDataPreview({
                   key={varName}
                   onClick={(e) => { e.stopPropagation(); setSelectedDf(varName) }}
                   style={{
-                    padding: '4px 10px',
-                    borderRadius: '6px',
+                    padding: '4px 12px',
+                    borderRadius: 'var(--radius-sm)',
                     border: `1px solid ${selectedDf === varName ? 'var(--color-primary)' : 'var(--color-border)'}`,
                     backgroundColor: selectedDf === varName ? 'var(--color-primary-subtle)' : 'var(--color-surface)',
                     color: selectedDf === varName ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-                    fontSize: '11px',
+                    fontSize: '12px',
                     fontWeight: 600,
                     fontFamily: 'monospace',
                     cursor: 'pointer',
@@ -119,14 +119,14 @@ export function StepDataPreview({
           {/* Table Preview */}
           <div style={{ overflowX: 'auto', maxHeight: '200px' }}>
             {activeColumns.length === 0 ? (
-              <p style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', margin: 0 }}>
+              <p style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', margin: 0 }}>
                 Dataframe <code style={{ color: 'var(--color-primary)' }}>{selectedDf}</code> belum memuat baris sampel.
               </p>
             ) : (
               <table style={{
                 width: '100%',
                 borderCollapse: 'collapse',
-                fontSize: '11px',
+                fontSize: '12px',
                 fontFamily: 'GeistMono Variable, monospace',
                 textAlign: 'left',
               }}>

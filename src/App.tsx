@@ -291,7 +291,7 @@ export default function App() {
                 <div style={{
                   width: '52px',
                   height: '52px',
-                  borderRadius: '14px',
+                  borderRadius: 'var(--radius-lg)',
                   backgroundColor: 'var(--color-surface)',
                   border: '1px solid var(--color-border)',
                   display: 'flex',
@@ -308,7 +308,7 @@ export default function App() {
                 <p style={{ fontSize: '14px', fontWeight: 500, color: 'var(--color-text-secondary)', margin: '0 0 6px' }}>
                   Belum ada dataset
                 </p>
-                <p style={{ fontSize: '13px', margin: 0, lineHeight: 1.6 }}>
+                <p style={{ fontSize: '12px', margin: 0, lineHeight: 1.6 }}>
                   Upload file CSV di panel kiri<br />untuk memulai analisis pipeline
                 </p>
               </div>

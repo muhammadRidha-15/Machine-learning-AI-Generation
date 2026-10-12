@@ -63,7 +63,7 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
           maxHeight: '85vh',
           backgroundColor: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
-          borderRadius: '10px',
+          borderRadius: 'var(--radius-lg)',
           boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
           display: 'flex',
           flexDirection: 'column',
@@ -81,7 +81,7 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
             backgroundColor: 'var(--color-surface-raised)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <LuBrain size={20} style={{ color: 'var(--color-primary)' }} />
             <div>
               <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
@@ -100,7 +100,7 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
               color: 'var(--color-text-secondary)',
               cursor: 'pointer',
               padding: '4px',
-              borderRadius: '4px',
+              borderRadius: 'var(--radius-sm)',
             }}
           >
             <LuX size={18} />
@@ -119,17 +119,17 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
           <button
             onClick={() => setActiveTab('library')}
             style={{
-              padding: '10px 16px',
+              padding: '8px 16px',
               border: 'none',
               borderBottom: activeTab === 'library' ? '2px solid var(--color-primary)' : '2px solid transparent',
               backgroundColor: 'transparent',
               color: activeTab === 'library' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
               fontWeight: activeTab === 'library' ? 600 : 400,
-              fontSize: '13px',
+              fontSize: '14px',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '8px',
             }}
           >
             <LuSparkles size={14} />
@@ -139,17 +139,17 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
           <button
             onClick={() => setActiveTab('experiments')}
             style={{
-              padding: '10px 16px',
+              padding: '8px 16px',
               border: 'none',
               borderBottom: activeTab === 'experiments' ? '2px solid var(--color-primary)' : '2px solid transparent',
               backgroundColor: 'transparent',
               color: activeTab === 'experiments' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
               fontWeight: activeTab === 'experiments' ? 600 : 400,
-              fontSize: '13px',
+              fontSize: '14px',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '8px',
             }}
           >
             <LuHistory size={14} />
@@ -170,7 +170,7 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
                   </p>
                 </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {librarySteps.map((step) => {
                     const isExpanded = expandedScriptId === step.id
                     return (
@@ -178,8 +178,8 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
                         key={step.id}
                         style={{
                           border: '1px solid var(--color-border)',
-                          borderRadius: '8px',
-                          padding: '12px 14px',
+                          borderRadius: 'var(--radius-md)',
+                          padding: '12px 16px',
                           backgroundColor: 'var(--color-surface-raised)',
                           display: 'flex',
                           flexDirection: 'column',
@@ -195,8 +195,8 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
                               <span
                                 style={{
                                   fontSize: '10px',
-                                  padding: '2px 6px',
-                                  borderRadius: '4px',
+                                  padding: '2px 8px',
+                                  borderRadius: 'var(--radius-xs)',
                                   backgroundColor: 'rgba(160, 82, 45, 0.15)',
                                   color: '#a0522d',
                                   fontWeight: 600,
@@ -207,9 +207,9 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
                             )}
                             <span
                               style={{
-                                fontSize: '11px',
-                                padding: '2px 6px',
-                                borderRadius: '4px',
+                                fontSize: '10px',
+                                padding: '2px 8px',
+                                borderRadius: 'var(--radius-xs)',
                                 backgroundColor: 'rgba(61, 122, 95, 0.15)',
                                 color: 'var(--color-primary)',
                                 fontWeight: 500,
@@ -219,7 +219,7 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
                             </span>
                           </div>
 
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <button
                               onClick={() => setExpandedScriptId(isExpanded ? null : step.id)}
                               style={{
@@ -228,10 +228,10 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
                                 gap: '4px',
                                 padding: '4px 8px',
                                 border: '1px solid var(--color-border)',
-                                borderRadius: '4px',
+                                borderRadius: 'var(--radius-xs)',
                                 backgroundColor: 'var(--color-surface)',
                                 color: 'var(--color-text-secondary)',
-                                fontSize: '11px',
+                                fontSize: '12px',
                                 cursor: 'pointer',
                               }}
                             >
@@ -248,10 +248,10 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
                               style={{
                                 padding: '4px 8px',
                                 border: 'none',
-                                borderRadius: '4px',
+                                borderRadius: 'var(--radius-xs)',
                                 backgroundColor: 'rgba(239, 68, 68, 0.1)',
                                 color: '#ef4444',
-                                fontSize: '11px',
+                                fontSize: '12px',
                                 cursor: 'pointer',
                               }}
                             >
@@ -270,11 +270,11 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
                           <pre
                             style={{
                               margin: '4px 0 0',
-                              padding: '10px',
-                              borderRadius: '6px',
+                              padding: '12px',
+                              borderRadius: 'var(--radius-sm)',
                               backgroundColor: '#1e1e1e',
                               color: '#d4d4d4',
-                              fontSize: '11px',
+                              fontSize: '12px',
                               fontFamily: 'monospace',
                               overflowX: 'auto',
                               maxHeight: '200px',
@@ -294,7 +294,7 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
           {activeTab === 'experiments' && (
             <div>
               {isLoadingExp ? (
-                <div style={{ textAlign: 'center', padding: '30px', color: 'var(--color-text-secondary)', fontSize: '13px' }}>
+                <div style={{ textAlign: 'center', padding: '32px', color: 'var(--color-text-secondary)', fontSize: '14px' }}>
                   Memuat riwayat eksperimen...
                 </div>
               ) : experiments.length === 0 ? (
@@ -311,8 +311,8 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
                       key={exp.id}
                       style={{
                         border: '1px solid var(--color-border)',
-                        borderRadius: '6px',
-                        padding: '10px 12px',
+                        borderRadius: 'var(--radius-sm)',
+                        padding: '8px 12px',
                         backgroundColor: 'var(--color-surface-raised)',
                         display: 'flex',
                         alignItems: 'center',
@@ -320,20 +320,20 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
                       }}
                     >
                       <div>
-                        <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                        <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
                           {exp.dataset_name}
                         </div>
-                        <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
                           {exp.problem_type} • {exp.algorithm || 'Model Standar'}
                         </div>
                       </div>
                       <div style={{ textAlign: 'right' }}>
                         {exp.final_accuracy != null ? (
-                          <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-primary)' }}>
+                          <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-primary)' }}>
                             {(exp.final_accuracy * 100).toFixed(1)}% {exp.final_score_metric || 'accuracy'}
                           </div>
                         ) : (
-                          <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>-</div>
+                          <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>-</div>
                         )}
                         <div style={{ fontSize: '10px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
                           {new Date(exp.created_at).toLocaleDateString()}

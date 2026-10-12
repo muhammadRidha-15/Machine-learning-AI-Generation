@@ -29,7 +29,7 @@ export function StepCascadeDialog({
       <div style={{
         backgroundColor: 'var(--color-surface)',
         padding: '24px',
-        borderRadius: '12px',
+        borderRadius: 'var(--radius-lg)',
         maxWidth: '450px',
         border: '1px solid var(--color-border)',
         boxShadow: '0 8px 32px rgba(0, 0, 0, 0.3)',
@@ -50,11 +50,11 @@ export function StepCascadeDialog({
             className="hover:bg-surface-raised transition-colors duration-150 cursor-pointer"
             style={{
               padding: '8px 16px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'transparent',
               color: 'var(--color-text-secondary)',
-              fontSize: '13px',
+              fontSize: '14px',
               fontFamily: 'inherit',
             }}
           >
@@ -65,11 +65,11 @@ export function StepCascadeDialog({
             className="hover:opacity-90 transition-opacity duration-150 cursor-pointer"
             style={{
               padding: '8px 16px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: 'none',
               backgroundColor: 'var(--color-primary)',
               color: 'white',
-              fontSize: '13px',
+              fontSize: '14px',
               fontWeight: 500,
               fontFamily: 'inherit',
             }}

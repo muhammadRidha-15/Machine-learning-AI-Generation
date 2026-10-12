@@ -34,7 +34,7 @@ export function GraphicView() {
           style={{
             width: '44px',
             height: '44px',
-            borderRadius: '12px',
+            borderRadius: 'var(--radius-lg)',
             backgroundColor: 'var(--color-surface-raised)',
             display: 'flex',
             alignItems: 'center',
@@ -42,9 +42,9 @@ export function GraphicView() {
             marginBottom: '12px',
           }}
         >
-          <FaRegChartBar style={{ fontSize: '22px', color: 'var(--color-text-secondary)' }} />
+          <FaRegChartBar style={{ fontSize: '20px', color: 'var(--color-text-secondary)' }} />
         </div>
-        <p style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-secondary)', margin: '0 0 4px 0' }}>
+        <p style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-secondary)', margin: '0 0 4px 0' }}>
           Belum Ada Grafik
         </p>
         <p style={{ fontSize: '12px', margin: 0, lineHeight: 1.5 }}>
@@ -70,8 +70,8 @@ export function GraphicView() {
         style={{
           backgroundColor: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
-          borderRadius: '10px',
-          padding: '14px',
+          borderRadius: 'var(--radius-md)',
+          padding: '16px',
           display: 'flex',
           flexDirection: 'column',
           gap: '12px',
@@ -98,7 +98,7 @@ export function GraphicView() {
           style={{
             height: '10px',
             backgroundColor: 'var(--color-border)',
-            borderRadius: '9999px',
+            borderRadius: 'var(--radius-full)',
             overflow: 'hidden',
             display: 'flex',
           }}
@@ -124,12 +124,12 @@ export function GraphicView() {
         </div>
 
         {/* Legend */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--color-primary)' }} />
             <span style={{ color: 'var(--color-text-secondary)' }}>Numerik ({numCount})</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#a855f7' }} />
             <span style={{ color: 'var(--color-text-secondary)' }}>Kategorikal ({catCount})</span>
           </div>
@@ -141,15 +141,15 @@ export function GraphicView() {
           style={{
             backgroundColor: 'var(--color-surface-raised)',
             border: '1px dashed var(--color-border)',
-            borderRadius: '10px',
-            padding: '14px',
+            borderRadius: 'var(--radius-md)',
+            padding: '16px',
             display: 'flex',
-            gap: '10px',
+            gap: '12px',
             alignItems: 'flex-start',
           }}
         >
           <LuInfo style={{ fontSize: '16px', color: 'var(--color-primary)', flexShrink: 0, marginTop: '2px' }} />
-          <p style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', margin: 0, lineHeight: 1.5 }}>
+          <p style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', margin: 0, lineHeight: 1.5 }}>
             Grafik EDA, matriks korelasi, dan plot evaluasi model akan otomatis ditambahkan ke panel ini setelah step pipeline dieksekusi.
           </p>
         </div>

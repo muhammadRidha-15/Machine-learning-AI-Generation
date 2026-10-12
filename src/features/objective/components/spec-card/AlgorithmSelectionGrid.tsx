@@ -26,10 +26,10 @@ export function AlgorithmSelectionGrid({
     <div
       style={{
         marginTop: '6px',
-        padding: '14px',
+        padding: '16px',
         backgroundColor: 'var(--color-surface)',
         border: '1px solid var(--color-border)',
-        borderRadius: '10px',
+        borderRadius: 'var(--radius-md)',
         display: 'flex',
         flexDirection: 'column',
         gap: '12px',
@@ -49,7 +49,7 @@ export function AlgorithmSelectionGrid({
           <LuSparkles style={{ color: 'var(--color-primary)' }} />
           Rekomendasi Algoritma Berbasis Data
         </span>
-        <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
+        <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)' }}>
           {isMultiModel
             ? 'Mode Multi-Model Aktif — Kartu sebagai referensi statistik (kandidat diatur di atas)'
             : 'Klik untuk override algoritma terpilih'}
@@ -60,7 +60,7 @@ export function AlgorithmSelectionGrid({
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-          gap: '10px',
+          gap: '8px',
         }}
       >
         {scoredAlgorithms.map((item) => {
@@ -72,8 +72,8 @@ export function AlgorithmSelectionGrid({
               key={item.name}
               onClick={isMultiModel ? undefined : () => onSelectAlgorithm(item.name)}
               style={{
-                padding: '10px 12px',
-                borderRadius: '8px',
+                padding: '8px 12px',
+                borderRadius: 'var(--radius-md)',
                 border: `1.5px solid ${isSelected ? 'var(--color-primary)' : 'var(--color-border-subtle)'}`,
                 backgroundColor: isSelected ? 'var(--color-primary-subtle)' : 'var(--color-ground)',
                 cursor: isMultiModel ? 'default' : 'pointer',
@@ -104,9 +104,9 @@ export function AlgorithmSelectionGrid({
                       fontSize: '10px',
                       fontWeight: 600,
                       color: '#10b981',
-                      backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                      padding: '1px 6px',
-                      borderRadius: '4px',
+                      backgroundColor: 'rgba(160, 82, 45, 0.12)',
+                      padding: '2px 8px',
+                      borderRadius: 'var(--radius-xs)',
                       whiteSpace: 'nowrap',
                     }}
                   >
@@ -121,7 +121,7 @@ export function AlgorithmSelectionGrid({
                   style={{
                     flex: 1,
                     height: '5px',
-                    borderRadius: '3px',
+                    borderRadius: 'var(--radius-full)',
                     backgroundColor: 'var(--color-border)',
                     overflow: 'hidden',
                   }}
@@ -131,13 +131,13 @@ export function AlgorithmSelectionGrid({
                       width: `${item.confidence}%`,
                       height: '100%',
                       backgroundColor: barColor,
-                      borderRadius: '3px',
+                      borderRadius: 'var(--radius-full)',
                     }}
                   />
                 </div>
                 <span
                   style={{
-                    fontSize: '11px',
+                    fontSize: '12px',
                     fontWeight: 600,
                     color: barColor,
                     fontFamily: 'monospace',
@@ -149,7 +149,7 @@ export function AlgorithmSelectionGrid({
                 </span>
               </div>
 
-              <p style={{ margin: 0, fontSize: '11px', color: 'var(--color-text-secondary)', lineHeight: '1.4' }}>
+              <p style={{ margin: 0, fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: '1.4' }}>
                 {item.explanation}
               </p>
             </div>

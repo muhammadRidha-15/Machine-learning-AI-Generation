@@ -27,7 +27,7 @@ export function CodeBlock({
   return (
     <div style={{
       position: 'relative',
-      borderRadius: '8px',
+      borderRadius: 'var(--radius-md)',
       border: '1px solid var(--color-border)',
       overflow: 'hidden',
       backgroundColor: '#1e1e1e',
@@ -53,11 +53,11 @@ export function CodeBlock({
           onClick={handleCopy}
           style={{
             padding: '4px 12px',
-            borderRadius: '4px',
+            borderRadius: 'var(--radius-xs)',
             border: 'none',
             backgroundColor: copied ? 'var(--color-success)' : '#3e3e42',
             color: 'white',
-            fontSize: '11px',
+            fontSize: '12px',
             fontWeight: 500,
             cursor: 'pointer',
             fontFamily: 'inherit',
@@ -89,7 +89,7 @@ export function CodeBlock({
         customStyle={{
           margin: 0,
           borderRadius: 0,
-          fontSize: '13px',
+          fontSize: '12px',
           padding: '16px',
           backgroundColor: '#1e1e1e',
         }}

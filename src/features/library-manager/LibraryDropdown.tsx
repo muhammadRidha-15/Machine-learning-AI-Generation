@@ -40,7 +40,7 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
     width: 'max-content',
     backgroundColor: 'var(--color-surface-raised)',
     border: '1px solid var(--color-border)',
-    borderRadius: '6px',
+    borderRadius: 'var(--radius-sm)',
     boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2)',
     padding: '4px 0',
     zIndex: 100,
@@ -54,7 +54,7 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
     justifyContent: 'space-between',
     gap: '16px',
     padding: '6px 12px',
-    fontSize: '13px',
+    fontSize: '12px',
     color: 'var(--color-text-primary)',
     backgroundColor: 'transparent',
     border: 'none',
@@ -71,9 +71,9 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
           isOpen ? 'text-text-primary bg-surface-raised' : 'text-text-secondary'
         }`}
         style={{
-          padding: '4px 10px',
-          borderRadius: '4px',
-          fontSize: '13px',
+          padding: '4px 8px',
+          borderRadius: 'var(--radius-xs)',
+          fontSize: '12px',
           fontWeight: 500,
           border: 'none',
         }}
@@ -90,7 +90,7 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
               alignItems: 'center',
               justifyContent: 'space-between',
               padding: '4px 12px 6px 12px',
-              fontSize: '11px',
+              fontSize: '12px',
               fontWeight: 600,
               color: 'var(--color-text-tertiary)',
               borderBottom: '1px solid var(--color-border)',

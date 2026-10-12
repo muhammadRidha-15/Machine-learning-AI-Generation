@@ -102,7 +102,7 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
           height: '85vh',
           backgroundColor: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
-          borderRadius: '16px',
+          borderRadius: 'var(--radius-lg)',
           boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
           display: 'flex',
           flexDirection: 'column',
@@ -113,7 +113,7 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
         {/* Modal Header */}
         <div
           style={{
-            padding: '14px 20px',
+            padding: '16px 20px',
             borderBottom: '1px solid var(--color-border)',
             display: 'flex',
             justifyContent: 'space-between',
@@ -121,12 +121,12 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
             backgroundColor: 'var(--color-surface)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <div
               style={{
                 width: '32px',
                 height: '32px',
-                borderRadius: '8px',
+                borderRadius: 'var(--radius-md)',
                 backgroundColor: 'var(--color-primary-subtle)',
                 display: 'flex',
                 alignItems: 'center',
@@ -138,15 +138,15 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <h2 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
+                <h2 style={{ fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
                   Pratinjau Data Lengkap
                 </h2>
                 <span
                   style={{
-                    fontSize: '11px',
+                    fontSize: '12px',
                     fontWeight: 600,
                     padding: '2px 8px',
-                    borderRadius: '9999px',
+                    borderRadius: 'var(--radius-full)',
                     backgroundColor: 'var(--color-surface-raised)',
                     border: '1px solid var(--color-border)',
                     color: 'var(--color-primary)',
@@ -171,7 +171,7 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
                   alignItems: 'center',
                   gap: '6px',
                   padding: '6px 12px',
-                  borderRadius: '6px',
+                  borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                   backgroundColor: 'var(--color-surface-raised)',
                   color: 'var(--color-text-secondary)',
@@ -192,7 +192,7 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
                 background: 'none',
                 border: 'none',
                 padding: '6px',
-                borderRadius: '6px',
+                borderRadius: 'var(--radius-sm)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -225,7 +225,7 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
                     padding: '8px 12px',
                     textAlign: 'center',
                     fontWeight: 600,
-                    fontSize: '11px',
+                    fontSize: '12px',
                     color: 'var(--color-text-tertiary)',
                     backgroundColor: 'var(--color-surface)',
                     borderBottom: '2px solid var(--color-border)',
@@ -242,7 +242,7 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
                       position: 'sticky',
                       top: 0,
                       zIndex: 2,
-                      padding: '8px 14px',
+                      padding: '8px 12px',
                       textAlign: 'left',
                       fontWeight: 600,
                       color: 'var(--color-text-primary)',
@@ -279,7 +279,7 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
                       zIndex: 1,
                       padding: '6px 12px',
                       textAlign: 'center',
-                      fontSize: '11px',
+                      fontSize: '12px',
                       color: 'var(--color-text-tertiary)',
                       backgroundColor: idx % 2 === 0 ? 'var(--color-surface)' : 'var(--color-surface-subtle)',
                       borderBottom: '1px solid var(--color-border-subtle)',
@@ -296,7 +296,7 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
                       <td
                         key={col}
                         style={{
-                          padding: '6px 14px',
+                          padding: '6px 12px',
                           color: 'var(--color-text-secondary)',
                           borderBottom: '1px solid var(--color-border-subtle)',
                           borderRight: '1px solid var(--color-border-subtle)',

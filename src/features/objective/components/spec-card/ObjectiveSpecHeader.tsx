@@ -27,10 +27,10 @@ export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecH
         </div>
         <span
           style={{
-            fontSize: '11px',
+            fontSize: '12px',
             fontWeight: 600,
             padding: '2px 10px',
-            borderRadius: '9999px',
+            borderRadius: 'var(--radius-full)',
             backgroundColor: 'var(--color-primary-subtle)',
             color: 'var(--color-primary-text)',
             border: '1px solid color-mix(in srgb, var(--color-primary) 30%, transparent)',
@@ -47,18 +47,18 @@ export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecH
           style={{
             backgroundColor: 'var(--color-surface)',
             border: '1px solid var(--color-border-subtle)',
-            borderRadius: '10px',
-            padding: '12px 14px',
+            borderRadius: 'var(--radius-md)',
+            padding: '12px 16px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
             <LuTarget size={14} style={{ color: 'var(--color-primary)' }} />
-            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-tertiary)' }}>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-tertiary)' }}>
               Tujuan Analisis
             </span>
           </div>
-          <p style={{ fontSize: '13px', fontWeight: 500, color: 'var(--color-text-primary)', margin: 0, lineHeight: 1.4 }}>
+          <p style={{ fontSize: '14px', fontWeight: 500, color: 'var(--color-text-primary)', margin: 0, lineHeight: 1.4 }}>
             {spec.objective_text}
           </p>
         </div>
@@ -68,20 +68,20 @@ export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecH
           style={{
             backgroundColor: 'var(--color-surface)',
             border: '1px solid var(--color-border-subtle)',
-            borderRadius: '10px',
-            padding: '12px 14px',
+            borderRadius: 'var(--radius-md)',
+            padding: '12px 16px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
             <LuGitBranch size={14} style={{ color: 'var(--color-primary)' }} />
-            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-tertiary)' }}>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-tertiary)' }}>
               Tipe Masalah ML
             </span>
           </div>
           <p
             style={{
-              fontSize: '13px',
+              fontSize: '14px',
               fontWeight: 600,
               color: 'var(--color-primary-text)',
               margin: 0,
@@ -97,18 +97,18 @@ export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecH
           style={{
             backgroundColor: 'var(--color-surface)',
             border: '1px solid var(--color-border-subtle)',
-            borderRadius: '10px',
-            padding: '12px 14px',
+            borderRadius: 'var(--radius-md)',
+            padding: '12px 16px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
             <LuTarget size={14} style={{ color: 'var(--color-primary)' }} />
-            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-tertiary)' }}>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-tertiary)' }}>
               Kolom Target
             </span>
           </div>
-          <p style={{ fontSize: '13px', fontWeight: 500, color: 'var(--color-text-primary)', margin: 0, fontFamily: 'monospace' }}>
+          <p style={{ fontSize: '14px', fontWeight: 500, color: 'var(--color-text-primary)', margin: 0, fontFamily: 'monospace' }}>
             {spec.target_column || '(Tanpa Target)'}
           </p>
         </div>
@@ -118,18 +118,18 @@ export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecH
           style={{
             backgroundColor: 'var(--color-surface)',
             border: '1px solid var(--color-border-subtle)',
-            borderRadius: '10px',
-            padding: '12px 14px',
+            borderRadius: 'var(--radius-md)',
+            padding: '12px 16px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
             <LuBrain size={14} style={{ color: 'var(--color-primary)' }} />
-            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-tertiary)' }}>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-tertiary)' }}>
               Algoritma Terpilih
             </span>
           </div>
-          <p style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
+          <p style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
             {currentDisplayAlgo}
           </p>
         </div>

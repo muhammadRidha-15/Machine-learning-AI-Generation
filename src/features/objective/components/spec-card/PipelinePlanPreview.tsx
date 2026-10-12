@@ -31,7 +31,7 @@ export function PipelinePlanPreview({
         style={{
           minHeight: '260px',
           padding: '24px 20px',
-          borderRadius: '10px',
+          borderRadius: 'var(--radius-md)',
           backgroundColor: 'var(--color-surface)',
           border: '1px dashed var(--color-border)',
           display: 'flex',
@@ -52,7 +52,7 @@ export function PipelinePlanPreview({
       <div
         style={{
           padding: '16px',
-          borderRadius: '10px',
+          borderRadius: 'var(--radius-md)',
           backgroundColor: 'var(--color-error-subtle)',
           border: '1px solid var(--color-error)',
           display: 'flex',
@@ -65,7 +65,7 @@ export function PipelinePlanPreview({
             <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-error)' }}>
               Gagal Menyusun Rencana Pipeline
             </span>
-            <p style={{ margin: '4px 0 0', fontSize: '11px', color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
+            <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
               {planningPreviewError}
             </p>
           </div>
@@ -73,12 +73,12 @@ export function PipelinePlanPreview({
             onClick={onRetry}
             style={{
               padding: '6px 12px',
-              fontSize: '11px',
+              fontSize: '12px',
               fontWeight: 600,
               color: 'white',
               backgroundColor: 'var(--color-error)',
               border: 'none',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -101,7 +101,7 @@ export function PipelinePlanPreview({
         style={{
           minHeight: '200px',
           padding: '24px 20px',
-          borderRadius: '10px',
+          borderRadius: 'var(--radius-md)',
           backgroundColor: 'var(--color-surface)',
           border: '1px dashed var(--color-border)',
           display: 'flex',
@@ -126,10 +126,10 @@ export function PipelinePlanPreview({
           className="bg-primary hover:bg-primary-hover text-white transition-colors duration-150 cursor-pointer"
           style={{
             padding: '10px 20px',
-            fontSize: '13px',
+            fontSize: '14px',
             fontWeight: 600,
             border: 'none',
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-md)',
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
@@ -148,9 +148,9 @@ export function PipelinePlanPreview({
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: '10px',
-        padding: '14px',
-        borderRadius: '10px',
+        gap: '8px',
+        padding: '16px',
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--color-surface)',
         border: '1px solid var(--color-border)',
       }}
@@ -159,15 +159,15 @@ export function PipelinePlanPreview({
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <LuWorkflow size={16} color="var(--color-primary)" />
-          <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+          <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
             Rencana Alur Pipeline (Pipeline Plan Preview)
           </span>
           <span
             style={{
-              fontSize: '11px',
+              fontSize: '10px',
               fontWeight: 600,
-              padding: '1px 8px',
-              borderRadius: '9999px',
+              padding: '2px 8px',
+              borderRadius: 'var(--radius-full)',
               backgroundColor: 'var(--color-primary-subtle)',
               color: 'var(--color-primary-text)',
             }}
@@ -180,12 +180,12 @@ export function PipelinePlanPreview({
           title="Rancang ulang langkah pipeline dengan AI"
           className="bg-transparent border-none text-text-secondary hover:text-primary transition-colors duration-150 cursor-pointer"
           style={{
-            fontSize: '11px',
+            fontSize: '12px',
             display: 'flex',
             alignItems: 'center',
             gap: '4px',
-            padding: '2px 6px',
-            borderRadius: '4px',
+            padding: '2px 8px',
+            borderRadius: 'var(--radius-xs)',
           }}
         >
           <LuRotateCcw size={12} />
@@ -240,8 +240,8 @@ export function PipelinePlanPreview({
                   flex: 1,
                   backgroundColor: 'var(--color-ground)',
                   border: '1px solid var(--color-border)',
-                  borderRadius: '8px',
-                  padding: '12px 14px',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '12px 16px',
                   marginBottom: isLast ? '0' : '8px',
                 }}
               >
@@ -249,7 +249,7 @@ export function PipelinePlanPreview({
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '10px' }}>
                   <span
                     style={{
-                      fontSize: '13px',
+                      fontSize: '14px',
                       fontWeight: 600,
                       color: 'var(--color-text-primary)',
                     }}
@@ -260,8 +260,8 @@ export function PipelinePlanPreview({
                     style={{
                       fontSize: '10px',
                       fontWeight: 600,
-                      padding: '3px 10px',
-                      borderRadius: '4px',
+                      padding: '2px 8px',
+                      borderRadius: 'var(--radius-xs)',
                       backgroundColor: categoryMeta.bgColor,
                       color: categoryMeta.color,
                       whiteSpace: 'nowrap',
@@ -296,14 +296,14 @@ export function PipelinePlanPreview({
                           <span
                             key={idx}
                             style={{
-                              fontSize: '11px',
+                              fontSize: '12px',
                               fontFamily: 'monospace',
                               fontWeight: 500,
                               color: 'var(--color-text-primary)',
                               backgroundColor: 'var(--color-surface)',
                               border: '1px solid var(--color-border)',
                               padding: '4px 8px',
-                              borderRadius: '4px',
+                              borderRadius: 'var(--radius-xs)',
                               whiteSpace: 'nowrap',
                             }}
                           >
@@ -311,7 +311,7 @@ export function PipelinePlanPreview({
                           </span>
                         ))
                       ) : (
-                        <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>—</span>
+                        <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)' }}>—</span>
                       )}
                     </div>
                   </div>

@@ -44,7 +44,7 @@ export function StepScriptSection({
     >
       <div
         style={{
-          padding: '10px 20px',
+          padding: '12px 20px',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
@@ -56,7 +56,7 @@ export function StepScriptSection({
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span
             style={{
-              fontSize: '13px',
+              fontSize: '14px',
               color: 'var(--color-text-secondary)',
               fontWeight: 500,
               display: 'flex',
@@ -71,10 +71,10 @@ export function StepScriptSection({
           {editMode && (
             <span
               style={{
-                fontSize: '11px',
+                fontSize: '10px',
                 fontWeight: 600,
                 padding: '2px 8px',
-                borderRadius: '4px',
+                borderRadius: 'var(--radius-xs)',
                 backgroundColor: 'rgba(193, 125, 60, 0.15)',
                 color: 'var(--color-warning)',
                 border: '1px solid rgba(193, 125, 60, 0.3)',
@@ -99,8 +99,8 @@ export function StepScriptSection({
                 onClick={onCancelSingleEdit}
                 style={{
                   fontSize: '12px',
-                  padding: '4px 10px',
-                  borderRadius: '6px',
+                  padding: '4px 12px',
+                  borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                   backgroundColor: 'transparent',
                   color: 'var(--color-text-secondary)',
@@ -119,7 +119,7 @@ export function StepScriptSection({
                 style={{
                   fontSize: '12px',
                   padding: '4px 12px',
-                  borderRadius: '6px',
+                  borderRadius: 'var(--radius-sm)',
                   border: 'none',
                   backgroundColor: 'var(--color-success, #22c55e)',
                   color: 'white',
@@ -136,7 +136,7 @@ export function StepScriptSection({
               </button>
             </>
           ) : editMode ? (
-            <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
+            <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)' }}>
               {stepName}
             </span>
           ) : (
@@ -148,8 +148,8 @@ export function StepScriptSection({
                 className="bg-transparent hover:bg-surface transition-colors duration-150 cursor-pointer"
                 style={{
                   fontSize: '12px',
-                  padding: '4px 10px',
-                  borderRadius: '6px',
+                  padding: '4px 12px',
+                  borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                   color: 'var(--color-warning)',
                   fontFamily: 'inherit',
@@ -168,8 +168,8 @@ export function StepScriptSection({
                   className="hover:opacity-90 transition-opacity duration-150 cursor-pointer"
                   style={{
                     fontSize: '12px',
-                    padding: '4px 10px',
-                    borderRadius: '6px',
+                    padding: '4px 12px',
+                    borderRadius: 'var(--radius-sm)',
                     border: 'none',
                     backgroundColor: 'var(--color-primary)',
                     color: 'white',

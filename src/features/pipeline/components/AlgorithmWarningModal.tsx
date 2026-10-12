@@ -36,7 +36,7 @@ export function AlgorithmWarningModal({ isOpen, onClose, onSwitchToRecommended, 
           maxWidth: '460px',
           backgroundColor: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
-          borderRadius: '16px',
+          borderRadius: 'var(--radius-lg)',
           overflow: 'hidden',
         }}
       >
@@ -51,7 +51,7 @@ export function AlgorithmWarningModal({ isOpen, onClose, onSwitchToRecommended, 
           <div style={{
             width: '40px',
             height: '40px',
-            borderRadius: '10px',
+            borderRadius: 'var(--radius-md)',
             backgroundColor: 'rgba(245, 158, 11, 0.1)',
             display: 'flex',
             alignItems: 'center',
@@ -76,7 +76,7 @@ export function AlgorithmWarningModal({ isOpen, onClose, onSwitchToRecommended, 
               color: 'var(--color-text-secondary)',
               cursor: 'pointer',
               padding: '4px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
             }}
           >
             <LuX size={18} />
@@ -88,13 +88,13 @@ export function AlgorithmWarningModal({ isOpen, onClose, onSwitchToRecommended, 
           {/* Validation Result */}
           {validationResult && (
             <div style={{
-              fontSize: '13px',
+              fontSize: '14px',
               lineHeight: 1.6,
               color: 'var(--color-text-secondary)',
               padding: '12px 16px',
               backgroundColor: 'rgba(245, 158, 11, 0.05)',
               border: '1px solid rgba(245, 158, 11, 0.15)',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
             }}>
               {validationResult}
             </div>
@@ -106,12 +106,12 @@ export function AlgorithmWarningModal({ isOpen, onClose, onSwitchToRecommended, 
             <div style={{
               flex: 1,
               padding: '12px',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               border: '1px solid rgba(239, 68, 68, 0.2)',
               backgroundColor: 'rgba(239, 68, 68, 0.05)',
               textAlign: 'center',
             }}>
-              <p style={{ margin: '0 0 4px', fontSize: '11px', color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Pilihan Anda</p>
+              <p style={{ margin: '0 0 4px', fontSize: '12px', color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Pilihan Anda</p>
               <p style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: '#ef4444' }}>{algorithm || '?'}</p>
             </div>
 
@@ -121,12 +121,12 @@ export function AlgorithmWarningModal({ isOpen, onClose, onSwitchToRecommended, 
             <div style={{
               flex: 1,
               padding: '12px',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               border: '1px solid rgba(16, 185, 129, 0.2)',
               backgroundColor: 'rgba(16, 185, 129, 0.05)',
               textAlign: 'center',
             }}>
-              <p style={{ margin: '0 0 4px', fontSize: '11px', color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Rekomendasi AI</p>
+              <p style={{ margin: '0 0 4px', fontSize: '12px', color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Rekomendasi AI</p>
               <p style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: '#10b981' }}>{recommendation?.algorithm || '?'}</p>
             </div>
           </div>
@@ -143,12 +143,12 @@ export function AlgorithmWarningModal({ isOpen, onClose, onSwitchToRecommended, 
             onClick={onKeepChoice}
             style={{
               flex: 1,
-              padding: '10px',
-              borderRadius: '8px',
+              padding: '8px 16px',
+              borderRadius: 'var(--radius-md)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'transparent',
               color: 'var(--color-text-secondary)',
-              fontSize: '13px',
+              fontSize: '14px',
               fontWeight: 500,
               cursor: 'pointer',
               transition: 'all 0.15s',
@@ -160,12 +160,12 @@ export function AlgorithmWarningModal({ isOpen, onClose, onSwitchToRecommended, 
             onClick={onSwitchToRecommended}
             style={{
               flex: 1,
-              padding: '10px',
-              borderRadius: '8px',
+              padding: '8px 16px',
+              borderRadius: 'var(--radius-md)',
               border: 'none',
               backgroundColor: '#10b981',
               color: '#fff',
-              fontSize: '13px',
+              fontSize: '14px',
               fontWeight: 600,
               cursor: 'pointer',
               transition: 'all 0.15s',

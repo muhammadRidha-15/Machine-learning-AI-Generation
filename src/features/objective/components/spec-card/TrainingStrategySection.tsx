@@ -17,8 +17,8 @@ export function TrainingStrategySection({
           display: 'flex',
           flexDirection: 'column',
           gap: '8px',
-          padding: '12px 14px',
-          borderRadius: '10px',
+          padding: '12px 16px',
+          borderRadius: 'var(--radius-md)',
           backgroundColor: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
         }}
@@ -28,7 +28,7 @@ export function TrainingStrategySection({
             <LuSlidersHorizontal size={14} color="var(--color-primary)" />
             Penyesuaian Hyperparameter (Tuning):
           </span>
-          <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
+          <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)' }}>
             RandomizedSearchCV
           </span>
         </div>
@@ -38,8 +38,8 @@ export function TrainingStrategySection({
           <div
             onClick={() => setTuningMode('quick')}
             style={{
-              padding: '8px 10px',
-              borderRadius: '8px',
+              padding: '8px 12px',
+              borderRadius: 'var(--radius-md)',
               border: tuningMode === 'quick' ? '2px solid var(--color-primary)' : '1px solid var(--color-border-subtle)',
               backgroundColor: tuningMode === 'quick' ? 'var(--color-primary-subtle)' : 'var(--color-ground)',
               cursor: 'pointer',
@@ -61,8 +61,8 @@ export function TrainingStrategySection({
           <div
             onClick={() => setTuningMode('balanced')}
             style={{
-              padding: '8px 10px',
-              borderRadius: '8px',
+              padding: '8px 12px',
+              borderRadius: 'var(--radius-md)',
               border: tuningMode === 'balanced' ? '2px solid var(--color-primary)' : '1px solid var(--color-border-subtle)',
               backgroundColor: tuningMode === 'balanced' ? 'var(--color-primary-subtle)' : 'var(--color-ground)',
               cursor: 'pointer',
@@ -78,12 +78,12 @@ export function TrainingStrategySection({
                 position: 'absolute',
                 top: '-7px',
                 right: '6px',
-                fontSize: '8px',
+                fontSize: '10px',
                 fontWeight: 700,
                 color: '#ffffff',
                 backgroundColor: 'var(--color-primary)',
-                padding: '1px 5px',
-                borderRadius: '6px',
+                padding: '2px 6px',
+                borderRadius: 'var(--radius-xs)',
                 textTransform: 'uppercase',
               }}
             >
@@ -101,8 +101,8 @@ export function TrainingStrategySection({
           <div
             onClick={() => setTuningMode('thorough')}
             style={{
-              padding: '8px 10px',
-              borderRadius: '8px',
+              padding: '8px 12px',
+              borderRadius: 'var(--radius-md)',
               border: tuningMode === 'thorough' ? '2px solid var(--color-primary)' : '1px solid var(--color-border-subtle)',
               backgroundColor: tuningMode === 'thorough' ? 'var(--color-primary-subtle)' : 'var(--color-ground)',
               cursor: 'pointer',

@@ -152,7 +152,7 @@ export function PipelineHeaderActions() {
         padding: '24px 24px',
         backgroundColor: 'var(--color-surface)',
         border: '1px solid var(--color-border)',
-        borderRadius: '12px',
+        borderRadius: 'var(--radius-lg)',
         textAlign: 'center',
       }}
     >
@@ -162,12 +162,12 @@ export function PipelineHeaderActions() {
             width: '100%',
             maxWidth: '480px',
             marginBottom: '16px',
-            padding: '10px 14px',
-            borderRadius: '8px',
+            padding: '12px 16px',
+            borderRadius: 'var(--radius-md)',
             backgroundColor: 'rgba(239, 68, 68, 0.1)',
             border: '1px solid rgba(239, 68, 68, 0.3)',
             color: '#ef4444',
-            fontSize: '13px',
+            fontSize: '14px',
             textAlign: 'left',
             display: 'flex',
             alignItems: 'center',
@@ -194,7 +194,7 @@ export function PipelineHeaderActions() {
 
       <h3
         style={{
-          fontSize: '15px',
+          fontSize: '16px',
           fontWeight: 600,
           color: 'var(--color-text-primary)',
           margin: '0 0 6px',
@@ -204,7 +204,7 @@ export function PipelineHeaderActions() {
       </h3>
       <p
         style={{
-          fontSize: '13px',
+          fontSize: '14px',
           color: 'var(--color-text-secondary)',
           margin: '0 0 16px',
           maxWidth: '420px',
@@ -219,7 +219,7 @@ export function PipelineHeaderActions() {
           disabled={!canStart || isLoading || isValidatingAlgorithm || isPendingRecommendation}
           style={{
             padding: '12px 24px',
-            borderRadius: '10px',
+            borderRadius: 'var(--radius-md)',
             border: 'none',
             backgroundColor: canStart ? 'var(--color-primary)' : 'var(--color-border)',
             color: canStart ? 'white' : 'var(--color-text-tertiary)',
@@ -261,7 +261,7 @@ export function PipelineHeaderActions() {
           disabled={!canStart || isLoading || isValidatingAlgorithm || isPendingRecommendation}
           style={{
             padding: '12px 24px',
-            borderRadius: '10px',
+            borderRadius: 'var(--radius-md)',
             border: '1px solid var(--color-primary)',
             backgroundColor: canStart ? 'var(--color-primary-subtle)' : 'var(--color-surface)',
             color: canStart ? 'var(--color-primary)' : 'var(--color-text-tertiary)',

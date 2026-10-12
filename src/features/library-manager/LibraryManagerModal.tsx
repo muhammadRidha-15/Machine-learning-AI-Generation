@@ -123,7 +123,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
         style={{
           backgroundColor: 'var(--color-surface-raised, #ffffff)',
           border: '1px solid var(--color-border, #e5e7eb)',
-          borderRadius: '12px',
+          borderRadius: 'var(--radius-lg)',
           boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
           width: '100%',
           maxWidth: '680px',
@@ -144,12 +144,12 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
             justifyContent: 'space-between',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <div
               style={{
                 width: '32px',
                 height: '32px',
-                borderRadius: '8px',
+                borderRadius: 'var(--radius-md)',
                 backgroundColor: 'rgba(61, 122, 95, 0.12)',
                 display: 'flex',
                 alignItems: 'center',
@@ -173,7 +173,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
               {pythonVersion && (
                 <span
                   style={{
-                    fontSize: '11px',
+                    fontSize: '12px',
                     color: 'var(--color-text-tertiary, #6b7280)',
                   }}
                 >
@@ -191,7 +191,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
               style={{
                 background: 'none',
                 border: '1px solid var(--color-border, #e5e7eb)',
-                borderRadius: '6px',
+                borderRadius: 'var(--radius-sm)',
                 padding: '6px',
                 cursor: isLoading ? 'not-allowed' : 'pointer',
                 color: 'var(--color-text-secondary, #4b5563)',
@@ -213,7 +213,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
                 cursor: 'pointer',
                 color: 'var(--color-text-tertiary, #6b7280)',
                 padding: '4px',
-                borderRadius: '6px',
+                borderRadius: 'var(--radius-sm)',
                 display: 'flex',
                 alignItems: 'center',
               }}
@@ -302,7 +302,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
                 width: '100%',
                 padding: '6px 12px 6px 30px',
                 fontSize: '12px',
-                borderRadius: '6px',
+                borderRadius: 'var(--radius-sm)',
                 border: '1px solid var(--color-border, #d1d5db)',
                 backgroundColor: 'var(--color-surface-raised, #ffffff)',
                 color: 'var(--color-text-primary, #111827)',
@@ -319,7 +319,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
                 handleInstall(customPackageInput.trim())
               }
             }}
-            style={{ display: 'flex', gap: '6px', flex: 1, minWidth: '240px' }}
+            style={{ display: 'flex', gap: '8px', flex: 1, minWidth: '240px' }}
           >
             <input
               type="text"
@@ -331,7 +331,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
                 flex: 1,
                 padding: '6px 12px',
                 fontSize: '12px',
-                borderRadius: '6px',
+                borderRadius: 'var(--radius-sm)',
                 border: '1px solid var(--color-border, #d1d5db)',
                 backgroundColor: 'var(--color-surface-raised, #ffffff)',
                 color: 'var(--color-text-primary, #111827)',
@@ -345,7 +345,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
                 padding: '6px 12px',
                 fontSize: '12px',
                 fontWeight: 500,
-                borderRadius: '6px',
+                borderRadius: 'var(--radius-sm)',
                 backgroundColor: 'var(--color-primary)',
                 color: '#ffffff',
                 border: 'none',
@@ -378,8 +378,8 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
           <button
             onClick={() => setActiveTab('required')}
             style={{
-              padding: '10px 16px',
-              fontSize: '13px',
+              padding: '8px 16px',
+              fontSize: '14px',
               fontWeight: 500,
               color:
                 activeTab === 'required'
@@ -396,15 +396,15 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '8px',
             }}
           >
             <span>Required ML Dependencies</span>
             <span
               style={{
                 fontSize: '10px',
-                padding: '1px 6px',
-                borderRadius: '9999px',
+                padding: '2px 8px',
+                borderRadius: 'var(--radius-full)',
                 backgroundColor: 'rgba(61, 122, 95, 0.15)',
                 color: 'var(--color-primary)',
               }}
@@ -416,8 +416,8 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
           <button
             onClick={() => setActiveTab('optional')}
             style={{
-              padding: '10px 16px',
-              fontSize: '13px',
+              padding: '8px 16px',
+              fontSize: '14px',
               fontWeight: 500,
               color:
                 activeTab === 'optional'
@@ -434,15 +434,15 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '8px',
             }}
           >
             <span>Optional ML Packages</span>
             <span
               style={{
                 fontSize: '10px',
-                padding: '1px 6px',
-                borderRadius: '9999px',
+                padding: '2px 8px',
+                borderRadius: 'var(--radius-full)',
                 backgroundColor: 'var(--color-surface-raised, #e5e7eb)',
                 color: 'var(--color-text-secondary, #4b5563)',
               }}
@@ -470,7 +470,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
                 textAlign: 'center',
                 padding: '40px 0',
                 color: 'var(--color-text-tertiary, #9ca3af)',
-                fontSize: '13px',
+                fontSize: '14px',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -482,7 +482,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
             </div>
           ) : activeTab === 'required' ? (
             filteredRequired.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '30px 0', color: '#9ca3af', fontSize: '13px' }}>
+              <div style={{ textAlign: 'center', padding: '32px 0', color: '#9ca3af', fontSize: '14px' }}>
                 Tidak ada paket required yang cocok dengan pencarian
               </div>
             ) : (
@@ -497,7 +497,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
               ))
             )
           ) : filteredOptional.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '30px 0', color: '#9ca3af', fontSize: '13px' }}>
+            <div style={{ textAlign: 'center', padding: '32px 0', color: '#9ca3af', fontSize: '14px' }}>
               Tidak ada paket opsional ML yang cocok dengan pencarian
             </div>
           ) : (
@@ -532,10 +532,10 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
           <button
             onClick={onClose}
             style={{
-              padding: '6px 14px',
+              padding: '8px 16px',
               fontSize: '12px',
               fontWeight: 500,
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: '1px solid var(--color-border, #d1d5db)',
               backgroundColor: 'var(--color-surface-raised, #ffffff)',
               color: 'var(--color-text-primary, #111827)',
@@ -569,8 +569,8 @@ function PackageRow({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        padding: '10px 14px',
-        borderRadius: '8px',
+        padding: '12px 16px',
+        borderRadius: 'var(--radius-md)',
         border: '1px solid var(--color-border, #e5e7eb)',
         backgroundColor: 'var(--color-surface-raised, #ffffff)',
       }}
@@ -593,7 +593,7 @@ function PackageRow({
 
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontWeight: 600, fontSize: '13px', color: 'var(--color-text-primary, #111827)' }}>
+            <span style={{ fontWeight: 600, fontSize: '14px', color: 'var(--color-text-primary, #111827)' }}>
               {pkg.name}
             </span>
             {pkg.is_required && (
@@ -601,8 +601,8 @@ function PackageRow({
                 style={{
                   fontSize: '10px',
                   fontWeight: 500,
-                  padding: '1px 5px',
-                  borderRadius: '4px',
+                  padding: '2px 8px',
+                  borderRadius: 'var(--radius-xs)',
                   backgroundColor: 'rgba(61, 122, 95, 0.1)',
                   color: 'var(--color-primary)',
                 }}
@@ -611,7 +611,7 @@ function PackageRow({
               </span>
             )}
           </div>
-          <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary, #6b7280)' }}>
+          <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary, #6b7280)' }}>
             {isInstalled ? `Versi ${pkg.version}` : 'Belum terinstall di environment'}
           </span>
         </div>
@@ -624,10 +624,10 @@ function PackageRow({
             disabled={isOperating}
             title={`Uninstall ${pkg.name}`}
             style={{
-              padding: '5px 10px',
-              fontSize: '11px',
+              padding: '4px 12px',
+              fontSize: '12px',
               fontWeight: 500,
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: '1px solid #FCA5A5',
               backgroundColor: '#FEF2F2',
               color: 'var(--color-error)',
@@ -651,10 +651,10 @@ function PackageRow({
             disabled={isOperating}
             title={`Install ${pkg.name}`}
             style={{
-              padding: '5px 10px',
-              fontSize: '11px',
+              padding: '4px 12px',
+              fontSize: '12px',
               fontWeight: 500,
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: 'none',
               backgroundColor: 'var(--color-primary)',
               color: '#ffffff',

@@ -142,11 +142,11 @@ export function StepProgressIndicator({ progress }: StepProgressIndicatorProps) 
           alignItems: 'center',
           gap: '6px',
           padding: '2px 10px',
-          borderRadius: '12px',
+          borderRadius: 'var(--radius-full)',
           backgroundColor: 'rgba(34, 197, 94, 0.1)',
           border: '1px solid rgba(34, 197, 94, 0.25)',
           color: 'var(--color-success, #16a34a)',
-          fontSize: '11px',
+          fontSize: '12px',
           fontWeight: 600,
           letterSpacing: '0.02em',
         }}
@@ -203,7 +203,7 @@ export function StepProgressIndicator({ progress }: StepProgressIndicatorProps) 
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: '13px',
+                  fontSize: '14px',
                   fontWeight: 600,
                   border: '2.5px solid',
                   borderColor: isActive ? 'var(--color-success, #22c55e)' : 'var(--color-border)',
@@ -228,7 +228,7 @@ export function StepProgressIndicator({ progress }: StepProgressIndicatorProps) 
                     flex: 1,
                     height: '4px',
                     margin: '0 6px',
-                    borderRadius: '2px',
+                    borderRadius: 'var(--radius-xs)',
                     backgroundColor: isLineActive
                       ? 'var(--color-success, #22c55e)'
                       : 'var(--color-border)',
@@ -270,7 +270,7 @@ export function StepProgressIndicator({ progress }: StepProgressIndicatorProps) 
         >
           <h4
             style={{
-              fontSize: '13px',
+              fontSize: '14px',
               fontWeight: 600,
               color: 'var(--color-success, #16a34a)',
               margin: 0,

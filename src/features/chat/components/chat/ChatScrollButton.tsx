@@ -41,7 +41,7 @@ export function ChatScrollButton({ show, unreadCount, onClick }: ChatScrollButto
             right: '-6px',
             minWidth: '16px',
             height: '16px',
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-full)',
             backgroundColor: 'var(--color-primary)',
             color: 'white',
             fontSize: '10px',

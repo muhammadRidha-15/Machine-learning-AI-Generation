@@ -59,18 +59,18 @@ export function FilesView({ onSelectPreviewTab }: FilesViewProps) {
           style={{
             backgroundColor: 'var(--color-surface)',
             border: '1px solid var(--color-border)',
-            borderRadius: '10px',
-            padding: '12px 14px',
+            borderRadius: 'var(--radius-md)',
+            padding: '12px 16px',
             display: 'flex',
             alignItems: 'center',
-            gap: '10px',
+            gap: '8px',
           }}
         >
           <div
             style={{
               width: '32px',
               height: '32px',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               backgroundColor: 'var(--color-primary-subtle)',
               display: 'flex',
               alignItems: 'center',
@@ -83,7 +83,7 @@ export function FilesView({ onSelectPreviewTab }: FilesViewProps) {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div
               style={{
-                fontSize: '13px',
+                fontSize: '14px',
                 fontWeight: 600,
                 color: 'var(--color-text-primary)',
                 overflow: 'hidden',
@@ -94,7 +94,7 @@ export function FilesView({ onSelectPreviewTab }: FilesViewProps) {
             >
               {filename}
             </div>
-            <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginTop: '2px' }}>
+            <div style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', marginTop: '2px' }}>
               {datasetProfile.shape[0].toLocaleString()} baris × {datasetProfile.shape[1]} kolom (df)
             </div>
           </div>
@@ -105,9 +105,9 @@ export function FilesView({ onSelectPreviewTab }: FilesViewProps) {
               style={{
                 background: 'none',
                 border: '1px solid var(--color-border)',
-                borderRadius: '6px',
+                borderRadius: 'var(--radius-sm)',
                 color: 'var(--color-text-secondary)',
-                fontSize: '11px',
+                fontSize: '12px',
                 padding: '4px 8px',
                 cursor: 'pointer',
                 display: 'flex',
@@ -132,14 +132,14 @@ export function FilesView({ onSelectPreviewTab }: FilesViewProps) {
               background: 'none',
               border: 'none',
               color: 'var(--color-primary)',
-              fontSize: '11px',
+              fontSize: '12px',
               fontWeight: 600,
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              padding: '2px 6px',
-              borderRadius: '4px',
+              padding: '2px 8px',
+              borderRadius: 'var(--radius-xs)',
             }}
           >
             <LuPlus size={13} />
@@ -151,18 +151,18 @@ export function FilesView({ onSelectPreviewTab }: FilesViewProps) {
           <div
             style={{
               padding: '16px',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               border: '1px dashed var(--color-border)',
               backgroundColor: 'var(--color-surface)',
               textAlign: 'center',
             }}
           >
-            <p style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', margin: 0 }}>
+            <p style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', margin: 0 }}>
               Belum ada file sekunder. Klik "+ Tambah File" untuk menampung file CSV tambahan.
             </p>
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {secondaryFiles.map((file) => {
               const secProf = datasetProfile?.secondary_profiles?.[file.varName]
               const infoStr = secProf
@@ -174,15 +174,15 @@ export function FilesView({ onSelectPreviewTab }: FilesViewProps) {
                   style={{
                     backgroundColor: 'var(--color-surface)',
                     border: '1px solid var(--color-border)',
-                    borderRadius: '8px',
-                    padding: '8px 10px',
+                    borderRadius: 'var(--radius-md)',
+                    padding: '8px 12px',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
                     transition: 'all 120ms ease-out',
                   }}
                 >
-                  <LuFileSpreadsheet style={{ color: 'var(--color-primary)', fontSize: '15px', flexShrink: 0 }} />
+                  <LuFileSpreadsheet style={{ color: 'var(--color-primary)', fontSize: '16px', flexShrink: 0 }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div
                       style={{
@@ -208,10 +208,10 @@ export function FilesView({ onSelectPreviewTab }: FilesViewProps) {
                       style={{
                         background: 'none',
                         border: '1px solid var(--color-border)',
-                        borderRadius: '6px',
+                        borderRadius: 'var(--radius-sm)',
                         color: 'var(--color-text-secondary)',
-                        fontSize: '11px',
-                        padding: '3px 7px',
+                        fontSize: '12px',
+                        padding: '4px 8px',
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
@@ -231,7 +231,7 @@ export function FilesView({ onSelectPreviewTab }: FilesViewProps) {
                       color: 'var(--color-text-tertiary)',
                       cursor: 'pointer',
                       padding: '4px',
-                      borderRadius: '4px',
+                      borderRadius: 'var(--radius-xs)',
                       display: 'flex',
                     }}
                   >

@@ -30,9 +30,9 @@ export const TokenBadge: React.FC<TokenBadgeProps> = ({ usage, onReset }) => {
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: '6px',
-          padding: '4px 10px',
-          borderRadius: '8px',
+          gap: '8px',
+          padding: '4px 12px',
+          borderRadius: 'var(--radius-md)',
           backgroundColor: 'rgba(255, 255, 255, 0.04)',
           border: '1px solid var(--color-border)',
           fontSize: '12px',
@@ -43,7 +43,7 @@ export const TokenBadge: React.FC<TokenBadgeProps> = ({ usage, onReset }) => {
           transition: 'all 0.15s ease',
         }}
       >
-        <BiSolidZap style={{ fontSize: '13px', color: '#eab308' }} />
+        <BiSolidZap style={{ fontSize: '12px', color: '#eab308' }} />
         <span>{formattedTokens} tokens</span>
         <span style={{ color: 'var(--color-border)' }}>|</span>
         <span style={{ color: '#10b981', fontWeight: 600 }}>{formattedCost}</span>
@@ -63,7 +63,7 @@ export const TokenBadge: React.FC<TokenBadgeProps> = ({ usage, onReset }) => {
             style={{
               width: '220px',
               padding: '12px',
-              borderRadius: '10px',
+              borderRadius: 'var(--radius-md)',
               backgroundColor: 'var(--color-surface-raised, #ffffff)',
               border: '1px solid var(--color-border, #e5e7eb)',
               boxShadow: '0 8px 24px rgba(0, 0, 0, 0.12)',
@@ -79,14 +79,14 @@ export const TokenBadge: React.FC<TokenBadgeProps> = ({ usage, onReset }) => {
                     e.stopPropagation()
                     onReset()
                   }}
-                  className="bg-transparent border-none text-text-secondary hover:text-error transition-colors duration-150 cursor-pointer text-[11px] underline p-0"
+                  className="bg-transparent border-none text-text-secondary hover:text-error transition-colors duration-150 cursor-pointer text-xs underline p-0"
                   title="Reset usage counter"
                 >
                   Reset
                 </button>
               )}
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: 'var(--color-text-secondary, #6b7280)' }}>Prompt Tokens:</span>
                 <span style={{ fontFamily: 'monospace' }}>{usage.prompt_tokens.toLocaleString()}</span>
@@ -95,11 +95,11 @@ export const TokenBadge: React.FC<TokenBadgeProps> = ({ usage, onReset }) => {
                 <span style={{ color: 'var(--color-text-secondary, #6b7280)' }}>Completion Tokens:</span>
                 <span style={{ fontFamily: 'monospace' }}>{usage.completion_tokens.toLocaleString()}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed var(--color-border, #e5e7eb)', paddingTop: '5px', marginTop: '2px', fontWeight: 600 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed var(--color-border, #e5e7eb)', paddingTop: '4px', marginTop: '2px', fontWeight: 600 }}>
                 <span style={{ color: 'var(--color-text-secondary, #6b7280)' }}>Total Tokens:</span>
                 <span style={{ fontFamily: 'monospace', color: 'var(--color-text-primary, #111827)' }}>{usage.total_tokens.toLocaleString()}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', background: 'var(--color-success-subtle, rgba(16, 185, 129, 0.1))', padding: '4px 6px', borderRadius: '4px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', background: 'var(--color-success-subtle, rgba(16, 185, 129, 0.1))', padding: '4px 8px', borderRadius: 'var(--radius-xs)' }}>
                 <span style={{ color: 'var(--color-success, #10b981)', fontWeight: 500 }}>Est. Cost:</span>
                 <span style={{ fontFamily: 'monospace', color: 'var(--color-success, #10b981)', fontWeight: 600 }}>{formattedCost}</span>
               </div>

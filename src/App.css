@@ -40,6 +40,13 @@
   --color-error-bg: rgba(220, 38, 38, 0.08);
   --color-info: #1D6FA3;
   --color-info-subtle: #E8F2FA;
+
+  /* ─── Radius Tokens ─── */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
 }
 
 /* ─── Dark Mode Tokens ─── */
@@ -144,6 +151,12 @@ body {
   --color-error-bg: var(--color-error-bg);
   --color-info: var(--color-info);
   --color-info-subtle: var(--color-info-subtle);
+
+  --radius-xs: var(--radius-xs);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-full: var(--radius-full);
 
   --font-sans: 'Geist Variable', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'GeistMono Variable', 'Fira Code', 'Cascadia Code', ui-monospace, monospace;

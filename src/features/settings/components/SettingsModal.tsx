@@ -69,7 +69,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
           flexDirection: 'column',
           backgroundColor: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
-          borderRadius: '16px',
+          borderRadius: 'var(--radius-lg)',
           boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)',
           overflow: 'hidden',
         }}
@@ -78,7 +78,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
         {/* Header */}
         <div
           style={{
-            padding: '18px 24px',
+            padding: '16px 24px',
             borderBottom: '1px solid var(--color-border)',
             display: 'flex',
             justifyContent: 'space-between',
@@ -86,9 +86,9 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
             backgroundColor: 'var(--color-surface)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <LuSettings size={20} color="var(--color-primary)" />
-            <h2 style={{ fontSize: '17px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
+            <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
               Pengaturan AI Provider & Memory
             </h2>
           </div>
@@ -102,7 +102,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
               padding: '4px',
               display: 'flex',
               alignItems: 'center',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
             }}
           >
             <LuX size={20} />
@@ -141,7 +141,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
                 gap: '8px',
                 padding: '4px',
                 backgroundColor: 'var(--color-surface-raised)',
-                borderRadius: '10px',
+                borderRadius: 'var(--radius-md)',
                 border: '1px solid var(--color-border)',
               }}
             >
@@ -153,13 +153,13 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
                     key={provider.id}
                     onClick={() => setSelectedTab(provider.id)}
                     style={{
-                      padding: '8px 10px',
-                      borderRadius: '7px',
+                      padding: '8px 12px',
+                      borderRadius: 'var(--radius-sm)',
                       border: 'none',
                       backgroundColor: isSelected ? 'var(--color-surface)' : 'transparent',
                       color: isSelected ? 'var(--color-primary)' : 'var(--color-text-secondary)',
                       fontWeight: isSelected ? 600 : 500,
-                      fontSize: '13px',
+                      fontSize: '14px',
                       cursor: 'pointer',
                       boxShadow: isSelected ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
                       display: 'flex',
@@ -206,7 +206,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
         {/* Footer Actions */}
         <div
           style={{
-            padding: '14px 24px',
+            padding: '16px 24px',
             borderTop: '1px solid var(--color-border)',
             display: 'flex',
             justifyContent: 'flex-end',
@@ -217,11 +217,11 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
             onClick={onClose}
             style={{
               padding: '8px 20px',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'transparent',
               color: 'var(--color-text-secondary)',
-              fontSize: '13px',
+              fontSize: '14px',
               fontWeight: 500,
               cursor: 'pointer',
             }}

@@ -163,7 +163,7 @@ export function ObjectiveInterview() {
       height: 'calc(100vh - 8rem)',
       backgroundColor: 'var(--color-surface)',
       border: '1px solid var(--color-border)',
-      borderRadius: '12px',
+      borderRadius: 'var(--radius-lg)',
       overflow: 'hidden',
       fontFamily: 'inherit',
     }}>
@@ -176,11 +176,11 @@ export function ObjectiveInterview() {
         alignItems: 'center',
         justifyContent: 'space-between',
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <div style={{
             width: '32px',
             height: '32px',
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-md)',
             backgroundColor: 'var(--color-primary-subtle)',
             color: 'var(--color-primary)',
             display: 'flex',
@@ -224,7 +224,7 @@ export function ObjectiveInterview() {
               color: 'var(--color-text-secondary)',
               backgroundColor: 'var(--color-surface-raised)',
               border: '1px solid var(--color-border)',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               cursor: 'pointer',
               transition: 'background-color 150ms ease-out',
             }}
@@ -264,7 +264,7 @@ export function ObjectiveInterview() {
               <div style={{
                 width: '40px',
                 height: '40px',
-                borderRadius: '10px',
+                borderRadius: 'var(--radius-md)',
                 backgroundColor: 'var(--color-primary-subtle)',
                 color: 'var(--color-primary)',
                 display: 'flex',
@@ -275,7 +275,7 @@ export function ObjectiveInterview() {
                 <LuBrain style={{ width: '22px', height: '22px' }} />
               </div>
               <h3 style={{
-                fontSize: '15px',
+                fontSize: '16px',
                 fontWeight: 600,
                 color: 'var(--color-text-primary)',
                 margin: 0,
@@ -298,7 +298,7 @@ export function ObjectiveInterview() {
             <div style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-              gap: '10px',
+              gap: '8px',
               marginTop: '8px',
             }}>
               {STARTER_PROMPTS.map((item, idx) => {
@@ -312,8 +312,8 @@ export function ObjectiveInterview() {
                       display: 'flex',
                       alignItems: 'flex-start',
                       gap: '10px',
-                      padding: '12px 14px',
-                      borderRadius: '10px',
+                      padding: '12px 16px',
+                      borderRadius: 'var(--radius-md)',
                       textAlign: 'left',
                     }}
                   >
@@ -357,7 +357,7 @@ export function ObjectiveInterview() {
                 <div style={{
                   width: '28px',
                   height: '28px',
-                  borderRadius: '6px',
+                  borderRadius: 'var(--radius-sm)',
                   backgroundColor: 'var(--color-primary-subtle)',
                   color: 'var(--color-primary-text)',
                   display: 'flex',
@@ -371,12 +371,12 @@ export function ObjectiveInterview() {
               )}
 
               <div style={{
-                padding: '10px 14px',
+                padding: '12px 16px',
                 borderRadius: isUser ? '12px 12px 2px 12px' : '2px 12px 12px 12px',
                 backgroundColor: isUser ? 'var(--color-primary)' : 'var(--color-ground)',
                 color: isUser ? '#FFFFFF' : 'var(--color-text-primary)',
                 border: isUser ? 'none' : '1px solid var(--color-border)',
-                fontSize: '13px',
+                fontSize: '14px',
                 lineHeight: '1.6',
                 whiteSpace: 'pre-wrap',
               }}>
@@ -387,7 +387,7 @@ export function ObjectiveInterview() {
                 <div style={{
                   width: '28px',
                   height: '28px',
-                  borderRadius: '6px',
+                  borderRadius: 'var(--radius-sm)',
                   backgroundColor: 'var(--color-surface-raised)',
                   color: 'var(--color-text-secondary)',
                   display: 'flex',
@@ -408,7 +408,7 @@ export function ObjectiveInterview() {
             <div style={{
               width: '28px',
               height: '28px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               backgroundColor: 'var(--color-primary-subtle)',
               color: 'var(--color-primary-text)',
               display: 'flex',
@@ -418,7 +418,7 @@ export function ObjectiveInterview() {
               <LuBot style={{ width: '16px', height: '16px' }} />
             </div>
             <div style={{
-              padding: '10px 14px',
+              padding: '12px 16px',
               borderRadius: '2px 12px 12px 12px',
               backgroundColor: 'var(--color-ground)',
               border: '1px solid var(--color-border)',
@@ -461,7 +461,7 @@ export function ObjectiveInterview() {
         {/* Quick Reply Button ("Lanjutkan (Setuju Rekomendasi AI)") */}
         {quickReply && !isLoading && !isComplete && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
               <LuSparkles style={{ width: '12px', height: '12px', color: 'var(--color-primary)' }} />
               Saran Balasan:
             </span>
@@ -474,7 +474,7 @@ export function ObjectiveInterview() {
                 color: 'var(--color-primary-text)',
                 backgroundColor: 'var(--color-primary-subtle)',
                 border: '1px solid var(--color-primary)',
-                borderRadius: '8px',
+                borderRadius: 'var(--radius-md)',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
@@ -500,7 +500,7 @@ export function ObjectiveInterview() {
             alignItems: 'center',
             backgroundColor: 'var(--color-ground)',
             border: '1px solid var(--color-border)',
-            borderRadius: '10px',
+            borderRadius: 'var(--radius-md)',
             padding: '6px 8px 6px 12px',
           }}
         >
@@ -512,7 +512,7 @@ export function ObjectiveInterview() {
             placeholder="Ketik jawaban atau pertanyaan Anda di sini..."
             style={{
               flex: 1,
-              fontSize: '13px',
+              fontSize: '14px',
               backgroundColor: 'transparent',
               color: 'var(--color-text-primary)',
               fontFamily: 'inherit',
@@ -528,7 +528,7 @@ export function ObjectiveInterview() {
             style={{
               width: '32px',
               height: '32px',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               border: 'none',
               backgroundColor: inputText.trim() && !isLoading ? 'var(--color-primary)' : 'var(--color-border)',
               color: inputText.trim() && !isLoading ? 'white' : 'var(--color-text-tertiary)',

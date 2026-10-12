@@ -14,10 +14,10 @@ export function AiMemoryDropdown() {
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: '6px',
-          padding: '4px 10px',
-          borderRadius: '4px',
-          fontSize: '13px',
+          gap: '8px',
+          padding: '4px 8px',
+          borderRadius: 'var(--radius-xs)',
+          fontSize: '12px',
           fontWeight: 500,
           position: 'relative',
         }}
@@ -32,7 +32,7 @@ export function AiMemoryDropdown() {
               minWidth: '16px',
               height: '16px',
               padding: '0 4px',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-full)',
               fontSize: '10px',
               fontWeight: 700,
               backgroundColor: 'var(--color-primary)',

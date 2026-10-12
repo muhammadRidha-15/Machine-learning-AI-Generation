@@ -36,7 +36,7 @@ export function CustomStepModal({ onClose, targetPosition }: CustomStepModalProp
       <div style={{
         backgroundColor: 'var(--color-surface)',
         border: '1px solid var(--color-border)',
-        borderRadius: '12px',
+        borderRadius: 'var(--radius-lg)',
         padding: '24px',
         width: '100%',
         maxWidth: '440px',
@@ -64,7 +64,7 @@ export function CustomStepModal({ onClose, targetPosition }: CustomStepModalProp
               cursor: 'pointer',
               color: 'var(--color-text-tertiary)',
               padding: '4px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               display: 'flex',
             }}
           >
@@ -76,7 +76,7 @@ export function CustomStepModal({ onClose, targetPosition }: CustomStepModalProp
           <div>
             <label style={{
               display: 'block',
-              fontSize: '13px',
+              fontSize: '14px',
               fontWeight: 500,
               color: 'var(--color-text-secondary)',
               marginBottom: '6px',
@@ -92,7 +92,7 @@ export function CustomStepModal({ onClose, targetPosition }: CustomStepModalProp
               style={{
                 width: '100%',
                 padding: '10px 12px',
-                borderRadius: '8px',
+                borderRadius: 'var(--radius-md)',
                 border: '1px solid var(--color-border)',
                 backgroundColor: 'var(--color-background)',
                 color: 'var(--color-text-primary)',
@@ -106,7 +106,7 @@ export function CustomStepModal({ onClose, targetPosition }: CustomStepModalProp
           <div>
             <label style={{
               display: 'block',
-              fontSize: '13px',
+              fontSize: '14px',
               fontWeight: 500,
               color: 'var(--color-text-secondary)',
               marginBottom: '6px',
@@ -119,7 +119,7 @@ export function CustomStepModal({ onClose, targetPosition }: CustomStepModalProp
               style={{
                 width: '100%',
                 padding: '10px 12px',
-                borderRadius: '8px',
+                borderRadius: 'var(--radius-md)',
                 border: '1px solid var(--color-border)',
                 backgroundColor: 'var(--color-background)',
                 color: 'var(--color-text-primary)',
@@ -139,7 +139,7 @@ export function CustomStepModal({ onClose, targetPosition }: CustomStepModalProp
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
-                fontSize: '13px',
+                fontSize: '14px',
                 fontWeight: 500,
                 color: 'var(--color-primary)',
                 marginBottom: '6px',
@@ -154,11 +154,11 @@ export function CustomStepModal({ onClose, targetPosition }: CustomStepModalProp
                 style={{
                   width: '100%',
                   padding: '10px 12px',
-                  borderRadius: '8px',
+                  borderRadius: 'var(--radius-md)',
                   border: '1px solid var(--color-border)',
                   backgroundColor: 'var(--color-background)',
                   color: 'var(--color-text-primary)',
-                  fontSize: '13px',
+                  fontSize: '14px',
                   outline: 'none',
                   boxSizing: 'border-box',
                   resize: 'vertical',
@@ -168,18 +168,18 @@ export function CustomStepModal({ onClose, targetPosition }: CustomStepModalProp
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: '10px', marginTop: '8px' }}>
+          <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
             <button
               type="button"
               onClick={onClose}
               style={{
                 flex: 1,
                 padding: '10px',
-                borderRadius: '8px',
+                borderRadius: 'var(--radius-md)',
                 border: '1px solid var(--color-border)',
                 backgroundColor: 'transparent',
                 color: 'var(--color-text-secondary)',
-                fontSize: '13px',
+                fontSize: '14px',
                 fontWeight: 500,
                 cursor: 'pointer',
               }}
@@ -192,11 +192,11 @@ export function CustomStepModal({ onClose, targetPosition }: CustomStepModalProp
               style={{
                 flex: 1,
                 padding: '10px',
-                borderRadius: '8px',
+                borderRadius: 'var(--radius-md)',
                 border: 'none',
                 backgroundColor: name.trim() && (mode !== 'ai_generate' || prompt.trim()) && !isLoading ? 'var(--color-primary)' : 'var(--color-border)',
                 color: '#ffffff',
-                fontSize: '13px',
+                fontSize: '14px',
                 fontWeight: 500,
                 cursor: name.trim() && (mode !== 'ai_generate' || prompt.trim()) && !isLoading ? 'pointer' : 'not-allowed',
               }}

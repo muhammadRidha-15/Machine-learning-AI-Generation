@@ -17,17 +17,17 @@ export function ChatMessageItem({ message }: ChatMessageItemProps) {
       }}
     >
       {!isUser && (
-        <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginBottom: '3px', paddingLeft: '2px' }}>
+        <div style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', marginBottom: '4px', paddingLeft: '2px' }}>
           AI Assistant
         </div>
       )}
       <div style={{
-        padding: '9px 13px',
+        padding: '8px 12px',
         borderRadius: isUser ? '12px 12px 2px 12px' : '2px 12px 12px 12px',
         backgroundColor: isUser ? 'var(--color-primary)' : 'var(--color-ground)',
         color: isUser ? 'white' : 'var(--color-text-primary)',
         border: isUser ? 'none' : '1px solid var(--color-border)',
-        fontSize: '13px',
+        fontSize: '14px',
         lineHeight: '1.55',
         whiteSpace: 'pre-wrap',
       }}>

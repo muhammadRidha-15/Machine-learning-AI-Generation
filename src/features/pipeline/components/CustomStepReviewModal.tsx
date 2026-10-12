@@ -43,7 +43,7 @@ export function CustomStepReviewModal() {
       <div style={{
         backgroundColor: 'var(--color-surface)',
         border: '1px solid var(--color-border)',
-        borderRadius: '16px',
+        borderRadius: 'var(--radius-lg)',
         width: '100%',
         maxWidth: '680px',
         maxHeight: '90vh',
@@ -64,7 +64,7 @@ export function CustomStepReviewModal() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <div style={{
               padding: '8px',
-              borderRadius: '10px',
+              borderRadius: 'var(--radius-md)',
               backgroundColor: 'rgba(59, 130, 246, 0.1)',
               color: 'var(--color-primary, #3b82f6)',
               display: 'flex',
@@ -99,7 +99,7 @@ export function CustomStepReviewModal() {
               color: 'var(--color-text-muted)',
               cursor: 'pointer',
               padding: '6px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               display: 'flex',
             }}
           >
@@ -118,7 +118,7 @@ export function CustomStepReviewModal() {
           {/* Explanation Box */}
           <div style={{
             padding: '14px 16px',
-            borderRadius: '10px',
+            borderRadius: 'var(--radius-md)',
             backgroundColor: has_recommendation ? 'rgba(59, 130, 246, 0.08)' : 'rgba(34, 197, 94, 0.08)',
             border: `1px solid ${has_recommendation ? 'rgba(59, 130, 246, 0.2)' : 'rgba(34, 197, 94, 0.2)'}`,
             display: 'flex',
@@ -130,7 +130,7 @@ export function CustomStepReviewModal() {
             ) : (
               <LuCircleCheck size={18} style={{ color: '#22c55e', flexShrink: 0, marginTop: '2px' }} />
             )}
-            <div style={{ fontSize: '13px', lineHeight: '1.5', color: 'var(--color-text-primary)' }}>
+            <div style={{ fontSize: '14px', lineHeight: '1.5', color: 'var(--color-text-primary)' }}>
               <strong>{has_recommendation ? 'Rekomendasi Optimasi AI:' : 'Kode Sesuai Standar:'}</strong>
               <p style={{ margin: '4px 0 0 0', color: 'var(--color-text-muted)' }}>{explanation}</p>
             </div>
@@ -141,7 +141,7 @@ export function CustomStepReviewModal() {
             <div style={{
               backgroundColor: 'var(--color-ground)',
               border: '1px solid var(--color-border)',
-              borderRadius: '10px',
+              borderRadius: 'var(--radius-md)',
               padding: '14px 16px',
             }}>
               <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
@@ -157,7 +157,7 @@ export function CustomStepReviewModal() {
               }}>
                 {improvements.map((item, idx) => (
                   <li key={idx} style={{
-                    fontSize: '13px',
+                    fontSize: '14px',
                     color: 'var(--color-text-primary)',
                     display: 'flex',
                     alignItems: 'center',
@@ -186,10 +186,10 @@ export function CustomStepReviewModal() {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
-                  fontSize: '13px',
+                  fontSize: '14px',
                   fontWeight: activeTab === 'recommended' ? 600 : 400,
                   padding: '6px 12px',
-                  borderRadius: '6px',
+                  borderRadius: 'var(--radius-sm)',
                   border: 'none',
                   backgroundColor: activeTab === 'recommended' ? 'var(--color-primary, #3b82f6)' : 'transparent',
                   color: activeTab === 'recommended' ? '#ffffff' : 'var(--color-text-muted)',
@@ -205,10 +205,10 @@ export function CustomStepReviewModal() {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
-                  fontSize: '13px',
+                  fontSize: '14px',
                   fontWeight: activeTab === 'original' ? 600 : 400,
                   padding: '6px 12px',
-                  borderRadius: '6px',
+                  borderRadius: 'var(--radius-sm)',
                   border: 'none',
                   backgroundColor: activeTab === 'original' ? 'var(--color-primary, #3b82f6)' : 'transparent',
                   color: activeTab === 'original' ? '#ffffff' : 'var(--color-text-muted)',
@@ -225,7 +225,7 @@ export function CustomStepReviewModal() {
               padding: '14px 16px',
               backgroundColor: 'var(--color-ground)',
               border: '1px solid var(--color-border)',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               fontSize: '12px',
               fontFamily: 'monospace',
               color: 'var(--color-text-primary)',
@@ -246,7 +246,7 @@ export function CustomStepReviewModal() {
           display: 'flex',
           justifyContent: 'flex-end',
           alignItems: 'center',
-          gap: '10px',
+          gap: '8px',
           backgroundColor: 'var(--color-ground)',
         }}>
           <button
@@ -254,8 +254,8 @@ export function CustomStepReviewModal() {
             disabled={isLoading}
             style={{
               padding: '8px 16px',
-              fontSize: '13px',
-              borderRadius: '8px',
+              fontSize: '14px',
+              borderRadius: 'var(--radius-md)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'var(--color-surface)',
               color: 'var(--color-text-primary)',
@@ -269,8 +269,8 @@ export function CustomStepReviewModal() {
             disabled={isLoading}
             style={{
               padding: '8px 16px',
-              fontSize: '13px',
-              borderRadius: '8px',
+              fontSize: '14px',
+              borderRadius: 'var(--radius-md)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'var(--color-surface)',
               color: 'var(--color-text-primary)',
@@ -287,10 +287,10 @@ export function CustomStepReviewModal() {
             onClick={handleApprove}
             disabled={isLoading}
             style={{
-              padding: '8px 18px',
-              fontSize: '13px',
+              padding: '8px 20px',
+              fontSize: '14px',
               fontWeight: 500,
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               border: 'none',
               backgroundColor: 'var(--color-primary, #3b82f6)',
               color: '#ffffff',

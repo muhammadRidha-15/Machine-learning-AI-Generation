@@ -11,8 +11,8 @@ export const createButtonStyle = (
   variant: ButtonVariant,
   disabled = false
 ): React.CSSProperties => ({
-  padding: '10px 24px',
-  borderRadius: '8px',
+  padding: '8px 24px',
+  borderRadius: 'var(--radius-md)',
   border: variant === 'secondary' ? '1px solid var(--color-border)' : 'none',
   backgroundColor: disabled
     ? 'var(--color-border)'
@@ -34,8 +34,8 @@ export const createSmallButtonStyle = (
   disabled = false
 ): React.CSSProperties => ({
   fontSize: '12px',
-  padding: '4px 10px',
-  borderRadius: '6px',
+  padding: '4px 12px',
+  borderRadius: 'var(--radius-sm)',
   border: '1px solid var(--color-border)',
   backgroundColor: disabled
     ? 'var(--color-border)'
@@ -58,15 +58,15 @@ export const createCardStyle = (
 ): React.CSSProperties => ({
   backgroundColor: success ? 'var(--color-primary-subtle)' : 'var(--color-surface)',
   border: `1px solid ${success ? 'var(--color-primary)' : 'var(--color-border)'}`,
-  borderRadius: '12px',
+  borderRadius: 'var(--radius-lg)',
   overflow: 'hidden',
   boxShadow: elevated ? '0 2px 8px rgba(0,0,0,0.1)' : 'none',
 })
 
 export const createInputStyle = (disabled = false): React.CSSProperties => ({
-  fontSize: '13px',
-  padding: '5px 10px',
-  borderRadius: '8px',
+  fontSize: '14px',
+  padding: '8px 12px',
+  borderRadius: 'var(--radius-md)',
   border: '1px solid var(--color-border)',
   backgroundColor: 'var(--color-ground)',
   color: 'var(--color-text-primary)',
@@ -77,9 +77,9 @@ export const createInputStyle = (disabled = false): React.CSSProperties => ({
 })
 
 export const createSelectStyle = (): React.CSSProperties => ({
-  fontSize: '13px',
-  padding: '5px 10px',
-  borderRadius: '8px',
+  fontSize: '14px',
+  padding: '8px 12px',
+  borderRadius: 'var(--radius-md)',
   border: '1px solid var(--color-border)',
   backgroundColor: 'var(--color-ground)',
   color: 'var(--color-text-primary)',
@@ -93,7 +93,7 @@ export const createIconButtonStyle = (
 ): React.CSSProperties => ({
   width: '32px',
   height: '32px',
-  borderRadius: '8px',
+  borderRadius: 'var(--radius-md)',
   border: '1px solid var(--color-border)',
   backgroundColor: defaultColors.bg,
   color: defaultColors.color,

@@ -1,17 +1,17 @@
 export function ChatTypingIndicator() {
   return (
     <div style={{ alignSelf: 'flex-start', maxWidth: '88%' }}>
-      <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginBottom: '3px', paddingLeft: '2px' }}>
+      <div style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', marginBottom: '4px', paddingLeft: '2px' }}>
         AI Assistant
       </div>
       <div style={{
-        padding: '9px 13px',
+        padding: '8px 12px',
         borderRadius: '2px 12px 12px 12px',
         backgroundColor: 'var(--color-ground)',
         border: '1px solid var(--color-border)',
         display: 'flex',
         alignItems: 'center',
-        gap: '5px',
+        gap: '6px',
       }}>
         {[0, 1, 2].map(i => (
           <div key={i} style={{

@@ -68,7 +68,7 @@ export function StepParameterPanel({
           <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
             Parameter Konfigurasi Step
           </span>
-          <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+          <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
             ({parameters.length} parameter)
           </span>
         </div>
@@ -84,7 +84,7 @@ export function StepParameterPanel({
               fontSize: '12px',
               fontWeight: 500,
               padding: '4px 12px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: 'none',
               backgroundColor: 'var(--color-primary)',
               color: '#ffffff',
@@ -106,7 +106,7 @@ export function StepParameterPanel({
         )}
 
         {appliedSuccess && !isChanged && (
-          <span style={{ fontSize: '11px', color: '#10b981', fontWeight: 500 }}>
+          <span style={{ fontSize: '12px', color: '#10b981', fontWeight: 500 }}>
             ✓ Parameter diterapkan & script diperbarui
           </span>
         )}
@@ -116,7 +116,7 @@ export function StepParameterPanel({
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-          gap: '10px',
+          gap: '8px',
         }}
       >
         {parameters.map((param) => {
@@ -128,7 +128,7 @@ export function StepParameterPanel({
               key={param.key}
               style={{
                 padding: '8px 12px',
-                borderRadius: '8px',
+                borderRadius: 'var(--radius-md)',
                 border: '1px solid var(--color-border)',
                 backgroundColor: 'var(--color-ground)',
                 display: 'flex',
@@ -161,11 +161,11 @@ export function StepParameterPanel({
               {isSelected && (
                 <div
                   style={{
-                    fontSize: '11px',
+                    fontSize: '12px',
                     color: 'var(--color-text-secondary)',
                     backgroundColor: 'var(--color-surface)',
                     padding: '6px 8px',
-                    borderRadius: '6px',
+                    borderRadius: 'var(--radius-sm)',
                     lineHeight: 1.4,
                     border: '1px solid var(--color-border)',
                   }}

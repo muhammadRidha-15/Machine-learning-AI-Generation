@@ -44,7 +44,7 @@ export function DeleteStepButton({ stepId, status }: DeleteStepButtonProps) {
         style={{
           backgroundColor: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
-          borderRadius: '14px',
+          borderRadius: 'var(--radius-lg)',
           padding: '24px',
           maxWidth: '400px',
           width: '90%',
@@ -63,7 +63,7 @@ export function DeleteStepButton({ stepId, status }: DeleteStepButtonProps) {
         </h4>
         <p
           style={{
-            fontSize: '13px',
+            fontSize: '14px',
             color: 'var(--color-text-secondary)',
             margin: '0 0 20px',
             lineHeight: 1.5,
@@ -79,11 +79,11 @@ export function DeleteStepButton({ stepId, status }: DeleteStepButtonProps) {
             }}
             style={{
               padding: '8px 16px',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'var(--color-surface-raised)',
               color: 'var(--color-text-secondary)',
-              fontSize: '13px',
+              fontSize: '14px',
               fontWeight: 500,
               cursor: 'pointer',
             }}
@@ -95,11 +95,11 @@ export function DeleteStepButton({ stepId, status }: DeleteStepButtonProps) {
             disabled={isLoading}
             style={{
               padding: '8px 16px',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               border: 'none',
               backgroundColor: 'var(--color-error)',
               color: '#ffffff',
-              fontSize: '13px',
+              fontSize: '14px',
               fontWeight: 500,
               cursor: isLoading ? 'not-allowed' : 'pointer',
             }}
@@ -125,7 +125,7 @@ export function DeleteStepButton({ stepId, status }: DeleteStepButtonProps) {
           border: 'none',
           color: 'var(--color-error)',
           padding: '4px',
-          borderRadius: '6px',
+          borderRadius: 'var(--radius-sm)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',

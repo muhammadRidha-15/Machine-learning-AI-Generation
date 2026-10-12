@@ -89,9 +89,9 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
     backgroundColor: '#ffffff',
     color: 'var(--color-text-primary, #0f172a)',
     border: '1px solid var(--color-border)',
-    borderRadius: '6px',
-    padding: '4px 9px',
-    fontSize: '11px',
+    borderRadius: 'var(--radius-sm)',
+    padding: '4px 8px',
+    fontSize: '12px',
     fontWeight: 500,
     whiteSpace: 'nowrap',
     boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
@@ -121,13 +121,13 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
         </span>
         <span
           style={{
-            fontSize: '11px',
+            fontSize: '10px',
             fontWeight: 500,
             color: 'var(--color-text-secondary)',
             backgroundColor: 'var(--color-ground)',
             border: '1px solid var(--color-border)',
-            padding: '1px 6px',
-            borderRadius: '9999px',
+            padding: '2px 8px',
+            borderRadius: 'var(--radius-full)',
           }}
         >
           {displaySteps.length}
@@ -147,7 +147,7 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
             style={{
               width: '28px',
               height: '28px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: 'none',
               color: isExecuting
                 ? 'var(--color-text-tertiary)'
@@ -182,7 +182,7 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
             style={{
               width: '28px',
               height: '28px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: 'none',
               color: isExecuting
                 ? 'var(--color-text-tertiary)'
@@ -217,7 +217,7 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
             style={{
               width: '28px',
               height: '28px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: 'none',
               color: isExecuting
                 ? '#ef4444'
@@ -248,7 +248,7 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
             style={{
               width: '28px',
               height: '28px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: 'none',
               color: 'var(--color-text-secondary)',
               cursor: displaySteps.length === 0 ? 'not-allowed' : 'pointer',
@@ -277,7 +277,7 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
             style={{
               width: '28px',
               height: '28px',
-              borderRadius: '6px',
+              borderRadius: 'var(--radius-sm)',
               border: 'none',
               color: 'var(--color-text-secondary)',
               cursor: !hasCode ? 'not-allowed' : 'pointer',

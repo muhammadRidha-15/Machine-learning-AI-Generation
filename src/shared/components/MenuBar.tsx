@@ -47,9 +47,9 @@ export function MenuBar({
   }, [])
 
   const menuButtonStyle = (menuName: 'file' | 'view'): React.CSSProperties => ({
-    padding: '4px 10px',
-    borderRadius: '4px',
-    fontSize: '13px',
+    padding: '4px 8px',
+    borderRadius: 'var(--radius-xs)',
+    fontSize: '12px',
     fontWeight: 500,
     color: activeMenu === menuName ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
     backgroundColor: activeMenu === menuName ? 'var(--color-surface-raised)' : 'transparent',
@@ -67,7 +67,7 @@ export function MenuBar({
     width: 'max-content',
     backgroundColor: 'var(--color-surface-raised)',
     border: '1px solid var(--color-border)',
-    borderRadius: '6px',
+    borderRadius: 'var(--radius-sm)',
     boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2)',
     padding: '4px 0',
     zIndex: 100,
@@ -75,10 +75,10 @@ export function MenuBar({
     flexDirection: 'column',
   }
 
-  const menuItemBase = 'flex items-center justify-between gap-3 px-3 py-1.5 text-[13px] text-text-primary bg-transparent border-none w-full text-left whitespace-nowrap hover:bg-surface transition-colors duration-150 cursor-pointer'
+  const menuItemBase = 'flex items-center justify-between gap-3 px-3 py-1.5 text-xs text-text-primary bg-transparent border-none w-full text-left whitespace-nowrap hover:bg-surface transition-colors duration-150 cursor-pointer'
 
   return (
-    <div ref={menuRef} style={{ display: 'flex', alignItems: 'center', gap: '2px', position: 'relative' }}>
+    <div ref={menuRef} style={{ display: 'flex', alignItems: 'center', gap: '4px', position: 'relative' }}>
       {/* ── FILE MENU ── */}
       <div style={{ position: 'relative' }}>
         <button

@@ -17,7 +17,7 @@ export function StringParamInput({ param, value, disabled = false, onChange }: S
       style={{
         fontSize: '12px',
         padding: '4px 8px',
-        borderRadius: '6px',
+        borderRadius: 'var(--radius-sm)',
         border: '1px solid var(--color-border)',
         backgroundColor: 'var(--color-surface)',
         color: 'var(--color-text-primary)',

@@ -84,13 +84,13 @@ export function FullEditorView({ plannedSteps, onClose }: FullEditorViewProps) {
         padding: '20px',
         backgroundColor: 'var(--color-surface)',
         border: '1px solid var(--color-border)',
-        borderRadius: '12px',
+        borderRadius: 'var(--radius-lg)',
       }}
     >
       {/* Header bar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
+          <h3 style={{ fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
             Full Python Pipeline Code
           </h3>
           <p style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', margin: '4px 0 0 0' }}>
@@ -103,9 +103,9 @@ export function FullEditorView({ plannedSteps, onClose }: FullEditorViewProps) {
             onClick={onClose}
             disabled={isSaving}
             style={{
-              fontSize: '13px',
-              padding: '6px 14px',
-              borderRadius: '8px',
+              fontSize: '14px',
+              padding: '8px 16px',
+              borderRadius: 'var(--radius-md)',
               border: '1px solid var(--color-border)',
               backgroundColor: 'transparent',
               color: 'var(--color-text-secondary)',
@@ -123,9 +123,9 @@ export function FullEditorView({ plannedSteps, onClose }: FullEditorViewProps) {
             onClick={handleSave}
             disabled={isSaving}
             style={{
-              fontSize: '13px',
-              padding: '6px 16px',
-              borderRadius: '8px',
+              fontSize: '14px',
+              padding: '8px 16px',
+              borderRadius: 'var(--radius-md)',
               border: 'none',
               backgroundColor: 'var(--color-primary)',
               color: 'white',
@@ -150,12 +150,12 @@ export function FullEditorView({ plannedSteps, onClose }: FullEditorViewProps) {
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
-            padding: '10px 14px',
-            borderRadius: '8px',
+            padding: '12px 16px',
+            borderRadius: 'var(--radius-md)',
             backgroundColor: 'rgba(239, 68, 68, 0.1)',
             border: '1px solid var(--color-error, #ef4444)',
             color: 'var(--color-error, #ef4444)',
-            fontSize: '13px',
+            fontSize: '14px',
           }}
         >
           <LuCircleAlert size={16} />
@@ -164,7 +164,7 @@ export function FullEditorView({ plannedSteps, onClose }: FullEditorViewProps) {
       )}
 
       {/* Full Code Python Editor */}
-      <div style={{ border: '1px solid var(--color-border)', borderRadius: '8px', overflow: 'hidden' }}>
+      <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
         <PythonEditor
           code={fullCode}
           isEditing={true}

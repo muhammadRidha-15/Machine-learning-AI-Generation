@@ -153,7 +153,7 @@ export function ObjectiveSpecCard({
         padding: '16px',
         backgroundColor: 'var(--color-ground)',
         border: '1px solid var(--color-primary)',
-        borderRadius: '12px',
+        borderRadius: 'var(--radius-lg)',
         display: 'flex',
         flexDirection: 'column',
         gap: '12px',
@@ -168,8 +168,8 @@ export function ObjectiveSpecCard({
           display: 'flex',
           flexDirection: 'column',
           gap: '8px',
-          padding: '12px 14px',
-          borderRadius: '10px',
+          padding: '12px 16px',
+          borderRadius: 'var(--radius-md)',
           backgroundColor: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
         }}
@@ -179,17 +179,17 @@ export function ObjectiveSpecCard({
             Pilih Strategi Pelatihan:
           </span>
           {trainingMode === 'multi' && (
-            <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>5-Fold Cross Validation</span>
+            <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)' }}>5-Fold Cross Validation</span>
           )}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px' }}>
           {/* Single Model Option */}
           <div
             onClick={() => setTrainingMode('single')}
             style={{
               padding: '10px 12px',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               border: trainingMode === 'single' ? '2px solid var(--color-primary)' : '1px solid var(--color-border-subtle)',
               backgroundColor: trainingMode === 'single' ? 'var(--color-primary-subtle)' : 'var(--color-ground)',
               cursor: 'pointer',
@@ -201,9 +201,9 @@ export function ObjectiveSpecCard({
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <LuZap size={14} color={trainingMode === 'single' ? 'var(--color-primary)' : 'var(--color-text-secondary)'} />
-              <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)' }}>Satu Model</span>
+              <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)' }}>Satu Model</span>
             </div>
-            <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)', lineHeight: 1.3 }}>
+            <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: 1.3 }}>
               Latih langsung model terpilih ({currentDisplayAlgo}).
             </span>
           </div>
@@ -213,7 +213,7 @@ export function ObjectiveSpecCard({
             onClick={() => setTrainingMode('multi')}
             style={{
               padding: '10px 12px',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               border: trainingMode === 'multi' ? '2px solid var(--color-primary)' : '1px solid var(--color-border-subtle)',
               backgroundColor: trainingMode === 'multi' ? 'var(--color-primary-subtle)' : 'var(--color-ground)',
               cursor: 'pointer',
@@ -229,12 +229,12 @@ export function ObjectiveSpecCard({
                 position: 'absolute',
                 top: '-7px',
                 right: '8px',
-                fontSize: '9px',
+                fontSize: '10px',
                 fontWeight: 700,
                 color: '#ffffff',
                 backgroundColor: 'var(--color-primary)',
-                padding: '1px 6px',
-                borderRadius: '8px',
+                padding: '2px 8px',
+                borderRadius: 'var(--radius-full)',
                 textTransform: 'uppercase',
               }}
             >
@@ -242,9 +242,9 @@ export function ObjectiveSpecCard({
             </span>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <LuLayers size={14} color={trainingMode === 'multi' ? 'var(--color-primary)' : 'var(--color-text-secondary)'} />
-              <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)' }}>Multi-Model</span>
+              <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)' }}>Multi-Model</span>
             </div>
-            <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)', lineHeight: 1.3 }}>
+            <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: 1.3 }}>
               Evaluasi empiris kandidat via 5-Fold CV.
             </span>
           </div>
@@ -255,7 +255,7 @@ export function ObjectiveSpecCard({
           <div
             style={{
               padding: '10px 12px',
-              borderRadius: '8px',
+              borderRadius: 'var(--radius-md)',
               backgroundColor: 'var(--color-ground)',
               border: '1px solid var(--color-border-subtle)',
               display: 'flex',
@@ -265,10 +265,10 @@ export function ObjectiveSpecCard({
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
+              <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
                 Kandidat yang Dievaluasi ({multiModelCandidates.length})
               </span>
-              <span style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>Min. 2 model</span>
+              <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)' }}>Min. 2 model</span>
             </div>
 
             {/* Chips */}
@@ -280,11 +280,11 @@ export function ObjectiveSpecCard({
                     display: 'flex',
                     alignItems: 'center',
                     gap: '6px',
-                    padding: '3px 8px',
-                    borderRadius: '6px',
+                    padding: '4px 8px',
+                    borderRadius: 'var(--radius-xs)',
                     backgroundColor: 'var(--color-surface)',
                     border: '1px solid var(--color-border)',
-                    fontSize: '11px',
+                    fontSize: '12px',
                     fontWeight: 500,
                     color: 'var(--color-text-primary)',
                   }}
@@ -319,12 +319,12 @@ export function ObjectiveSpecCard({
                   onChange={handleAddCandidate}
                   style={{
                     flex: 1,
-                    padding: '5px 8px',
-                    borderRadius: '6px',
+                    padding: '6px 8px',
+                    borderRadius: 'var(--radius-xs)',
                     border: '1px solid var(--color-border)',
                     backgroundColor: 'var(--color-surface)',
                     color: 'var(--color-text-primary)',
-                    fontSize: '11px',
+                    fontSize: '12px',
                     cursor: 'pointer',
                   }}
                 >
@@ -341,8 +341,8 @@ export function ObjectiveSpecCard({
         )}
 
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', marginTop: '2px' }}>
-          <IoBulbSharp style={{ fontSize: '13px', color: '#eab308', flexShrink: 0, marginTop: '2px' }} />
-          <p style={{ margin: 0, fontSize: '11px', color: 'var(--color-text-secondary)', fontStyle: 'italic', lineHeight: 1.3 }}>
+          <IoBulbSharp style={{ fontSize: '14px', color: '#eab308', flexShrink: 0, marginTop: '2px' }} />
+          <p style={{ margin: 0, fontSize: '12px', color: 'var(--color-text-secondary)', fontStyle: 'italic', lineHeight: 1.3 }}>
             {trainingMode === 'multi'
               ? 'Pada mode multi-model, setiap kandidat akan diuji dengan 5-fold cross-validation pada data latih. Model terbaik otomatis dipilih dan disimpan.'
               : 'Pilihan algoritma tunggal akan langsung dilatih pada pipeline.'}
@@ -378,18 +378,18 @@ export function ObjectiveSpecCard({
 
       {/* ── 6. Action Bar ── */}
       {showActions && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '10px', paddingTop: '4px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px', paddingTop: '4px' }}>
           {onEdit && (
             <button
               onClick={onEdit}
               style={{
-                padding: '8px 14px',
+                padding: '8px 16px',
                 fontSize: '12px',
                 fontWeight: 500,
                 color: 'var(--color-text-primary)',
                 backgroundColor: 'var(--color-surface)',
                 border: '1px solid var(--color-border)',
-                borderRadius: '8px',
+                borderRadius: 'var(--radius-md)',
                 cursor: 'pointer',
               }}
             >
@@ -401,13 +401,13 @@ export function ObjectiveSpecCard({
               onClick={onConfirm}
               disabled={isActionDisabled}
               style={{
-                padding: '8px 18px',
+                padding: '8px 20px',
                 fontSize: '12px',
                 fontWeight: 600,
                 color: 'white',
                 backgroundColor: 'var(--color-primary)',
                 border: 'none',
-                borderRadius: '8px',
+                borderRadius: 'var(--radius-md)',
                 cursor: isActionDisabled ? 'not-allowed' : 'pointer',
                 opacity: isActionDisabled ? 0.6 : 1,
                 display: 'flex',

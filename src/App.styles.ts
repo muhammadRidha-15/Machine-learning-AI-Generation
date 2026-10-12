@@ -29,13 +29,13 @@ export const appStyles = {
     container: {
       display: 'flex',
       alignItems: 'center',
-      gap: '10px',
+      gap: '8px',
     } as React.CSSProperties,
 
     icon: {
       width: '24px',
       height: '24px',
-      borderRadius: '6px',
+      borderRadius: 'var(--radius-sm)',
       backgroundColor: 'var(--color-primary)',
       display: 'flex',
       alignItems: 'center',
@@ -43,17 +43,17 @@ export const appStyles = {
     } as React.CSSProperties,
     
     title: {
-      fontSize: '15px',
+      fontSize: '16px',
       fontWeight: 600,
       letterSpacing: '-0.02em',
     } as React.CSSProperties,
     
     badge: {
-      fontSize: '11px',
+      fontSize: '10px',
       backgroundColor: 'var(--color-primary-subtle)',
       color: 'var(--color-primary-text)',
       padding: '2px 8px',
-      borderRadius: '9999px',
+      borderRadius: 'var(--radius-full)',
       fontWeight: 500,
       letterSpacing: '0.02em',
     } as React.CSSProperties,
@@ -86,10 +86,10 @@ export const appStyles = {
     return {
       display: 'flex',
       alignItems: 'center',
-      gap: '6px',
+      gap: '8px',
       fontSize: '12px',
-      padding: '5px 12px',
-      borderRadius: '9999px',
+      padding: '4px 12px',
+      borderRadius: 'var(--radius-full)',
       backgroundColor: colors.bg,
       border: `1px solid ${colors.border}`,
       cursor: (status === 'reconnecting' || status === 'checking') ? 'not-allowed' : 'pointer',
@@ -203,7 +203,7 @@ export const appStyles = {
     icon: {
       width: '52px',
       height: '52px',
-      borderRadius: '14px',
+      borderRadius: 'var(--radius-lg)',
       backgroundColor: 'var(--color-surface)',
       border: '1px solid var(--color-border)',
       display: 'flex',
@@ -216,8 +216,8 @@ export const appStyles = {
   configCard: {
     backgroundColor: 'var(--color-surface)',
     border: '1px solid var(--color-border)',
-    borderRadius: '12px',
-    padding: '14px 18px',
+    borderRadius: 'var(--radius-lg)',
+    padding: '16px',
     display: 'flex',
     flexDirection: 'column',
     gap: '12px',
@@ -230,7 +230,7 @@ export const appStyles = {
     fontWeight: 500,
     color: 'var(--color-primary-text)',
     backgroundColor: 'var(--color-primary-subtle)',
-    padding: '3px 10px',
-    borderRadius: '9999px',
+    padding: '4px 8px',
+    borderRadius: 'var(--radius-full)',
   } as React.CSSProperties,
 }

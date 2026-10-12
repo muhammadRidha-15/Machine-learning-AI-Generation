@@ -52,7 +52,7 @@ export function StepTechniqueSelector({
       gap: '8px',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-        <label style={{ fontSize: '13px', color: 'var(--color-text-secondary)', flexShrink: 0 }}>
+        <label style={{ fontSize: '14px', color: 'var(--color-text-secondary)', flexShrink: 0 }}>
           Teknik:
         </label>
         <select
@@ -60,9 +60,9 @@ export function StepTechniqueSelector({
           onChange={(e) => onSelectTechnique(e.target.value)}
           disabled={!!pendingTechnique}
           style={{
-            fontSize: '13px',
+            fontSize: '14px',
             padding: '4px 8px',
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-md)',
             border: '1px solid var(--color-border)',
             backgroundColor: 'var(--color-ground)',
             color: 'var(--color-text-primary)',
@@ -82,12 +82,12 @@ export function StepTechniqueSelector({
 
         {isRecommended && (
           <span style={{
-            fontSize: '11px',
+            fontSize: '12px',
             fontWeight: 500,
             color: 'var(--color-primary)',
             backgroundColor: 'var(--color-primary-subtle)',
             padding: '2px 8px',
-            borderRadius: '12px',
+            borderRadius: 'var(--radius-full)',
             display: 'inline-flex',
             alignItems: 'center',
             gap: '4px',
@@ -101,8 +101,8 @@ export function StepTechniqueSelector({
           disabled={isDisableButton}
           style={{
             fontSize: '12px',
-            padding: '4px 10px',
-            borderRadius: '6px',
+            padding: '4px 12px',
+            borderRadius: 'var(--radius-sm)',
             border: '1px solid var(--color-border)',
             backgroundColor: 'transparent',
             color: 'var(--color-accent, var(--color-primary))',
@@ -131,15 +131,15 @@ export function StepTechniqueSelector({
       {/* Inline confirm box */}
       {pendingTechnique && (
         <div style={{
-          padding: '10px 14px',
-          borderRadius: '8px',
+          padding: '12px 16px',
+          borderRadius: 'var(--radius-md)',
           border: '1px solid var(--color-primary)',
           backgroundColor: 'var(--color-primary-subtle)',
           display: 'flex',
           flexDirection: 'column',
           gap: '8px',
         }}>
-          <span style={{ fontSize: '13px', color: 'var(--color-text-primary)' }}>
+          <span style={{ fontSize: '14px', color: 'var(--color-text-primary)' }}>
             Ganti teknik ke <strong>{pendingTechnique}</strong>?
             Script akan di-generate ulang dan status step kembali ke pending.
           </span>
@@ -148,12 +148,12 @@ export function StepTechniqueSelector({
               onClick={onConfirmChange}
               disabled={isRegenerating}
               style={{
-                padding: '5px 14px',
-                borderRadius: '6px',
+                padding: '6px 14px',
+                borderRadius: 'var(--radius-sm)',
                 border: 'none',
                 backgroundColor: 'var(--color-primary)',
                 color: 'white',
-                fontSize: '13px',
+                fontSize: '14px',
                 fontWeight: 500,
                 cursor: isRegenerating ? 'not-allowed' : 'pointer',
                 opacity: isRegenerating ? 0.6 : 1,
@@ -170,12 +170,12 @@ export function StepTechniqueSelector({
               onClick={onCancelChange}
               disabled={isRegenerating}
               style={{
-                padding: '5px 14px',
-                borderRadius: '6px',
+                padding: '6px 14px',
+                borderRadius: 'var(--radius-sm)',
                 border: '1px solid var(--color-border)',
                 backgroundColor: 'transparent',
                 color: 'var(--color-text-secondary)',
-                fontSize: '13px',
+                fontSize: '14px',
                 cursor: isRegenerating ? 'not-allowed' : 'pointer',
                 opacity: isRegenerating ? 0.6 : 1,
                 fontFamily: 'inherit',

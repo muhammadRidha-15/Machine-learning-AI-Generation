@@ -28,7 +28,7 @@ export function StepResultSection({ result, running, status }: StepResultSection
       }}>
         <LuLoaderCircle className="animate-spin text-[var(--color-primary)] w-5 h-5 shrink-0" />
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+          <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
             Proses Eksekusi / Training Sedang Berlangsung...
           </div>
           <div style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', marginTop: '2px' }}>
@@ -72,7 +72,7 @@ export function StepResultSection({ result, running, status }: StepResultSection
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        marginBottom: '10px',
+        marginBottom: '8px',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--color-text-secondary)' }}>
           {result.success ? (
@@ -83,7 +83,7 @@ export function StepResultSection({ result, running, status }: StepResultSection
           <span>Waktu eksekusi: {result.execution_time_ms}ms</span>
         </div>
         {result.success && (
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-success)] bg-[var(--color-success-subtle)] px-2 py-0.5 rounded-full border border-[var(--color-success)]/20">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-success)] bg-[var(--color-success-subtle)] px-2 py-0.5 rounded-full border border-[var(--color-success)]/20">
             Selesai
           </span>
         )}
@@ -92,7 +92,7 @@ export function StepResultSection({ result, running, status }: StepResultSection
       {/* Metrics Summary */}
       {result.success && metricsEntries.length > 0 && (
         <div style={{ marginBottom: '12px' }}>
-          <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px' }}>
+          <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '8px' }}>
             Metriks Evaluasi
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
@@ -104,8 +104,8 @@ export function StepResultSection({ result, running, status }: StepResultSection
                   style={{
                     backgroundColor: 'var(--color-surface)',
                     border: '1px solid var(--color-border)',
-                    borderRadius: '8px',
-                    padding: '4px 10px',
+                    borderRadius: 'var(--radius-md)',
+                    padding: '4px 12px',
                     fontSize: '12px',
                     display: 'flex',
                     alignItems: 'center',
@@ -144,7 +144,7 @@ export function StepResultSection({ result, running, status }: StepResultSection
       <div style={{ marginTop: '12px' }}>
         <div
           style={{
-            fontSize: '11px',
+            fontSize: '12px',
             fontWeight: 600,
             color: 'var(--color-text-tertiary)',
             textTransform: 'uppercase',
@@ -171,10 +171,10 @@ export function StepResultSection({ result, running, status }: StepResultSection
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              fontSize: '11px',
+              fontSize: '12px',
               fontWeight: 500,
-              padding: '2px 6px',
-              borderRadius: '4px',
+              padding: '2px 8px',
+              borderRadius: 'var(--radius-xs)',
             }}
           >
             {copied ? <LuCheck size={13} /> : <LuCopy size={13} />}
@@ -186,8 +186,8 @@ export function StepResultSection({ result, running, status }: StepResultSection
           style={{
             backgroundColor: 'var(--color-surface-raised)',
             border: result.success ? '1px solid var(--color-border)' : '1px solid var(--color-error)',
-            borderRadius: '8px',
-            padding: '10px 14px',
+            borderRadius: 'var(--radius-md)',
+            padding: '12px 16px',
             maxHeight: '480px',
             overflowX: 'auto',
             overflowY: 'auto',

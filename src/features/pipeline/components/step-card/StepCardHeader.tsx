@@ -72,10 +72,10 @@ export function StepCardHeader({
               onClick={handleAddSecondaryFile}
               title="Tambah Dataset Sekunder (Multi-File)"
               style={{
-                fontSize: '11px',
+                fontSize: '12px',
                 fontWeight: 600,
-                padding: '4px 10px',
-                borderRadius: '6px',
+                padding: '4px 12px',
+                borderRadius: 'var(--radius-sm)',
                 border: '1px solid var(--color-primary)',
                 backgroundColor: 'var(--color-primary-subtle)',
                 color: 'var(--color-primary)',

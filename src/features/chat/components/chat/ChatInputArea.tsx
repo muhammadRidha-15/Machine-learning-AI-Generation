@@ -35,7 +35,7 @@ export function ChatInputArea({ sending, onSend }: ChatInputAreaProps) {
         alignItems: 'flex-end',
         backgroundColor: 'var(--color-ground)',
         border: '1px solid var(--color-border)',
-        borderRadius: '10px',
+        borderRadius: 'var(--radius-md)',
         padding: '8px 8px 8px 12px',
       }}>
         <textarea
@@ -50,7 +50,7 @@ export function ChatInputArea({ sending, onSend }: ChatInputAreaProps) {
           placeholder="Tanyakan sesuatu..."
           style={{
             flex: 1,
-            fontSize: '13px',
+            fontSize: '14px',
             backgroundColor: 'transparent',
             color: 'var(--color-text-primary)',
             fontFamily: 'inherit',
@@ -70,7 +70,7 @@ export function ChatInputArea({ sending, onSend }: ChatInputAreaProps) {
           style={{
             width: '32px',
             height: '32px',
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-md)',
             border: 'none',
             backgroundColor: input.trim() && !sending ? 'var(--color-primary)' : 'var(--color-border)',
             color: input.trim() && !sending ? 'white' : 'var(--color-text-tertiary)',
@@ -87,7 +87,7 @@ export function ChatInputArea({ sending, onSend }: ChatInputAreaProps) {
           </svg>
         </button>
       </div>
-      <p style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', margin: '6px 0 0', textAlign: 'center' }}>
+      <p style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', margin: '6px 0 0', textAlign: 'center' }}>
         Enter kirim · Shift+Enter baris baru
       </p>
     </div>

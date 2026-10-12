@@ -145,7 +145,7 @@ export function ChatPanel() {
           <div style={{
             width: '28px',
             height: '28px',
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-md)',
             backgroundColor: 'var(--color-primary-subtle)',
             display: 'flex',
             alignItems: 'center',
@@ -157,10 +157,10 @@ export function ChatPanel() {
             </svg>
           </div>
           <div>
-            <h3 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0, lineHeight: 1.2 }}>
+            <h3 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0, lineHeight: 1.2 }}>
               AI Assistant
             </h3>
-            <p style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', margin: 0, marginTop: '1px' }}>
+            <p style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', margin: 0, marginTop: '1px' }}>
               9Router · {activeModel}
             </p>
           </div>
@@ -186,13 +186,13 @@ export function ChatPanel() {
             margin: 'auto',
             textAlign: 'center',
             color: 'var(--color-text-tertiary)',
-            fontSize: '13px',
+            fontSize: '14px',
             padding: '0 16px',
           }}>
             <div style={{
               width: '40px',
               height: '40px',
-              borderRadius: '10px',
+              borderRadius: 'var(--radius-md)',
               backgroundColor: 'var(--color-primary-subtle)',
               display: 'flex',
               alignItems: 'center',
@@ -203,7 +203,7 @@ export function ChatPanel() {
                 <path d="M9 1.5C4.858 1.5 1.5 4.47 1.5 8.125c0 1.711.703 3.267 1.855 4.423L3 15.5l3.063-1.313A8.14 8.14 0 009 14.75c4.142 0 7.5-2.97 7.5-6.625S13.142 1.5 9 1.5z" fill="var(--color-primary)" opacity="0.7"/>
               </svg>
             </div>
-            <p style={{ margin: '0 0 4px', fontWeight: 500, color: 'var(--color-text-secondary)', fontSize: '13px' }}>
+            <p style={{ margin: '0 0 4px', fontWeight: 500, color: 'var(--color-text-secondary)', fontSize: '14px' }}>
               Tanyakan apa saja
             </p>
             <p style={{ margin: 0, fontSize: '12px', lineHeight: 1.5 }}>
