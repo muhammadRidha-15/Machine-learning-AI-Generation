@@ -1,61 +1,23 @@
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
-from typing import List, Dict, Any, Optional, Union
 
 from core.visualizer import (
-    plot_confusion_matrix,
-    plot_roc_curve,
-    plot_precision_recall_curve,
-    plot_feature_importance,
-    plot_residuals,
     generate_evaluation_plots,
+    plot_confusion_matrix,
+    plot_feature_importance,
+    plot_precision_recall_curve,
+    plot_residuals,
+    plot_roc_curve,
+)
+from models.visualizer_schemas import (
+    ConfusionMatrixRequest,
+    EvaluatePlotsRequest,
+    FeatureImportanceRequest,
+    PrecisionRecallRequest,
+    ResidualsRequest,
+    RocCurveRequest,
 )
 
 router = APIRouter()
-
-
-class ConfusionMatrixRequest(BaseModel):
-    y_true: List[Any]
-    y_pred: List[Any]
-    labels: Optional[List[Any]] = None
-    normalize: Optional[str] = None
-    title: Optional[str] = "Confusion Matrix"
-
-
-class RocCurveRequest(BaseModel):
-    y_true: List[Any]
-    y_score: Union[List[float], List[List[float]]]
-    pos_label: Optional[Any] = None
-    title: Optional[str] = "ROC Curve"
-
-
-class PrecisionRecallRequest(BaseModel):
-    y_true: List[Any]
-    y_score: Union[List[float], List[List[float]]]
-    pos_label: Optional[Any] = None
-    title: Optional[str] = "Precision-Recall Curve"
-
-
-class FeatureImportanceRequest(BaseModel):
-    feature_names: List[str]
-    importances: List[float]
-    top_n: Optional[int] = 20
-    title: Optional[str] = "Feature Importance"
-
-
-class ResidualsRequest(BaseModel):
-    y_true: List[float]
-    y_pred: List[float]
-    title: Optional[str] = "Residuals Plot"
-
-
-class EvaluatePlotsRequest(BaseModel):
-    problem_type: str
-    y_true: List[Any]
-    y_pred: List[Any]
-    y_score: Optional[Union[List[float], List[List[float]]]] = None
-    feature_names: Optional[List[str]] = None
-    importances: Optional[List[float]] = None
 
 
 @router.post("/confusion-matrix")

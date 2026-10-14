@@ -1,26 +1,14 @@
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
-from typing import Optional
 
 from core.kernel import read_csv_robust
 from core.profiling import build_profile, analyze_columns
+from models.profiling_schemas import (
+    ColumnAdvisorRequest,
+    FilePreviewRequest,
+    ProfileRequest,
+)
 
 router = APIRouter()
-
-
-class ProfileRequest(BaseModel):
-    csv_path: str
-
-
-class ColumnAdvisorRequest(BaseModel):
-    csv_path: str
-    target_column: Optional[str] = None
-
-
-class FilePreviewRequest(BaseModel):
-    csv_path: str
-    limit: int = 500
-    offset: int = 0
 
 
 @router.post("/dataset")

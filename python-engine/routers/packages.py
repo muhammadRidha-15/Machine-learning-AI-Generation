@@ -3,7 +3,12 @@ import re
 import subprocess
 import sys
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from models.packages_schemas import (
+    PackageActionRequest,
+    PackageActionResponse,
+    PackageItem,
+    PackageListResponse,
+)
 
 router = APIRouter()
 
@@ -33,20 +38,6 @@ OPTIONAL_PACKAGES = [
     "plotly",
     "ydata-profiling",
 ]
-
-
-class PackageItem(BaseModel):
-    name: str
-    version: str
-    is_required: bool
-    is_optional: bool = False
-    status: str
-
-
-class PackageListResponse(BaseModel):
-    packages: list[PackageItem]
-    python_version: str
-    environment_path: str
 
 
 @router.post("/list", response_model=PackageListResponse)
@@ -144,16 +135,6 @@ async def list_packages():
         raise HTTPException(status_code=504, detail="Timed out getting package list")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to list packages: {str(e)}")
-
-
-class PackageActionRequest(BaseModel):
-    package_name: str
-
-
-class PackageActionResponse(BaseModel):
-    success: bool
-    package_name: str
-    message: str
 
 
 def _validate_package_name(name: str) -> str:

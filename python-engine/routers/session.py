@@ -4,23 +4,13 @@ Delegates session management and execution to ExecutionEngine domain facade.
 """
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
-from typing import Optional
-from core.engine import execution_engine
 import tempfile
 import os
 
+from core.engine import execution_engine
+from models.session_schemas import CreateSessionRequest, ExecuteStepRequest
+
 router = APIRouter()
-
-
-class CreateSessionRequest(BaseModel):
-    csv_path: str
-    target_column: Optional[str] = None
-
-
-class ExecuteStepRequest(BaseModel):
-    code: str
-    target_column: Optional[str] = None
 
 
 @router.post("/create")

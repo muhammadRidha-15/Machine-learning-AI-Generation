@@ -1,14 +1,8 @@
 from fastapi import APIRouter
-from pydantic import BaseModel
 from core.engine import execution_engine
+from models.executor_schemas import ExecuteRequest
 
 router = APIRouter()
-
-
-class ExecuteRequest(BaseModel):
-    script: str
-    csv_path: str
-    step_type: str
 
 
 @router.post("/step")
