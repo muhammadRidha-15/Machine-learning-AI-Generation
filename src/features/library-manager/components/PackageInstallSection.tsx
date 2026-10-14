@@ -21,7 +21,7 @@ export function PackageInstallSection({
   const isOperating = operatingPackage !== null
   const isInputEmpty = !customPackageInput.trim()
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.SubmitEvent) => {
     e.preventDefault()
     if (!isInputEmpty && !isOperating) {
       onInstall(customPackageInput.trim())
