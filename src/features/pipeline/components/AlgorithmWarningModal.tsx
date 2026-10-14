@@ -1,5 +1,7 @@
+import { useId } from 'react'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { LuTriangleAlert, LuArrowRight, LuX } from 'react-icons/lu'
+import { useFocusTrap } from '../../../shared/hooks/useFocusTrap'
 
 interface AlgorithmWarningModalProps {
   isOpen: boolean
@@ -12,6 +14,14 @@ export function AlgorithmWarningModal({ isOpen, onClose, onSwitchToRecommended, 
   const algorithm = usePipelineStore(s => s.algorithm)
   const recommendation = usePipelineStore(s => s.algorithmRecommendation)
   const validationResult = usePipelineStore(s => s.algorithmValidationResult)
+  const titleId = useId()
+  const descId = useId()
+
+  const dialogRef = useFocusTrap<HTMLDivElement>({
+    isOpen,
+    onClose,
+    closeOnEscape: true,
+  })
 
   if (!isOpen) return null
 
@@ -20,24 +30,43 @@ export function AlgorithmWarningModal({ isOpen, onClose, onSwitchToRecommended, 
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 100,
-        backdropFilter: 'blur(4px)',
+        padding: '16px',
       }}
-      onClick={onClose}
     >
+      {/* Backdrop overlay */}
       <div
+        aria-hidden="true"
+        onClick={onClose}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          backdropFilter: 'blur(4px)',
+        }}
+      />
+
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        tabIndex={-1}
         onClick={e => e.stopPropagation()}
         style={{
+          position: 'relative',
+          zIndex: 1,
           width: '100%',
           maxWidth: '460px',
           backgroundColor: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
           borderRadius: 'var(--radius-lg)',
           overflow: 'hidden',
+          outline: 'none',
         }}
       >
         {/* Header */}
@@ -61,15 +90,16 @@ export function AlgorithmWarningModal({ isOpen, onClose, onSwitchToRecommended, 
             <LuTriangleAlert size={20} color="#f59e0b" />
           </div>
           <div style={{ flex: 1 }}>
-            <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+            <h2 id={titleId} style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
               Peringatan Kesesuaian
             </h2>
-            <p style={{ margin: 0, fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+            <p id={descId} style={{ margin: 0, fontSize: '12px', color: 'var(--color-text-secondary)' }}>
               Algoritma yang dipilih mungkin kurang optimal
             </p>
           </div>
           <button
             onClick={onClose}
+            aria-label="Tutup dialog peringatan"
             style={{
               background: 'none',
               border: 'none',
@@ -77,6 +107,9 @@ export function AlgorithmWarningModal({ isOpen, onClose, onSwitchToRecommended, 
               cursor: 'pointer',
               padding: '4px',
               borderRadius: 'var(--radius-sm)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
           >
             <LuX size={18} />

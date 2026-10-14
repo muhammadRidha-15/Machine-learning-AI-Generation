@@ -1,13 +1,19 @@
-// ponytail: compound modal via document.body portal. Upgrade with focus-trap-react if strict tab-trapping needed.
-import React, { createContext, useContext, useEffect, useId } from 'react'
+// ponytail: compound modal via document.body portal with native focus trapping and accessible ARIA attributes.
+import React, { createContext, useContext, useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { LuX } from 'react-icons/lu'
+import { useFocusTrap } from '../../hooks/useFocusTrap'
+
+export { useFocusTrap }
+export type { UseFocusTrapOptions } from '../../hooks/useFocusTrap'
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | 'full'
 
 interface ModalContextValue {
   onClose: () => void
   titleId: string
+  descriptionId?: string
+  setDescriptionId: React.Dispatch<React.SetStateAction<string | undefined>>
 }
 
 const ModalContext = createContext<ModalContextValue | null>(null)
@@ -28,6 +34,8 @@ export interface ModalProps {
   closeOnEscape?: boolean
   className?: string
   backdropClassName?: string
+  ariaLabel?: string
+  descriptionId?: string
   children: React.ReactNode
 }
 
@@ -47,23 +55,19 @@ export function ModalRoot({
   closeOnEscape = true,
   className = '',
   backdropClassName = '',
+  ariaLabel,
+  descriptionId: initialDescriptionId,
   children,
 }: ModalProps) {
   const titleId = useId()
+  const [descriptionId, setDescriptionId] = useState<string | undefined>(initialDescriptionId)
 
-  // Keyboard Escape Handler
-  useEffect(() => {
-    if (!isOpen || !closeOnEscape) return
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose()
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, closeOnEscape, onClose])
+  // Focus trap, focus restoration & Escape handler
+  const dialogRef = useFocusTrap<HTMLDivElement>({
+    isOpen,
+    onClose,
+    closeOnEscape,
+  })
 
   // Body Scroll Lock
   useEffect(() => {
@@ -86,16 +90,24 @@ export function ModalRoot({
   }
 
   return createPortal(
-    <ModalContext.Provider value={{ onClose, titleId }}>
-      <div
-        className={`fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 ${backdropClassName}`.trim()}
-        onClick={handleBackdropClick}
-      >
+    <ModalContext.Provider value={{ onClose, titleId, descriptionId, setDescriptionId }}>
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        {/* Backdrop overlay */}
         <div
+          aria-hidden="true"
+          className={`fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity ${backdropClassName}`.trim()}
+          onClick={handleBackdropClick}
+        />
+        {/* Dialog container */}
+        <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          aria-labelledby={titleId}
-          className={`relative flex w-full flex-col rounded-2xl bg-surface border border-border shadow-2xl overflow-hidden transition-all ${sizeClasses[size]} ${className}`.trim()}
+          aria-labelledby={ariaLabel ? undefined : titleId}
+          aria-label={ariaLabel}
+          aria-describedby={descriptionId}
+          tabIndex={-1}
+          className={`relative z-10 flex w-full flex-col rounded-2xl bg-surface border border-border shadow-2xl overflow-hidden outline-none transition-all ${sizeClasses[size]} ${className}`.trim()}
           onClick={(e) => e.stopPropagation()}
         >
           {children}
@@ -138,6 +150,31 @@ export function ModalTitle({ className = '', children, ...props }: ModalTitlePro
   )
 }
 
+export interface ModalDescriptionProps extends React.HTMLAttributes<HTMLParagraphElement> {
+  children: React.ReactNode
+}
+
+export function ModalDescription({ className = '', children, id, ...props }: ModalDescriptionProps) {
+  const { descriptionId, setDescriptionId } = useModalContext()
+  const autoId = useId()
+  const finalId = id || descriptionId || autoId
+
+  useEffect(() => {
+    setDescriptionId(finalId)
+    return () => setDescriptionId(undefined)
+  }, [finalId, setDescriptionId])
+
+  return (
+    <p
+      id={finalId}
+      className={`text-sm text-text-secondary ${className}`.trim()}
+      {...props}
+    >
+      {children}
+    </p>
+  )
+}
+
 export interface ModalBodyProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode
 }
@@ -175,7 +212,7 @@ export interface ModalCloseButtonProps extends React.ButtonHTMLAttributes<HTMLBu
 export function ModalCloseButton({
   onClick,
   className = '',
-  'aria-label': ariaLabel = 'Close modal',
+  'aria-label': ariaLabel = 'Tutup modal',
   ...props
 }: ModalCloseButtonProps) {
   const { onClose } = useModalContext()
@@ -197,6 +234,7 @@ export const Modal = Object.assign(ModalRoot, {
   Root: ModalRoot,
   Header: ModalHeader,
   Title: ModalTitle,
+  Description: ModalDescription,
   Body: ModalBody,
   Footer: ModalFooter,
   CloseButton: ModalCloseButton,

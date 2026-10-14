@@ -1,7 +1,8 @@
 // filepath: src/features/pipeline/components/ObjectiveChangeConfirmModal.tsx
-import React from 'react'
+import React, { useId } from 'react'
 import { LuTriangleAlert, LuRefreshCw, LuX } from 'react-icons/lu'
 import { IoBulbSharp } from 'react-icons/io5'
+import { useFocusTrap } from '../../../shared/hooks/useFocusTrap'
 
 interface ObjectiveChangeConfirmModalProps {
   isOpen: boolean
@@ -16,6 +17,15 @@ export const ObjectiveChangeConfirmModal: React.FC<ObjectiveChangeConfirmModalPr
   onConfirmReset,
   newObjective,
 }) => {
+  const titleId = useId()
+  const descId = useId()
+
+  const dialogRef = useFocusTrap<HTMLDivElement>({
+    isOpen,
+    onClose,
+    closeOnEscape: true,
+  })
+
   if (!isOpen) return null
 
   return (
@@ -23,18 +33,36 @@ export const ObjectiveChangeConfirmModal: React.FC<ObjectiveChangeConfirmModalPr
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 100,
-        backdropFilter: 'blur(4px)',
+        padding: '16px',
       }}
-      onClick={onClose}
     >
+      {/* Backdrop overlay */}
       <div
+        aria-hidden="true"
+        onClick={onClose}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          backdropFilter: 'blur(4px)',
+        }}
+      />
+
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         style={{
+          position: 'relative',
+          zIndex: 1,
           width: '100%',
           maxWidth: '460px',
           backgroundColor: 'var(--color-surface)',
@@ -42,6 +70,7 @@ export const ObjectiveChangeConfirmModal: React.FC<ObjectiveChangeConfirmModalPr
           borderRadius: 'var(--radius-lg)',
           overflow: 'hidden',
           boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
+          outline: 'none',
         }}
       >
         {/* Header */}
@@ -70,10 +99,10 @@ export const ObjectiveChangeConfirmModal: React.FC<ObjectiveChangeConfirmModalPr
               <LuTriangleAlert size={20} color="#eab308" />
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+              <h3 id={titleId} style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
                 Ubah Tujuan Analisis
               </h3>
-              <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+              <span id={descId} style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
                 Pipeline langkah-langkah sudah dibuat
               </span>
             </div>
@@ -81,6 +110,7 @@ export const ObjectiveChangeConfirmModal: React.FC<ObjectiveChangeConfirmModalPr
 
           <button
             onClick={onClose}
+            aria-label="Tutup dialog konfirmasi"
             style={{
               background: 'none',
               border: 'none',

@@ -1,8 +1,9 @@
 // filepath: src/shared/components/ExpandTableModal.tsx
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useId } from 'react'
 import { createPortal } from 'react-dom'
 import { LuX, LuTable, LuRefreshCw } from 'react-icons/lu'
 import { tauriInvoke } from '../utils/tauri'
+import { useFocusTrap } from '../hooks/useFocusTrap'
 import type { DatasetProfile as DatasetProfileType } from '../../types'
 
 interface ExpandTableModalProps {
@@ -29,6 +30,14 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
   const [fetchLimit, setFetchLimit] = useState<number>(500)
   const [totalRows, setTotalRows] = useState<number>(0)
   const [totalCols, setTotalCols] = useState<number>(0)
+  const titleId = useId()
+  const descId = useId()
+
+  const dialogRef = useFocusTrap<HTMLDivElement>({
+    isOpen: isOpen && !!profile,
+    onClose,
+    closeOnEscape: true,
+  })
 
   useEffect(() => {
     if (!isOpen || !profile) return
@@ -86,17 +95,34 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.65)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 9999,
-        backdropFilter: 'blur(4px)',
+        padding: '16px',
       }}
-      onClick={onClose}
     >
+      {/* Backdrop overlay */}
       <div
+        aria-hidden="true"
+        onClick={onClose}
         style={{
+          position: 'fixed',
+          inset: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.65)',
+          backdropFilter: 'blur(4px)',
+        }}
+      />
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        tabIndex={-1}
+        style={{
+          position: 'relative',
+          zIndex: 1,
           width: '92vw',
           maxWidth: '1350px',
           height: '85vh',
@@ -107,6 +133,7 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
+          outline: 'none',
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -138,7 +165,7 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <h2 style={{ fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
+                <h2 id={titleId} style={{ fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
                   Pratinjau Data Lengkap
                 </h2>
                 <span
@@ -155,7 +182,7 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
                   {varName}
                 </span>
               </div>
-              <p style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', margin: '2px 0 0 0' }}>
+              <p id={descId} style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', margin: '2px 0 0 0' }}>
                 {totalRows.toLocaleString()} baris × {totalCols} kolom {rows.length > 0 ? `(Menampilkan ${rows.length} baris)` : ''}
               </p>
             </div>
@@ -187,6 +214,7 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
             <button
               onClick={onClose}
               title="Close (Esc)"
+              aria-label="Tutup preview tabel"
               className="text-text-tertiary hover:text-text-primary hover:bg-surface-raised transition-colors duration-150 cursor-pointer"
               style={{
                 background: 'none',

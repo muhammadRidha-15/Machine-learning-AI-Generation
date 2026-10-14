@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, useId } from 'react'
 import { LuSparkles, LuCircleCheck, LuCircleAlert, LuX, LuCode, LuPlay } from 'react-icons/lu'
 import { usePipelineStore } from '../../../stores/pipeline'
+import { useFocusTrap } from '../../../shared/hooks/useFocusTrap'
 
 export function CustomStepReviewModal() {
   const customStepReview = usePipelineStore((s) => s.customStepReview)
@@ -10,6 +11,14 @@ export function CustomStepReviewModal() {
   const isLoading = usePipelineStore((s) => s.isLoading)
 
   const [activeTab, setActiveTab] = useState<'recommended' | 'original'>('recommended')
+  const titleId = useId()
+  const descId = useId()
+
+  const dialogRef = useFocusTrap<HTMLDivElement>({
+    isOpen: !!customStepReview,
+    onClose: clearCustomStepReview,
+    closeOnEscape: !isLoading,
+  })
 
   if (!customStepReview) return null
 
@@ -29,29 +38,53 @@ export function CustomStepReviewModal() {
   }
 
   return (
-    <div style={{
-      position: 'fixed',
-      inset: 0,
-      backgroundColor: 'rgba(0, 0, 0, 0.6)',
-      backdropFilter: 'blur(4px)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 1000,
-      padding: '16px',
-    }}>
-      <div style={{
-        backgroundColor: 'var(--color-surface)',
-        border: '1px solid var(--color-border)',
-        borderRadius: 'var(--radius-lg)',
-        width: '100%',
-        maxWidth: '680px',
-        maxHeight: '90vh',
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
         display: 'flex',
-        flexDirection: 'column',
-        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-        overflow: 'hidden',
-      }}>
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 1000,
+        padding: '16px',
+      }}
+    >
+      {/* Backdrop overlay */}
+      <div
+        aria-hidden="true"
+        onClick={isLoading ? undefined : clearCustomStepReview}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.6)',
+          backdropFilter: 'blur(4px)',
+        }}
+      />
+
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          position: 'relative',
+          zIndex: 1,
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 'var(--radius-lg)',
+          width: '100%',
+          maxWidth: '680px',
+          maxHeight: '90vh',
+          display: 'flex',
+          flexDirection: 'column',
+          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+          overflow: 'hidden',
+          outline: 'none',
+        }}
+      >
         {/* Header */}
         <div style={{
           padding: '20px 24px',
@@ -72,7 +105,7 @@ export function CustomStepReviewModal() {
               <LuSparkles size={20} />
             </div>
             <div>
-              <h3 style={{
+              <h3 id={titleId} style={{
                 fontSize: '16px',
                 fontWeight: 600,
                 color: 'var(--color-text-primary)',
@@ -80,7 +113,7 @@ export function CustomStepReviewModal() {
               }}>
                 Review Best-Practice: {stepName}
               </h3>
-              <p style={{
+              <p id={descId} style={{
                 fontSize: '12px',
                 color: 'var(--color-text-muted)',
                 margin: '2px 0 0 0',
@@ -93,6 +126,7 @@ export function CustomStepReviewModal() {
           <button
             onClick={clearCustomStepReview}
             disabled={isLoading}
+            aria-label="Tutup review custom step"
             style={{
               background: 'none',
               border: 'none',

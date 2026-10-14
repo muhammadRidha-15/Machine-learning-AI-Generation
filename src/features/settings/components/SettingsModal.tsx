@@ -1,8 +1,9 @@
 // filepath: src/features/settings/components/SettingsModal.tsx
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useId } from 'react'
 import { tauriInvoke } from '../../../shared/utils/tauri'
 import { LuSettings, LuX } from 'react-icons/lu'
+import { useFocusTrap } from '../../../shared/hooks/useFocusTrap'
 import { MemorySettingsSection } from './MemorySettingsSection'
 import { ProviderTabPanel } from './ProviderTabPanel'
 import { PROVIDERS } from '../providers.config'
@@ -17,6 +18,13 @@ interface SettingsModalProps {
 export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) {
   const [selectedTab, setSelectedTab] = useState<ProviderId>('9router')
   const [activeProviderId, setActiveProviderId] = useState<string>('9router')
+  const titleId = useId()
+
+  const dialogRef = useFocusTrap<HTMLDivElement>({
+    isOpen,
+    onClose,
+    closeOnEscape: true,
+  })
 
   useEffect(() => {
     if (isOpen) {
@@ -47,21 +55,35 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
     <div
       style={{
         position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        inset: 0,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 100,
-        backdropFilter: 'blur(4px)',
+        padding: '16px',
       }}
-      onClick={onClose}
     >
+      {/* Backdrop overlay */}
       <div
+        aria-hidden="true"
+        onClick={onClose}
         style={{
+          position: 'fixed',
+          inset: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          backdropFilter: 'blur(4px)',
+        }}
+      />
+
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        style={{
+          position: 'relative',
+          zIndex: 1,
           width: '100%',
           maxWidth: '680px',
           maxHeight: '85vh',
@@ -72,6 +94,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
           borderRadius: 'var(--radius-lg)',
           boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)',
           overflow: 'hidden',
+          outline: 'none',
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -88,12 +111,13 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <LuSettings size={20} color="var(--color-primary)" />
-            <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
+            <h2 id={titleId} style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
               Pengaturan AI Provider & Memory
             </h2>
           </div>
           <button
             onClick={onClose}
+            aria-label="Tutup pengaturan"
             style={{
               background: 'none',
               border: 'none',

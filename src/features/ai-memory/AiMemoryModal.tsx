@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useId } from 'react'
 import { LuBrain, LuTrash2, LuCode, LuX, LuSparkles, LuHistory } from 'react-icons/lu'
 import { usePipelineStore } from '../../stores/pipeline'
 import { tauriInvoke } from '../../shared/utils/tauri'
+import { useFocusTrap } from '../../shared/hooks/useFocusTrap'
 import type { EpisodicMemoryRecord } from '../../types'
 
 interface AiMemoryModalProps {
@@ -14,6 +15,14 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
   const [experiments, setExperiments] = useState<EpisodicMemoryRecord[]>([])
   const [isLoadingExp, setIsLoadingExp] = useState(false)
   const [expandedScriptId, setExpandedScriptId] = useState<number | null>(null)
+  const titleId = useId()
+  const descId = useId()
+
+  const dialogRef = useFocusTrap<HTMLDivElement>({
+    isOpen,
+    onClose,
+    closeOnEscape: true,
+  })
 
   const {
     librarySteps,
@@ -47,8 +56,6 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
-        backdropFilter: 'blur(4px)',
         zIndex: 200,
         display: 'flex',
         alignItems: 'center',
@@ -56,8 +63,28 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
         padding: '16px',
       }}
     >
+      {/* Backdrop overlay */}
       <div
+        aria-hidden="true"
+        onClick={onClose}
         style={{
+          position: 'fixed',
+          inset: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          backdropFilter: 'blur(4px)',
+        }}
+      />
+
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        tabIndex={-1}
+        style={{
+          position: 'relative',
+          zIndex: 1,
           width: '100%',
           maxWidth: '850px',
           maxHeight: '85vh',
@@ -68,7 +95,9 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
+          outline: 'none',
         }}
+        onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div
@@ -84,16 +113,17 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <LuBrain size={20} style={{ color: 'var(--color-primary)' }} />
             <div>
-              <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+              <h2 id={titleId} style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
                 AI Memory & Step Library
               </h2>
-              <p style={{ margin: 0, fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+              <p id={descId} style={{ margin: 0, fontSize: '12px', color: 'var(--color-text-secondary)' }}>
                 {memoryStats ? `${memoryStats.library_validated_count} step tervalidasi di library` : 'Memuat statistik memori...'}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
+            aria-label="Tutup jendela memori AI"
             style={{
               background: 'none',
               border: 'none',
@@ -245,6 +275,7 @@ export function AiMemoryModal({ isOpen, onClose }: AiMemoryModalProps) {
                                   deleteLibraryStep(step.id)
                                 }
                               }}
+                              aria-label={`Hapus step ${step.step_name || step.step_type}`}
                               style={{
                                 padding: '4px 8px',
                                 border: 'none',

@@ -87,11 +87,12 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
             onClick={refreshPackages}
             disabled={isLoading || operatingPackage !== null}
             title="Refresh daftar package"
+            aria-label="Refresh daftar package"
             className="flex items-center rounded-sm border border-border p-1.5 text-text-secondary hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             <LuRefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
           </button>
-          <Modal.CloseButton />
+          <Modal.CloseButton aria-label="Tutup library manager" />
         </div>
       </Modal.Header>
 
@@ -101,7 +102,7 @@ export function LibraryManagerModal({ isOpen, onClose }: LibraryManagerModalProp
             {notice.type === 'success' ? <LuCheck size={16} /> : <LuCircleAlert size={16} />}
             <span>{notice.message}</span>
           </div>
-          <button type="button" onClick={() => setNotice(null)} className="p-0.5 hover:opacity-80">
+          <button type="button" onClick={() => setNotice(null)} aria-label="Tutup notifikasi" className="p-0.5 hover:opacity-80">
             <LuX size={14} />
           </button>
         </div>

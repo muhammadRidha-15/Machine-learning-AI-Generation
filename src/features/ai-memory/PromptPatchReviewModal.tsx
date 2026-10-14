@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useState, useId } from 'react'
 import { usePipelineStore } from '../../stores/pipeline'
+import { useFocusTrap } from '../../shared/hooks/useFocusTrap'
 import {
   IoSparklesSharp,
   IoCheckmarkSharp,
@@ -19,8 +20,18 @@ export function PromptPatchReviewModal() {
 
   const [currentIndex, setCurrentIndex] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const titleId = useId()
+  const descId = useId()
 
-  if (!isPatchModalOpen || pendingPatches.length === 0) {
+  const isOpen = isPatchModalOpen && pendingPatches.length > 0
+
+  const dialogRef = useFocusTrap<HTMLDivElement>({
+    isOpen,
+    onClose: () => setPatchModalOpen(false),
+    closeOnEscape: true,
+  })
+
+  if (!isOpen) {
     return null
   }
 
@@ -42,8 +53,24 @@ export function PromptPatchReviewModal() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="flex w-full max-w-3xl flex-col rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      {/* Backdrop overlay */}
+      <div
+        aria-hidden="true"
+        onClick={() => setPatchModalOpen(false)}
+        className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+      />
+
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        tabIndex={-1}
+        className="relative z-10 flex w-full max-w-3xl flex-col rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xl overflow-hidden outline-none"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--color-border)] px-6 py-4 bg-[var(--color-sage-bg)]">
           <div className="flex items-center gap-3">
@@ -51,10 +78,10 @@ export function PromptPatchReviewModal() {
               <IoSparklesSharp className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
+              <h3 id={titleId} className="text-sm font-semibold text-[var(--color-text-primary)]">
                 Review Optimasi System Prompt (Human-in-the-Loop)
               </h3>
-              <p className="text-xs text-[var(--color-text-secondary)]">
+              <p id={descId} className="text-xs text-[var(--color-text-secondary)]">
                 AI mengusulkan perbaikan aturan prompt berdasarkan riwayat eror eksekusi.
               </p>
             </div>
@@ -62,7 +89,8 @@ export function PromptPatchReviewModal() {
 
           <button
             onClick={() => setPatchModalOpen(false)}
-            className="rounded-lg p-1.5 text-[var(--color-text-tertiary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] transition-colors"
+            aria-label="Tutup review patch"
+            className="rounded-lg p-1.5 text-[var(--color-text-tertiary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
           >
             <IoCloseSharp className="h-5 w-5" />
           </button>
@@ -128,7 +156,8 @@ export function PromptPatchReviewModal() {
                 <button
                   disabled={currentIndex === 0}
                   onClick={() => setCurrentIndex((prev) => prev - 1)}
-                  className="p-1 rounded hover:bg-[var(--color-surface-hover)] disabled:opacity-30 transition-colors"
+                  aria-label="Usulan sebelumnya"
+                  className="p-1 rounded hover:bg-[var(--color-surface-hover)] disabled:opacity-30 transition-colors cursor-pointer disabled:cursor-not-allowed"
                 >
                   <IoChevronBackSharp className="h-4 w-4" />
                 </button>
@@ -138,7 +167,8 @@ export function PromptPatchReviewModal() {
                 <button
                   disabled={currentIndex === pendingPatches.length - 1}
                   onClick={() => setCurrentIndex((prev) => prev + 1)}
-                  className="p-1 rounded hover:bg-[var(--color-surface-hover)] disabled:opacity-30 transition-colors"
+                  aria-label="Usulan selanjutnya"
+                  className="p-1 rounded hover:bg-[var(--color-surface-hover)] disabled:opacity-30 transition-colors cursor-pointer disabled:cursor-not-allowed"
                 >
                   <IoChevronForwardSharp className="h-4 w-4" />
                 </button>

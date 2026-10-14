@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, useId } from 'react'
 import { LuX, LuSparkles } from 'react-icons/lu'
 import { usePipelineStore } from '../../../../stores/pipeline'
+import { useFocusTrap } from '../../../../shared/hooks/useFocusTrap'
 
 interface CustomStepModalProps {
   onClose: () => void
@@ -13,6 +14,13 @@ export function CustomStepModal({ onClose, targetPosition }: CustomStepModalProp
   const [prompt, setPrompt] = useState('')
   const addCustomStep = usePipelineStore((s) => s.addCustomStep)
   const isLoading = usePipelineStore((s) => s.isLoading)
+  const titleId = useId()
+
+  const dialogRef = useFocusTrap<HTMLDivElement>({
+    isOpen: true,
+    onClose,
+    closeOnEscape: !isLoading,
+  })
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -24,31 +32,55 @@ export function CustomStepModal({ onClose, targetPosition }: CustomStepModalProp
   }
 
   return (
-    <div style={{
-      position: 'fixed',
-      inset: 0,
-      backgroundColor: 'rgba(0, 0, 0, 0.5)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 1000,
-    }}>
-      <div style={{
-        backgroundColor: 'var(--color-surface)',
-        border: '1px solid var(--color-border)',
-        borderRadius: 'var(--radius-lg)',
-        padding: '24px',
-        width: '100%',
-        maxWidth: '440px',
-        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)',
-      }}>
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 1000,
+        padding: '16px',
+      }}
+    >
+      {/* Backdrop overlay */}
+      <div
+        aria-hidden="true"
+        onClick={isLoading ? undefined : onClose}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        }}
+      />
+
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          position: 'relative',
+          zIndex: 1,
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 'var(--radius-lg)',
+          padding: '24px',
+          width: '100%',
+          maxWidth: '440px',
+          boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)',
+          outline: 'none',
+        }}
+      >
         <div style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           marginBottom: '20px',
         }}>
-          <h3 style={{
+          <h3 id={titleId} style={{
             fontSize: '16px',
             fontWeight: 600,
             color: 'var(--color-text-primary)',
@@ -58,6 +90,7 @@ export function CustomStepModal({ onClose, targetPosition }: CustomStepModalProp
           </h3>
           <button
             onClick={onClose}
+            aria-label="Tutup dialog tambah step"
             style={{
               background: 'none',
               border: 'none',
