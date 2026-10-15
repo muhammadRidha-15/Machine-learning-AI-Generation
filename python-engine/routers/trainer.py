@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException
+from starlette.concurrency import run_in_threadpool
 from core.trainer import train_model, compare_and_train_models
 from models.training_schemas import TrainRequest
 
@@ -24,7 +25,8 @@ async def train_endpoint(request: TrainRequest):
         tuning_strategy = request.tuning_mode or "balanced"
 
         if candidate_list and len(candidate_list) > 1:
-            result = compare_and_train_models(
+            result = await run_in_threadpool(
+                compare_and_train_models,
                 csv_path=request.csv_path,
                 target_column=request.target_column,
                 problem_type=prob_type,
@@ -37,7 +39,8 @@ async def train_endpoint(request: TrainRequest):
             )
         else:
             algo = candidate_list[0] if (candidate_list and len(candidate_list) == 1) else (request.algorithm or "Random Forest")
-            result = train_model(
+            result = await run_in_threadpool(
+                train_model,
                 csv_path=request.csv_path,
                 target_column=request.target_column,
                 problem_type=prob_type,
