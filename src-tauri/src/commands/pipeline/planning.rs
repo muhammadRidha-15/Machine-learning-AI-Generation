@@ -719,7 +719,10 @@ pub async fn cmd_plan_pipeline(
     );
 
     let (system_a, user_a) = build_step_a_prompts(&profile, &resolved_targets, &objective, training_mode, &multi_model_list)?;
-    let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
+    let router = {
+        let r = state.ai_router()?;
+        r.clone()
+    };
     let ai_response_a = router.route(TaskType::CodeGeneration, &user_a, &system_a)
         .await
         .map_err(|e| format!("Step A AI error: {}", e))?;
@@ -841,7 +844,7 @@ pub async fn cmd_plan_pipeline(
 
     // ── Simpan ke Database ──
     if let Some(session) = state.session.get_current_session()? {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         db.create_pipeline_steps(&session.id, &planned_steps)
             .map_err(|e| format!("Gagal simpan pipeline steps ke DB: {}", e))?;
 

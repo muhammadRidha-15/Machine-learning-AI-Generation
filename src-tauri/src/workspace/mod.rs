@@ -1,8 +1,8 @@
 // filepath: src-tauri/src/workspace/mod.rs
 
-pub mod pipeline_semantics;
-pub mod session;
+pub(crate) mod pipeline_semantics;
+pub(crate) mod session;
 
 #[allow(unused_imports)]
-pub use pipeline_semantics::{resolve_optimal_step_position_with_context, validate_pipeline_order};
-pub use session::WorkspaceSession;
+pub(crate) use pipeline_semantics::{resolve_optimal_step_position_with_context, validate_pipeline_order};
+pub(crate) use session::WorkspaceSession;

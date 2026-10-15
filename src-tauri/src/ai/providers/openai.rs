@@ -12,7 +12,7 @@ pub struct OpenAIClient {
 }
 
 impl OpenAIClient {
-    pub fn new(api_key: String) -> Self {
+    pub(crate) fn new(api_key: String) -> Self {
         let client = Client::builder()
             .timeout(Duration::from_secs(120))
             .build()
@@ -24,14 +24,14 @@ impl OpenAIClient {
         }
     }
 
-    pub fn with_model(mut self, model: String) -> Self {
+    pub(crate) fn with_model(mut self, model: String) -> Self {
         if !model.trim().is_empty() {
             self.model = model;
         }
         self
     }
 
-    pub async fn fetch_models(&self) -> anyhow::Result<Vec<String>> {
+    pub(crate) async fn fetch_models(&self) -> anyhow::Result<Vec<String>> {
         let response = self.client
             .get("https://api.openai.com/v1/models")
             .bearer_auth(&self.api_key)
@@ -62,7 +62,7 @@ impl OpenAIClient {
         Ok(models)
     }
 
-    pub async fn complete(&self, prompt: &str, system: &str) -> anyhow::Result<(String, u64, u64)> {
+    pub(crate) async fn complete(&self, prompt: &str, system: &str) -> anyhow::Result<(String, u64, u64)> {
         let mut messages = vec![];
         if !system.is_empty() {
             messages.push(json!({ "role": "system", "content": system }));

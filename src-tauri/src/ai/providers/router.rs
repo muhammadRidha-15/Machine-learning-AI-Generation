@@ -30,7 +30,7 @@ pub struct Router9 {
 }
 
 impl Router9 {
-    pub async fn route(
+    pub(crate) async fn route(
         &self,
         _task: TaskType,
         prompt: &str,
@@ -221,7 +221,7 @@ impl Router9 {
         }
     }
 
-    pub async fn test_provider_connection(&self, provider: &str) -> anyhow::Result<()> {
+    pub(crate) async fn test_provider_connection(&self, provider: &str) -> anyhow::Result<()> {
         match provider {
             "9router" => {
                 if let Some(nr) = &self.nine_router {
@@ -256,7 +256,7 @@ impl Router9 {
         }
     }
 
-    pub async fn test_connection(&self) -> anyhow::Result<()> {
+    pub(crate) async fn test_connection(&self) -> anyhow::Result<()> {
         let provider = if self.active_provider.is_empty() {
             "9router"
         } else {
@@ -266,7 +266,7 @@ impl Router9 {
     }
 
     #[allow(dead_code)]
-    pub async fn test_gemini(&self) -> anyhow::Result<()> {
+    pub(crate) async fn test_gemini(&self) -> anyhow::Result<()> {
         self.test_connection().await
     }
 }

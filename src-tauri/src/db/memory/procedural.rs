@@ -25,7 +25,7 @@ impl Database {
     /// Menyimpan script Python yang terbukti berhasil.
     /// Jika kombinasi step_type + python_script sudah ada, lakukan update increment success_count.
     /// Jika script berbeda (walau nama sama), buat baris rekaman baru (INSERT) agar history tidak tertimpa.
-    pub fn upsert_procedural_memory(&self, input: &SaveCustomStepInput) -> Result<i64> {
+    pub(crate) fn upsert_procedural_memory(&self, input: &SaveCustomStepInput) -> Result<i64> {
         let existing: Option<(i64, i32)> = self
             .conn
             .query_row(
@@ -82,7 +82,7 @@ impl Database {
 
     /// Mengambil script prosedural yang relevan berdasarkan step_type.
     /// Custom step user (`is_user_created = 1`) diurutkan lebih awal.
-    pub fn get_procedural_snippets(
+    pub(crate) fn get_procedural_snippets(
         &self,
         step_type: &str,
         limit: usize,
@@ -100,7 +100,7 @@ impl Database {
         rows.collect()
     }
 
-    pub fn get_user_created_procedural_snippets(
+    pub(crate) fn get_user_created_procedural_snippets(
         &self,
         limit: usize,
     ) -> Result<Vec<ProceduralSnippet>> {
@@ -118,7 +118,7 @@ impl Database {
     }
 
     /// Memandai procedural step sebagai step library yang valid dan generalizable.
-    pub fn mark_as_library_validated(&self, id: i64, reasoning: &str) -> Result<()> {
+    pub(crate) fn mark_as_library_validated(&self, id: i64, reasoning: &str) -> Result<()> {
         self.conn.execute(
             "UPDATE procedural_memory
              SET is_library_validated = 1,
@@ -130,7 +130,7 @@ impl Database {
     }
 
     /// Mengambil semua step library yang sudah tervalidasi (`is_library_validated = 1`).
-    pub fn get_validated_library_steps(&self, limit: usize) -> Result<Vec<ProceduralSnippet>> {
+    pub(crate) fn get_validated_library_steps(&self, limit: usize) -> Result<Vec<ProceduralSnippet>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, step_type, step_name, trigger_condition, python_script,
                     success_count, avg_improvement, is_user_created,
@@ -145,7 +145,7 @@ impl Database {
     }
 
     /// Menambah jumlah penggunaan (success_count) dan memperbarui last_used ketika step dari library dipakai.
-    pub fn increment_library_step_usage(&self, step_type: &str, python_script: &str) -> Result<()> {
+    pub(crate) fn increment_library_step_usage(&self, step_type: &str, python_script: &str) -> Result<()> {
         self.conn.execute(
             "UPDATE procedural_memory
              SET success_count = success_count + 1,
@@ -157,7 +157,7 @@ impl Database {
     }
 
     /// Memeriksa apakah script tertentu sudah ada dan tervalidasi di library.
-    pub fn check_script_already_in_library(&self, python_script: &str) -> Result<bool> {
+    pub(crate) fn check_script_already_in_library(&self, python_script: &str) -> Result<bool> {
         let count: i64 = self.conn.query_row(
             "SELECT COUNT(*) FROM procedural_memory
              WHERE python_script = ?1 AND is_library_validated = 1",

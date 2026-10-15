@@ -9,7 +9,7 @@ use rusqlite::{params, Result};
 impl Database {
     /// Menyimpan ringkasan eksperimen saat sesi selesai.
     /// Dipanggil oleh `cmd_finalize_session` setelah model training selesai.
-    pub fn save_episodic_memory(
+    pub(crate) fn save_episodic_memory(
         &self,
         session_id: &str,
         dataset_name: &str,
@@ -42,7 +42,7 @@ impl Database {
     }
 
     /// Mengambil daftar eksperimen episodik terbaru.
-    pub fn get_episodic_memories(&self, limit: usize) -> Result<Vec<EpisodicMemoryRecord>> {
+    pub(crate) fn get_episodic_memories(&self, limit: usize) -> Result<Vec<EpisodicMemoryRecord>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, created_at, session_id, dataset_name, dataset_hash,
                     problem_type, algorithm, steps_taken, final_accuracy, final_score_metric,
@@ -71,7 +71,7 @@ impl Database {
 
     /// Mencari eksperimen serupa berdasarkan problem_type dan dataset_hash.
     /// Digunakan oleh retriever untuk menemukan konteks historis yang relevan.
-    pub fn find_similar_experiments(
+    pub(crate) fn find_similar_experiments(
         &self,
         problem_type: &str,
         dataset_hash: Option<&str>,

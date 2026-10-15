@@ -17,7 +17,7 @@ use crate::models::{DatasetProfile, RelevantMemories};
 const MAX_MEMORY_TOKENS: usize = 1000;
 
 /// Mengambil seluruh ingatan yang relevan berdasarkan konteks sesi saat ini.
-pub fn retrieve_relevant_memories(
+pub(crate) fn retrieve_relevant_memories(
     db: &Database,
     problem_type: &str,
     step_type: Option<&str>,
@@ -60,7 +60,7 @@ pub fn retrieve_relevant_memories(
 
 /// Merender seluruh memori relevan menjadi String terformat untuk diinjeksikan ke system prompt.
 /// Memastikan total token terestimasi tidak melebihi `MAX_MEMORY_TOKENS` (1000 token).
-pub fn format_memories_for_prompt(memories: &RelevantMemories) -> String {
+pub(crate) fn format_memories_for_prompt(memories: &RelevantMemories) -> String {
     if is_empty(memories) {
         return String::new();
     }
@@ -131,7 +131,7 @@ pub fn format_memories_for_prompt(memories: &RelevantMemories) -> String {
 
 /// Menghitung SHA256 struktural dari profil dataset (kolom + tipe data).
 /// Digunakan untuk pencarian eksperimen serupa yang menggunakan skema data persis sama.
-pub fn calculate_dataset_structural_hash(profile: &DatasetProfile) -> String {
+pub(crate) fn calculate_dataset_structural_hash(profile: &DatasetProfile) -> String {
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
 
@@ -149,7 +149,7 @@ pub fn calculate_dataset_structural_hash(profile: &DatasetProfile) -> String {
 /// Profil diwakili oleh vektor 5 dimensi:
 /// `[rows_log, cols, numeric_ratio, cat_ratio, missing_sum]`
 #[allow(dead_code)]
-pub fn dataset_profile_cosine_similarity(a: &DatasetProfile, b: &DatasetProfile) -> f64 {
+pub(crate) fn dataset_profile_cosine_similarity(a: &DatasetProfile, b: &DatasetProfile) -> f64 {
     let vec_a = extract_profile_features(a);
     let vec_b = extract_profile_features(b);
 

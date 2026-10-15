@@ -9,7 +9,7 @@ use rusqlite::Result;
 impl Database {
     /// Mengambil statistik jumlah entri di semua tabel memori.
     /// Digunakan oleh dashboard Settings untuk menampilkan status memori.
-    pub fn get_memory_stats(&self) -> Result<MemoryStats> {
+    pub(crate) fn get_memory_stats(&self) -> Result<MemoryStats> {
         Ok(MemoryStats {
             procedural_count: self.count_procedural()?,
             user_created_steps_count: self.count_user_created_steps()?,
@@ -23,7 +23,7 @@ impl Database {
 
     /// Menghapus semua entri di satu tipe memori tertentu.
     /// memory_type: "procedural" | "episodic" | "failure" | "chat_context" | "patches" | "all"
-    pub fn clear_memory(&self, memory_type: &str) -> Result<()> {
+    pub(crate) fn clear_memory(&self, memory_type: &str) -> Result<()> {
         match memory_type {
             "procedural" => {
                 self.conn.execute("DELETE FROM procedural_memory", [])?;

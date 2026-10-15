@@ -29,7 +29,7 @@ use crate::models::PlannedStep;
 /// Kategori prioritas langkah pipeline Machine Learning.
 /// Angka lebih kecil menandakan langkah yang harus dieksekusi lebih awal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum StepCategoryRank {
+pub(crate) enum StepCategoryRank {
     /// Rank 0: Pemuatan Dataset Utama (`load_data`, `merge_data`)
     DataIngestion = 0,
     /// Rank 1: Pembersihan Data Stateless / Drop Kolom (`drop_columns`, `clean_text`)
@@ -60,7 +60,7 @@ pub enum StepCategoryRank {
 
 impl StepCategoryRank {
     /// Menentukan Rank berdasarkan kata kunci `step_type` bawaan.
-    pub fn from_step_type(step_type: &str) -> Self {
+    pub(crate) fn from_step_type(step_type: &str) -> Self {
         match step_type.trim().to_lowercase().as_str() {
             "load_data" | "merge_data" => Self::DataIngestion,
             "drop_columns" | "drop_irrelevant" | "clean_text" => Self::StatelessCleaning,
@@ -84,7 +84,7 @@ impl StepCategoryRank {
     /// Contoh:
     /// - `step_type: "custom"`, `instruction: "hapus kolom ID yang tidak relevan"` -> Dikategorikan sebagai `StatelessCleaning` (Rank 1).
     /// - `step_type: "custom"`, `instruction: "buat fitur baru rasio harga"` -> Dikategorikan sebagai `FeatureEngineering` (Rank 5).
-    pub fn infer_rank_from_context(
+    pub(crate) fn infer_rank_from_context(
         step_type: &str,
         step_name: Option<&str>,
         instruction: Option<&str>,
@@ -168,7 +168,7 @@ impl StepCategoryRank {
 /// Contoh acuan:
 /// - "setelah drop_irrelevant" -> Mencari step yang mengandung "drop_irrelevant", kembalikan indeks berikutnya.
 /// - "sebelum scaling" -> Mencari step yang mengandung "scaling", kembalikan indeks step tersebut.
-pub fn find_anchor_position(existing_steps: &[PlannedStep], text_context: &str) -> Option<usize> {
+pub(crate) fn find_anchor_position(existing_steps: &[PlannedStep], text_context: &str) -> Option<usize> {
     let lower_text = text_context.to_lowercase();
 
     // Pola 1: "setelah <target>" atau "after <target>"
@@ -257,12 +257,12 @@ pub fn find_anchor_position(existing_steps: &[PlannedStep], text_context: &str) 
 /// 2. Mendukung deteksi acuan eksplisit (misal: "setelah drop_irrelevant").
 /// 3. Otomatis menyesuaikan posisi custom step berbasis kata kunci konteks (misal: `drop` dimasukkan ke fase cleaning).
 #[allow(dead_code)]
-pub fn resolve_optimal_step_position(existing_steps: &[PlannedStep], new_step_type: &str) -> usize {
+pub(crate) fn resolve_optimal_step_position(existing_steps: &[PlannedStep], new_step_type: &str) -> usize {
     resolve_optimal_step_position_with_context(existing_steps, new_step_type, None, None)
 }
 
 /// Penentu posisi otomatis lengkap dengan konteks nama dan instruksi pengguna.
-pub fn resolve_optimal_step_position_with_context(
+pub(crate) fn resolve_optimal_step_position_with_context(
     existing_steps: &[PlannedStep],
     new_step_type: &str,
     step_name: Option<&str>,
@@ -337,7 +337,7 @@ pub fn resolve_optimal_step_position_with_context(
 /// 3. Memberi peringatan jika pelatihan model dilakukan sebelum pemisahan train/test subset.
 /// 4. Memberi peringatan jika evaluasi atau plot dijalankan sebelum pelatihan model.
 #[allow(dead_code)]
-pub fn validate_pipeline_order(steps: &[PlannedStep]) -> Vec<String> {
+pub(crate) fn validate_pipeline_order(steps: &[PlannedStep]) -> Vec<String> {
     let mut warnings = Vec::new();
     if steps.is_empty() {
         return warnings;

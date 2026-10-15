@@ -10,7 +10,7 @@ impl Database {
     /// Menyimpan atau memperbarui satu fakta/preferensi dari percakapan chat.
     /// Menggunakan UPSERT berdasarkan `context_key` (UNIQUE).
     /// Jika key sudah ada: update value + reset relevance_score ke 1.0.
-    pub fn upsert_chat_context(&self, input: &UpsertChatContextInput) -> Result<()> {
+    pub(crate) fn upsert_chat_context(&self, input: &UpsertChatContextInput) -> Result<()> {
         self.conn.execute(
             "INSERT INTO chat_context_memory
              (context_type, context_key, context_value, relevance_score,
@@ -34,7 +34,7 @@ impl Database {
     /// Mengambil konteks chat yang relevan berdasarkan keyword matching.
     /// Hasil diurutkan berdasarkan relevance_score (tertinggi dahulu).
     /// Saat diakses, `relevance_score` dinaikkan sedikit (reinforcement).
-    pub fn get_relevant_chat_contexts(
+    pub(crate) fn get_relevant_chat_contexts(
         &self,
         query_keywords: &[String],
         limit: usize,
@@ -100,7 +100,7 @@ impl Database {
     /// Relevance Decay: mengurangi skor semua entry yang tidak diakses
     /// dalam N hari terakhir. Dipanggil saat startup aplikasi.
     /// Entry dengan skor < 0.1 di-prune untuk menjaga database ringkas.
-    pub fn apply_chat_context_decay(&self, stale_days: i64) -> Result<()> {
+    pub(crate) fn apply_chat_context_decay(&self, stale_days: i64) -> Result<()> {
         self.conn.execute(
             "UPDATE chat_context_memory
              SET relevance_score = relevance_score * 0.95
@@ -115,7 +115,7 @@ impl Database {
     }
 
     /// Menghapus satu entry chat context berdasarkan context_key.
-    pub fn delete_chat_context_by_key(&self, context_key: &str) -> Result<()> {
+    pub(crate) fn delete_chat_context_by_key(&self, context_key: &str) -> Result<()> {
         self.conn.execute(
             "DELETE FROM chat_context_memory WHERE context_key = ?1",
             params![context_key],

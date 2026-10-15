@@ -10,7 +10,7 @@ impl Database {
     /// Membuat draf usulan perubahan system prompt.
     /// Hanya dibuat jika belum ada patch dengan target_file + patch_type yang sama
     /// dalam status 'pending' (mencegah duplikasi).
-    pub fn create_prompt_patch_if_not_pending(
+    pub(crate) fn create_prompt_patch_if_not_pending(
         &self,
         input: &CreatePromptPatchInput,
     ) -> Result<Option<i64>> {
@@ -41,7 +41,7 @@ impl Database {
     }
 
     /// Mengambil semua draf patch yang menunggu persetujuan user.
-    pub fn get_pending_prompt_patches(&self) -> Result<Vec<PromptPatch>> {
+    pub(crate) fn get_pending_prompt_patches(&self) -> Result<Vec<PromptPatch>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, created_at, target_file, patch_type, reasoning,
                     original_snippet, proposed_snippet, status, reviewed_at
@@ -67,7 +67,7 @@ impl Database {
 
     /// Memperbarui status patch setelah user menyetujui atau menolak.
     /// Status: "approved" | "rejected"
-    pub fn review_prompt_patch(&self, patch_id: i64, approved: bool) -> Result<()> {
+    pub(crate) fn review_prompt_patch(&self, patch_id: i64, approved: bool) -> Result<()> {
         let status = if approved { "approved" } else { "rejected" };
         self.conn.execute(
             "UPDATE prompt_patches

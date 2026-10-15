@@ -12,7 +12,7 @@ pub struct ClaudeClient {
 }
 
 impl ClaudeClient {
-    pub fn new(api_key: String) -> Self {
+    pub(crate) fn new(api_key: String) -> Self {
         let client = Client::builder()
             .timeout(Duration::from_secs(120))
             .build()
@@ -24,14 +24,14 @@ impl ClaudeClient {
         }
     }
 
-    pub fn with_model(mut self, model: String) -> Self {
+    pub(crate) fn with_model(mut self, model: String) -> Self {
         if !model.trim().is_empty() {
             self.model = model;
         }
         self
     }
 
-    pub async fn fetch_models(&self) -> anyhow::Result<Vec<String>> {
+    pub(crate) async fn fetch_models(&self) -> anyhow::Result<Vec<String>> {
         let response = self.client
             .get("https://api.anthropic.com/v1/models")
             .header("x-api-key", &self.api_key)
@@ -65,7 +65,7 @@ impl ClaudeClient {
         Ok(models)
     }
 
-    pub async fn complete(&self, prompt: &str, system: &str) -> anyhow::Result<(String, u64, u64)> {
+    pub(crate) async fn complete(&self, prompt: &str, system: &str) -> anyhow::Result<(String, u64, u64)> {
         let mut body_json = json!({
             "model": self.model,
             "messages": [

@@ -42,11 +42,15 @@ pub fn run() {
 
             let app_state = AppState::new(db);
             {
-                let db = app_state.db.lock().expect("db lock");
+                let db = app_state
+                    .db()
+                    .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
                 let active_p = db.get_active_provider().unwrap_or_else(|_| "9router".to_string());
 
                 {
-                    let mut router = app_state.ai_router.lock().expect("router lock");
+                    let mut router = app_state
+                        .ai_router()
+                        .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
                     router.active_provider = active_p;
 
                     if let Ok(conf) = db.get_provider_config("9router") {

@@ -65,7 +65,7 @@ pub async fn cmd_send_chat(
 
     // Phase 6 / TICK-603: Retrieve relevant chat context memory (Mem0-like)
     let chat_memory_context = {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         // Extract basic keywords from user message to match context_key/value
         let keywords: Vec<String> = message
             .split_whitespace()
@@ -120,7 +120,7 @@ pub async fn cmd_send_chat(
     let current_session_id = state.session.get_current_session().ok().flatten().map(|s| s.id);
 
     // Persist user message to SQLite chat_history
-    if let Ok(db) = state.db.lock() {
+    if let Ok(db) = state.db() {
         let _ = db.save_chat_message(
             current_session_id.as_deref(),
             "user",
@@ -130,7 +130,10 @@ pub async fn cmd_send_chat(
         );
     }
 
-    let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
+    let router = {
+        let r = state.ai_router()?;
+        r.clone()
+    };
 
     let response = router
         .route(TaskType::ChatQA, &user_prompt, &system_prompt)
@@ -142,7 +145,7 @@ pub async fn cmd_send_chat(
     let mut chat_result: ChatResult = extract_json(&response.content)?;
 
     // Persist assistant response to SQLite chat_history
-    if let Ok(db) = state.db.lock() {
+    if let Ok(db) = state.db() {
         let _ = db.save_chat_message(
             current_session_id.as_deref(),
             "assistant",

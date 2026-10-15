@@ -2,7 +2,7 @@
 
 use tauri::ipc::Invoke;
 
-pub fn generate_handler() -> impl Fn(Invoke) -> bool {
+pub(crate) fn generate_handler() -> impl Fn(Invoke) -> bool {
     tauri::generate_handler![
         crate::greet,
         crate::cmd_ping_sidecar,
