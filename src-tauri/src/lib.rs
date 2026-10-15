@@ -2,6 +2,7 @@ mod ai;
 mod commands;
 mod db;
 mod models;
+mod security;
 mod sidecar;
 mod state;
 mod workspace;

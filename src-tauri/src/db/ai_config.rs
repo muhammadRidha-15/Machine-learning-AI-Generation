@@ -19,11 +19,18 @@ impl Database {
             "SELECT provider, is_active, COALESCE(api_key_hint, ''), api_key, COALESCE(selected_model, '') FROM ai_config WHERE provider = ?1",
             params![provider],
             |r| {
+                let raw_key: Option<String> = r.get(3)?;
+                let api_key = match raw_key {
+                    Some(k) if !k.trim().is_empty() => {
+                        crate::security::encryption::decrypt_secret(&k).ok()
+                    }
+                    _ => None,
+                };
                 Ok(ProviderConfig {
                     provider: r.get(0)?,
                     is_active: r.get::<_, i32>(1)? != 0,
                     api_key_hint: r.get(2)?,
-                    api_key: r.get(3)?,
+                    api_key,
                     selected_model: r.get(4)?,
                 })
             },
@@ -40,6 +47,35 @@ impl Database {
             }),
             Err(e) => Err(e),
         }
+    }
+
+    #[allow(dead_code)]
+    pub fn get_all_configs(&self) -> Result<Vec<ProviderConfig>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT provider, is_active, COALESCE(api_key_hint, ''), api_key, COALESCE(selected_model, '') FROM ai_config",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            let raw_key: Option<String> = r.get(3)?;
+            let api_key = match raw_key {
+                Some(k) if !k.trim().is_empty() => {
+                    crate::security::encryption::decrypt_secret(&k).ok()
+                }
+                _ => None,
+            };
+            Ok(ProviderConfig {
+                provider: r.get(0)?,
+                is_active: r.get::<_, i32>(1)? != 0,
+                api_key_hint: r.get(2)?,
+                api_key,
+                selected_model: r.get(4)?,
+            })
+        })?;
+
+        let mut configs = Vec::new();
+        for config in rows {
+            configs.push(config?);
+        }
+        Ok(configs)
     }
 
     pub fn save_provider_config(
@@ -61,9 +97,11 @@ impl Database {
                 } else {
                     key.to_string()
                 };
+                let encrypted_key = crate::security::encryption::encrypt_secret(key)
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::new(std::io::ErrorKind::Other, e))))?;
                 self.conn.execute(
                     "UPDATE ai_config SET api_key = ?1, api_key_hint = ?2, last_used = CURRENT_TIMESTAMP WHERE provider = ?3",
-                    params![key, hint, provider],
+                    params![encrypted_key, hint, provider],
                 )?;
             }
         }
@@ -110,16 +148,24 @@ impl Database {
 
     #[allow(dead_code)]
     pub fn save_api_key(&self, provider: &str, key: &str) -> Result<()> {
+        let key = key.trim();
         let hint = if key.len() >= 4 {
             key[key.len() - 4..].to_string()
         } else {
             key.to_string()
         };
+        let encrypted_key = crate::security::encryption::encrypt_secret(key)
+            .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::new(std::io::ErrorKind::Other, e))))?;
         self.conn.execute(
             "UPDATE ai_config SET api_key = ?1, api_key_hint = ?2 WHERE provider = ?3",
-            params![key, hint, provider],
+            params![encrypted_key, hint, provider],
         )?;
         Ok(())
+    }
+
+    #[allow(dead_code)]
+    pub fn update_api_key(&self, provider: &str, key: &str) -> Result<()> {
+        self.save_api_key(provider, key)
     }
 
     #[allow(dead_code)]
@@ -130,7 +176,14 @@ impl Database {
             |r| r.get::<_, Option<String>>(0),
         );
         match result {
-            Ok(key) => Ok(key),
+            Ok(Some(raw_key)) => {
+                if raw_key.trim().is_empty() {
+                    Ok(None)
+                } else {
+                    Ok(crate::security::encryption::decrypt_secret(&raw_key).ok())
+                }
+            }
+            Ok(None) => Ok(None),
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(e),
         }
@@ -160,3 +213,118 @@ impl Database {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn test_save_and_get_provider_config_encrypted() {
+        let db = Database::open(Path::new(":memory:")).expect("db open");
+        let secret_key = "sk-proj-super-secret-key-12345";
+
+        db.save_provider_config("openai", Some(secret_key), Some("gpt-4o"))
+            .expect("save config");
+
+        // Raw SQL check: SQLite must NOT store plaintext
+        let raw_db_key: String = db
+            .conn
+            .query_row(
+                "SELECT api_key FROM ai_config WHERE provider = 'openai'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("query raw api_key");
+
+        assert_ne!(raw_db_key, secret_key);
+        assert!(crate::security::encryption::is_encrypted(&raw_db_key));
+
+        // Transparent decryption in get_provider_config
+        let config = db.get_provider_config("openai").expect("get config");
+        assert_eq!(config.api_key.as_deref(), Some(secret_key));
+        assert_eq!(config.api_key_hint, "2345");
+        assert_eq!(config.selected_model, "gpt-4o");
+
+        // Transparent decryption in get_api_key
+        let api_key = db.get_api_key("openai").expect("get api key");
+        assert_eq!(api_key.as_deref(), Some(secret_key));
+    }
+
+    #[test]
+    fn test_legacy_plaintext_backward_compatibility() {
+        let db = Database::open(Path::new(":memory:")).expect("db open");
+        let legacy_key = "sk-ant-api03-legacy-plaintext-key";
+
+        // Simulate existing legacy row with plaintext API key
+        db.conn
+            .execute(
+                "UPDATE ai_config SET api_key = ?1, api_key_hint = 'ykey' WHERE provider = 'claude'",
+                params![legacy_key],
+            )
+            .expect("update legacy key");
+
+        // Raw SQL check: verifies it is indeed plaintext in DB
+        let raw_db_key: String = db
+            .conn
+            .query_row(
+                "SELECT api_key FROM ai_config WHERE provider = 'claude'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("query raw api_key");
+        assert_eq!(raw_db_key, legacy_key);
+
+        // Reading legacy plaintext key must succeed without error
+        let config = db.get_provider_config("claude").expect("get config");
+        assert_eq!(config.api_key.as_deref(), Some(legacy_key));
+
+        // get_all_configs also returns legacy plaintext decrypted
+        let all = db.get_all_configs().expect("get all configs");
+        let claude_conf = all.iter().find(|c| c.provider == "claude").expect("claude exists");
+        assert_eq!(claude_conf.api_key.as_deref(), Some(legacy_key));
+
+        // Now simulate next save: should migrate to encrypted
+        db.save_provider_config("claude", Some(legacy_key), Some("claude-3-7-sonnet"))
+            .expect("save config migration");
+
+        let migrated_raw: String = db
+            .conn
+            .query_row(
+                "SELECT api_key FROM ai_config WHERE provider = 'claude'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("query migrated raw api_key");
+        assert_ne!(migrated_raw, legacy_key);
+        assert!(crate::security::encryption::is_encrypted(&migrated_raw));
+
+        // And reading still yields original key
+        let post_migration = db.get_provider_config("claude").expect("get config post migration");
+        assert_eq!(post_migration.api_key.as_deref(), Some(legacy_key));
+    }
+
+    #[test]
+    fn test_update_api_key_and_get_all_configs() {
+        let db = Database::open(Path::new(":memory:")).expect("db open");
+        let key = "AIzaSyD-gemini-test-secret-9999";
+
+        db.update_api_key("gemini", key).expect("update api key");
+
+        let raw: String = db
+            .conn
+            .query_row(
+                "SELECT api_key FROM ai_config WHERE provider = 'gemini'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("query raw api_key");
+        assert!(crate::security::encryption::is_encrypted(&raw));
+
+        let configs = db.get_all_configs().expect("get all configs");
+        let gemini = configs.iter().find(|c| c.provider == "gemini").expect("gemini found");
+        assert_eq!(gemini.api_key.as_deref(), Some(key));
+        assert_eq!(gemini.api_key_hint, "9999");
+    }
+}
+

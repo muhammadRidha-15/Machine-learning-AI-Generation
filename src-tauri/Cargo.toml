@@ -30,4 +30,7 @@ uuid = { version = "1", features = ["v4"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-store = "2"
 regex = "1"
+aes-gcm = "0.10"
+sha2 = "0.10"
+base64 = "0.22"
 
