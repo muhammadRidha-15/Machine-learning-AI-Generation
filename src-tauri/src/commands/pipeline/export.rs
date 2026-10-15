@@ -66,7 +66,7 @@ pub async fn cmd_finalize_session(
     let dataset_hash = crate::ai::memory_retriever::calculate_dataset_structural_hash(&profile);
 
     let (steps_json, final_accuracy, algorithm, approved_steps) = {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         let steps = db.get_session_steps(&session.id).map_err(|e| e.to_string())?;
         let steps_json = serde_json::to_string(&steps).unwrap_or_default();
 
@@ -107,7 +107,7 @@ pub async fn cmd_finalize_session(
         (steps_json, final_acc, algo, approved_steps)
     };
 
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     let id = db.save_episodic_memory(
         &session.id,
         &session.dataset_name,

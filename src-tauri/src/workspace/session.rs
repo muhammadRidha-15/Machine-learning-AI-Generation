@@ -29,7 +29,7 @@ pub struct WorkspaceSession {
 }
 
 impl WorkspaceSession {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             state: std::sync::Arc::new(Mutex::new(SessionState {
                 current_csv: None,
@@ -61,29 +61,29 @@ impl WorkspaceSession {
     // ── CSV Path ─────────────────────────────────────────────
 
     #[allow(dead_code)]
-    pub fn set_csv_path(&self, path: String) -> Result<(), String> {
+    pub(crate) fn set_csv_path(&self, path: String) -> Result<(), String> {
         self.with_state(|s| { s.current_csv = Some(path); })
     }
 
-    pub fn get_csv_path(&self) -> Result<Option<String>, String> {
+    pub(crate) fn get_csv_path(&self) -> Result<Option<String>, String> {
         self.with_state(|s| s.current_csv.clone())
     }
 
-    pub fn require_csv_path(&self) -> Result<String, String> {
+    pub(crate) fn require_csv_path(&self) -> Result<String, String> {
         self.get_csv_path()?
             .ok_or_else(|| "Belum ada CSV yang diload".to_string())
     }
 
-    pub fn set_secondary_csvs(&self, paths: Vec<String>) -> Result<(), String> {
+    pub(crate) fn set_secondary_csvs(&self, paths: Vec<String>) -> Result<(), String> {
         self.with_state(|s| { s.secondary_csvs = paths; })
     }
 
-    pub fn get_secondary_csvs(&self) -> Result<Vec<String>, String> {
+    pub(crate) fn get_secondary_csvs(&self) -> Result<Vec<String>, String> {
         self.with_state(|s| s.secondary_csvs.clone())
     }
 
     #[allow(dead_code)]
-    pub fn add_secondary_csv(&self, path: String) -> Result<(), String> {
+    pub(crate) fn add_secondary_csv(&self, path: String) -> Result<(), String> {
         self.with_state(|s| {
             if !s.secondary_csvs.contains(&path) {
                 s.secondary_csvs.push(path);
@@ -94,31 +94,31 @@ impl WorkspaceSession {
     // ── Python Session ID ────────────────────────────────────
 
     #[allow(dead_code)]
-    pub fn set_python_session_id(&self, sid: Option<String>) -> Result<(), String> {
+    pub(crate) fn set_python_session_id(&self, sid: Option<String>) -> Result<(), String> {
         self.with_state(|s| { s.python_session_id = sid; })
     }
 
-    pub fn get_python_session_id(&self) -> Result<Option<String>, String> {
+    pub(crate) fn get_python_session_id(&self) -> Result<Option<String>, String> {
         self.with_state(|s| s.python_session_id.clone())
     }
 
     /// Take the python session id (sets it to None and returns the old value).
-    pub fn take_python_session_id(&self) -> Result<Option<String>, String> {
+    pub(crate) fn take_python_session_id(&self) -> Result<Option<String>, String> {
         self.with_state(|s| s.python_session_id.take())
     }
 
     // ── Dataset Profile ──────────────────────────────────────
 
     #[allow(dead_code)]
-    pub fn set_dataset_profile(&self, profile: Option<DatasetProfile>) -> Result<(), String> {
+    pub(crate) fn set_dataset_profile(&self, profile: Option<DatasetProfile>) -> Result<(), String> {
         self.with_state(|s| { s.dataset_profile = profile; })
     }
 
-    pub fn get_dataset_profile(&self) -> Result<Option<DatasetProfile>, String> {
+    pub(crate) fn get_dataset_profile(&self) -> Result<Option<DatasetProfile>, String> {
         self.with_state(|s| s.dataset_profile.clone())
     }
 
-    pub fn require_dataset_profile(&self) -> Result<DatasetProfile, String> {
+    pub(crate) fn require_dataset_profile(&self) -> Result<DatasetProfile, String> {
         self.get_dataset_profile()?
             .ok_or_else(|| "Belum ada dataset yang diupload".to_string())
     }
@@ -126,35 +126,35 @@ impl WorkspaceSession {
     // ── Current Session ──────────────────────────────────────
 
     #[allow(dead_code)]
-    pub fn set_current_session(&self, session: Option<SessionInfo>) -> Result<(), String> {
+    pub(crate) fn set_current_session(&self, session: Option<SessionInfo>) -> Result<(), String> {
         self.with_state(|s| { s.current_session = session; })
     }
 
-    pub fn get_current_session(&self) -> Result<Option<SessionInfo>, String> {
+    pub(crate) fn get_current_session(&self) -> Result<Option<SessionInfo>, String> {
         self.with_state(|s| s.current_session.clone())
     }
 
     // ── Token Usage ──────────────────────────────────────────
 
-    pub fn get_token_usage(&self) -> Result<TokenUsage, String> {
+    pub(crate) fn get_token_usage(&self) -> Result<TokenUsage, String> {
         self.with_state(|s| s.token_usage.clone())
     }
 
-    pub fn reset_token_usage(&self) -> Result<TokenUsage, String> {
+    pub(crate) fn reset_token_usage(&self) -> Result<TokenUsage, String> {
         self.with_state(|s| {
             s.token_usage.reset();
             s.token_usage.clone()
         })
     }
 
-    pub fn add_token_usage(&self, prompt: u64, completion: u64) -> Result<TokenUsage, String> {
+    pub(crate) fn add_token_usage(&self, prompt: u64, completion: u64) -> Result<TokenUsage, String> {
         self.with_state(|s| {
             s.token_usage.add(prompt, completion);
             s.token_usage.clone()
         })
     }
 
-    pub fn track_usage_and_emit(
+    pub(crate) fn track_usage_and_emit(
         &self,
         app: &tauri::AppHandle,
         prompt: u64,
@@ -170,19 +170,19 @@ impl WorkspaceSession {
 
     // ── Column Advisor ───────────────────────────────────────
 
-    pub fn set_column_advisor(&self, results: Vec<ColumnAdvisorResult>) -> Result<(), String> {
+    pub(crate) fn set_column_advisor(&self, results: Vec<ColumnAdvisorResult>) -> Result<(), String> {
         self.with_state(|s| {
             s.column_advisor = Some(results);
         })
     }
 
-    pub fn get_column_advisor(&self) -> Result<Option<Vec<ColumnAdvisorResult>>, String> {
+    pub(crate) fn get_column_advisor(&self) -> Result<Option<Vec<ColumnAdvisorResult>>, String> {
         self.with_state(|s| s.column_advisor.clone())
     }
 
     // ── Composite: Store upload state ────────────────────────
 
-    pub fn store_upload(
+    pub(crate) fn store_upload(
         &self,
         csv_path: String,
         python_sid: Option<String>,
@@ -202,7 +202,7 @@ impl WorkspaceSession {
     // ── Composite: Update after step execution ───────────────
 
     /// Atomically updates profile and csv path after a successful step execution.
-    pub fn update_after_step(
+    pub(crate) fn update_after_step(
         &self,
         new_profile: Option<DatasetProfile>,
         new_csv_path: Option<String>,
@@ -221,7 +221,7 @@ impl WorkspaceSession {
 
     /// Returns the active session, or creates a new one from current CSV state.
     /// If created, also persists to DB via the provided closure.
-    pub fn get_or_create_session<F>(
+    pub(crate) fn get_or_create_session<F>(
         &self,
         create_fn: F,
     ) -> Result<SessionInfo, String>
@@ -245,25 +245,25 @@ impl WorkspaceSession {
 
     // ── Training Result ───────────────────────────────────────
 
-    pub fn set_last_training_result(&self, result: serde_json::Value) -> Result<(), String> {
+    pub(crate) fn set_last_training_result(&self, result: serde_json::Value) -> Result<(), String> {
         self.with_state(|s| {
             s.last_training_result = Some(result);
         })
     }
 
-    pub fn get_last_training_result(&self) -> Result<Option<serde_json::Value>, String> {
+    pub(crate) fn get_last_training_result(&self) -> Result<Option<serde_json::Value>, String> {
         self.with_state(|s| s.last_training_result.clone())
     }
 
     // ── Target Column ────────────────────────────────────────
 
-    pub fn set_target_column(&self, col: String) -> Result<(), String> {
+    pub(crate) fn set_target_column(&self, col: String) -> Result<(), String> {
         self.with_state(|s| {
             s.target_column = Some(col);
         })
     }
 
-    pub fn set_problem_type(&self, problem_type: String) -> Result<(), String> {
+    pub(crate) fn set_problem_type(&self, problem_type: String) -> Result<(), String> {
         self.with_state(|s| {
             if let Some(ref mut prof) = s.dataset_profile {
                 prof.problem_type = Some(problem_type);
@@ -271,7 +271,7 @@ impl WorkspaceSession {
         })
     }
 
-    pub fn get_target_column(&self) -> Result<Option<String>, String> {
+    pub(crate) fn get_target_column(&self) -> Result<Option<String>, String> {
         self.with_state(|s| s.target_column.clone())
     }
 
@@ -279,7 +279,7 @@ impl WorkspaceSession {
 
     /// Ensures secondary dataset profiles are populated for all secondary CSVs.
     /// Fetches profiles via sidecar client if missing and updates stored profile atomically.
-    pub async fn ensure_secondary_profiles(
+    pub(crate) async fn ensure_secondary_profiles(
         &self,
         sidecar: &crate::sidecar::client::PythonSidecarClient,
     ) -> Result<DatasetProfile, String> {
@@ -306,7 +306,7 @@ impl WorkspaceSession {
     }
 
     /// Generates standard load_data python script for primary and secondary CSVs.
-    pub fn build_load_data_script(&self) -> Result<String, String> {
+    pub(crate) fn build_load_data_script(&self) -> Result<String, String> {
         let csv_path = self.require_csv_path()?;
         let sec_files = self.get_secondary_csvs().unwrap_or_default();
         let clean_primary = csv_path.replace('\\', "/");
@@ -327,13 +327,13 @@ impl WorkspaceSession {
 
     // ── Objective Spec ───────────────────────────────────────
 
-    pub fn set_objective_spec(&self, spec: ObjectiveSpec) -> Result<(), String> {
+    pub(crate) fn set_objective_spec(&self, spec: ObjectiveSpec) -> Result<(), String> {
         self.with_state(|s| {
             s.objective_spec = Some(spec);
         })
     }
 
-    pub fn get_objective_spec(&self) -> Result<Option<ObjectiveSpec>, String> {
+    pub(crate) fn get_objective_spec(&self) -> Result<Option<ObjectiveSpec>, String> {
         self.with_state(|s| s.objective_spec.clone())
     }
 
@@ -341,7 +341,7 @@ impl WorkspaceSession {
 
     /// Clears all session state (useful when ending a session).
     #[allow(dead_code)]
-    pub fn reset(&self) -> Result<(), String> {
+    pub(crate) fn reset(&self) -> Result<(), String> {
         self.with_state(|s| {
             s.current_csv = None;
             s.secondary_csvs = Vec::new();

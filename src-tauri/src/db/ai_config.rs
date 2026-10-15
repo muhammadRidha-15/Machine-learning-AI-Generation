@@ -14,7 +14,7 @@ pub struct ProviderConfig {
 }
 
 impl Database {
-    pub fn get_provider_config(&self, provider: &str) -> Result<ProviderConfig> {
+    pub(crate) fn get_provider_config(&self, provider: &str) -> Result<ProviderConfig> {
         let result = self.conn.query_row(
             "SELECT provider, is_active, COALESCE(api_key_hint, ''), api_key, COALESCE(selected_model, '') FROM ai_config WHERE provider = ?1",
             params![provider],
@@ -42,7 +42,7 @@ impl Database {
         }
     }
 
-    pub fn save_provider_config(
+    pub(crate) fn save_provider_config(
         &self,
         provider: &str,
         key: Option<&str>,
@@ -78,7 +78,7 @@ impl Database {
         Ok(())
     }
 
-    pub fn get_active_provider(&self) -> Result<String> {
+    pub(crate) fn get_active_provider(&self) -> Result<String> {
         let result = self.conn.query_row(
             "SELECT provider FROM ai_config WHERE is_active = 1 LIMIT 1",
             [],
@@ -90,7 +90,7 @@ impl Database {
         }
     }
 
-    pub fn set_active_provider(&self, provider: &str) -> Result<()> {
+    pub(crate) fn set_active_provider(&self, provider: &str) -> Result<()> {
         self.conn.execute("UPDATE ai_config SET is_active = 0", [])?;
         self.conn.execute(
             "INSERT INTO ai_config (provider, is_active) VALUES (?1, 1) ON CONFLICT(provider) DO UPDATE SET is_active = 1",
@@ -100,7 +100,7 @@ impl Database {
     }
 
     #[allow(dead_code)]
-    pub fn set_api_key_hint(&self, provider: &str, hint: &str) -> Result<()> {
+    pub(crate) fn set_api_key_hint(&self, provider: &str, hint: &str) -> Result<()> {
         self.conn.execute(
             "UPDATE ai_config SET api_key_hint = ?1 WHERE provider = ?2",
             params![hint, provider],
@@ -109,7 +109,7 @@ impl Database {
     }
 
     #[allow(dead_code)]
-    pub fn save_api_key(&self, provider: &str, key: &str) -> Result<()> {
+    pub(crate) fn save_api_key(&self, provider: &str, key: &str) -> Result<()> {
         let hint = if key.len() >= 4 {
             key[key.len() - 4..].to_string()
         } else {
@@ -123,7 +123,7 @@ impl Database {
     }
 
     #[allow(dead_code)]
-    pub fn get_api_key(&self, provider: &str) -> Result<Option<String>> {
+    pub(crate) fn get_api_key(&self, provider: &str) -> Result<Option<String>> {
         let result = self.conn.query_row(
             "SELECT api_key FROM ai_config WHERE provider = ?1",
             params![provider],
@@ -136,7 +136,7 @@ impl Database {
         }
     }
 
-    pub fn get_api_key_hint(&self, provider: &str) -> Result<String> {
+    pub(crate) fn get_api_key_hint(&self, provider: &str) -> Result<String> {
         self.conn.query_row(
             "SELECT COALESCE(api_key_hint, '') FROM ai_config WHERE provider = ?1",
             params![provider],
@@ -144,7 +144,7 @@ impl Database {
         )
     }
 
-    pub fn save_selected_model(&self, provider: &str, model: &str) -> Result<()> {
+    pub(crate) fn save_selected_model(&self, provider: &str, model: &str) -> Result<()> {
         self.conn.execute(
             "UPDATE ai_config SET selected_model = ?1 WHERE provider = ?2",
             params![model, provider],
@@ -152,7 +152,7 @@ impl Database {
         Ok(())
     }
 
-    pub fn get_selected_model(&self, provider: &str) -> Result<String> {
+    pub(crate) fn get_selected_model(&self, provider: &str) -> Result<String> {
         self.conn.query_row(
             "SELECT COALESCE(selected_model, '') FROM ai_config WHERE provider = ?1",
             params![provider],

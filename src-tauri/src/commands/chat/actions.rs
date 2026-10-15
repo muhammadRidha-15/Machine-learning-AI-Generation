@@ -20,7 +20,7 @@ pub async fn cmd_apply_chat_action(
     let profile = state.session.require_dataset_profile()?;
 
     let existing_script = {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         db.get_step_script(&step_id)
             .unwrap_or(None)
             .unwrap_or_default()
@@ -44,7 +44,7 @@ pub async fn cmd_apply_chat_action(
     )?;
 
     let router = {
-        let r = state.ai_router.lock().map_err(|e| e.to_string())?;
+        let r = state.ai_router()?;
         r.clone()
     };
 
@@ -60,7 +60,7 @@ pub async fn cmd_apply_chat_action(
     let extracted_params = parsed.parameters;
 
     {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         db.save_step_script(&step_id, &script)
             .map_err(|e| format!("Gagal simpan step script: {}", e))?;
         db.update_step_status(&step_id, "pending")
@@ -89,7 +89,7 @@ pub async fn cmd_check_ai_status(
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
     let router = {
-        let r = state.ai_router.lock().map_err(|e| e.to_string())?;
+        let r = state.ai_router()?;
         r.clone()
     };
     router

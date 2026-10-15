@@ -21,7 +21,7 @@ pub struct ExtractedContext {
 }
 
 /// Menjalankan ekstraksi fakta penting secara AI-driven (Mem0-like) di background.
-pub async fn extract_and_save_contexts_async(
+pub(crate) async fn extract_and_save_contexts_async(
     router: Router9,
     db: Arc<Mutex<Database>>,
     user_msg: String,
@@ -96,7 +96,7 @@ pub async fn extract_and_save_contexts_async(
 }
 
 /// Menjalankan pembersihan dan pengurangan skor relevansi memori chat saat startup.
-pub fn apply_startup_decay(db: &Database) -> Result<(), String> {
+pub(crate) fn apply_startup_decay(db: &Database) -> Result<(), String> {
     db.apply_chat_context_decay(3)
         .map_err(|e| format!("Gagal memproses decay chat context: {}", e))
 }

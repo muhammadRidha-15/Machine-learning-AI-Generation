@@ -28,7 +28,7 @@ use crate::state::AppState;
 pub async fn cmd_get_memory_stats(
     state: State<'_, AppState>,
 ) -> Result<MemoryStats, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.get_memory_stats().map_err(|e| e.to_string())
 }
 
@@ -38,7 +38,7 @@ pub async fn cmd_get_episodic_memories(
     limit: Option<usize>,
     state: State<'_, AppState>,
 ) -> Result<Vec<EpisodicMemoryRecord>, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.get_episodic_memories(limit.unwrap_or(20))
         .map_err(|e| e.to_string())
 }
@@ -54,7 +54,7 @@ pub async fn cmd_query_relevant_memories(
     let profile: Option<DatasetProfile> = dataset_profile_json
         .and_then(|json| serde_json::from_str(&json).ok());
 
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
 
     let memories = crate::ai::memory_retriever::retrieve_relevant_memories(
         &db,
@@ -72,7 +72,7 @@ pub async fn cmd_query_relevant_memories(
 pub async fn cmd_get_pending_prompt_patches(
     state: State<'_, AppState>,
 ) -> Result<Vec<PromptPatch>, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.get_pending_prompt_patches().map_err(|e| e.to_string())
 }
 
@@ -85,7 +85,7 @@ pub async fn cmd_review_prompt_patch(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let patch = {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         let patches = db.get_pending_prompt_patches().map_err(|e| e.to_string())?;
         patches.into_iter().find(|p| p.id == patch_id)
             .ok_or_else(|| format!("Prompt patch #{} tidak ditemukan atau sudah diproses", patch_id))?
@@ -105,7 +105,7 @@ pub async fn cmd_review_prompt_patch(
         }
     }
 
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.review_prompt_patch(patch_id, approved)
         .map_err(|e| format!("Gagal mengupdate status patch: {}", e))
 }
@@ -116,7 +116,7 @@ pub async fn cmd_clear_memory(
     memory_type: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.clear_memory(&memory_type).map_err(|e| e.to_string())
 }
 
@@ -145,7 +145,7 @@ pub async fn cmd_save_custom_step_to_memory(
         validation_reasoning: None,
     };
 
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     crate::ai::self_learning::save_user_step_on_improvement(&db, &input)?
         .ok_or_else(|| "Custom step tidak memenuhi kriteria penyimpanan".to_string())
 }
@@ -157,7 +157,7 @@ pub async fn cmd_get_chat_context(
     limit: Option<usize>,
     state: State<'_, AppState>,
 ) -> Result<Vec<ChatContextSnippet>, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.get_relevant_chat_contexts(&query_keywords, limit.unwrap_or(5))
         .map_err(|e| e.to_string())
 }
@@ -178,7 +178,7 @@ pub async fn cmd_upsert_chat_context(
         session_id,
     };
 
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.upsert_chat_context(&input).map_err(|e| e.to_string())
 }
 
@@ -188,7 +188,7 @@ pub async fn cmd_delete_chat_context(
     context_key: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.delete_chat_context_by_key(&context_key)
         .map_err(|e| e.to_string())
 }
@@ -199,7 +199,7 @@ pub async fn cmd_get_library_steps(
     limit: Option<usize>,
     state: State<'_, AppState>,
 ) -> Result<Vec<ProceduralSnippet>, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.get_validated_library_steps(limit.unwrap_or(50))
         .map_err(|e| e.to_string())
 }
@@ -210,7 +210,7 @@ pub async fn cmd_delete_library_step(
     id: i64,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.conn
         .execute("DELETE FROM procedural_memory WHERE id = ?1", [id])
         .map_err(|e| e.to_string())?;
@@ -222,6 +222,6 @@ pub async fn cmd_delete_library_step(
 pub async fn cmd_get_library_stats(
     state: State<'_, AppState>,
 ) -> Result<MemoryStats, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.get_memory_stats().map_err(|e| e.to_string())
 }

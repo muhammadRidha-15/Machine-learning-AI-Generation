@@ -9,16 +9,16 @@ use crate::ai::openai::OpenAIClient;
 use crate::ai::router9_client::NineRouterClient;
 
 /// Auto-select best model from gateway ranking, or restore stored selection.
-pub async fn auto_select_model(state: &crate::state::AppState) -> Result<(), String> {
+pub(crate) async fn auto_select_model(state: &crate::state::AppState) -> Result<(), String> {
     use crate::ai::router9_client::pick_best_model;
 
     let stored = {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         db.get_selected_model("9router").unwrap_or_default()
     };
 
     if !stored.is_empty() {
-        let mut router = state.ai_router.lock().map_err(|e| e.to_string())?;
+        let mut router = state.ai_router()?;
         if let Some(ref mut nr) = router.nine_router {
             nr.model = stored;
         }
@@ -26,7 +26,7 @@ pub async fn auto_select_model(state: &crate::state::AppState) -> Result<(), Str
     }
 
     let client_clone = {
-        let router = state.ai_router.lock().map_err(|e| e.to_string())?;
+        let router = state.ai_router()?;
         router.nine_router.clone()
     };
 
@@ -35,12 +35,12 @@ pub async fn auto_select_model(state: &crate::state::AppState) -> Result<(), Str
         if !models.is_empty() {
             let best = pick_best_model(&models);
             {
-                let mut router = state.ai_router.lock().map_err(|e| e.to_string())?;
+                let mut router = state.ai_router()?;
                 if let Some(ref mut nr) = router.nine_router {
                     nr.model = best.clone();
                 }
             }
-            let db = state.db.lock().map_err(|e| e.to_string())?;
+            let db = state.db()?;
             let _ = db.save_selected_model("9router", &best);
         }
     }
@@ -52,7 +52,7 @@ pub async fn cmd_get_provider_config(
     provider: String,
     state: State<'_, AppState>,
 ) -> Result<ProviderConfig, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.get_provider_config(&provider)
         .map_err(|e| e.to_string())
 }
@@ -68,7 +68,7 @@ pub async fn cmd_set_provider_config(
     let model_str = model.as_deref().unwrap_or("").trim();
 
     {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         db.save_provider_config(
             &provider,
             if key_str.is_empty() { None } else { Some(key_str) },
@@ -80,7 +80,7 @@ pub async fn cmd_set_provider_config(
 
     // Update in-memory router inside explicit block so MutexGuard is dropped before any .await
     {
-        let mut router = state.ai_router.lock().map_err(|e| e.to_string())?;
+        let mut router = state.ai_router()?;
         match provider.as_str() {
             "9router" => {
                 if !key_str.is_empty() {
@@ -155,14 +155,14 @@ pub async fn cmd_fetch_provider_models(
         if !k.trim().is_empty() {
             k.trim().to_string()
         } else {
-            let db = state.db.lock().map_err(|e| e.to_string())?;
+            let db = state.db()?;
             db.get_provider_config(&provider)
                 .ok()
                 .and_then(|c| c.api_key)
                 .unwrap_or_default()
         }
     } else {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         db.get_provider_config(&provider)
             .ok()
             .and_then(|c| c.api_key)
@@ -172,7 +172,7 @@ pub async fn cmd_fetch_provider_models(
     match provider.as_str() {
         "9router" => {
             let client = {
-                let router = state.ai_router.lock().map_err(|e| e.to_string())?;
+                let router = state.ai_router()?;
                 if let Some(ref nr) = router.nine_router {
                     nr.clone()
                 } else if !key.is_empty() {
@@ -224,7 +224,7 @@ pub async fn cmd_fetch_provider_models(
 pub async fn cmd_get_active_provider(
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.get_active_provider().map_err(|e| e.to_string())
 }
 
@@ -234,10 +234,10 @@ pub async fn cmd_set_active_provider(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         db.set_active_provider(&provider).map_err(|e| e.to_string())?;
     }
-    let mut router = state.ai_router.lock().map_err(|e| e.to_string())?;
+    let mut router = state.ai_router()?;
     router.active_provider = provider;
     Ok(())
 }
@@ -248,7 +248,7 @@ pub async fn cmd_test_provider_connection(
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
     let router = {
-        let r = state.ai_router.lock().map_err(|e| e.to_string())?;
+        let r = state.ai_router()?;
         r.clone()
     };
     router.test_provider_connection(&provider).await
@@ -261,7 +261,7 @@ pub async fn cmd_test_connection(
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
     let router = {
-        let r = state.ai_router.lock().map_err(|e| e.to_string())?;
+        let r = state.ai_router()?;
         r.clone()
     };
     router.test_connection().await
@@ -273,7 +273,7 @@ pub async fn cmd_test_connection(
 pub async fn cmd_has_9router_key(
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
-    let router = state.ai_router.lock().map_err(|e| e.to_string())?;
+    let router = state.ai_router()?;
     Ok(router.nine_router.is_some())
 }
 
@@ -281,7 +281,7 @@ pub async fn cmd_has_9router_key(
 pub async fn cmd_get_active_model(
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let router = state.ai_router.lock().map_err(|e| e.to_string())?;
+    let router = state.ai_router()?;
     match router.active_provider.as_str() {
         "claude" => Ok(router.claude.as_ref().map(|c| c.model.clone()).unwrap_or_default()),
         "openai" => Ok(router.openai.as_ref().map(|o| o.model.clone()).unwrap_or_default()),
@@ -320,7 +320,7 @@ pub async fn cmd_set_9router_model(
 pub async fn cmd_get_9router_key_hint(
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.get_api_key_hint("9router").map_err(|e| e.to_string())
 }
 
@@ -336,6 +336,6 @@ pub async fn cmd_set_gemini_key(
 pub async fn cmd_get_gemini_key_hint(
     state: State<'_, AppState>,
 ) -> Result<String, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.get_api_key_hint("gemini").map_err(|e| e.to_string())
 }

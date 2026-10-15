@@ -1,7 +1,7 @@
 // filepath: src/ai/providers/mod.rs
 
-pub mod claude;
-pub mod gemini;
-pub mod openai;
-pub mod router;
-pub mod router9_client;
+pub(crate) mod claude;
+pub(crate) mod gemini;
+pub(crate) mod openai;
+pub(crate) mod router;
+pub(crate) mod router9_client;

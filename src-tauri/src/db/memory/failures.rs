@@ -10,7 +10,7 @@ impl Database {
     /// Menyimpan eror runtime Python beserta diagnosisnya.
     /// Jika eror dengan step_type + error_type yang sama sudah ada,
     /// increment occurrence_count dan update resolution.
-    pub fn save_or_increment_failure(&self, input: &SaveFailureInput) -> Result<i64> {
+    pub(crate) fn save_or_increment_failure(&self, input: &SaveFailureInput) -> Result<i64> {
         let existing: Option<i64> = self
             .conn
             .query_row(
@@ -53,7 +53,7 @@ impl Database {
 
     /// Mengambil peringatan eror yang relevan untuk step tertentu.
     /// Diinjeksikan ke prompt sebagai "kesalahan yang harus dihindari".
-    pub fn get_failure_warnings(
+    pub(crate) fn get_failure_warnings(
         &self,
         step_type: &str,
         limit: usize,
@@ -81,7 +81,7 @@ impl Database {
     /// Mengambil occurrence_count untuk kombinasi step_type + error_type tertentu.
     /// Digunakan oleh self_learning engine untuk memutuskan apakah perlu
     /// membuat draf prompt patch (threshold: >= 2).
-    pub fn get_failure_occurrence_count(&self, step_type: &str, error_type: &str) -> Result<i32> {
+    pub(crate) fn get_failure_occurrence_count(&self, step_type: &str, error_type: &str) -> Result<i32> {
         self.conn.query_row(
             "SELECT COALESCE(SUM(occurrence_count), 0)
              FROM failure_memory

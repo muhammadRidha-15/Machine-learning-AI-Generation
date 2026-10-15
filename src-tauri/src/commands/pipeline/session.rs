@@ -21,7 +21,7 @@ pub struct SessionRestorePayload {
 pub async fn cmd_list_sessions(
     state: State<'_, AppState>,
 ) -> Result<Vec<SessionInfo>, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.list_sessions().map_err(|e| e.to_string())
 }
 
@@ -31,7 +31,7 @@ pub async fn cmd_load_session(
     state: State<'_, AppState>,
 ) -> Result<SessionRestorePayload, String> {
     let (dataset_name, dataset_path, algorithm, planned_steps, chat_history) = {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         
         let (dataset_name, dataset_path, algorithm) = match db.get_session_info(&session_id).map_err(|e| e.to_string())? {
             Some(info) => info,

@@ -27,7 +27,7 @@ pub async fn cmd_upload_csv(
 
     // Phase 5: Partial Finalize sesi lama jika ada langkah yang memiliki generated_script
     if let Ok(Some(old_session)) = state.session.get_current_session() {
-        if let Ok(db) = state.db.lock() {
+        if let Ok(db) = state.db() {
             if let Ok(steps) = db.get_session_steps(&old_session.id) {
                 let executed: Vec<_> = steps.into_iter().filter(|s| s.generated_script.is_some()).collect();
                 if !executed.is_empty() {
@@ -81,7 +81,7 @@ pub async fn cmd_upload_csv(
         .to_string();
 
     {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         db.create_session(&session_id, &dataset_name)
             .map_err(|e| format!("Gagal buat session: {}", e))?;
     }

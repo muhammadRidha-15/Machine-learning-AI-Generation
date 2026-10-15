@@ -11,7 +11,7 @@ pub struct PythonSidecarClient {
 }
 
 impl PythonSidecarClient {
-    pub fn new(base_url: &str) -> Self {
+    pub(crate) fn new(base_url: &str) -> Self {
         let client = Client::builder()
             .timeout(Duration::from_secs(120))
             .build()
@@ -29,7 +29,7 @@ impl PythonSidecarClient {
         }
     }
 
-    pub async fn ping(&self) -> anyhow::Result<()> {
+    pub(crate) async fn ping(&self) -> anyhow::Result<()> {
         let url = format!("{}/health", self.base_url);
         let resp = self.ping_client.get(&url).send().await?;
         if resp.status().is_success() {
@@ -39,7 +39,7 @@ impl PythonSidecarClient {
         }
     }
 
-    pub async fn ensure_alive(&self) -> anyhow::Result<()> {
+    pub(crate) async fn ensure_alive(&self) -> anyhow::Result<()> {
         // 1. Pengecekan cepat: Jika sidecar sudah siap dan sehat, langsung return Ok dalam <2ms
         if self.ping().await.is_ok() {
             return Ok(());
@@ -80,7 +80,7 @@ impl PythonSidecarClient {
         ))
     }
 
-    pub async fn profile_dataset(&self, csv_path: &str) -> anyhow::Result<Value> {
+    pub(crate) async fn profile_dataset(&self, csv_path: &str) -> anyhow::Result<Value> {
         self.ensure_alive().await?;
 
         let url = format!("{}/profile/dataset", self.base_url);
@@ -118,7 +118,7 @@ impl PythonSidecarClient {
         ))
     }
 
-    pub async fn call_column_advisor(
+    pub(crate) async fn call_column_advisor(
         &self,
         csv_path: &str,
         target_col: Option<&str>,
@@ -175,7 +175,7 @@ impl PythonSidecarClient {
         ))
     }
 
-    pub async fn execute_step(
+    pub(crate) async fn execute_step(
         &self,
         script: &str,
         csv_path: &str,
@@ -201,7 +201,7 @@ impl PythonSidecarClient {
         Ok(body)
     }
 
-    pub async fn reset_session_kernel(&self, session_id: &str) -> anyhow::Result<Value> {
+    pub(crate) async fn reset_session_kernel(&self, session_id: &str) -> anyhow::Result<Value> {
         let url = format!("{}/session/{}/reset", self.base_url, session_id);
         let resp = self.client.post(&url).send().await?;
         if !resp.status().is_success() {
@@ -214,7 +214,7 @@ impl PythonSidecarClient {
     }
 
     /// Create new Python kernel session
-    pub async fn create_session(&self, csv_path: &str) -> anyhow::Result<(String, Value)> {
+    pub(crate) async fn create_session(&self, csv_path: &str) -> anyhow::Result<(String, Value)> {
         self.ensure_alive().await?;
 
         let url = format!("{}/session/create", self.base_url);
@@ -262,7 +262,7 @@ impl PythonSidecarClient {
     }
 
     /// Execute code in persistent kernel session
-    pub async fn execute_in_session(&self, session_id: &str, code: &str) -> anyhow::Result<Value> {
+    pub(crate) async fn execute_in_session(&self, session_id: &str, code: &str) -> anyhow::Result<Value> {
         self.ensure_alive().await?;
 
         let url = format!("{}/session/{}/execute", self.base_url, session_id);
@@ -286,7 +286,7 @@ impl PythonSidecarClient {
     }
 
     /// Get realtime DataFrame preview from active kernel session
-    pub async fn get_session_preview(
+    pub(crate) async fn get_session_preview(
         &self,
         session_id: &str,
         limit: Option<usize>,
@@ -311,7 +311,7 @@ impl PythonSidecarClient {
     }
 
     /// Read preview rows directly from a CSV file path
-    pub async fn preview_file(
+    pub(crate) async fn preview_file(
         &self,
         csv_path: &str,
         limit: Option<usize>,
@@ -336,7 +336,7 @@ impl PythonSidecarClient {
     }
 
     /// Export DataFrame to CSV on-demand
-    pub async fn export_session_csv(&self, session_id: &str) -> anyhow::Result<String> {
+    pub(crate) async fn export_session_csv(&self, session_id: &str) -> anyhow::Result<String> {
         let url = format!("{}/session/{}/export", self.base_url, session_id);
         let resp = self.client.post(&url).send().await?;
         if !resp.status().is_success() {
@@ -357,7 +357,7 @@ impl PythonSidecarClient {
     }
 
     /// End session and cleanup memory
-    pub async fn end_session(&self, session_id: &str) -> anyhow::Result<()> {
+    pub(crate) async fn end_session(&self, session_id: &str) -> anyhow::Result<()> {
         let url = format!("{}/session/{}", self.base_url, session_id);
         let resp = self.client.delete(&url).send().await?;
         if !resp.status().is_success() {
@@ -369,7 +369,7 @@ impl PythonSidecarClient {
     }
 
     /// Train ML model using sidecar trainer service
-    pub async fn train_model(
+    pub(crate) async fn train_model(
         &self,
         csv_path: Option<&str>,
         target_column: &str,
@@ -423,7 +423,7 @@ impl PythonSidecarClient {
     }
 
     /// List installed Python packages and check required dependencies
-    pub async fn list_packages<T: serde::de::DeserializeOwned>(&self) -> Result<T, String> {
+    pub(crate) async fn list_packages<T: serde::de::DeserializeOwned>(&self) -> Result<T, String> {
         self.ensure_alive()
             .await
             .map_err(|e| format!("Sidecar unavailable: {}", e))?;
@@ -451,7 +451,7 @@ impl PythonSidecarClient {
     }
 
     /// Install a Python package via pip
-    pub async fn install_package<T: serde::de::DeserializeOwned>(
+    pub(crate) async fn install_package<T: serde::de::DeserializeOwned>(
         &self,
         package_name: &str,
     ) -> Result<T, String> {
@@ -483,7 +483,7 @@ impl PythonSidecarClient {
     }
 
     /// Uninstall a Python package via pip
-    pub async fn uninstall_package<T: serde::de::DeserializeOwned>(
+    pub(crate) async fn uninstall_package<T: serde::de::DeserializeOwned>(
         &self,
         package_name: &str,
     ) -> Result<T, String> {

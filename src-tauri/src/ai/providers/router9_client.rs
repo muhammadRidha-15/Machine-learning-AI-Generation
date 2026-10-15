@@ -14,7 +14,7 @@ pub struct NineRouterClient {
 }
 
 impl NineRouterClient {
-    pub fn new(api_key: String) -> Self {
+    pub(crate) fn new(api_key: String) -> Self {
         let client = Client::builder()
             .timeout(Duration::from_secs(120))
             .build()
@@ -27,14 +27,14 @@ impl NineRouterClient {
         }
     }
 
-    pub fn with_model(mut self, model: String) -> Self {
+    pub(crate) fn with_model(mut self, model: String) -> Self {
         if !model.trim().is_empty() {
             self.model = model;
         }
         self
     }
 
-    pub async fn fetch_models(&self) -> anyhow::Result<Vec<String>> {
+    pub(crate) async fn fetch_models(&self) -> anyhow::Result<Vec<String>> {
         let url = format!("{}/models", self.base_url);
         let response = self.client
             .get(&url)
@@ -64,7 +64,7 @@ impl NineRouterClient {
         Ok(model_ids)
     }
 
-    pub async fn complete(&self, prompt: &str, system: &str) -> anyhow::Result<(String, u64, u64)> {
+    pub(crate) async fn complete(&self, prompt: &str, system: &str) -> anyhow::Result<(String, u64, u64)> {
         let mut messages = vec![];
 
         if !system.is_empty() {
@@ -122,7 +122,7 @@ const MODEL_RANKING: &[&str] = &[
     "ag/gemini-3.6-flash-low",
 ];
 
-pub fn pick_best_model(available: &[String]) -> String {
+pub(crate) fn pick_best_model(available: &[String]) -> String {
     for ranked in MODEL_RANKING {
         if available.iter().any(|m| m == ranked) {
             return ranked.to_string();

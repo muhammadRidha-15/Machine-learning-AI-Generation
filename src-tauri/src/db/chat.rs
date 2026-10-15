@@ -16,7 +16,7 @@ pub struct ChatMessageRecord {
 }
 
 impl Database {
-    pub fn save_chat_message(
+    pub(crate) fn save_chat_message(
         &self,
         session_id: Option<&str>,
         role: &str,
@@ -32,7 +32,7 @@ impl Database {
         Ok(self.conn.last_insert_rowid())
     }
 
-    pub fn get_session_chat_history(
+    pub(crate) fn get_session_chat_history(
         &self,
         session_id: &str,
         limit: usize,

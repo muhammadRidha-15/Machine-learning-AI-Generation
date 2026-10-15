@@ -118,7 +118,7 @@ async fn prepare_step_code(
     profile: &DatasetProfile,
 ) -> Result<(String, Option<String>, String, Option<Vec<StepParameter>>), String> {
     let db_script = {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         db.get_step_script(step_id).ok().flatten()
     };
 
@@ -141,7 +141,7 @@ async fn prepare_step_code(
         .unwrap_or_else(|| profile.columns.last().cloned().unwrap_or_default());
 
     let step_history_text = {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         if let Some(session) = state.session.get_current_session()? {
             if let Ok(order) = db.get_step_order(step_id) {
                 if let Ok(history) = db.get_executed_steps_history(&session.id, order) {
@@ -160,7 +160,7 @@ async fn prepare_step_code(
         }
     };
 
-    let memory_text = if let Ok(db) = state.db.lock() {
+    let memory_text = if let Ok(db) = state.db() {
         let problem_type = profile.problem_type.as_deref().unwrap_or("classification");
         let memories = retrieve_relevant_memories(
             &db, problem_type, Some(step_type), Some(profile), &[]
@@ -173,7 +173,7 @@ async fn prepare_step_code(
     // Context spesifik algoritma: Compact Spec untuk multi-model comparison, single MD untuk training/tuning
     let (algorithm_context, candidate_spec_for_user, resolved_candidates_opt) = if step_type == "model_comparison" {
         let candidates = {
-            let db = state.db.lock().map_err(|e| e.to_string())?;
+            let db = state.db()?;
             db.get_step_parameters(step_id).ok().and_then(|params| {
                 params.into_iter().find(|p| p.key == "candidates").and_then(|p| {
                     if let serde_json::Value::Array(arr) = p.value {
@@ -209,7 +209,7 @@ async fn prepare_step_code(
         (compact_spec.clone(), compact_spec, Some(candidates))
     } else if step_type == "training" || step_type == "hyperparameter_tuning" {
         let algo_name = {
-            let db = state.db.lock().map_err(|e| e.to_string())?;
+            let db = state.db()?;
             if let Some(session) = state.session.get_current_session()? {
                 db.get_session_info(&session.id).ok().flatten().and_then(|(_, _, algo)| algo)
             } else {
@@ -241,7 +241,10 @@ async fn prepare_step_code(
         ],
     )?;
 
-    let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
+    let router = {
+        let r = state.ai_router()?;
+        r.clone()
+    };
 
     let ai_response = match router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt).await {
         Ok(res) => {
@@ -249,7 +252,7 @@ async fn prepare_step_code(
             res
         },
         Err(e) => {
-            let db = state.db.lock().map_err(|e| e.to_string())?;
+            let db = state.db()?;
             if let Err(db_err) = db.update_step_status(step_id, "failed") {
                 eprintln!("[execution] Warning: Failed to update step status to failed: {}", db_err);
             }
@@ -300,7 +303,7 @@ async fn execute_step_script(
     if let Some(ref sid) = session_id_opt {
         if step_type != "load_data" {
             let needs_load = if let Some(session) = state.session.get_current_session()? {
-                let db = state.db.lock().map_err(|e| e.to_string())?;
+                let db = state.db()?;
                 db.get_step_status_by_type(&session.id, "load_data")
                     .ok()
                     .flatten()
@@ -312,7 +315,7 @@ async fn execute_step_script(
 
             if needs_load {
                 let load_info = if let Some(session) = state.session.get_current_session()? {
-                    let db = state.db.lock().map_err(|e| e.to_string())?;
+                    let db = state.db()?;
                     db.get_session_steps(&session.id)
                         .ok()
                         .and_then(|steps| steps.into_iter().find(|s| s.step_type == "load_data").map(|s| (s.id, s.generated_script)))
@@ -331,7 +334,7 @@ async fn execute_step_script(
                         eprintln!("[execution] Warning: Failed to execute load_data step: {}", load_err);
                     }
                     if let Some(lid) = load_id {
-                        let db = state.db.lock().map_err(|e| e.to_string())?;
+                        let db = state.db()?;
                         if let Err(db_err) = db.update_step_status(&lid, "success") {
                             eprintln!("[execution] Warning: Failed to update load_data step status: {}", db_err);
                         }
@@ -379,7 +382,7 @@ fn process_execution_metrics(
 
             if let Some(acc) = score {
                 if let Ok(Some(session)) = state.session.get_current_session() {
-                    if let Ok(db) = state.db.lock() {
+                    if let Ok(db) = state.db() {
                         if let Err(db_err) = db.update_session_accuracy(&session.id, acc) {
                             eprintln!("[execution] Warning: Failed to update session accuracy: {}", db_err);
                         }
@@ -400,7 +403,7 @@ async fn record_step_outcomes_and_memory(
     stderr: &str,
     success: bool,
 ) {
-    if let Ok(db) = state.db.lock() {
+    if let Ok(db) = state.db() {
         let status = if success { "success" } else { "failed" };
         if let Err(db_err) = db.update_step_status(step_id, status) {
             eprintln!("[execution] Warning: Failed to update step final status: {}", db_err);
@@ -427,7 +430,7 @@ async fn record_step_outcomes_and_memory(
 
         if !excluded && !script.trim().is_empty() {
             if let Ok(Some(current_session)) = state.session.get_current_session() {
-                if let Ok(db) = state.db.lock() {
+                if let Ok(db) = state.db() {
                     if let Err(db_err) = db.update_step_decision(step_id, "approved") {
                         eprintln!("[execution] Warning: Failed to update step decision to approved: {}", db_err);
                     }
@@ -496,7 +499,7 @@ pub async fn cmd_run_step(
     state: State<'_, AppState>,
 ) -> Result<StepResult, String> {
     {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         db.update_step_status(&step_id, "running")
             .map_err(|e| format!("Gagal update step status running: {}", e))?;
     }
@@ -508,7 +511,7 @@ pub async fn cmd_run_step(
         prepare_step_code(&app, &state, &step_id, &step_type, &profile).await?;
 
     {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         db.save_step_script(&step_id, &script)
             .map_err(|e| format!("Gagal simpan step script: {}", e))?;
 
@@ -529,7 +532,7 @@ pub async fn cmd_run_step(
     let mut exec_raw = match exec_res {
         Ok(raw) => raw,
         Err(e) => {
-            let db = state.db.lock().map_err(|e| e.to_string())?;
+            let db = state.db()?;
             if let Err(db_err) = db.update_step_status(&step_id, "failed") {
                 eprintln!("[execution] Warning: Failed to update step status to failed: {}", db_err);
             }
