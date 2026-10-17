@@ -11,7 +11,7 @@ pub struct TokenUsage {
 }
 
 impl TokenUsage {
-    pub fn add(&mut self, prompt: u64, completion: u64) {
+    pub(crate) fn add(&mut self, prompt: u64, completion: u64) {
         self.prompt_tokens += prompt;
         self.completion_tokens += completion;
         self.total_tokens += prompt + completion;
@@ -19,7 +19,7 @@ impl TokenUsage {
         self.estimated_cost_usd += (prompt as f64 * 0.000003) + (completion as f64 * 0.000015);
     }
 
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.prompt_tokens = 0;
         self.completion_tokens = 0;
         self.total_tokens = 0;

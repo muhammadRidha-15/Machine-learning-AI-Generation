@@ -37,7 +37,10 @@ pub async fn cmd_recommend_algorithm(
         ],
     )?;
 
-    let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
+    let router = {
+        let r = state.ai_router()?;
+        r.clone()
+    };
     let resp = router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt).await
         .map_err(|e| e.to_string())?;
 
@@ -65,7 +68,10 @@ pub async fn cmd_validate_algorithm(
         ],
     )?;
 
-    let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
+    let router = {
+        let r = state.ai_router()?;
+        r.clone()
+    };
     let resp = router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt).await
         .map_err(|e| e.to_string())?;
 

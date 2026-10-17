@@ -1,11 +1,11 @@
 // filepath: src/db/mod.rs
 
-pub mod connection;
-pub mod schema;
-pub mod sessions;
-pub mod pipeline_steps;
-pub mod ai_config;
-pub mod memory;
-pub mod chat;
+pub(crate) mod connection;
+pub(crate) mod schema;
+pub(crate) mod sessions;
+pub(crate) mod pipeline_steps;
+pub(crate) mod ai_config;
+pub(crate) mod memory;
+pub(crate) mod chat;
 
-pub use connection::Database;
+pub(crate) use connection::Database;

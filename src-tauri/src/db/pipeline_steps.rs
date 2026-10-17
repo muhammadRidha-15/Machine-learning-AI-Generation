@@ -5,7 +5,7 @@ use crate::models::{PlannedStep, StepParameter};
 use super::connection::Database;
 
 impl Database {
-    pub fn create_pipeline_steps(&self, session_id: &str, steps: &[PlannedStep]) -> Result<()> {
+    pub(crate) fn create_pipeline_steps(&self, session_id: &str, steps: &[PlannedStep]) -> Result<()> {
         for step in steps {
             self.conn.execute(
                 "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, generated_script, status, memory_used)
@@ -19,7 +19,7 @@ impl Database {
         Ok(())
     }
 
-    pub fn update_step_status(&self, step_id: &str, status: &str) -> Result<()> {
+    pub(crate) fn update_step_status(&self, step_id: &str, status: &str) -> Result<()> {
         self.conn.execute(
             "UPDATE pipeline_steps SET status = ?1 WHERE id = ?2",
             params![status, step_id],
@@ -27,7 +27,7 @@ impl Database {
         Ok(())
     }
 
-    pub fn save_step_script(&self, step_id: &str, script: &str) -> Result<()> {
+    pub(crate) fn save_step_script(&self, step_id: &str, script: &str) -> Result<()> {
         self.conn.execute(
             "UPDATE pipeline_steps SET generated_script = ?1, status = 'running' WHERE id = ?2",
             params![script, step_id],
@@ -35,7 +35,7 @@ impl Database {
         Ok(())
     }
 
-    pub fn save_pending_step_script(&self, step_id: &str, script: &str) -> Result<()> {
+    pub(crate) fn save_pending_step_script(&self, step_id: &str, script: &str) -> Result<()> {
         self.conn.execute(
             "UPDATE pipeline_steps SET generated_script = ?1 WHERE id = ?2",
             params![script, step_id],
@@ -43,7 +43,7 @@ impl Database {
         Ok(())
     }
 
-    pub fn update_step_decision(&self, step_id: &str, decision: &str) -> Result<()> {
+    pub(crate) fn update_step_decision(&self, step_id: &str, decision: &str) -> Result<()> {
         let dec_val = if decision.is_empty() { None } else { Some(decision) };
         self.conn.execute(
             "UPDATE pipeline_steps SET user_decision = ?1, decided_at = CURRENT_TIMESTAMP WHERE id = ?2",
@@ -52,7 +52,7 @@ impl Database {
         Ok(())
     }
 
-    pub fn insert_step_at_position(
+    pub(crate) fn insert_step_at_position(
         &self,
         session_id: &str,
         step: &PlannedStep,
@@ -70,7 +70,7 @@ impl Database {
         Ok(())
     }
 
-    pub fn get_step_status(&self, step_id: &str) -> Result<String> {
+    pub(crate) fn get_step_status(&self, step_id: &str) -> Result<String> {
         self.conn.query_row(
             "SELECT status FROM pipeline_steps WHERE id = ?1",
             params![step_id],
@@ -78,7 +78,7 @@ impl Database {
         )
     }
 
-    pub fn get_step_status_by_type(&self, session_id: &str, step_type: &str) -> Result<Option<String>> {
+    pub(crate) fn get_step_status_by_type(&self, session_id: &str, step_type: &str) -> Result<Option<String>> {
         self.conn.query_row(
             "SELECT status FROM pipeline_steps WHERE session_id = ?1 AND step_type = ?2 ORDER BY step_order ASC LIMIT 1",
             params![session_id, step_type],
@@ -86,7 +86,7 @@ impl Database {
         ).optional()
     }
 
-    pub fn get_step_script(&self, step_id: &str) -> Result<Option<String>> {
+    pub(crate) fn get_step_script(&self, step_id: &str) -> Result<Option<String>> {
         self.conn.query_row(
             "SELECT generated_script FROM pipeline_steps WHERE id = ?1",
             params![step_id],
@@ -94,7 +94,7 @@ impl Database {
         )
     }
 
-    pub fn delete_step_and_reorder(&self, session_id: &str, step_id: &str) -> Result<()> {
+    pub(crate) fn delete_step_and_reorder(&self, session_id: &str, step_id: &str) -> Result<()> {
         let step_order: i32 = self.conn.query_row(
             "SELECT step_order FROM pipeline_steps WHERE id = ?1 AND session_id = ?2",
             params![step_id, session_id],
@@ -114,7 +114,7 @@ impl Database {
         Ok(())
     }
 
-    pub fn get_session_steps(&self, session_id: &str) -> Result<Vec<PlannedStep>> {
+    pub(crate) fn get_session_steps(&self, session_id: &str) -> Result<Vec<PlannedStep>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, step_type, step_name, step_order, generated_script, user_decision, status, memory_used
              FROM pipeline_steps
@@ -151,7 +151,7 @@ impl Database {
         Ok(steps)
     }
 
-    pub fn get_step_order(&self, step_id: &str) -> Result<i32> {
+    pub(crate) fn get_step_order(&self, step_id: &str) -> Result<i32> {
         self.conn.query_row(
             "SELECT step_order FROM pipeline_steps WHERE id = ?1",
             params![step_id],
@@ -159,7 +159,7 @@ impl Database {
         )
     }
 
-    pub fn get_executed_steps_history(&self, session_id: &str, current_step_order: i32) -> Result<Vec<(String, String, String, Option<String>)>> {
+    pub(crate) fn get_executed_steps_history(&self, session_id: &str, current_step_order: i32) -> Result<Vec<(String, String, String, Option<String>)>> {
         let mut stmt = self.conn.prepare(
             "SELECT step_name, step_type, status, generated_script
              FROM pipeline_steps
@@ -183,7 +183,7 @@ impl Database {
         Ok(history)
     }
 
-    pub fn save_step_parameters(&self, step_id: &str, params_list: &[StepParameter]) -> Result<()> {
+    pub(crate) fn save_step_parameters(&self, step_id: &str, params_list: &[StepParameter]) -> Result<()> {
         self.conn.execute("DELETE FROM step_parameters WHERE step_id = ?1", params![step_id])?;
         for p in params_list {
             let options_str = p.options.as_ref().map(|opts| serde_json::to_string(opts).unwrap_or_default());
@@ -211,7 +211,7 @@ impl Database {
         Ok(())
     }
 
-    pub fn get_step_parameters(&self, step_id: &str) -> Result<Vec<StepParameter>> {
+    pub(crate) fn get_step_parameters(&self, step_id: &str) -> Result<Vec<StepParameter>> {
         let mut stmt = self.conn.prepare(
             "SELECT param_key, param_label, param_description, param_type, value, default_value, options, min_value, max_value, step_value, unit
              FROM step_parameters

@@ -1,4 +1,4 @@
 // filepath: src/commands/chat/mod.rs
 
-pub mod actions;
-pub mod send;
+pub(crate) mod actions;
+pub(crate) mod send;

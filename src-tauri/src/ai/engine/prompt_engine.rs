@@ -7,13 +7,13 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// Load and render a Markdown prompt template with variable interpolation.
-pub fn render_prompt(relative_path: &str, vars: &[(&str, String)]) -> Result<String, String> {
+pub(crate) fn render_prompt(relative_path: &str, vars: &[(&str, String)]) -> Result<String, String> {
     let template = load_prompt(relative_path)?;
     Ok(render_template(&template, vars))
 }
 
 /// Composite helper to render step system prompts.
-pub fn render_step_prompt(
+pub(crate) fn render_step_prompt(
     relative_path: &str,
     step_type: &str,
     extra_vars: &[(&str, String)],
@@ -22,7 +22,7 @@ pub fn render_step_prompt(
 }
 
 /// Dynamic Prompt Injection dengan Memory Context (Phase 5 — RAG-like).
-pub fn render_step_prompt_with_memory(
+pub(crate) fn render_step_prompt_with_memory(
     relative_path: &str,
     step_type: &str,
     extra_vars: &[(&str, String)],
@@ -62,7 +62,7 @@ pub fn render_step_prompt_with_memory(
 }
 
 /// Load raw Markdown prompt content by relative path, stripping frontmatter if present.
-pub fn load_prompt(relative_path: &str) -> Result<String, String> {
+pub(crate) fn load_prompt(relative_path: &str) -> Result<String, String> {
     for path in prompt_paths(relative_path) {
         if let Ok(content) = std::fs::read_to_string(&path) {
             return Ok(strip_frontmatter(&content));
@@ -73,7 +73,7 @@ pub fn load_prompt(relative_path: &str) -> Result<String, String> {
 }
 
 /// Interpolate template placeholders formatted as `{{variable_name}}`.
-pub fn render_template(template: &str, vars: &[(&str, String)]) -> String {
+pub(crate) fn render_template(template: &str, vars: &[(&str, String)]) -> String {
     let vars_map: HashMap<&str, String> = vars.iter().cloned().collect();
     let mut rendered = template.to_string();
 
@@ -85,7 +85,7 @@ pub fn render_template(template: &str, vars: &[(&str, String)]) -> String {
 }
 
 /// Resolve specialized skill reference content by `step_type`.
-pub fn read_skill(step_type: &str) -> String {
+pub(crate) fn read_skill(step_type: &str) -> String {
     let filename = if step_type == "evaluation" || step_type == "model_qa" {
         "specialized-model-qa.md"
     } else {
@@ -102,7 +102,7 @@ pub fn read_skill(step_type: &str) -> String {
 }
 
 /// Resolve domain preprocessing guide content by `step_type`.
-pub fn read_preprocessing_guide(step_type: &str) -> String {
+pub(crate) fn read_preprocessing_guide(step_type: &str) -> String {
     let filename = match step_type {
         "missing_values" | "missing_numeric" | "missing_categorical" | "drop_high_missing" => {
             "missing-values-guide.md"
@@ -196,7 +196,7 @@ fn guide_paths(filename: &str) -> Vec<PathBuf> {
 }
 
 /// Resolve single algorithm guide markdown content by `algo_name` and optional `problem_type`.
-pub fn read_algorithm_guide(algo_name: &str, problem_type: Option<&str>) -> String {
+pub(crate) fn read_algorithm_guide(algo_name: &str, problem_type: Option<&str>) -> String {
     if let Some((subfolder, filename)) = resolve_algorithm_guide_file(algo_name, problem_type) {
         for path in algorithm_paths(subfolder, filename) {
             if let Ok(content) = std::fs::read_to_string(&path) {
@@ -208,7 +208,7 @@ pub fn read_algorithm_guide(algo_name: &str, problem_type: Option<&str>) -> Stri
 }
 
 /// Map an algorithm name to subfolder and markdown filename in `ai-reference/algorithms/`.
-pub fn resolve_algorithm_guide_file(
+pub(crate) fn resolve_algorithm_guide_file(
     algo_name: &str,
     problem_type: Option<&str>,
 ) -> Option<(&'static str, &'static str)> {
@@ -271,7 +271,7 @@ pub fn resolve_algorithm_guide_file(
 }
 
 /// Generates compact snippet mapping for candidate algorithms for multi-model comparison (~80 tokens).
-pub fn generate_compact_candidate_spec(candidates: &[String], problem_type: Option<&str>) -> String {
+pub(crate) fn generate_compact_candidate_spec(candidates: &[String], problem_type: Option<&str>) -> String {
     if candidates.is_empty() {
         return String::new();
     }
@@ -299,7 +299,7 @@ pub fn generate_compact_candidate_spec(candidates: &[String], problem_type: Opti
 }
 
 /// Maps an algorithm name into minimal sklearn/xgboost/lightgbm Python init code.
-pub fn get_algorithm_init_snippet(name: &str, is_regression: bool) -> String {
+pub(crate) fn get_algorithm_init_snippet(name: &str, is_regression: bool) -> String {
     let lower = name.trim().to_lowercase();
     let is_reg = is_regression || lower.contains("regressor") || (lower.contains("regression") && !lower.contains("logistic"));
 

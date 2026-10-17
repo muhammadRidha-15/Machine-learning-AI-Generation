@@ -1,4 +1,4 @@
 // filepath: src/ai/engine/mod.rs
 
-pub mod parser;
-pub mod prompt_engine;
+pub(crate) mod parser;
+pub(crate) mod prompt_engine;

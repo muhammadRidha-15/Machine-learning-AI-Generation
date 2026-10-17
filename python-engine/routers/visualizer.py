@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException
+from starlette.concurrency import run_in_threadpool
 
 from core.visualizer import (
     generate_evaluation_plots,
@@ -23,7 +24,8 @@ router = APIRouter()
 @router.post("/confusion-matrix")
 async def confusion_matrix_endpoint(request: ConfusionMatrixRequest):
     try:
-        image = plot_confusion_matrix(
+        image = await run_in_threadpool(
+            plot_confusion_matrix,
             y_true=request.y_true,
             y_pred=request.y_pred,
             labels=request.labels,
@@ -38,7 +40,8 @@ async def confusion_matrix_endpoint(request: ConfusionMatrixRequest):
 @router.post("/roc-curve")
 async def roc_curve_endpoint(request: RocCurveRequest):
     try:
-        image = plot_roc_curve(
+        image = await run_in_threadpool(
+            plot_roc_curve,
             y_true=request.y_true,
             y_score=request.y_score,
             pos_label=request.pos_label,
@@ -52,7 +55,8 @@ async def roc_curve_endpoint(request: RocCurveRequest):
 @router.post("/precision-recall")
 async def precision_recall_endpoint(request: PrecisionRecallRequest):
     try:
-        image = plot_precision_recall_curve(
+        image = await run_in_threadpool(
+            plot_precision_recall_curve,
             y_true=request.y_true,
             y_score=request.y_score,
             pos_label=request.pos_label,
@@ -66,7 +70,8 @@ async def precision_recall_endpoint(request: PrecisionRecallRequest):
 @router.post("/feature-importance")
 async def feature_importance_endpoint(request: FeatureImportanceRequest):
     try:
-        image = plot_feature_importance(
+        image = await run_in_threadpool(
+            plot_feature_importance,
             feature_names=request.feature_names,
             importances=request.importances,
             top_n=request.top_n or 20,
@@ -80,7 +85,8 @@ async def feature_importance_endpoint(request: FeatureImportanceRequest):
 @router.post("/residuals")
 async def residuals_endpoint(request: ResidualsRequest):
     try:
-        image = plot_residuals(
+        image = await run_in_threadpool(
+            plot_residuals,
             y_true=request.y_true,
             y_pred=request.y_pred,
             title=request.title or "Residuals Plot",
@@ -94,7 +100,8 @@ async def residuals_endpoint(request: ResidualsRequest):
 @router.post("/all")
 async def evaluate_plots_endpoint(request: EvaluatePlotsRequest):
     try:
-        plots = generate_evaluation_plots(
+        plots = await run_in_threadpool(
+            generate_evaluation_plots,
             problem_type=request.problem_type,
             y_true=request.y_true,
             y_pred=request.y_pred,

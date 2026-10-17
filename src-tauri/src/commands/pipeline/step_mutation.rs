@@ -19,7 +19,7 @@ fn get_or_create_active_session(state: &State<'_, AppState>) -> Result<SessionIn
             .unwrap_or("unknown.csv")
             .to_string();
 
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         db.create_session(&session_id, &dataset_name)
             .map_err(|e| format!("Gagal buat session: {}", e))?;
 
@@ -44,7 +44,7 @@ pub async fn cmd_insert_step(
 
     let session = get_or_create_active_session(&state)?;
 
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     let existing_steps = db.get_session_steps(&session.id).unwrap_or_default();
 
     let is_load_or_merge = step_type == "load_data" || step_type == "merge_data";
@@ -124,7 +124,10 @@ pub async fn cmd_generate_custom_step_script(
         ],
     )?;
 
-    let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
+    let router = {
+        let r = state.ai_router()?;
+        r.clone()
+    };
     let response = router
         .route(TaskType::CodeGeneration, &user_prompt, &system_prompt)
         .await
@@ -140,7 +143,7 @@ pub async fn cmd_generate_custom_step_script(
         .explanation
         .unwrap_or_else(|| "Script custom digenerate AI dari instruksi user.".to_string());
 
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.save_pending_step_script(&step_id, &script)
         .map_err(|e| format!("Gagal simpan script custom: {}", e))?;
 
@@ -164,7 +167,7 @@ pub async fn cmd_generate_custom_step_script(
 pub async fn cmd_delete_step(step_id: String, state: State<'_, AppState>) -> Result<(), String> {
     let session = get_or_create_active_session(&state)?;
 
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     let status = db
         .get_step_status(&step_id)
         .map_err(|e| format!("Step tidak ditemukan: {}", e))?;
@@ -210,7 +213,10 @@ pub async fn cmd_analyze_custom_step(
         ],
     )?;
 
-    let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
+    let router = {
+        let r = state.ai_router()?;
+        r.clone()
+    };
     let response = router
         .route(TaskType::CodeGeneration, &user_prompt, &system_prompt)
         .await
@@ -270,7 +276,7 @@ pub async fn cmd_save_step_script(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Option<Vec<StepParameter>>, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
     db.save_pending_step_script(&step_id, &script)
         .map_err(|e| format!("Gagal menyimpan script step: {}", e))?;
 

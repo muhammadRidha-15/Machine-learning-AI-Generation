@@ -1,18 +1,18 @@
 // filepath: src/ai/mod.rs
 
-pub mod engine;
-pub mod memory;
-pub mod providers;
+pub(crate) mod engine;
+pub(crate) mod memory;
+pub(crate) mod providers;
 
-pub use engine::parser;
-pub use engine::prompt_engine;
+pub(crate) use engine::parser;
+pub(crate) use engine::prompt_engine;
 
-pub use memory::chat_memory;
-pub use memory::memory_retriever;
-pub use memory::self_learning;
+pub(crate) use memory::chat_memory;
+pub(crate) use memory::memory_retriever;
+pub(crate) use memory::self_learning;
 
-pub use providers::claude;
-pub use providers::gemini;
-pub use providers::openai;
-pub use providers::router;
-pub use providers::router9_client;
+pub(crate) use providers::claude;
+pub(crate) use providers::gemini;
+pub(crate) use providers::openai;
+pub(crate) use providers::router;
+pub(crate) use providers::router9_client;

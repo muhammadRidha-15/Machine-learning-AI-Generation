@@ -1,13 +1,13 @@
 // filepath: src/commands/pipeline/mod.rs
 
-pub mod algorithm;
-pub mod algorithm_service;
-pub mod decisions;
-pub mod execution;
-pub mod export;
-pub mod interview;
-pub mod objective;
-pub mod planning;
-pub mod session;
-pub mod step_mutation;
-pub mod upload;
+pub(crate) mod algorithm;
+pub(crate) mod algorithm_service;
+pub(crate) mod decisions;
+pub(crate) mod execution;
+pub(crate) mod export;
+pub(crate) mod interview;
+pub(crate) mod objective;
+pub(crate) mod planning;
+pub(crate) mod session;
+pub(crate) mod step_mutation;
+pub(crate) mod upload;

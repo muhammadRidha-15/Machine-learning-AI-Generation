@@ -23,4 +23,66 @@ impl AppState {
             session: WorkspaceSession::new(),
         }
     }
+
+    pub(crate) fn db(&self) -> Result<std::sync::MutexGuard<'_, Database>, String> {
+        self.db
+            .lock()
+            .map_err(|_| "Failed to acquire state lock: mutex poisoned".to_string())
+    }
+
+    pub(crate) fn ai_router(&self) -> Result<std::sync::MutexGuard<'_, Router9>, String> {
+        self.ai_router
+            .lock()
+            .map_err(|_| "Failed to acquire state lock: mutex poisoned".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    fn open_test_db() -> Database {
+        Database::open(Path::new(":memory:")).expect("Failed to open in-memory DB")
+    }
+
+    #[test]
+    fn test_app_state_lock_acquisition_and_scoping() {
+        let state = AppState::new(open_test_db());
+
+        // Test normal acquisition and auto-drop
+        {
+            let guard = state.db();
+            assert!(guard.is_ok());
+        }
+
+        {
+            let guard = state.ai_router();
+            assert!(guard.is_ok());
+        }
+
+        // Sequential re-acquisition succeeds (no deadlock)
+        assert!(state.db().is_ok());
+        assert!(state.ai_router().is_ok());
+    }
+
+    #[test]
+    fn test_app_state_mutex_poison_recovery_graceful_error() {
+        let state = AppState::new(open_test_db());
+
+        // Intentionally poison db mutex in a separate thread
+        let db_arc = state.db.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = db_arc.lock().unwrap();
+            panic!("Intentional panic to poison mutex");
+        }).join();
+
+        // Calling state.db() should gracefully return Err instead of panicking
+        let result = state.db();
+        assert!(result.is_err());
+        assert_eq!(
+            result.err().unwrap(),
+            "Failed to acquire state lock: mutex poisoned"
+        );
+    }
 }

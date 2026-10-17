@@ -2,10 +2,10 @@
 
 use crate::models::{DatasetAlgorithmCandidate, DatasetProfile};
 
-pub struct AlgorithmDomainService;
+pub(crate) struct AlgorithmDomainService;
 
 impl AlgorithmDomainService {
-    pub fn evaluate_candidates(
+    pub(crate) fn evaluate_candidates(
         profile: &DatasetProfile,
         preferred_algo: Option<&str>,
     ) -> Vec<DatasetAlgorithmCandidate> {

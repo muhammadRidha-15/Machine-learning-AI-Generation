@@ -42,7 +42,7 @@ pub struct FailureDiagnosis {
 }
 
 /// Menjalankan diagnosis otomatis saat eksekusi kode Python di sidecar mengalami eror.
-pub async fn diagnose_execution_failure(
+pub(crate) async fn diagnose_execution_failure(
     app: &AppHandle,
     state: &AppState,
     step_type: &str,
@@ -63,13 +63,14 @@ pub async fn diagnose_execution_failure(
     );
 
     // Panggil AI Router
-    let router_res = {
-        let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
-        router
-            .route(TaskType::DataAnalysis, &user_prompt, &system_prompt)
-            .await
-            .map_err(|e| e.to_string())?
+    let router = {
+        let r = state.ai_router()?;
+        r.clone()
     };
+    let router_res = router
+        .route(TaskType::DataAnalysis, &user_prompt, &system_prompt)
+        .await
+        .map_err(|e| e.to_string())?;
 
     // Catat token usage secara terpusat & pancarkan event ke UI
     state.session.track_usage_and_emit(
@@ -82,7 +83,7 @@ pub async fn diagnose_execution_failure(
     let diagnosis: FailureDiagnosis = extract_json(&router_res.content)?;
 
     // Simpan atau update di failure_memory
-    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let db = state.db()?;
 
     let failure_input = SaveFailureInput {
         session_id: session_id.map(|s| s.to_string()),
@@ -129,7 +130,7 @@ pub async fn diagnose_execution_failure(
 }
 
 /// Menyimpan step kustom user ke `procedural_memory` jika menghasilkan skor yang positif/meningkat.
-pub fn save_user_step_on_improvement(
+pub(crate) fn save_user_step_on_improvement(
     db: &Database,
     input: &SaveCustomStepInput,
 ) -> Result<Option<i64>, String> {
@@ -145,13 +146,13 @@ pub fn save_user_step_on_improvement(
 }
 
 /// Memvalidasi semua custom step di sesi pasca eksekusi evaluation yang sukses.
-pub async fn validate_custom_steps_after_evaluation(
+pub(crate) async fn validate_custom_steps_after_evaluation(
     app: &AppHandle,
     state: &AppState,
     session_id: &str,
 ) -> Result<(), String> {
     let custom_steps = {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let db = state.db()?;
         let steps = db
             .get_session_steps(session_id)
             .map_err(|e| format!("Gagal mengambil step sesi: {}", e))?;
@@ -183,7 +184,7 @@ pub async fn validate_custom_steps_after_evaluation(
         };
 
         let already_in_lib = {
-            let db = state.db.lock().map_err(|e| e.to_string())?;
+            let db = state.db()?;
             db.check_script_already_in_library(script).unwrap_or(false)
         };
 
@@ -197,7 +198,10 @@ pub async fn validate_custom_steps_after_evaluation(
         );
 
         let ai_response = {
-            let router = state.ai_router.lock().map_err(|e| e.to_string())?.clone();
+            let router = {
+                let r = state.ai_router()?;
+                r.clone()
+            };
             match router
                 .route(TaskType::DataAnalysis, &user_prompt, &system_prompt)
                 .await
@@ -230,7 +234,7 @@ pub async fn validate_custom_steps_after_evaluation(
                     is_library_validated: true,
                     validation_reasoning: Some(validation.reasoning.clone()),
                 };
-                if let Ok(db) = state.db.lock() {
+                if let Ok(db) = state.db() {
                     if let Ok(id) = db.upsert_procedural_memory(&input) {
                         let _ = db.mark_as_library_validated(id, &validation.reasoning);
                     }

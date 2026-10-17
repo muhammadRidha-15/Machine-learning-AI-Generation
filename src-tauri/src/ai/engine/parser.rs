@@ -8,7 +8,7 @@ use crate::models::StepParameter;
 
 /// Sanitize generated code to auto-fix common invalid scikit-learn transformer call patterns
 /// and auto-correct capitalization artifacts (e.g. Import -> import, Df -> df, Print -> print).
-pub fn sanitize_generated_code(code: &str) -> String {
+pub(crate) fn sanitize_generated_code(code: &str) -> String {
     let mut sanitized = code.to_string();
 
     // Auto-fix: Capitalization artifacts caused by OS/Editor auto-correct (e.g. Import, Df, Print, Pd, Np)
@@ -79,7 +79,7 @@ pub struct ParsedCodeResponse {
 
 /// Extract and deserialize JSON from content that may be wrapped in markdown code blocks
 /// or contain extra explanatory text before/after JSON.
-pub fn extract_json<T: DeserializeOwned>(content: &str) -> Result<T, String> {
+pub(crate) fn extract_json<T: DeserializeOwned>(content: &str) -> Result<T, String> {
     let trimmed = content.trim();
 
     let first_brace = trimmed.find('{');
@@ -130,12 +130,12 @@ pub fn extract_json<T: DeserializeOwned>(content: &str) -> Result<T, String> {
 
 /// Alias for `extract_json` to provide consistent naming.
 #[allow(dead_code)]
-pub fn parse_json<T: DeserializeOwned>(content: &str) -> Result<T, String> {
+pub(crate) fn parse_json<T: DeserializeOwned>(content: &str) -> Result<T, String> {
     extract_json(content)
 }
 
 /// Strip markdown code fences (e.g. ```python ... ``` or ``` ... ```) from code strings.
-pub fn strip_code_fence(input: &str) -> String {
+pub(crate) fn strip_code_fence(input: &str) -> String {
     let trimmed = input.trim();
     if trimmed.starts_with("```") {
         let lines: Vec<&str> = trimmed.lines().collect();
@@ -147,7 +147,7 @@ pub fn strip_code_fence(input: &str) -> String {
 }
 
 /// Parse AI response containing code, explanation, and parameters.
-pub fn parse_code_response(content: &str) -> ParsedCodeResponse {
+pub(crate) fn parse_code_response(content: &str) -> ParsedCodeResponse {
     let trimmed = content.trim();
 
     if let Ok(parsed) = extract_json::<serde_json::Value>(trimmed) {

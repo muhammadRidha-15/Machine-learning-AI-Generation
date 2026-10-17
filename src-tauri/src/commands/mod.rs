@@ -1,8 +1,8 @@
-pub mod registry;
-pub mod pipeline;
-pub mod chat;
-pub mod settings;
-pub mod memory;
-pub mod token;
-pub mod model;
-pub mod packages;
+pub(crate) mod registry;
+pub(crate) mod pipeline;
+pub(crate) mod chat;
+pub(crate) mod settings;
+pub(crate) mod memory;
+pub(crate) mod token;
+pub(crate) mod model;
+pub(crate) mod packages;
