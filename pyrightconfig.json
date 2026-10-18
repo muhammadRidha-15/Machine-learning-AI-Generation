@@ -1,0 +1,15 @@
+{
+  "include": [
+    "python-engine"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "**/__pycache__"
+  ],
+  "extraPaths": [
+    ".",
+    "python-engine",
+    "C:\\Python312\\Lib\\site-packages"
+  ],
+  "reportMissingImports": false
+}
