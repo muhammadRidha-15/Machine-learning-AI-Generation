@@ -1,4 +1,4 @@
-// filepath: src/shared/components/ActivityBar.tsx
+// filepath: src/features/workspace/components/ActivityBar.tsx
 import {
   LuFolder,
   LuTable,

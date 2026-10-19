@@ -1,4 +1,4 @@
-// filepath: src/shared/components/GraphicView.tsx
+// filepath: src/features/workspace/components/GraphicView.tsx
 import { LuActivity, LuInfo } from 'react-icons/lu'
 import { FaRegChartBar } from 'react-icons/fa'
 import { usePipelineStore } from '../../../stores/pipeline'

@@ -1,4 +1,4 @@
-// filepath: src/shared/components/DataPreviewView.tsx
+// filepath: src/features/workspace/components/DataPreviewView.tsx
 import { useState, useEffect, useMemo } from 'react'
 import { LuTable, LuFileUp, LuFileSpreadsheet } from 'react-icons/lu'
 import { usePipelineStore } from '../../../stores/pipeline'

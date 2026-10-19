@@ -1,4 +1,4 @@
-// filepath: src/shared/components/FilesView.tsx
+// filepath: src/features/workspace/components/FilesView.tsx
 import { open } from '@tauri-apps/plugin-dialog'
 import { LuFileText, LuFileSpreadsheet, LuPlus, LuTrash2, LuEye } from 'react-icons/lu'
 import { usePipelineStore } from '../../../stores/pipeline'

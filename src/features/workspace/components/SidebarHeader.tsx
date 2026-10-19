@@ -1,4 +1,4 @@
-// filepath: src/shared/components/SidebarHeader.tsx
+// filepath: src/features/workspace/components/SidebarHeader.tsx
 import { LuFolder, LuTable, LuFilePlus, LuPanelLeftClose, LuLayers } from 'react-icons/lu'
 import { FaRegChartBar } from 'react-icons/fa'
 import type { ActivityBarTab } from './ActivityBar'

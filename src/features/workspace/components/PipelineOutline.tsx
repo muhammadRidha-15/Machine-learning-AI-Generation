@@ -1,4 +1,4 @@
-// filepath: src/shared/components/PipelineOutline.tsx
+// filepath: src/features/workspace/components/PipelineOutline.tsx
 import { usePipelineStore } from '../../../stores/pipeline'
 import {
   LuCircleCheck,
