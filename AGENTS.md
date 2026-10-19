@@ -6,9 +6,9 @@
 
 ## 🔴 Baca Pertama Setiap Sesi (Wajib, Urut)
 
-1. `C:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` — status milestone, next action, struktur codebase, keputusan locked
-2. `C:\Obsidian\Project1\SkripsiML\File_Structure.md` — aturan folder, line limits, naming conventions, import/export rules
-3. `C:\Obsidian\Project1\SkripsiML\Tickets` - terdapat beberapa pecahan rencana atau plan yang ingin diselesaikan
+1. `D:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` — status milestone, next action, struktur codebase, keputusan locked
+2. `D:\Obsidian\Project1\SkripsiML\File_Structure.md` — aturan folder, line limits, naming conventions, import/export rules
+3. `D:\Obsidian\Project1\SkripsiML\Tickets` - terdapat beberapa pecahan rencana atau plan yang ingin diselesaikan
 
 > Jangan generate atau edit kode APAPUN sebelum ketiga file di atas dibaca
 
@@ -112,6 +112,7 @@ Skill: `impeccable` atau `frontend-design` untuk desain, polish, layout, hierarc
 - Bukan neon / glassmorphism / gamified
 - Jangan flatten hasil design polish tanpa alasan
 - **Dilarang memakai emoji teks** (seperti 💡, ✨, dll) di komponen React UI. Wajib gunakan **React Icons** (contoh: `<IoBulbSharp>` warna `#eab308` untuk petunjuk/bulb).
+- **Wajib gunakan shared UI primitives** dari `src/shared/components/ui/` (`Button`, `Card`, `Badge`, `Input`, `Select`, `Modal`). Dilarang membuat tombol manual, modal portal/backdrop manual, atau wrapper kartu ad-hoc jika primitive sudah tersedia.
 
 ### Python Engine
 
@@ -159,11 +160,11 @@ Load `CONTEXT.md` untuk kosakata proyek. Gunakan terminologi dari sana secara ko
 | Item                      | Path                                                       |
 | ------------------------- | ---------------------------------------------------------- |
 | Project code              | `C:\ProjectCoding\Ai-Dekstop-ML\`                          |
-| Obsidian vault            | `C:\Obsidian\Project1\SkripsiML\`                          |
-| AI context (entry point)  | `C:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md`             |
-| File structure rules      | `C:\Obsidian\Project1\SkripsiML\File_Structure.md`         |
-| Bug &amp; feature tracker | `C:\Obsidian\Project1\SkripsiML\11-Bug-Feature-Tracker.md` |
-| Progress log              | `C:\Obsidian\Project1\SkripsiML\10-Progress-Log.md`        |
-| Domain language           | `C:\Obsidian\Project1\SkripsiML\CONTEXT.md`                |
+| Obsidian vault            | `D:\Obsidian\Project1\SkripsiML\`                          |
+| AI context (entry point)  | `D:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md`             |
+| File structure rules      | `D:\Obsidian\Project1\SkripsiML\File_Structure.md`         |
+| Bug &amp; feature tracker | `D:\Obsidian\Project1\SkripsiML\11-Bug-Feature-Tracker.md` |
+| Progress log              | `D:\Obsidian\Project1\SkripsiML\10-Progress-Log.md`        |
+| Domain language           | `D:\Obsidian\Project1\SkripsiML\CONTEXT.md`                |
 
 
