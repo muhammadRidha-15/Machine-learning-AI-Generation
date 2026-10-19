@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { RiExpandDiagonalLine } from 'react-icons/ri'
-import type { DatasetProfile as DatasetProfileType } from '../../types'
-import { usePipelineStore } from '../../stores/pipeline'
-import { SidebarPlotPreview } from '../../features/training/components/SidebarPlotPreview'
-import { ExpandTableModal } from './ExpandTableModal'
+import type { DatasetProfile as DatasetProfileType } from '../../../types'
+import { usePipelineStore } from '../../../stores/pipeline'
+import { SidebarPlotPreview } from '../../training/components/SidebarPlotPreview'
+import { ExpandTableModal } from '../../../shared/components/ExpandTableModal'
 
 function MissingBar({ ratio }: { ratio: number }) {
   const pct = Math.round(ratio * 100)

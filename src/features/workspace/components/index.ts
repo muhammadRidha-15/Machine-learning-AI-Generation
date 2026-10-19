@@ -1,0 +1,8 @@
+export { ActivityBar, type ActivityBarTab } from './ActivityBar'
+export { SidebarHeader } from './SidebarHeader'
+export { FilesView } from './FilesView'
+export { DataPreviewView } from './DataPreviewView'
+export { DatasetProfile } from './DatasetProfile'
+export { GraphicView } from './GraphicView'
+export { PipelineOutline } from './PipelineOutline'
+export { MenuBar } from './MenuBar'

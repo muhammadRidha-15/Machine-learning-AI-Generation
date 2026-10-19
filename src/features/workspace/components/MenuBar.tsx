@@ -2,8 +2,8 @@ import { useState, useRef, useEffect } from 'react'
 import { IoMdSettings } from 'react-icons/io'
 import { LuRotateCcw, LuPanelLeft, LuPanelRight, LuMaximize2, LuCheck, LuFilePlus } from 'react-icons/lu'
 import { BiSolidZap } from 'react-icons/bi'
-import { LibraryDropdown } from '../../features/library-manager'
-import { AiMemoryDropdown } from '../../features/ai-memory'
+import { LibraryDropdown } from '../../library-manager'
+import { AiMemoryDropdown } from '../../ai-memory'
 
 interface MenuBarProps {
   onOpenSettings: () => void

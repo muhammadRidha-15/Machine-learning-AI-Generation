@@ -11,17 +11,19 @@ import { SettingsModal } from './features/settings/components/SettingsModal'
 import { PromptPatchReviewModal } from './features/ai-memory'
 import { useAIStatus, useResizablePanel, useTokenUsage } from './shared/hooks'
 import { TokenBadge } from './shared/components/TokenBadge'
-import { MenuBar } from './shared/components/MenuBar'
+import {
+  ActivityBar, type ActivityBarTab,
+  SidebarHeader,
+  FilesView,
+  DataPreviewView,
+  GraphicView,
+  PipelineOutline,
+  MenuBar,
+} from './features/workspace'
 import { LibraryManagerModal } from './features/library-manager'
 import { AI_STATUS_LABELS } from './shared/constants'
 import { appStyles } from './App.styles'
 import { ObjectiveChangeConfirmModal } from './features/pipeline/components/ObjectiveChangeConfirmModal'
-import { ActivityBar, type ActivityBarTab } from './shared/components/ActivityBar'
-import { SidebarHeader } from './shared/components/SidebarHeader'
-import { FilesView } from './shared/components/FilesView'
-import { DataPreviewView } from './shared/components/DataPreviewView'
-import { GraphicView } from './shared/components/GraphicView'
-import { PipelineOutline } from './shared/components/PipelineOutline'
 import type { PlannedStep } from './types'
 import './App.css'
 

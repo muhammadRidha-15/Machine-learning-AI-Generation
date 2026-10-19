@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { LuCheck, LuX, LuCircleAlert } from 'react-icons/lu'
-import { PythonEditor } from '../../../../shared/components/PythonEditor'
+import { PythonEditor } from '../../../editor/components/PythonEditor'
 import { usePipelineStore } from '../../../../stores/pipeline'
 import type { PlannedStep } from '../../../../types'
 import { stripTryExceptWrapper } from '../step-card/formatters'

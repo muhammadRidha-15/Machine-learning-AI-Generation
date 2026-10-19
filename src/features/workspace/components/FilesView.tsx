@@ -1,9 +1,9 @@
 // filepath: src/shared/components/FilesView.tsx
 import { open } from '@tauri-apps/plugin-dialog'
 import { LuFileText, LuFileSpreadsheet, LuPlus, LuTrash2, LuEye } from 'react-icons/lu'
-import { usePipelineStore } from '../../stores/pipeline'
-import { CSVUploader } from '../../features/upload/components/CSVUploader'
-import { LABEL_STYLE } from '../constants'
+import { usePipelineStore } from '../../../stores/pipeline'
+import { CSVUploader } from '../../upload/components/CSVUploader'
+import { LABEL_STYLE } from '../../../shared/constants'
 
 interface FilesViewProps {
   onSelectPreviewTab?: () => void

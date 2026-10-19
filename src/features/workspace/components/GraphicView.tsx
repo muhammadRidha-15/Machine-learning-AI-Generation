@@ -1,10 +1,10 @@
 // filepath: src/shared/components/GraphicView.tsx
 import { LuActivity, LuInfo } from 'react-icons/lu'
 import { FaRegChartBar } from 'react-icons/fa'
-import { usePipelineStore } from '../../stores/pipeline'
-import { SidebarPlotPreview } from '../../features/training/components/SidebarPlotPreview'
-import { isPlotStepType } from '../../types'
-import { normalizePlots } from '../utils/plotUtils'
+import { usePipelineStore } from '../../../stores/pipeline'
+import { SidebarPlotPreview } from '../../training/components/SidebarPlotPreview'
+import { isPlotStepType } from '../../../types'
+import { normalizePlots } from '../../../shared/utils/plotUtils'
 
 export function GraphicView() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)

@@ -1,5 +1,5 @@
 import { LuFileCode, LuPencil, LuPlay, LuChevronDown, LuChevronUp, LuCheck, LuX } from 'react-icons/lu'
-import { PythonEditor } from '../../../../shared/components/PythonEditor'
+import { PythonEditor } from '../../../editor/components/PythonEditor'
 import { stripTryExceptWrapper } from './formatters'
 
 interface StepScriptSectionProps {

@@ -1,10 +1,10 @@
 // filepath: src/shared/components/DataPreviewView.tsx
 import { useState, useEffect, useMemo } from 'react'
 import { LuTable, LuFileUp, LuFileSpreadsheet } from 'react-icons/lu'
-import { usePipelineStore } from '../../stores/pipeline'
+import { usePipelineStore } from '../../../stores/pipeline'
 import { DatasetProfile } from './DatasetProfile'
-import { tauriInvoke } from '../utils/tauri'
-import type { DatasetProfile as DatasetProfileType } from '../../types'
+import { tauriInvoke } from '../../../shared/utils/tauri'
+import type { DatasetProfile as DatasetProfileType } from '../../../types'
 
 interface DataPreviewViewProps {
   onSelectFilesTab: () => void
