@@ -8,7 +8,7 @@ import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
 import { MemorySettingsSection } from './MemorySettingsSection'
 import { ProviderTabPanel } from './ProviderTabPanel'
 import { PROVIDERS } from '../providers.config'
-import { ProviderId } from '../settings.types'
+import { TabId, TAB_HEADERS } from '../settings.types'
 
 interface SettingsModalProps {
   isOpen: boolean
@@ -16,8 +16,14 @@ interface SettingsModalProps {
   onSaved: () => void
 }
 
+const SETTINGS_TABS: Array<{ id: TabId; label: string }> = [
+  { id: 'provider', label: 'Provider' },
+  { id: 'memory', label: 'Memory' },
+  { id: 'library', label: 'Library' },
+]
+
 export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) {
-  const [selectedTab, setSelectedTab] = useState<ProviderId>('9router')
+  const [activeTab, setActiveTab] = useState<TabId>('provider')
   const [activeProviderId, setActiveProviderId] = useState<string>('9router')
 
   const isCompact = useMediaQuery('(max-width: 999px), (max-height: 639px)')
@@ -31,8 +37,6 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
       const active = await tauriInvoke<string>('cmd_get_active_provider')
       if (active) {
         setActiveProviderId(active)
-        const match = PROVIDERS.find((p) => p.id === active)
-        if (match) setSelectedTab(match.id)
       }
     } catch {
       setActiveProviderId('9router')
@@ -41,7 +45,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
 
   if (!isOpen) return null
 
-  const activeMeta = PROVIDERS.find((p) => p.id === selectedTab) || PROVIDERS[0]
+  const activeMeta = PROVIDERS.find((p) => p.id === activeProviderId) || PROVIDERS[0]
 
   return (
     <Modal.Root
@@ -75,50 +79,100 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
               : 'w-[220px] shrink-0 border-r px-3 py-4'
           }`}
         >
-          <div className="mb-2">
-            <span className="block text-xs font-semibold text-text-secondary uppercase tracking-wider px-2 mb-2">
-              Pilih AI Provider:
-            </span>
-            <div className={`flex gap-1 ${isCompact ? 'flex-row flex-wrap' : 'flex-col'}`}>
-              {PROVIDERS.map((provider) => {
-                const isSelected = selectedTab === provider.id
-                const isActive = activeProviderId === provider.id
-                return (
-                  <button
-                    key={provider.id}
-                    type="button"
-                    onClick={() => setSelectedTab(provider.id)}
-                    className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer border-none ${
-                      isSelected
-                        ? 'bg-surface font-semibold text-primary shadow-sm'
-                        : 'bg-transparent font-medium text-text-secondary hover:bg-surface-hover hover:text-text-primary'
-                    }`}
-                  >
-                    <span>{provider.label}</span>
-                    {isActive && (
-                      <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-                    )}
-                  </button>
-                )
-              })}
-            </div>
+          <div
+            role="tablist"
+            aria-orientation={isCompact ? 'horizontal' : 'vertical'}
+            className={`flex gap-1 ${isCompact ? 'flex-row flex-wrap' : 'flex-col'}`}
+          >
+            {SETTINGS_TABS.map((tab) => {
+              const isSelected = activeTab === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  id={`tab-${tab.id}`}
+                  role="tab"
+                  type="button"
+                  aria-selected={isSelected}
+                  aria-controls={`tabpanel-${tab.id}`}
+                  tabIndex={isSelected ? 0 : -1}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex items-center rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer border-none text-left ${
+                    isSelected
+                      ? 'bg-surface font-semibold text-primary shadow-sm'
+                      : 'bg-transparent font-medium text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                </button>
+              )
+            })}
           </div>
         </nav>
 
         {/* Right content pane */}
         <div className="flex-1 overflow-y-auto min-h-0 p-6 flex flex-col gap-5">
-          <ProviderTabPanel
-            key={activeMeta.id}
-            meta={activeMeta}
-            activeProviderId={activeProviderId}
-            onActiveProviderChanged={(newActiveId) => {
-              setActiveProviderId(newActiveId)
-              onSaved()
-            }}
-          />
+          {/* Dynamic content header */}
+          <div className="border-b border-border pb-4 shrink-0">
+            <h2 className="text-base font-semibold text-text-primary">
+              {TAB_HEADERS[activeTab].title}
+            </h2>
+            <p className="text-xs text-text-secondary mt-1">
+              {TAB_HEADERS[activeTab].description}
+            </p>
+          </div>
 
-          <div className="border-t border-border pt-5 mt-2">
+          {/* Provider tabpanel */}
+          <div
+            role="tabpanel"
+            tabIndex={0}
+            id="tabpanel-provider"
+            aria-labelledby="tab-provider"
+            hidden={activeTab !== 'provider'}
+            style={activeTab !== 'provider' ? { display: 'none' } : undefined}
+            className={`overflow-y-auto flex-1 min-h-0 flex flex-col gap-5 ${
+              activeTab !== 'provider' ? 'hidden' : ''
+            }`}
+          >
+            <ProviderTabPanel
+              meta={activeMeta}
+              activeProviderId={activeProviderId}
+              onActiveProviderChanged={(newActiveId) => {
+                setActiveProviderId(newActiveId)
+                onSaved()
+              }}
+            />
+          </div>
+
+          {/* Memory tabpanel */}
+          <div
+            role="tabpanel"
+            tabIndex={0}
+            id="tabpanel-memory"
+            aria-labelledby="tab-memory"
+            hidden={activeTab !== 'memory'}
+            style={activeTab !== 'memory' ? { display: 'none' } : undefined}
+            className={`overflow-y-auto flex-1 min-h-0 flex flex-col gap-5 ${
+              activeTab !== 'memory' ? 'hidden' : ''
+            }`}
+          >
             <MemorySettingsSection />
+          </div>
+
+          {/* Library tabpanel placeholder */}
+          <div
+            role="tabpanel"
+            tabIndex={0}
+            id="tabpanel-library"
+            aria-labelledby="tab-library"
+            hidden={activeTab !== 'library'}
+            style={activeTab !== 'library' ? { display: 'none' } : undefined}
+            className={`overflow-y-auto flex-1 min-h-0 flex flex-col gap-5 ${
+              activeTab !== 'library' ? 'hidden' : ''
+            }`}
+          >
+            <div className="flex flex-col items-center justify-center py-12 text-center text-text-secondary">
+              <p className="text-sm">Manajemen pustaka lokal dan dependensi paket.</p>
+            </div>
           </div>
         </div>
       </div>

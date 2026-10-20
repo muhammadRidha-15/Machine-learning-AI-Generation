@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 
 // Mock tauri invoke
 vi.mock('../../../shared/utils/tauri', () => ({
@@ -14,7 +14,11 @@ vi.mock('./MemorySettingsSection', () => ({
 }))
 
 vi.mock('./ProviderTabPanel', () => ({
-  ProviderTabPanel: () => <div data-testid="provider-panel">Provider</div>,
+  ProviderTabPanel: () => (
+    <div data-testid="provider-panel">
+      <input data-testid="provider-test-input" placeholder="api key" />
+    </div>
+  ),
 }))
 
 // Mock useFocusTrap to avoid ref issues in test env
@@ -131,5 +135,101 @@ describe('SettingsModal', () => {
 
     rerender(<SettingsModal {...defaultProps} isOpen={false} />)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('updates dynamic right panel header title and description per active tab while static title remains unchanged', () => {
+    render(<SettingsModal {...defaultProps} />)
+    const staticTitle = document.getElementById('settings-modal-title')
+    expect(staticTitle!.textContent).toContain('Pengaturan')
+
+    // Initial tab: Provider
+    expect(screen.getByText('Konfigurasi provider AI, API key, dan endpoint model.')).toBeInTheDocument()
+
+    // Switch to Memory tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Memory' }))
+    expect(staticTitle!.textContent).toContain('Pengaturan')
+    expect(screen.getByText('Pengaturan memori percakapan, retensi konteks, dan batas token.')).toBeInTheDocument()
+
+    // Switch to Library tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
+    expect(staticTitle!.textContent).toContain('Pengaturan')
+    expect(screen.getByText('Manajemen pustaka lokal, dependensi paket, dan template script.')).toBeInTheDocument()
+  })
+
+  it('specifies role="tabpanel", tabIndex={0}, id, and matching aria-labelledby on tabpanel containers', () => {
+    render(<SettingsModal {...defaultProps} />)
+    const providerPanel = document.getElementById('tabpanel-provider')
+    const memoryPanel = document.getElementById('tabpanel-memory')
+    const libraryPanel = document.getElementById('tabpanel-library')
+
+    expect(providerPanel).toBeInTheDocument()
+    expect(providerPanel).toHaveAttribute('role', 'tabpanel')
+    expect(providerPanel).toHaveAttribute('tabIndex', '0')
+    expect(providerPanel).toHaveAttribute('aria-labelledby', 'tab-provider')
+
+    expect(memoryPanel).toBeInTheDocument()
+    expect(memoryPanel).toHaveAttribute('role', 'tabpanel')
+    expect(memoryPanel).toHaveAttribute('tabIndex', '0')
+    expect(memoryPanel).toHaveAttribute('aria-labelledby', 'tab-memory')
+
+    expect(libraryPanel).toBeInTheDocument()
+    expect(libraryPanel).toHaveAttribute('role', 'tabpanel')
+    expect(libraryPanel).toHaveAttribute('tabIndex', '0')
+    expect(libraryPanel).toHaveAttribute('aria-labelledby', 'tab-library')
+  })
+
+  it('retains all tabpanel DOM nodes when switching tabs, toggling visibility strictly via hidden and display: none', () => {
+    render(<SettingsModal {...defaultProps} />)
+    const providerPanel = document.getElementById('tabpanel-provider')!
+    const memoryPanel = document.getElementById('tabpanel-memory')!
+    const libraryPanel = document.getElementById('tabpanel-library')!
+
+    // Provider active
+    expect(providerPanel).not.toHaveAttribute('hidden')
+    expect(providerPanel.style.display).not.toBe('none')
+    expect(memoryPanel).toHaveAttribute('hidden')
+    expect(memoryPanel.style.display).toBe('none')
+    expect(libraryPanel).toHaveAttribute('hidden')
+    expect(libraryPanel.style.display).toBe('none')
+
+    // Switch to Memory
+    fireEvent.click(screen.getByRole('tab', { name: 'Memory' }))
+    expect(providerPanel).toBeInTheDocument()
+    expect(providerPanel).toHaveAttribute('hidden')
+    expect(providerPanel.style.display).toBe('none')
+    expect(memoryPanel).not.toHaveAttribute('hidden')
+    expect(memoryPanel.style.display).not.toBe('none')
+    expect(libraryPanel).toHaveAttribute('hidden')
+    expect(libraryPanel.style.display).toBe('none')
+
+    // Switch to Library
+    fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
+    expect(providerPanel).toBeInTheDocument()
+    expect(memoryPanel).toBeInTheDocument()
+    expect(libraryPanel).toBeInTheDocument()
+    expect(providerPanel).toHaveAttribute('hidden')
+    expect(memoryPanel).toHaveAttribute('hidden')
+    expect(libraryPanel).not.toHaveAttribute('hidden')
+    expect(libraryPanel.style.display).not.toBe('none')
+  })
+
+  it('persists uncommitted form inputs within tabpanels across tab transitions', () => {
+    render(<SettingsModal {...defaultProps} />)
+    const input = screen.getByTestId('provider-test-input') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'sk-uncommitted-key-123' } })
+    expect(input.value).toBe('sk-uncommitted-key-123')
+
+    // Switch to Memory tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Memory' }))
+    expect(input).toBeInTheDocument()
+
+    // Switch to Library tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
+    expect(input).toBeInTheDocument()
+
+    // Switch back to Provider tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Provider' }))
+    expect(input).toBeInTheDocument()
+    expect(input.value).toBe('sk-uncommitted-key-123')
   })
 })
