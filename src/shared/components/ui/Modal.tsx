@@ -36,6 +36,8 @@ export interface ModalProps {
   backdropClassName?: string
   ariaLabel?: string
   descriptionId?: string
+  /** Override the auto-generated titleId for aria-labelledby. */
+  titleId?: string
   children: React.ReactNode
 }
 
@@ -57,9 +59,11 @@ export function ModalRoot({
   backdropClassName = '',
   ariaLabel,
   descriptionId: initialDescriptionId,
+  titleId: customTitleId,
   children,
 }: ModalProps) {
-  const titleId = useId()
+  const autoTitleId = useId()
+  const titleId = customTitleId || autoTitleId
   const [descriptionId, setDescriptionId] = useState<string | undefined>(initialDescriptionId)
 
   // Focus trap, focus restoration & Escape handler

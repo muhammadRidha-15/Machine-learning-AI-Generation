@@ -8,13 +8,18 @@ vi.mock('../../../shared/utils/tauri', () => ({
   tauriInvoke: vi.fn().mockResolvedValue('9router'),
 }))
 
-// Mock child components (same directory as test file)
+// Mock child components
 vi.mock('./MemorySettingsSection', () => ({
   MemorySettingsSection: () => <div data-testid="memory-section">Memory</div>,
 }))
 
 vi.mock('./ProviderTabPanel', () => ({
   ProviderTabPanel: () => <div data-testid="provider-panel">Provider</div>,
+}))
+
+// Mock useFocusTrap to avoid ref issues in test env
+vi.mock('../../../shared/hooks/useFocusTrap', () => ({
+  useFocusTrap: () => ({ current: null }),
 }))
 
 import { SettingsModal } from './SettingsModal'
@@ -92,16 +97,20 @@ describe('SettingsModal', () => {
   it('uses desktop 2-column layout when media query does not match', () => {
     window.matchMedia = createMockMatchMedia(false)
     render(<SettingsModal {...defaultProps} />)
-    const dialog = screen.getByRole('dialog')
-    const bodyContainer = dialog.children[1]
+    const nav = screen.getByRole('navigation')
+    // In desktop mode, nav has border-r and body container is flex-row
+    expect(nav.className).toContain('border-r')
+    const bodyContainer = nav.parentElement!
     expect(bodyContainer.className).toContain('flex-row')
   })
 
   it('uses stacked layout when media query matches (compact)', () => {
     window.matchMedia = createMockMatchMedia(true)
     render(<SettingsModal {...defaultProps} />)
-    const dialog = screen.getByRole('dialog')
-    const bodyContainer = dialog.children[1]
+    const nav = screen.getByRole('navigation')
+    // In compact mode, nav has border-b and body container is flex-col
+    expect(nav.className).toContain('border-b')
+    const bodyContainer = nav.parentElement!
     expect(bodyContainer.className).toContain('flex-col')
   })
 
