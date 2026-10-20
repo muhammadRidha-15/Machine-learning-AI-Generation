@@ -1,6 +1,7 @@
 // filepath: src/features/settings/index.ts
 
 export { SettingsModal } from './components/SettingsModal'
+export { SettingsFooter } from './components/SettingsFooter'
 export { ProviderTabPanel } from './components/ProviderTabPanel'
 export { ProviderPicker } from './components/ProviderPicker'
 export { ProviderConfigForm } from './components/ProviderConfigForm'

@@ -1,20 +1,21 @@
 // filepath: src/features/settings/components/SettingsModal.tsx
 
-import { useState, useEffect } from 'react'
-import { tauriInvoke } from '../../../shared/utils/tauri'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { LuSettings } from 'react-icons/lu'
 import { Modal } from '../../../shared/components/ui/Modal'
 import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
 import { MemorySettingsSection } from './MemorySettingsSection'
 import { ProviderTabPanel } from './ProviderTabPanel'
 import { LibraryPlaceholder } from './LibraryPlaceholder'
+import { SettingsFooter } from './SettingsFooter'
 import { PROVIDERS } from '../providers.config'
-import { TabId, TAB_HEADERS } from '../settings.types'
+import { TabId, TAB_HEADERS, SettingsPanelHandle } from '../settings.types'
+import { providerApi } from '../services/providerApi'
 
 interface SettingsModalProps {
   isOpen: boolean
   onClose: () => void
-  onSaved: () => void
+  onSaved: () => void | Promise<void>
 }
 
 const SETTINGS_TABS: Array<{ id: TabId; label: string }> = [
@@ -23,24 +24,149 @@ const SETTINGS_TABS: Array<{ id: TabId; label: string }> = [
   { id: 'library', label: 'Library' },
 ]
 
+const TAB_ORDER: TabId[] = ['provider', 'memory', 'library']
+
 export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<TabId>('provider')
   const [activeProviderId, setActiveProviderId] = useState<string>('9router')
+  const [isSaving, setIsSaving] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+
+  const [panelDirtyState, setPanelDirtyState] = useState<Record<TabId, boolean>>({
+    provider: false,
+    memory: false,
+    library: false,
+  })
+
+  const panelRefs = useRef<Map<TabId, SettingsPanelHandle>>(new Map())
 
   const isCompact = useMediaQuery('(max-width: 999px), (max-height: 639px)')
 
+  const isAnyDirty = Object.values(panelDirtyState).some(Boolean)
+
+  const handleDirtyChange = useCallback((tabId: TabId, isDirty: boolean) => {
+    setPanelDirtyState((prev) => {
+      if (prev[tabId] === isDirty) return prev
+      return { ...prev, [tabId]: isDirty }
+    })
+  }, [])
+
+  const registerPanel = useCallback(
+    (tabId: TabId) => (handle: SettingsPanelHandle | null) => {
+      if (handle) {
+        panelRefs.current.set(tabId, handle)
+      } else {
+        panelRefs.current.delete(tabId)
+      }
+    },
+    []
+  )
+
   useEffect(() => {
-    if (isOpen) loadActiveProvider()
+    if (isOpen) {
+      loadActiveProvider()
+      setErrorMessage(null)
+      setIsSaving(false)
+    }
   }, [isOpen])
 
   async function loadActiveProvider() {
     try {
-      const active = await tauriInvoke<string>('cmd_get_active_provider')
+      const active = await providerApi.getActiveProvider()
       if (active) {
         setActiveProviderId(active)
       }
     } catch {
       setActiveProviderId('9router')
+    }
+  }
+
+  const handleSave = useCallback(async () => {
+    if (!isAnyDirty || isSaving) return
+
+    setIsSaving(true)
+    setErrorMessage(null)
+
+    const dirtyTabs = TAB_ORDER.filter((tabId) => panelDirtyState[tabId])
+
+    // Phase 1 (Validation Phase): iterate sequentially across dirty panels
+    for (const tabId of dirtyTabs) {
+      const panel = panelRefs.current.get(tabId)
+      if (!panel) continue
+
+      try {
+        const valResult = await panel.validate()
+        if (!valResult.valid) {
+          setActiveTab(tabId)
+          setErrorMessage(valResult.error || 'Validasi gagal')
+          setIsSaving(false)
+          return
+        }
+      } catch (err) {
+        setActiveTab(tabId)
+        setErrorMessage(err instanceof Error ? err.message : String(err))
+        setIsSaving(false)
+        return
+      }
+    }
+
+    // Phase 2 (Persistence Phase): execute sequentially after all pass Phase 1
+    for (const tabId of dirtyTabs) {
+      const panel = panelRefs.current.get(tabId)
+      if (!panel) continue
+
+      try {
+        const saveResult = await panel.save()
+        if (!saveResult.success) {
+          setActiveTab(tabId)
+          setErrorMessage(saveResult.error || 'Gagal menyimpan perubahan')
+          setIsSaving(false)
+          return
+        }
+      } catch (err) {
+        setActiveTab(tabId)
+        setErrorMessage(err instanceof Error ? err.message : String(err))
+        setIsSaving(false)
+        return
+      }
+    }
+
+    // Post-Save Execution: await external onSaved callback and close
+    try {
+      await onSaved()
+      setIsSaving(false)
+      onClose()
+    } catch (err) {
+      setIsSaving(false)
+      setErrorMessage(err instanceof Error ? err.message : String(err))
+    }
+  }, [isAnyDirty, isSaving, panelDirtyState, onSaved, onClose])
+
+  // Keyboard shortcut: Ctrl+S / Cmd+S
+  useEffect(() => {
+    if (!isOpen) return
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault()
+        if (isAnyDirty && !isSaving) {
+          handleSave()
+        }
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, isAnyDirty, isSaving, handleSave])
+
+  const handleTabClick = (tabId: TabId) => {
+    setActiveTab(tabId)
+    setErrorMessage(null)
+  }
+
+  const handleContentInteraction = () => {
+    if (errorMessage) {
+      setErrorMessage(null)
     }
   }
 
@@ -96,7 +222,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
                   aria-selected={isSelected}
                   aria-controls={`tabpanel-${tab.id}`}
                   tabIndex={isSelected ? 0 : -1}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => handleTabClick(tab.id)}
                   className={`flex items-center rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer border-none text-left ${
                     isSelected
                       ? 'bg-surface font-semibold text-primary shadow-sm'
@@ -111,7 +237,11 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
         </nav>
 
         {/* Right content pane */}
-        <div className="flex-1 overflow-y-auto min-h-0 p-6 flex flex-col gap-5">
+        <div
+          className="flex-1 overflow-y-auto min-h-0 p-6 flex flex-col gap-5"
+          onChange={handleContentInteraction}
+          onInput={handleContentInteraction}
+        >
           {/* Dynamic content header */}
           <div className="border-b border-border pb-4 shrink-0">
             <h2 className="text-base font-semibold text-text-primary">
@@ -135,12 +265,13 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
             }`}
           >
             <ProviderTabPanel
+              ref={registerPanel('provider')}
               meta={activeMeta}
               activeProviderId={activeProviderId}
               onActiveProviderChanged={(newActiveId) => {
                 setActiveProviderId(newActiveId)
-                onSaved()
               }}
+              onDirtyChange={(isDirty) => handleDirtyChange('provider', isDirty)}
             />
           </div>
 
@@ -156,7 +287,10 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
               activeTab !== 'memory' ? 'hidden' : ''
             }`}
           >
-            <MemorySettingsSection />
+            <MemorySettingsSection
+              ref={registerPanel('memory')}
+              onDirtyChange={(isDirty) => handleDirtyChange('memory', isDirty)}
+            />
           </div>
 
           {/* Library tabpanel placeholder */}
@@ -171,10 +305,22 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
               activeTab !== 'library' ? 'hidden' : ''
             }`}
           >
-            <LibraryPlaceholder />
+            <LibraryPlaceholder
+              ref={registerPanel('library')}
+              onDirtyChange={(isDirty) => handleDirtyChange('library', isDirty)}
+            />
           </div>
         </div>
       </div>
+
+      {/* Extracted Footer */}
+      <SettingsFooter
+        isAnyDirty={isAnyDirty}
+        isSaving={isSaving}
+        errorMessage={errorMessage}
+        onSave={handleSave}
+        onCancel={onClose}
+      />
     </Modal.Root>
   )
 }
