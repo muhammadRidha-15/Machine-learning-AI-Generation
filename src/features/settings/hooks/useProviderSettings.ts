@@ -1,6 +1,6 @@
 // filepath: src/features/settings/hooks/useProviderSettings.ts
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { PROVIDERS } from '../providers.config'
 import { providerApi } from '../services/providerApi'
 import {
@@ -11,6 +11,15 @@ import {
 } from '../settings.types'
 
 const DEFAULT_PROVIDER_ID: ProviderId = '9router'
+
+export function isDraftDifferent(draft?: ProviderDraft, baseline?: ProviderDraft): boolean {
+  if (!draft || !baseline) return false
+  return (
+    draft.apiKey !== baseline.apiKey ||
+    draft.model !== baseline.model ||
+    (draft.baseUrl ?? '') !== (baseline.baseUrl ?? '')
+  )
+}
 
 function createEmptyDrafts(): ProviderDraftMap {
   const drafts = {} as ProviderDraftMap
@@ -26,7 +35,8 @@ function createEmptyDrafts(): ProviderDraftMap {
 
 export function useProviderSettings(
   initialActiveId?: string,
-  onActiveChanged?: (newId: string) => void
+  onActiveChanged?: (newId: string) => void,
+  onDirtyChange?: (isDirty: boolean) => void
 ) {
   const [selectedProviderId, setSelectedProviderId] = useState<ProviderId>(
     (initialActiveId as ProviderId) || DEFAULT_PROVIDER_ID
@@ -43,6 +53,26 @@ export function useProviderSettings(
   const [modelFetchError, setModelFetchError] = useState<string | null>(null)
   const [status, setStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle')
   const [actionError, setActionError] = useState('')
+
+  const isDirty = useMemo(() => {
+    return PROVIDERS.some((p) => {
+      return isDraftDifferent(draftMap[p.id], baselineMap[p.id])
+    })
+  }, [draftMap, baselineMap])
+
+  const prevDirtyRef = useRef(false)
+  const onDirtyChangeRef = useRef(onDirtyChange)
+  useEffect(() => {
+    onDirtyChangeRef.current = onDirtyChange
+  }, [onDirtyChange])
+
+  useEffect(() => {
+    if (mountLoading) return
+    if (prevDirtyRef.current !== isDirty) {
+      prevDirtyRef.current = isDirty
+      onDirtyChangeRef.current?.(isDirty)
+    }
+  }, [isDirty, mountLoading])
 
   const loadInitialData = useCallback(async () => {
     setMountLoading(true)
@@ -243,5 +273,11 @@ export function useProviderSettings(
     handleApiKeyBlur,
     fetchModelsForProvider,
     saveAndActivate,
+    draftMap,
+    baselineMap,
+    setBaselineMap,
+    setActiveProviderId,
+    isDirty,
+    prevDirtyRef,
   }
 }

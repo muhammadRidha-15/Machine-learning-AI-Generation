@@ -7,6 +7,7 @@ import { Modal } from '../../../shared/components/ui/Modal'
 import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
 import { MemorySettingsSection } from './MemorySettingsSection'
 import { ProviderTabPanel } from './ProviderTabPanel'
+import { LibraryPlaceholder } from './LibraryPlaceholder'
 import { PROVIDERS } from '../providers.config'
 import { TabId, TAB_HEADERS } from '../settings.types'
 
@@ -170,9 +171,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
               activeTab !== 'library' ? 'hidden' : ''
             }`}
           >
-            <div className="flex flex-col items-center justify-center py-12 text-center text-text-secondary">
-              <p className="text-sm">Manajemen pustaka lokal dan dependensi paket.</p>
-            </div>
+            <LibraryPlaceholder />
           </div>
         </div>
       </div>

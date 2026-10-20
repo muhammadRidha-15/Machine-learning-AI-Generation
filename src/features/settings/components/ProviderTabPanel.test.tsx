@@ -316,3 +316,212 @@ describe('ProviderTabPanel (TASK-068 / TASK-069)', () => {
     expect(restoredInput.value).toBe('my-edited-draft')
   })
 })
+
+describe('ProviderTabPanel SettingsPanelHandle & onDirtyChange (TASK-071 / TASK-072)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    cleanup()
+  })
+
+  it('exposes separate validate() and save() methods via SettingsPanelHandle ref', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('9router')
+      if (cmd === 'cmd_get_provider_config') {
+        return Promise.resolve({ apiKey: 'key-9router', model: 'model-9router' })
+      }
+      return Promise.resolve(null)
+    })
+
+    const ref = { current: null as any }
+    render(<ProviderTabPanel ref={ref} />)
+
+    await screen.findByLabelText(/API Key/i)
+
+    expect(ref.current).toBeDefined()
+    expect(typeof ref.current.validate).toBe('function')
+    expect(typeof ref.current.save).toBe('function')
+  })
+
+  it('fires onDirtyChange with true when a field changes and false when reverted back to baseline', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('9router')
+      if (cmd === 'cmd_get_provider_config') {
+        return Promise.resolve({ apiKey: 'baseline-plaintext-key', model: 'gpt-4o' })
+      }
+      return Promise.resolve(null)
+    })
+
+    const onDirtyChange = vi.fn()
+    render(<ProviderTabPanel onDirtyChange={onDirtyChange} />)
+
+    const input = (await screen.findByLabelText(/API Key/i)) as HTMLInputElement
+    expect(input.value).toBe('baseline-plaintext-key')
+
+    // Initial load should not trigger dirty
+    expect(onDirtyChange).not.toHaveBeenCalledWith(true)
+
+    // User types new key -> onDirtyChange(true)
+    fireEvent.change(input, { target: { value: 'edited-api-key' } })
+    await waitFor(() => {
+      expect(onDirtyChange).toHaveBeenCalledWith(true)
+    })
+
+    // User reverts back to baseline plaintext key -> onDirtyChange(false)
+    fireEvent.change(input, { target: { value: 'baseline-plaintext-key' } })
+    await waitFor(() => {
+      expect(onDirtyChange).toHaveBeenCalledWith(false)
+    })
+  })
+
+  it('diffs plaintext draft values directly against decrypted plaintext baseline values, preventing false dirty positives from backend enc:v1:<base64> ciphertext format', async () => {
+    // Backend cmd_get_provider_config returns decrypted plaintext key (bypassing SQLite ciphertext)
+    mockTauriInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('9router')
+      if (cmd === 'cmd_get_provider_config') {
+        return Promise.resolve({ apiKey: 'my-decrypted-plaintext-key', model: 'model-1' })
+      }
+      return Promise.resolve(null)
+    })
+
+    const onDirtyChange = vi.fn()
+    render(<ProviderTabPanel onDirtyChange={onDirtyChange} />)
+
+    const input = (await screen.findByLabelText(/API Key/i)) as HTMLInputElement
+    expect(input.value).toBe('my-decrypted-plaintext-key')
+
+    // Clean baseline: typing identical plaintext does not trigger onDirtyChange(true)
+    fireEvent.change(input, { target: { value: 'my-decrypted-plaintext-key' } })
+    expect(onDirtyChange).not.toHaveBeenCalledWith(true)
+
+    // Typing ciphertext-like string or modified value triggers dirty
+    fireEvent.change(input, { target: { value: 'enc:v1:someciphertext' } })
+    await waitFor(() => {
+      expect(onDirtyChange).toHaveBeenCalledWith(true)
+    })
+
+    // Reverting to decrypted plaintext baseline key resets dirty to false
+    fireEvent.change(input, { target: { value: 'my-decrypted-plaintext-key' } })
+    await waitFor(() => {
+      expect(onDirtyChange).toHaveBeenCalledWith(false)
+    })
+  })
+
+  it('fails validate() without backend persistence when a draft is invalid, switches picker to invalid provider, focuses offending field, and returns valid: false', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('9router')
+      if (cmd === 'cmd_get_provider_config') {
+        const provider = args?.provider as string
+        if (provider === '9router') {
+          return Promise.resolve({ apiKey: 'valid-9router-key', model: 'default' })
+        }
+        return Promise.resolve({ apiKey: '', model: '' })
+      }
+      return Promise.resolve(null)
+    })
+
+    const ref = { current: null as any }
+    render(<ProviderTabPanel ref={ref} />)
+
+    await screen.findByLabelText(/API Key/i)
+
+    // Switch to Gemini and modify draft to have invalid empty key with changed model (modified draft)
+    const geminiButton = screen.getByRole('button', { name: /Google Gemini/i })
+    fireEvent.click(geminiButton)
+
+    const geminiKeyInput = screen.getByLabelText(/API Key/i) as HTMLInputElement
+    // Type and clear or enter whitespace
+    fireEvent.change(geminiKeyInput, { target: { value: '   ' } })
+
+    // Switch back to 9router in UI
+    const routerButton = screen.getByRole('button', { name: /9Router Gateway/i })
+    fireEvent.click(routerButton)
+
+    // Verify 9router is currently selected in UI
+    expect(routerButton).toHaveAttribute('data-selected', 'true')
+
+    // Call validate()
+    const result = await ref.current.validate()
+
+    expect(result.valid).toBe(false)
+    expect(result.error).toBeTruthy()
+
+    // No backend persistence should have fired
+    expect(mockTauriInvoke).not.toHaveBeenCalledWith('cmd_set_provider_config', expect.anything())
+    expect(mockTauriInvoke).not.toHaveBeenCalledWith('cmd_set_active_provider', expect.anything())
+
+    // UI picker should have switched to invalid provider (Gemini)
+    await waitFor(() => {
+      expect(geminiButton).toHaveAttribute('data-selected', 'true')
+    })
+
+    // Offending field should be focused
+    const focusedInput = document.getElementById('provider-api-key')
+    expect(document.activeElement).toBe(focusedInput)
+  })
+
+  it('calls save() after validation passes, calls cmd_set_provider_config only for modified drafts, calls cmd_set_active_provider, synchronizes baselineMap, fires onDirtyChange(false), and returns success: true', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('9router')
+      if (cmd === 'cmd_get_provider_config') {
+        const provider = args?.provider as string
+        return Promise.resolve({ apiKey: `initial-key-${provider}`, model: `model-${provider}` })
+      }
+      if (cmd === 'cmd_set_provider_config' || cmd === 'cmd_set_active_provider') {
+        return Promise.resolve()
+      }
+      return Promise.resolve(null)
+    })
+
+    const ref = { current: null as any }
+    const onDirtyChange = vi.fn()
+    render(<ProviderTabPanel ref={ref} onDirtyChange={onDirtyChange} />)
+
+    const input9Router = (await screen.findByLabelText(/API Key/i)) as HTMLInputElement
+    // Modify only 9router
+    fireEvent.change(input9Router, { target: { value: 'new-key-for-9router' } })
+
+    await waitFor(() => {
+      expect(onDirtyChange).toHaveBeenCalledWith(true)
+    })
+
+    // Validation passes
+    const validResult = await ref.current.validate()
+    expect(validResult.valid).toBe(true)
+
+    // Save
+    const saveResult = await ref.current.save()
+    expect(saveResult.success).toBe(true)
+
+    // Expect cmd_set_provider_config called for modified 9router
+    expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_set_provider_config', {
+      provider: '9router',
+      apiKey: 'new-key-for-9router',
+      model: expect.anything(),
+    })
+
+    // Expect cmd_set_provider_config NOT called for unmodified providers
+    expect(mockTauriInvoke).not.toHaveBeenCalledWith(
+      'cmd_set_provider_config',
+      expect.objectContaining({ provider: 'gemini' })
+    )
+    expect(mockTauriInvoke).not.toHaveBeenCalledWith(
+      'cmd_set_provider_config',
+      expect.objectContaining({ provider: 'claude' })
+    )
+    expect(mockTauriInvoke).not.toHaveBeenCalledWith(
+      'cmd_set_provider_config',
+      expect.objectContaining({ provider: 'openai' })
+    )
+
+    // Expect cmd_set_active_provider called
+    expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_set_active_provider', {
+      provider: '9router',
+    })
+
+    // onDirtyChange(false) fired
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false)
+  })
+})

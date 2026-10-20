@@ -46,6 +46,11 @@ export interface ProviderDraft {
 export type ProviderDraftMap = Record<ProviderId, ProviderDraft>
 export type ProviderBaselineMap = Record<ProviderId, ProviderDraft>
 
+export interface SettingsPanelHandle {
+  validate: () => Promise<{ valid: boolean; error?: string }>
+  save: () => Promise<{ success: boolean; error?: string }>
+}
+
 export interface ProviderMeta {
   id: ProviderId
   label: string

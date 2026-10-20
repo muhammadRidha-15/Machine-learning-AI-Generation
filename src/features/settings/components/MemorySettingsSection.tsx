@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, forwardRef, useImperativeHandle, useRef } from 'react'
 import { usePipelineStore } from '../../../stores/pipeline'
+import { SettingsPanelHandle } from '../settings.types'
 import { LuBrain } from 'react-icons/lu'
 import {
   IoCodeSlashOutline,
@@ -10,24 +11,58 @@ import {
   IoCheckmarkCircleOutline,
 } from 'react-icons/io5'
 
-export function MemorySettingsSection() {
-  const {
-    memoryStats,
-    pendingPatches,
-    loadMemoryStats,
-    fetchPendingPatches,
-    clearMemory,
-    setPatchModalOpen,
-  } = usePipelineStore()
+export interface MemorySettingsSectionProps {
+  onDirtyChange?: (isDirty: boolean) => void
+}
 
-  const [confirmClearType, setConfirmClearType] = useState<string | null>(null)
-  const [isDeleting, setIsDeleting] = useState(false)
-  const [optIn, setOptIn] = useState(true)
+export const MemorySettingsSection = forwardRef<SettingsPanelHandle, MemorySettingsSectionProps>(
+  function MemorySettingsSection({ onDirtyChange }: MemorySettingsSectionProps, ref) {
+    const {
+      memoryStats,
+      pendingPatches,
+      loadMemoryStats,
+      fetchPendingPatches,
+      clearMemory,
+      setPatchModalOpen,
+    } = usePipelineStore()
 
-  useEffect(() => {
-    loadMemoryStats()
-    fetchPendingPatches()
-  }, [loadMemoryStats, fetchPendingPatches])
+    const [confirmClearType, setConfirmClearType] = useState<string | null>(null)
+    const [isDeleting, setIsDeleting] = useState(false)
+    const [baselineOptIn, setBaselineOptIn] = useState(true)
+    const [optIn, setOptIn] = useState(true)
+
+    const isDirty = optIn !== baselineOptIn
+    const prevDirtyRef = useRef(false)
+    const onDirtyChangeRef = useRef(onDirtyChange)
+    useEffect(() => {
+      onDirtyChangeRef.current = onDirtyChange
+    }, [onDirtyChange])
+
+    useEffect(() => {
+      if (prevDirtyRef.current !== isDirty) {
+        prevDirtyRef.current = isDirty
+        onDirtyChangeRef.current?.(isDirty)
+      }
+    }, [isDirty])
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        validate: async () => ({ valid: true }),
+        save: async () => {
+          setBaselineOptIn(optIn)
+          prevDirtyRef.current = false
+          onDirtyChangeRef.current?.(false)
+          return { success: true }
+        },
+      }),
+      [optIn]
+    )
+
+    useEffect(() => {
+      loadMemoryStats()
+      fetchPendingPatches()
+    }, [loadMemoryStats, fetchPendingPatches])
 
   async function handleClear(memoryType: string) {
     setIsDeleting(true)
@@ -503,4 +538,4 @@ export function MemorySettingsSection() {
       )}
     </div>
   )
-}
+})
