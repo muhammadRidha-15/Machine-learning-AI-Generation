@@ -1,9 +1,11 @@
 // filepath: src/features/settings/components/SettingsModal.tsx
 
-import { useState, useEffect, useId } from 'react'
+import { useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { tauriInvoke } from '../../../shared/utils/tauri'
 import { LuSettings, LuX } from 'react-icons/lu'
 import { useFocusTrap } from '../../../shared/hooks/useFocusTrap'
+import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
 import { MemorySettingsSection } from './MemorySettingsSection'
 import { ProviderTabPanel } from './ProviderTabPanel'
 import { PROVIDERS } from '../providers.config'
@@ -18,7 +20,8 @@ interface SettingsModalProps {
 export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) {
   const [selectedTab, setSelectedTab] = useState<ProviderId>('9router')
   const [activeProviderId, setActiveProviderId] = useState<string>('9router')
-  const titleId = useId()
+
+  const isCompact = useMediaQuery('(max-width: 999px), (max-height: 639px)')
 
   const dialogRef = useFocusTrap<HTMLDivElement>({
     isOpen,
@@ -27,9 +30,14 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
   })
 
   useEffect(() => {
-    if (isOpen) {
-      loadActiveProvider()
-    }
+    if (!isOpen) return
+    const originalOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = originalOverflow }
+  }, [isOpen])
+
+  useEffect(() => {
+    if (isOpen) loadActiveProvider()
   }, [isOpen])
 
   async function loadActiveProvider() {
@@ -38,9 +46,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
       if (active) {
         setActiveProviderId(active)
         const match = PROVIDERS.find((p) => p.id === active)
-        if (match) {
-          setSelectedTab(match.id)
-        }
+        if (match) setSelectedTab(match.id)
       }
     } catch {
       setActiveProviderId('9router')
@@ -51,209 +57,105 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
 
   const activeMeta = PROVIDERS.find((p) => p.id === selectedTab) || PROVIDERS[0]
 
-  return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 100,
-        padding: '16px',
-      }}
-    >
-      {/* Backdrop overlay */}
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      {/* Backdrop */}
       <div
         aria-hidden="true"
+        className="fixed inset-0 bg-black/50 backdrop-blur-xs"
         onClick={onClose}
-        style={{
-          position: 'fixed',
-          inset: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.5)',
-          backdropFilter: 'blur(4px)',
-        }}
       />
 
+      {/* Dialog shell */}
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-labelledby="settings-modal-title"
         tabIndex={-1}
-        style={{
-          position: 'relative',
-          zIndex: 1,
-          width: '100%',
-          maxWidth: '680px',
-          maxHeight: '85vh',
-          display: 'flex',
-          flexDirection: 'column',
-          backgroundColor: 'var(--color-surface)',
-          border: '1px solid var(--color-border)',
-          borderRadius: 'var(--radius-lg)',
-          boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)',
-          overflow: 'hidden',
-          outline: 'none',
-        }}
+        className="relative z-10 flex w-full max-w-[1000px] h-[85vh] max-h-[calc(100vh-2rem)] flex-col rounded-2xl bg-surface border border-border shadow-2xl overflow-hidden outline-none"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div
-          style={{
-            padding: '16px 24px',
-            borderBottom: '1px solid var(--color-border)',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            backgroundColor: 'var(--color-surface)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <LuSettings size={20} color="var(--color-primary)" />
-            <h2 id={titleId} style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
-              Pengaturan AI Provider & Memory
+        {/* Static header */}
+        <div className="flex items-center justify-between border-b border-border px-6 py-4 shrink-0 bg-surface">
+          <div className="flex items-center gap-2">
+            <LuSettings size={20} className="text-primary" />
+            <h2
+              id="settings-modal-title"
+              className="text-lg font-semibold text-text-primary m-0"
+            >
+              Pengaturan
             </h2>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            aria-label="Tutup pengaturan"
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--color-text-tertiary)',
-              cursor: 'pointer',
-              padding: '4px',
-              display: 'flex',
-              alignItems: 'center',
-              borderRadius: 'var(--radius-sm)',
-            }}
+            aria-label="Tutup"
+            className="rounded-lg p-1.5 text-text-tertiary hover:bg-surface-hover hover:text-text-primary transition-colors cursor-pointer"
           >
-            <LuX size={20} />
+            <LuX className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Content */}
-        <div
-          style={{
-            padding: '24px',
-            overflowY: 'auto',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '20px',
-          }}
-        >
-          {/* Provider Selector Tabs */}
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: '12px',
-                fontWeight: 600,
-                color: 'var(--color-text-secondary)',
-                marginBottom: '8px',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px',
+        {/* Body: 2-column desktop / stacked responsive */}
+        <div className={`flex min-h-0 flex-1 ${isCompact ? 'flex-col' : 'flex-row'}`}>
+          {/* Left nav pane */}
+          <nav
+            className={`overflow-y-auto min-h-0 border-border bg-surface-raised/50 ${
+              isCompact
+                ? 'border-b px-4 py-3 shrink-0'
+                : 'w-[220px] shrink-0 border-r px-3 py-4'
+            }`}
+          >
+            <div className="mb-2">
+              <span className="block text-xs font-semibold text-text-secondary uppercase tracking-wider px-2 mb-2">
+                Pilih AI Provider:
+              </span>
+              <div className={`flex gap-1 ${isCompact ? 'flex-row flex-wrap' : 'flex-col'}`}>
+                {PROVIDERS.map((provider) => {
+                  const isSelected = selectedTab === provider.id
+                  const isActive = activeProviderId === provider.id
+                  return (
+                    <button
+                      key={provider.id}
+                      type="button"
+                      onClick={() => setSelectedTab(provider.id)}
+                      className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer border-none ${
+                        isSelected
+                          ? 'bg-surface font-semibold text-primary shadow-sm'
+                          : 'bg-transparent font-medium text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+                      }`}
+                    >
+                      <span>{provider.label}</span>
+                      {isActive && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </nav>
+
+          {/* Right content pane */}
+          <div className="flex-1 overflow-y-auto min-h-0 p-6 flex flex-col gap-5">
+            <ProviderTabPanel
+              key={activeMeta.id}
+              meta={activeMeta}
+              activeProviderId={activeProviderId}
+              onActiveProviderChanged={(newActiveId) => {
+                setActiveProviderId(newActiveId)
+                onSaved()
               }}
-            >
-              Pilih AI Provider:
-            </label>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(4, 1fr)',
-                gap: '8px',
-                padding: '4px',
-                backgroundColor: 'var(--color-surface-raised)',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--color-border)',
-              }}
-            >
-              {PROVIDERS.map((provider) => {
-                const isSelected = selectedTab === provider.id
-                const isCurrentlyActive = activeProviderId === provider.id
-                return (
-                  <button
-                    key={provider.id}
-                    onClick={() => setSelectedTab(provider.id)}
-                    style={{
-                      padding: '8px 12px',
-                      borderRadius: 'var(--radius-sm)',
-                      border: 'none',
-                      backgroundColor: isSelected ? 'var(--color-surface)' : 'transparent',
-                      color: isSelected ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-                      fontWeight: isSelected ? 600 : 500,
-                      fontSize: '14px',
-                      cursor: 'pointer',
-                      boxShadow: isSelected ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px',
-                      transition: 'all 0.15s ease',
-                    }}
-                  >
-                    <span>{provider.label}</span>
-                    {isCurrentlyActive && (
-                      <span
-                        style={{
-                          width: '6px',
-                          height: '6px',
-                          borderRadius: '50%',
-                          backgroundColor: 'var(--color-primary)',
-                        }}
-                      />
-                    )}
-                  </button>
-                )
-              })}
+            />
+
+            <div className="border-t border-border pt-5 mt-2">
+              <MemorySettingsSection />
             </div>
           </div>
-
-          {/* Active Provider Panel */}
-          <ProviderTabPanel
-            key={activeMeta.id}
-            meta={activeMeta}
-            activeProviderId={activeProviderId}
-            onActiveProviderChanged={(newActiveId) => {
-              setActiveProviderId(newActiveId)
-              onSaved()
-            }}
-          />
-
-          {/* Section Phase 5: Memory & Self Learning */}
-          <div style={{ marginTop: '8px', borderTop: '1px solid var(--color-border)', paddingTop: '20px' }}>
-            <MemorySettingsSection />
-          </div>
-        </div>
-
-        {/* Footer Actions */}
-        <div
-          style={{
-            padding: '16px 24px',
-            borderTop: '1px solid var(--color-border)',
-            display: 'flex',
-            justifyContent: 'flex-end',
-            backgroundColor: 'var(--color-surface)',
-          }}
-        >
-          <button
-            onClick={onClose}
-            style={{
-              padding: '8px 20px',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--color-border)',
-              backgroundColor: 'transparent',
-              color: 'var(--color-text-secondary)',
-              fontSize: '14px',
-              fontWeight: 500,
-              cursor: 'pointer',
-            }}
-          >
-            Tutup
-          </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
