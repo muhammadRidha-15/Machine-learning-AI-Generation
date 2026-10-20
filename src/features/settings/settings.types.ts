@@ -31,6 +31,21 @@ export interface ProviderConfig {
   selected_model: string
 }
 
+export interface ProviderConfigResponse {
+  apiKey: string
+  baseUrl?: string
+  model?: string
+}
+
+export interface ProviderDraft {
+  apiKey: string
+  model: string
+  baseUrl?: string
+}
+
+export type ProviderDraftMap = Record<ProviderId, ProviderDraft>
+export type ProviderBaselineMap = Record<ProviderId, ProviderDraft>
+
 export interface ProviderMeta {
   id: ProviderId
   label: string
