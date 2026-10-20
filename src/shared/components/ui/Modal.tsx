@@ -38,6 +38,10 @@ export interface ModalProps {
   descriptionId?: string
   /** Override the auto-generated titleId for aria-labelledby. */
   titleId?: string
+  initialFocusRef?: React.RefObject<HTMLElement | null>
+  restoreFocus?: boolean
+  paused?: boolean
+  role?: 'dialog' | 'alertdialog'
   children: React.ReactNode
 }
 
@@ -60,6 +64,10 @@ export function ModalRoot({
   ariaLabel,
   descriptionId: initialDescriptionId,
   titleId: customTitleId,
+  initialFocusRef,
+  restoreFocus = true,
+  paused = false,
+  role = 'dialog',
   children,
 }: ModalProps) {
   const autoTitleId = useId()
@@ -71,6 +79,9 @@ export function ModalRoot({
     isOpen,
     onClose,
     closeOnEscape,
+    initialFocusRef,
+    restoreFocus,
+    paused,
   })
 
   // Body Scroll Lock
@@ -105,7 +116,7 @@ export function ModalRoot({
         {/* Dialog container */}
         <div
           ref={dialogRef}
-          role="dialog"
+          role={role}
           aria-modal="true"
           aria-labelledby={ariaLabel ? undefined : titleId}
           aria-label={ariaLabel}
@@ -210,13 +221,14 @@ export function ModalFooter({ className = '', children, ...props }: ModalFooterP
 }
 
 export interface ModalCloseButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  onClick?: () => void
+  onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void
 }
 
 export function ModalCloseButton({
   onClick,
   className = '',
   'aria-label': ariaLabel = 'Tutup modal',
+  disabled,
   ...props
 }: ModalCloseButtonProps) {
   const { onClose } = useModalContext()
@@ -224,9 +236,12 @@ export function ModalCloseButton({
   return (
     <button
       type="button"
-      onClick={onClick || onClose}
+      disabled={disabled}
+      onClick={disabled ? undefined : (onClick || onClose)}
       aria-label={ariaLabel}
-      className={`rounded-lg p-1.5 text-text-tertiary hover:bg-surface-hover hover:text-text-primary transition-colors cursor-pointer ${className}`.trim()}
+      className={`rounded-lg p-1.5 text-text-tertiary hover:bg-surface-hover hover:text-text-primary transition-colors cursor-pointer ${
+        disabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : ''
+      } ${className}`.trim()}
       {...props}
     >
       <LuX className="h-5 w-5" />

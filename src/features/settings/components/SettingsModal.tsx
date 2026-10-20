@@ -8,6 +8,7 @@ import { MemorySettingsSection } from './MemorySettingsSection'
 import { ProviderTabPanel } from './ProviderTabPanel'
 import { LibraryPlaceholder } from './LibraryPlaceholder'
 import { SettingsFooter } from './SettingsFooter'
+import { DiscardChangesModal } from './DiscardChangesModal'
 import { PROVIDERS } from '../providers.config'
 import { TabId, TAB_HEADERS, SettingsPanelHandle } from '../settings.types'
 import { providerApi } from '../services/providerApi'
@@ -31,6 +32,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
   const [activeProviderId, setActiveProviderId] = useState<string>('9router')
   const [isSaving, setIsSaving] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false)
 
   const [panelDirtyState, setPanelDirtyState] = useState<Record<TabId, boolean>>({
     provider: false,
@@ -39,6 +41,8 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
   })
 
   const panelRefs = useRef<Map<TabId, SettingsPanelHandle>>(new Map())
+  const lastDismissTriggerRef = useRef<HTMLElement | null>(null)
+  const activeTabButtonRef = useRef<HTMLButtonElement | null>(null)
 
   const isCompact = useMediaQuery('(max-width: 999px), (max-height: 639px)')
 
@@ -67,6 +71,8 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
       loadActiveProvider()
       setErrorMessage(null)
       setIsSaving(false)
+      setShowDiscardConfirm(false)
+      lastDismissTriggerRef.current = null
     }
   }, [isOpen])
 
@@ -80,6 +86,50 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
       setActiveProviderId('9router')
     }
   }
+
+  const handleDismissAttempt = useCallback(
+    (trigger?: HTMLElement | null) => {
+      if (isSaving) return
+
+      if (isAnyDirty) {
+        lastDismissTriggerRef.current =
+          trigger ?? (document.activeElement as HTMLElement) ?? null
+        setShowDiscardConfirm(true)
+        return
+      }
+
+      onClose()
+    },
+    [isSaving, isAnyDirty, onClose]
+  )
+
+  const handleContinueEditing = useCallback(() => {
+    setShowDiscardConfirm(false)
+    const restore = () => {
+      const trigger = lastDismissTriggerRef.current
+      if (trigger && typeof trigger.focus === 'function' && document.body.contains(trigger)) {
+        trigger.focus()
+      } else {
+        const activeTabEl = document.getElementById(`tab-${activeTab}`)
+        activeTabEl?.focus()
+      }
+    }
+    restore()
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(restore)
+    }
+  }, [activeTab])
+
+  const handleDiscardChanges = useCallback(() => {
+    setShowDiscardConfirm(false)
+    setPanelDirtyState({
+      provider: false,
+      memory: false,
+      library: false,
+    })
+    setErrorMessage(null)
+    onClose()
+  }, [onClose])
 
   const handleSave = useCallback(async () => {
     if (!isAnyDirty || isSaving) return
@@ -149,7 +199,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
         e.preventDefault()
-        if (isAnyDirty && !isSaving) {
+        if (isAnyDirty && !isSaving && !showDiscardConfirm) {
           handleSave()
         }
       }
@@ -157,7 +207,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, isAnyDirty, isSaving, handleSave])
+  }, [isOpen, isAnyDirty, isSaving, showDiscardConfirm, handleSave])
 
   const handleTabClick = (tabId: TabId) => {
     setActiveTab(tabId)
@@ -175,152 +225,170 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
   const activeMeta = PROVIDERS.find((p) => p.id === activeProviderId) || PROVIDERS[0]
 
   return (
-    <Modal.Root
-      isOpen={isOpen}
-      onClose={onClose}
-      size="full"
-      titleId="settings-modal-title"
-      className="max-w-[1000px] h-[85vh] max-h-[calc(100vh-2rem)]"
-    >
-      {/* Static header */}
-      <Modal.Header className="shrink-0 bg-surface">
-        <div className="flex items-center gap-2">
-          <LuSettings size={20} className="text-primary" />
-          <Modal.Title
-            id="settings-modal-title"
-            className="text-lg font-semibold"
+    <>
+      <Modal.Root
+        isOpen={isOpen}
+        onClose={() => handleDismissAttempt()}
+        closeOnBackdropClick={!isSaving}
+        closeOnEscape={!isSaving}
+        initialFocusRef={activeTabButtonRef}
+        paused={showDiscardConfirm}
+        size="full"
+        titleId="settings-modal-title"
+        className="max-w-[1000px] h-[85vh] max-h-[calc(100vh-2rem)]"
+      >
+        {/* Static header */}
+        <Modal.Header className="shrink-0 bg-surface">
+          <div className="flex items-center gap-2">
+            <LuSettings size={20} className="text-primary" />
+            <Modal.Title
+              id="settings-modal-title"
+              className="text-lg font-semibold"
+            >
+              Pengaturan
+            </Modal.Title>
+          </div>
+          <Modal.CloseButton
+            disabled={isSaving}
+            aria-label="Tutup"
+            onClick={(e) => handleDismissAttempt(e.currentTarget)}
+          />
+        </Modal.Header>
+
+        {/* Body: 2-column desktop / stacked responsive */}
+        <div className={`flex min-h-0 flex-1 ${isCompact ? 'flex-col' : 'flex-row'}`}>
+          {/* Left nav pane */}
+          <nav
+            className={`overflow-y-auto min-h-0 border-border bg-surface-raised/50 ${
+              isCompact
+                ? 'border-b px-4 py-3 shrink-0'
+                : 'w-[220px] shrink-0 border-r px-3 py-4'
+            }`}
           >
-            Pengaturan
-          </Modal.Title>
+            <div
+              role="tablist"
+              aria-orientation={isCompact ? 'horizontal' : 'vertical'}
+              className={`flex gap-1 ${isCompact ? 'flex-row flex-wrap' : 'flex-col'}`}
+            >
+              {SETTINGS_TABS.map((tab) => {
+                const isSelected = activeTab === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    ref={isSelected ? activeTabButtonRef : undefined}
+                    id={`tab-${tab.id}`}
+                    role="tab"
+                    type="button"
+                    aria-selected={isSelected}
+                    aria-controls={`tabpanel-${tab.id}`}
+                    tabIndex={isSelected ? 0 : -1}
+                    onClick={() => handleTabClick(tab.id)}
+                    className={`flex items-center rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer border-none text-left ${
+                      isSelected
+                        ? 'bg-surface font-semibold text-primary shadow-sm'
+                        : 'bg-transparent font-medium text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </nav>
+
+          {/* Right content pane */}
+          <div
+            className="flex-1 overflow-y-auto min-h-0 p-6 flex flex-col gap-5"
+            onChange={handleContentInteraction}
+            onInput={handleContentInteraction}
+          >
+            {/* Dynamic content header */}
+            <div className="border-b border-border pb-4 shrink-0">
+              <h2 className="text-base font-semibold text-text-primary">
+                {TAB_HEADERS[activeTab].title}
+              </h2>
+              <p className="text-xs text-text-secondary mt-1">
+                {TAB_HEADERS[activeTab].description}
+              </p>
+            </div>
+
+            {/* Provider tabpanel */}
+            <div
+              role="tabpanel"
+              tabIndex={0}
+              id="tabpanel-provider"
+              aria-labelledby="tab-provider"
+              hidden={activeTab !== 'provider'}
+              style={activeTab !== 'provider' ? { display: 'none' } : undefined}
+              className={`overflow-y-auto flex-1 min-h-0 flex flex-col gap-5 ${
+                activeTab !== 'provider' ? 'hidden' : ''
+              }`}
+            >
+              <ProviderTabPanel
+                ref={registerPanel('provider')}
+                meta={activeMeta}
+                activeProviderId={activeProviderId}
+                onActiveProviderChanged={(newActiveId) => {
+                  setActiveProviderId(newActiveId)
+                }}
+                onDirtyChange={(isDirty) => handleDirtyChange('provider', isDirty)}
+              />
+            </div>
+
+            {/* Memory tabpanel */}
+            <div
+              role="tabpanel"
+              tabIndex={0}
+              id="tabpanel-memory"
+              aria-labelledby="tab-memory"
+              hidden={activeTab !== 'memory'}
+              style={activeTab !== 'memory' ? { display: 'none' } : undefined}
+              className={`overflow-y-auto flex-1 min-h-0 flex flex-col gap-5 ${
+                activeTab !== 'memory' ? 'hidden' : ''
+              }`}
+            >
+              <MemorySettingsSection
+                ref={registerPanel('memory')}
+                onDirtyChange={(isDirty) => handleDirtyChange('memory', isDirty)}
+              />
+            </div>
+
+            {/* Library tabpanel placeholder */}
+            <div
+              role="tabpanel"
+              tabIndex={0}
+              id="tabpanel-library"
+              aria-labelledby="tab-library"
+              hidden={activeTab !== 'library'}
+              style={activeTab !== 'library' ? { display: 'none' } : undefined}
+              className={`overflow-y-auto flex-1 min-h-0 flex flex-col gap-5 ${
+                activeTab !== 'library' ? 'hidden' : ''
+              }`}
+            >
+              <LibraryPlaceholder
+                ref={registerPanel('library')}
+                onDirtyChange={(isDirty) => handleDirtyChange('library', isDirty)}
+              />
+            </div>
+          </div>
         </div>
-        <Modal.CloseButton aria-label="Tutup" />
-      </Modal.Header>
 
-      {/* Body: 2-column desktop / stacked responsive */}
-      <div className={`flex min-h-0 flex-1 ${isCompact ? 'flex-col' : 'flex-row'}`}>
-        {/* Left nav pane */}
-        <nav
-          className={`overflow-y-auto min-h-0 border-border bg-surface-raised/50 ${
-            isCompact
-              ? 'border-b px-4 py-3 shrink-0'
-              : 'w-[220px] shrink-0 border-r px-3 py-4'
-          }`}
-        >
-          <div
-            role="tablist"
-            aria-orientation={isCompact ? 'horizontal' : 'vertical'}
-            className={`flex gap-1 ${isCompact ? 'flex-row flex-wrap' : 'flex-col'}`}
-          >
-            {SETTINGS_TABS.map((tab) => {
-              const isSelected = activeTab === tab.id
-              return (
-                <button
-                  key={tab.id}
-                  id={`tab-${tab.id}`}
-                  role="tab"
-                  type="button"
-                  aria-selected={isSelected}
-                  aria-controls={`tabpanel-${tab.id}`}
-                  tabIndex={isSelected ? 0 : -1}
-                  onClick={() => handleTabClick(tab.id)}
-                  className={`flex items-center rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer border-none text-left ${
-                    isSelected
-                      ? 'bg-surface font-semibold text-primary shadow-sm'
-                      : 'bg-transparent font-medium text-text-secondary hover:bg-surface-hover hover:text-text-primary'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                </button>
-              )
-            })}
-          </div>
-        </nav>
+        {/* Extracted Footer */}
+        <SettingsFooter
+          isAnyDirty={isAnyDirty}
+          isSaving={isSaving}
+          errorMessage={errorMessage}
+          onSave={handleSave}
+          onCancel={() => handleDismissAttempt(document.activeElement as HTMLElement)}
+        />
+      </Modal.Root>
 
-        {/* Right content pane */}
-        <div
-          className="flex-1 overflow-y-auto min-h-0 p-6 flex flex-col gap-5"
-          onChange={handleContentInteraction}
-          onInput={handleContentInteraction}
-        >
-          {/* Dynamic content header */}
-          <div className="border-b border-border pb-4 shrink-0">
-            <h2 className="text-base font-semibold text-text-primary">
-              {TAB_HEADERS[activeTab].title}
-            </h2>
-            <p className="text-xs text-text-secondary mt-1">
-              {TAB_HEADERS[activeTab].description}
-            </p>
-          </div>
-
-          {/* Provider tabpanel */}
-          <div
-            role="tabpanel"
-            tabIndex={0}
-            id="tabpanel-provider"
-            aria-labelledby="tab-provider"
-            hidden={activeTab !== 'provider'}
-            style={activeTab !== 'provider' ? { display: 'none' } : undefined}
-            className={`overflow-y-auto flex-1 min-h-0 flex flex-col gap-5 ${
-              activeTab !== 'provider' ? 'hidden' : ''
-            }`}
-          >
-            <ProviderTabPanel
-              ref={registerPanel('provider')}
-              meta={activeMeta}
-              activeProviderId={activeProviderId}
-              onActiveProviderChanged={(newActiveId) => {
-                setActiveProviderId(newActiveId)
-              }}
-              onDirtyChange={(isDirty) => handleDirtyChange('provider', isDirty)}
-            />
-          </div>
-
-          {/* Memory tabpanel */}
-          <div
-            role="tabpanel"
-            tabIndex={0}
-            id="tabpanel-memory"
-            aria-labelledby="tab-memory"
-            hidden={activeTab !== 'memory'}
-            style={activeTab !== 'memory' ? { display: 'none' } : undefined}
-            className={`overflow-y-auto flex-1 min-h-0 flex flex-col gap-5 ${
-              activeTab !== 'memory' ? 'hidden' : ''
-            }`}
-          >
-            <MemorySettingsSection
-              ref={registerPanel('memory')}
-              onDirtyChange={(isDirty) => handleDirtyChange('memory', isDirty)}
-            />
-          </div>
-
-          {/* Library tabpanel placeholder */}
-          <div
-            role="tabpanel"
-            tabIndex={0}
-            id="tabpanel-library"
-            aria-labelledby="tab-library"
-            hidden={activeTab !== 'library'}
-            style={activeTab !== 'library' ? { display: 'none' } : undefined}
-            className={`overflow-y-auto flex-1 min-h-0 flex flex-col gap-5 ${
-              activeTab !== 'library' ? 'hidden' : ''
-            }`}
-          >
-            <LibraryPlaceholder
-              ref={registerPanel('library')}
-              onDirtyChange={(isDirty) => handleDirtyChange('library', isDirty)}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Extracted Footer */}
-      <SettingsFooter
-        isAnyDirty={isAnyDirty}
-        isSaving={isSaving}
-        errorMessage={errorMessage}
-        onSave={handleSave}
-        onCancel={onClose}
+      {/* Discard Confirmation Dialog */}
+      <DiscardChangesModal
+        isOpen={showDiscardConfirm}
+        onContinueEditing={handleContinueEditing}
+        onDiscard={handleDiscardChanges}
       />
-    </Modal.Root>
+    </>
   )
 }
