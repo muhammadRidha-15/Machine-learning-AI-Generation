@@ -97,6 +97,8 @@ Jangan membuat nomor milestone pecahan baru secara impulsif.
 
 ## Catatan Akhir Sesi
 
+Sebelum memperbarui dokumentasi vault, ikuti `D:\Obsidian\Project1\SkripsiML\Context\04-Vault-Writing-Guide.md`, terutama SOP Code-First Recency Check. Panduan itu menjadi sumber format tracker/progress, aturan anti-duplikasi, dan pruning; jangan menyalin aturan lengkap ke pointer ini.
+
 Perbarui dokumen Obsidian hanya bila task mengubah status, keputusan, atau struktur yang dicatatnya:
 
 - `AI-CONTEXT.md`: status milestone, next action, atau codebase state berubah.
@@ -116,6 +118,7 @@ Jangan mengubah dokumen tersebut bila tidak ada perubahan yang perlu dicatat.
 | Obsidian vault | `D:\Obsidian\Project1\SkripsiML\` |
 | AI context | `D:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` |
 | Struktur file | `D:\Obsidian\Project1\SkripsiML\File_Structure.md` |
+| Vault writing guide | `D:\Obsidian\Project1\SkripsiML\Context\04-Vault-Writing-Guide.md` |
 | Tracker | `D:\Obsidian\Project1\SkripsiML\11-Bug-Feature-Tracker.md` |
 | Progress log | `D:\Obsidian\Project1\SkripsiML\10-Progress-Log.md` |
 | Domain language | `D:\Obsidian\Project1\SkripsiML\CONTEXT.md` |
