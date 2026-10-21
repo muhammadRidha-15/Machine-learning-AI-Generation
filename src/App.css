@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "@fontsource-variable/geist";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ─── Light Mode Tokens ─── */
 :root {
   --color-ground: #FFFFFF;
