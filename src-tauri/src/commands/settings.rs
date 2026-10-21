@@ -8,6 +8,20 @@ use crate::ai::gemini::GeminiClient;
 use crate::ai::openai::OpenAIClient;
 use crate::ai::router9_client::NineRouterClient;
 
+fn apply_nine_router_base_url(
+    client: &mut NineRouterClient,
+    requested: Option<&str>,
+    persisted: Option<&str>,
+) {
+    if let Some(url) = requested.or(persisted) {
+        client.base_url = if url.trim().is_empty() {
+            "http://localhost:20128/v1".to_string()
+        } else {
+            url.trim().trim_end_matches('/').to_string()
+        };
+    }
+}
+
 /// Auto-select best model from gateway ranking, or restore stored selection.
 pub(crate) async fn auto_select_model(state: &crate::state::AppState) -> Result<(), String> {
     use crate::ai::router9_client::pick_best_model;
@@ -87,17 +101,16 @@ pub async fn cmd_set_provider_config(
             "9router" => {
                 if !key_str.is_empty() {
                     let mut client = NineRouterClient::new(key_str.to_string());
-                    if let Some(url) = base_url.as_deref() {
-                        client.base_url = if url.trim().is_empty() {
-                            "http://localhost:20128/v1".to_string()
-                        } else {
-                            url.trim().trim_end_matches('/').to_string()
-                        };
-                    } else if let Some(url) = base_url.as_deref() {
-                        if !url.trim().is_empty() {
-                            client.base_url = url.trim().trim_end_matches('/').to_string();
-                        }
-                    }
+                    let persisted_base_url = if base_url.is_none() {
+                        state.db()?.get_provider_config("9router").ok().and_then(|config| config.base_url)
+                    } else {
+                        None
+                    };
+                    apply_nine_router_base_url(
+                        &mut client,
+                        base_url.as_deref(),
+                        persisted_base_url.as_deref(),
+                    );
                     if !model_str.is_empty() {
                         client = client.with_model(model_str.to_string());
                     }
@@ -191,15 +204,21 @@ pub async fn cmd_fetch_provider_models(
 
     match provider.as_str() {
         "9router" => {
+            let stored_base_url = {
+                let db = state.db()?;
+                db.get_provider_config("9router").ok().and_then(|config| config.base_url)
+            };
             let client = {
                 let router = state.ai_router()?;
-                if let Some(ref nr) = router.nine_router {
+                let mut client = if let Some(ref nr) = router.nine_router {
                     nr.clone()
                 } else if !key.is_empty() {
                     NineRouterClient::new(key)
                 } else {
                     return Err("Belum ada API Key 9Router".to_string());
-                }
+                };
+                apply_nine_router_base_url(&mut client, None, stored_base_url.as_deref());
+                client
             };
             client
                 .fetch_models()
@@ -350,6 +369,18 @@ pub async fn cmd_set_gemini_key(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     cmd_set_provider_config("gemini".to_string(), Some(api_key), None, None, state).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn key_update_without_base_url_keeps_persisted_custom_endpoint() {
+        let mut client = NineRouterClient::new("new-key".to_string());
+        apply_nine_router_base_url(&mut client, None, Some("https://gateway.example/v1/"));
+        assert_eq!(client.base_url, "https://gateway.example/v1");
+    }
 }
 
 #[tauri::command]
