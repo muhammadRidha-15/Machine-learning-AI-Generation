@@ -29,6 +29,8 @@ export interface ProviderConfig {
   api_key_hint: string
   api_key?: string
   selected_model: string
+  baseUrl?: string
+  base_url?: string
 }
 
 export interface ProviderConfigResponse {

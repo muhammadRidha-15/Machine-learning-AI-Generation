@@ -113,7 +113,8 @@ export const ProviderTabPanel = forwardRef<SettingsPanelHandle, ProviderTabPanel
           await providerApi.saveProviderConfig(
             p.id,
             draft?.apiKey?.trim() || undefined,
-            finalModel
+            finalModel,
+            draft?.baseUrl?.trim() || undefined
           )
         }
 
@@ -180,6 +181,8 @@ export const ProviderTabPanel = forwardRef<SettingsPanelHandle, ProviderTabPanel
           selectedId={selectedProviderId}
           activeId={activeProviderId}
           onSelect={selectProvider}
+          draftMap={draftMap}
+          baselineMap={baselineMap}
         />
 
         <ProviderConfigForm

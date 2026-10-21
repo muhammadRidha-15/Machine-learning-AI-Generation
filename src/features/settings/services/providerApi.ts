@@ -25,12 +25,14 @@ export const providerApi = {
   saveProviderConfig: (
     provider: ProviderId,
     apiKey?: string,
-    model?: string
+    model?: string,
+    baseUrl?: string
   ) =>
     tauriInvoke('cmd_set_provider_config', {
       provider,
       apiKey,
       model,
+      baseUrl,
     }),
 
   setActiveProvider: (provider: ProviderId) =>

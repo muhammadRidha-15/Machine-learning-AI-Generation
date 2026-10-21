@@ -500,6 +500,7 @@ describe('ProviderTabPanel SettingsPanelHandle & onDirtyChange (TASK-071 / TASK-
       provider: '9router',
       apiKey: 'new-key-for-9router',
       model: expect.anything(),
+      baseUrl: expect.anything(),
     })
 
     // Expect cmd_set_provider_config NOT called for unmodified providers

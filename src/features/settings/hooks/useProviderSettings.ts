@@ -228,7 +228,8 @@ export function useProviderSettings(
         await providerApi.saveProviderConfig(
           id,
           draft.apiKey.trim() || undefined,
-          finalModel
+          finalModel,
+          draft.baseUrl?.trim() || undefined
         )
 
         await providerApi.setActiveProvider(id)
@@ -238,7 +239,10 @@ export function useProviderSettings(
         const ok = await providerApi.testProviderConnection(id)
         if (ok) {
           setStatus('success')
-          setBaselineMap((prev) => ({ ...prev, [id]: { ...draft, model: finalModel || '' } }))
+          setBaselineMap((prev) => ({
+            ...prev,
+            [id]: { ...draft, model: finalModel || '', baseUrl: draft.baseUrl },
+          }))
         } else {
           setStatus('error')
           const meta = PROVIDERS.find((p) => p.id === id)
