@@ -1,170 +1,121 @@
 # AGENTS.md — MLFlow Studio
 
-> Konstitusi agent. Dibaca otomatis OpenCode setiap sesi. Tidak perlu diupdate kecuali ada perubahan aturan permanen.
+Panduan kerja agent untuk proyek MLFlow Studio. Ikuti urutan kerja dan aturan yang relevan dengan task; jangan membaca ulang dokumen yang tidak terkait.
+
+## Mulai Task
+
+1. Baca `D:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` untuk milestone, next action, struktur, dan keputusan terkunci.
+2. Baca `D:\Obsidian\Project1\SkripsiML\File_Structure.md` sebelum membuat, memindahkan, atau mengubah kode.
+3. Baca `D:\Obsidian\Project1\SkripsiML\Tickets` untuk rencana terkait task.
+4. Baca `D:\Obsidian\Project1\SkripsiML\CONTEXT.md` saat istilah domain atau kosakata proyek diperlukan.
+5. Sebelum edit kode, identifikasi file dan pola yang sudah ada; buat rencana singkat bila perubahan melibatkan lebih dari satu file.
+
+Jika path wajib tidak tersedia, berhenti sebelum edit dan laporkan path yang gagal. Jangan mengganti lokasi berdasarkan tebakan.
+
+## Pemilihan Skill
+
+Muat skill melalui tool `skill` sebelum langkah kerja yang dicakup skill. Skill yang tidak tersedia di runtime tidak boleh dianggap sudah dimuat; laporkan konflik dan gunakan aturan proyek yang tersedia.
+
+| Kondisi task | Skill wajib |
+| --- | --- |
+| Merancang fitur baru sebelum implementasi | `brainstorming` |
+| Menginvestigasi bug sulit direproduksi | `diagnosing-bugs` |
+| Menulis atau refactor Rust | `rust-best-practices` |
+| Rust async, Tokio, atau concurrency | `rust-async-patterns` |
+| TypeScript generics, conditional/mapped types, atau type utility kompleks | `typescript-advanced-types` |
+| Membuat atau memperbaiki test dengan pendekatan test-first | `tdd` |
+| Mendesain boundary atau interface modul | `codebase-design` |
+| Mendesain atau memoles frontend | `impeccable` atau `frontend-design` |
+| Review eksplisit atas diff, branch, atau PR | `code-review` |
+| Menulis atau mengubah `AGENTS.md`, `CLAUDE.md`, atau skill | `writing-for-agents` |
+| Mendalami domain model atau mencatat keputusan arsitektur | `domain-modeling` |
+
+Muat semua skill yang cocok bila task melintasi beberapa kondisi. Jangan memanggil skill yang hanya tercantum di dokumen lama tetapi tidak tersedia.
+
+## Siklus Kerja
+
+- **Rencana**: pastikan tujuan, ruang lingkup, dependensi, dan acceptance criteria jelas. Minta keputusan pengguna bila pilihan produk/arsitektur belum ditentukan.
+- **Implementasi**: gunakan pola dan komponen yang sudah ada; buat diff sekecil mungkin.
+- **Verifikasi**: jalankan pemeriksaan yang relevan, lalu periksa diff dan hasil tes. Jangan mengklaim lolos bila belum dijalankan.
+- **Review**: bila diminta review, nilai kesesuaian standar proyek dan pemenuhan spesifikasi secara terpisah.
+- **Selesai**: ringkas file yang berubah, verifikasi, dan keputusan atau batasan yang masih terbuka.
 
 ---
 
-## 🔴 Baca Pertama Setiap Sesi (Wajib, Urut)
-
-1. `D:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` — status milestone, next action, struktur codebase, keputusan locked
-2. `D:\Obsidian\Project1\SkripsiML\File_Structure.md` — aturan folder, line limits, naming conventions, import/export rules
-3. `D:\Obsidian\Project1\SkripsiML\Tickets` - terdapat beberapa pecahan rencana atau plan yang ingin diselesaikan
-
-> Jangan generate atau edit kode APAPUN sebelum ketiga file di atas dibaca
-
----
-
-## Skill Mapping (Matt Pocock Skills)
-
-Agent memilih skill otomatis berdasarkan intent. Jangan skip skill yang relevan.
-
-
-| Intent / Trigger              | Skill                           | Catatan                                                        |
-| ----------------------------- | ------------------------------- | -------------------------------------------------------------- |
-| Mau mulai fitur baru          | `grill-with-docs`               | Wajib sebelum nulis satu baris kode                            |
-| Perlu buat spec dari diskusi  | `to-spec`                       | Simpan ke Obsidian atau issue tracker                          |
-| Pecah spec jadi tiket kecil   | `to-tickets`                    | Buat tiket dengan dependency yang jelas                        |
-| Siap implement                | `implement`                     | Build → TDD → code review → commit                             |
-| Ada bug susah direpro         | `diagnosing-bugs`               | Reproduce → minimise → hypothesize → fix → regression test     |
-| Sebelum commit / PR           | `code-review`                   | Dua sumbu: Standards + Spec                                    |
-| Mau refactor arsitektur       | `improve-codebase-architecture` | Scan → HTML report → grill → eksekusi                          |
-| Nulis test baru               | `tdd`                           | Red → green → refactor, satu vertical slice                    |
-| Perubahan non-trivial         | `verification-planning`         | Sebelum eksekusi, pastikan ada plan verifikasi                 |
-| Refactor → jaga behavior      | `simplify`                      | Diff kecil, behavior sama                                      |
-| Module boundary / interface   | `codebase-design`               | Deep module: banyak fungsi, interface kecil                    |
-| Review branch/changes         | `code-review`                   | Jika diminta eksplisit oleh user                               |
-| Library/framework/API terbaru | `research` atau `librarian`     | Cek docs terbaru dulu                                          |
-| Sesi panjang / context penuh  | `handoff`                       | Kompres sesi ke dokumen handoff                                |
-| Bingung pilih skill           | `ask-matt`                      | Router: tanya skill mana yang cocok                            |
-| Pesan AI tidak nyambung       | `wait-what`                     | AI jelaskan ulang pakai bahasa sederhana + kosakata CONTEXT.md |
-
-
-### Aturan Wajib Skill
-
-- Cek skill yang relevan **sebelum** mulai bertindak
-- **Cara Load Skill:** Wajib panggil tool `skill(name: "<skill-name>")` saat intent cocok dengan tabel di atas. Jangan jalankan task tanpa memuat instruksi skill-nya terlebih dahulu.
-- Fitur baru → **wajib** `grill-with-docs` sebelum nulis satu baris kode
-- Bug susah → **wajib** `diagnosing-bugs`, jangan langsung tebak solusi
-- Perubahan besar → **wajib** `verification-planning`
-- Sebelum commit → **wajib** `code-review`
-- Jangan lompat ke implementasi tanpa spec/plan
-
----
-
-## Lifecycle Development
-
-```
-DEFINE    →  grill-with-docs  →  to-spec
-PLAN      →  to-tickets
-BUILD     →  implement  (tdd di dalamnya)
-DEBUG     →  diagnosing-bugs
-REFACTOR  →  simplify  +  codebase-design
-REVIEW    →  code-review
-HANDOFF   →  handoff
-```
-
----
-
-## Aturan Coding Wajib
+## Aturan Coding
 
 ### Umum
 
-- Baca `File_Structure.md` sebelum generate/edit/move code
-- One file = one responsibility
-- Entry point harus thin: `main.rs`, `lib.rs`, `main.py`, `App.tsx` hanya bootstrap/orchestrator tipis
-- Split file jika command Rust punya 3+ unrelated commands atau file import 3+ domain berbeda
-- Jangan buat file/folder baru kalau existing domain sudah cukup
-- Jangan ubah nama command Tauri yang sudah dipakai frontend (breaking change)
-- Jangan install package tanpa konfirmasi user
-- Jangan commit kecuali diminta eksplisit
+- Satu file memiliki satu tanggung jawab; entry point seperti `main.rs`, `lib.rs`, `main.py`, dan `App.tsx` tetap tipis.
+- Cari implementasi yang ada sebelum menambah file atau abstraksi. Jangan menambah dependency tanpa persetujuan pengguna.
+- Jangan ubah nama command Tauri yang dipakai frontend tanpa persetujuan breaking change.
+- Jangan commit kecuali diminta eksplisit.
 
 ### Rust
 
-Skill: `rust-best-practices` saat menulis/refactor · `rust-async-patterns` untuk async/Tokio/concurrency
-
-- Command boundary return `Result<T, String>`
-- Hindari `panic!`, `unwrap`, `expect` di logic baru — map error ke string di boundary
-- Command baru → taruh di `src-tauri/src/commands/<domain>/` → daftarkan di `commands/registry.rs`
-- Model/struct shared → `src-tauri/src/models/`
-- Query SQLite → `src-tauri/src/db/<domain>.rs`
-- Gunakan `pub(crate)` untuk helper internal, bukan `pub`
-- `mod.rs` hanya module declaration/re-export sederhana
-- File maksimal 150–200 baris; pisahkan: models, business logic, commands, utils, services
-- Header tiap file: `// filepath: src/...`
-- Prioritas keterbacaan &gt; keringkasan
+- Command boundary mengembalikan `Result<T, String>`.
+- Logic baru menghindari `panic!`, `unwrap()` dan `expect()`; map error ke string di boundary.
+- Command baru berada di `src-tauri/src/commands/<domain>/` dan didaftarkan di `commands/registry.rs`.
+- Model shared berada di `src-tauri/src/models/`; query SQLite berada di `src-tauri/src/db/<domain>.rs`.
+- Gunakan `pub(crate)` untuk helper internal. `mod.rs` hanya untuk deklarasi/re-export sederhana.
+- Pertimbangkan pemecahan file saat melewati sekitar 150–200 baris atau mencampur domain/tanggung jawab.
+- Header file Rust mengikuti konvensi proyek: `// filepath: src/...`.
+- Gunakan `rust-best-practices`; tambahkan `rust-async-patterns` untuk async/Tokio/concurrency.
 
 ### TypeScript / React
 
-Skill: `typescript-advanced-types` untuk type utility/generic/contract kompleks
-
-- State global: Zustand saja, tidak ada exception
-- Import Tauri: `import { invoke } from '@tauri-apps/api/core'`
-- Jangan pakai `<form>` untuk flow utama; pakai explicit `onClick`
-- UI feature → `src/features/<feature>/`
-- Shared reusable → `src/shared/` hanya jika dipakai 2+ tempat
-- Import store UI tetap dari `src/stores/pipeline`, bukan langsung ke file slice
-
-### Frontend UI/UX
-
-Skill: `impeccable` atau `frontend-design` untuk desain, polish, layout, hierarchy, responsive, motion, accessibility
-
-- Ikuti `DESIGN.md`: precision instrument, clean, calm, Sage `#3D7A5F` / Sienna
-- Bukan neon / glassmorphism / gamified
-- Jangan flatten hasil design polish tanpa alasan
-- **Dilarang memakai emoji teks** (seperti 💡, ✨, dll) di komponen React UI. Wajib gunakan **React Icons** (contoh: `<IoBulbSharp>` warna `#eab308` untuk petunjuk/bulb).
-- **Wajib gunakan shared UI primitives** dari `src/shared/components/ui/` (`Button`, `Card`, `Badge`, `Input`, `Select`, `Modal`). Dilarang membuat tombol manual, modal portal/backdrop manual, atau wrapper kartu ad-hoc jika primitive sudah tersedia.
+- State global memakai Zustand. Import store UI melalui `src/stores/pipeline`, bukan file slice langsung.
+- Import Tauri memakai `import { invoke } from '@tauri-apps/api/core'`.
+- Flow utama tidak memakai submit `<form>`; gunakan aksi eksplisit `onClick` sesuai pola proyek.
+- Fitur UI berada di `src/features/<feature>/`. Tempatkan kode di `src/shared/` hanya bila sudah dipakai oleh sedikitnya dua consumer.
+- Untuk UI, baca primitive di `src/shared/components/ui/` dan gunakan primitive yang tersedia (`Button`, `Card`, `Badge`, `Input`, `Select`, `Modal`). Perluas primitive yang ada bila perlu; hindari membuat duplikat.
+- Gunakan React Icons, bukan emoji teks, di komponen UI.
+- Ikuti `DESIGN.md`: precision instrument, clean, calm, Sage `#3D7A5F` / Sienna; hindari neon, glassmorphism, dan gamified styling.
+- Gunakan `typescript-advanced-types` hanya untuk desain tipe kompleks, bukan tipe sederhana.
 
 ### Python Engine
 
-- AST validate wajib sebelum `exec`
-- **Allowed:** `pandas`, `numpy`, `sklearn`, `matplotlib`, `seaborn`, `scipy`, `math`, `json`, `warnings`
-- **Forbidden:** `os`, `sys`, `subprocess`, `socket`, `requests`, `urllib`, `pickle`, `open`, `exec`, `eval`
-- Endpoint FastAPI → `python-engine/routers/`
-- Logic util/sandbox → `python-engine/utils/`
+- Validasi AST sebelum menjalankan kode pengguna.
+- Import yang diizinkan: `pandas`, `numpy`, `sklearn`, `matplotlib`, `seaborn`, `scipy`, `math`, `json`, `warnings`.
+- Import yang dilarang di sandbox: `os`, `sys`, `subprocess`, `socket`, `requests`, `urllib`, `pickle`; builtins `open`, `exec`, dan `eval` juga dilarang.
+- Endpoint FastAPI berada di `python-engine/routers/`; logic utilitas/sandbox berada di `python-engine/utils/`.
+- Normalisasi path Windows menjadi forward slash atau escape backslash saat menyisipkan path ke template Python.
+- Operasi file yang menulis teks UTF-8 menetapkan encoding secara eksplisit.
 
 ---
 
-## Aturan Roadmap &amp; Fitur Baru
+## Roadmap Fitur
 
-- Jangan acak penomoran milestone (hindari M2.5/M2.11 baru secara impulsif)
-- **Fitur baru di domain lama:**
-  1. Masukkan di Phase terkait di `09-Roadmap.md`
-  2. Beri status `📋 Planned (Post-Phase X)` atau `🚧 In Progress`
-  3. Catat di `11-Bug-Feature-Tracker.md` sebagai Ad-Hoc Feature
-  4. Jalankan sesuai prioritas tanpa mengubah urutan milestone yang sudah `✅ Done`
-- **Urutan penilaian saat ada request fitur baru:**
-  - *Di mana modulnya?* → Masukkan ke Phase Domain terkait
-  - *Kapan dikerjakan?* → Tentukan prioritas (Sekarang / Next Sprint / Post-Phase)
+Untuk fitur baru pada domain yang sudah ada:
 
----
+1. Masukkan ke Phase terkait di `09-Roadmap.md`; jangan mengubah urutan milestone yang sudah selesai.
+2. Catat status `Planned (Post-Phase X)` atau `In Progress`.
+3. Catat fitur di bagian Ad-Hoc Features pada `11-Bug-Feature-Tracker.md`.
+4. Tentukan prioritas: sekarang, sprint berikutnya, atau post-phase.
 
-## Checklist Wajib Akhir Sesi
+Jangan membuat nomor milestone pecahan baru secara impulsif.
 
-- [ ] Update `AI-CONTEXT.md` — status terbaru, next action, codebase state
-- [ ] Append `10-Progress-Log.md` — apa yang dikerjakan sesi ini
-- [ ] Bug ditemukan → update **Active Bugs** di `11-Bug-Feature-Tracker.md`
-- [ ] Fitur ad-hoc diminta → update **Ad-Hoc Features** di `11-Bug-Feature-Tracker.md`
-- [ ] Keputusan arsitektur besar → update `Decisions/00-Decision-Log.md` atau buat ADR
-- [ ] Sesi panjang / context hampir penuh → jalankan skill `handoff`
-- [ ] Ketika membuat file/ folder → update `File_Structure.md` 
+## Catatan Akhir Sesi
 
-## Domain Language
+Perbarui dokumen Obsidian hanya bila task mengubah status, keputusan, atau struktur yang dicatatnya:
 
-Load `CONTEXT.md` untuk kosakata proyek. Gunakan terminologi dari sana secara konsisten. Jika ada istilah baru yang disepakati sesi ini → update `CONTEXT.md` sebelum sesi berakhir.
+- `AI-CONTEXT.md`: status milestone, next action, atau codebase state berubah.
+- `10-Progress-Log.md`: catat pekerjaan sesi yang relevan.
+- `11-Bug-Feature-Tracker.md`: bug ditemukan atau fitur ad-hoc diminta.
+- `Decisions/00-Decision-Log.md` atau ADR: keputusan arsitektur besar dibuat.
+- `File_Structure.md`: file/folder ditambahkan, dipindah, atau dihapus.
+- `CONTEXT.md`: istilah domain baru disepakati.
 
----
+Jangan mengubah dokumen tersebut bila tidak ada perubahan yang perlu dicatat.
 
-## Paths Cepat
+## Paths Obsidian
 
-
-| Item                      | Path                                                       |
-| ------------------------- | ---------------------------------------------------------- |
-| Project code              | `C:\ProjectCoding\Ai-Dekstop-ML\`                          |
-| Obsidian vault            | `D:\Obsidian\Project1\SkripsiML\`                          |
-| AI context (entry point)  | `D:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md`             |
-| File structure rules      | `D:\Obsidian\Project1\SkripsiML\File_Structure.md`         |
-| Bug &amp; feature tracker | `D:\Obsidian\Project1\SkripsiML\11-Bug-Feature-Tracker.md` |
-| Progress log              | `D:\Obsidian\Project1\SkripsiML\10-Progress-Log.md`        |
-| Domain language           | `D:\Obsidian\Project1\SkripsiML\CONTEXT.md`                |
-
-
+| Dokumen | Path |
+| --- | --- |
+| Project code (referensi lama) | `C:\ProjectCoding\Ai-Dekstop-ML\` |
+| Obsidian vault | `D:\Obsidian\Project1\SkripsiML\` |
+| AI context | `D:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` |
+| Struktur file | `D:\Obsidian\Project1\SkripsiML\File_Structure.md` |
+| Tracker | `D:\Obsidian\Project1\SkripsiML\11-Bug-Feature-Tracker.md` |
+| Progress log | `D:\Obsidian\Project1\SkripsiML\10-Progress-Log.md` |
+| Domain language | `D:\Obsidian\Project1\SkripsiML\CONTEXT.md` |
