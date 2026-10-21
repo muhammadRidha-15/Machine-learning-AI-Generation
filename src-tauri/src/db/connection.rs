@@ -55,3 +55,50 @@ impl Drop for Database {
         let _ = self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_open_migrates_legacy_db_without_base_url() {
+        let unique_name = format!("legacy_test_{}.db", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
+        let db_path = std::env::temp_dir().join(unique_name);
+
+        // Pre-create legacy table without base_url column
+        {
+            let conn = Connection::open(&db_path).expect("open legacy db");
+            conn.execute_batch(
+                "CREATE TABLE ai_config (
+                    id           INTEGER PRIMARY KEY,
+                    provider     TEXT UNIQUE,
+                    is_active    BOOLEAN DEFAULT 0,
+                    api_key_hint TEXT,
+                    api_key      TEXT,
+                    selected_model TEXT,
+                    last_used    DATETIME,
+                    total_calls  INTEGER DEFAULT 0
+                );
+                INSERT INTO ai_config (provider, is_active) VALUES ('9router', 1);",
+            )
+            .expect("create legacy schema");
+        }
+
+        // Database::open must succeed and migrate base_url column
+        let db = Database::open(&db_path).expect("Database::open on legacy db");
+
+        let base_url: Option<String> = db
+            .conn
+            .query_row(
+                "SELECT base_url FROM ai_config WHERE provider = '9router'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("query base_url");
+
+        assert_eq!(base_url.as_deref(), Some("http://localhost:20128/v1"));
+
+        // Clean up test file
+        let _ = std::fs::remove_file(&db_path);
+    }
+}
