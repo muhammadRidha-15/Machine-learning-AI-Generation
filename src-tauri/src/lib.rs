@@ -58,6 +58,11 @@ pub fn run() {
                         if let Some(key) = conf.api_key {
                             if !key.is_empty() {
                                 let mut nr = crate::ai::router9_client::NineRouterClient::new(key);
+                                if let Some(base_url) = conf.base_url {
+                                    if !base_url.trim().is_empty() {
+                                        nr.base_url = base_url.trim().trim_end_matches('/').to_string();
+                                    }
+                                }
                                 if !conf.selected_model.is_empty() {
                                     nr = nr.with_model(conf.selected_model);
                                 }

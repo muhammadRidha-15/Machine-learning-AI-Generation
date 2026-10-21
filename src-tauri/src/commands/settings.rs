@@ -62,6 +62,7 @@ pub async fn cmd_set_provider_config(
     provider: String,
     api_key: Option<String>,
     model: Option<String>,
+    base_url: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let key_str = api_key.as_deref().unwrap_or("").trim();
@@ -73,6 +74,7 @@ pub async fn cmd_set_provider_config(
             &provider,
             if key_str.is_empty() { None } else { Some(key_str) },
             if model_str.is_empty() { None } else { Some(model_str) },
+            base_url.as_deref(),
         ).map_err(|e| format!("Gagal menyimpan konfigurasi {}: {}", provider, e))?;
     }
 
@@ -85,11 +87,29 @@ pub async fn cmd_set_provider_config(
             "9router" => {
                 if !key_str.is_empty() {
                     let mut client = NineRouterClient::new(key_str.to_string());
+                    if let Some(url) = base_url.as_deref() {
+                        client.base_url = if url.trim().is_empty() {
+                            "http://localhost:20128/v1".to_string()
+                        } else {
+                            url.trim().trim_end_matches('/').to_string()
+                        };
+                    } else if let Some(url) = base_url.as_deref() {
+                        if !url.trim().is_empty() {
+                            client.base_url = url.trim().trim_end_matches('/').to_string();
+                        }
+                    }
                     if !model_str.is_empty() {
                         client = client.with_model(model_str.to_string());
                     }
                     router.nine_router = Some(client);
                 } else if let Some(ref mut client) = router.nine_router {
+                    if let Some(url) = base_url.as_deref() {
+                        client.base_url = if url.trim().is_empty() {
+                            "http://localhost:20128/v1".to_string()
+                        } else {
+                            url.trim().trim_end_matches('/').to_string()
+                        };
+                    }
                     if !model_str.is_empty() {
                         client.model = model_str.to_string();
                     }
@@ -297,7 +317,7 @@ pub async fn cmd_set_9router_key(
     model: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    cmd_set_provider_config("9router".to_string(), Some(api_key), model, state).await
+    cmd_set_provider_config("9router".to_string(), Some(api_key), model, None, state).await
 }
 
 #[tauri::command]
@@ -313,7 +333,7 @@ pub async fn cmd_set_9router_model(
     model: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    cmd_set_provider_config("9router".to_string(), None, Some(model), state).await
+    cmd_set_provider_config("9router".to_string(), None, Some(model), None, state).await
 }
 
 #[tauri::command]
@@ -329,7 +349,7 @@ pub async fn cmd_set_gemini_key(
     api_key: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    cmd_set_provider_config("gemini".to_string(), Some(api_key), None, state).await
+    cmd_set_provider_config("gemini".to_string(), Some(api_key), None, None, state).await
 }
 
 #[tauri::command]

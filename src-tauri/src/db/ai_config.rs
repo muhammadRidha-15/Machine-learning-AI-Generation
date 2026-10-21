@@ -11,12 +11,13 @@ pub struct ProviderConfig {
     pub api_key_hint: String,
     pub api_key: Option<String>,
     pub selected_model: String,
+    pub base_url: Option<String>,
 }
 
 impl Database {
     pub(crate) fn get_provider_config(&self, provider: &str) -> Result<ProviderConfig> {
         let result = self.conn.query_row(
-            "SELECT provider, is_active, COALESCE(api_key_hint, ''), api_key, COALESCE(selected_model, '') FROM ai_config WHERE provider = ?1",
+            "SELECT provider, is_active, COALESCE(api_key_hint, ''), api_key, COALESCE(selected_model, ''), base_url FROM ai_config WHERE provider = ?1",
             params![provider],
             |r| {
                 let raw_key: Option<String> = r.get(3)?;
@@ -32,6 +33,7 @@ impl Database {
                     api_key_hint: r.get(2)?,
                     api_key,
                     selected_model: r.get(4)?,
+                    base_url: r.get(5)?,
                 })
             },
         );
@@ -44,6 +46,7 @@ impl Database {
                 api_key_hint: String::new(),
                 api_key: None,
                 selected_model: String::new(),
+                base_url: None,
             }),
             Err(e) => Err(e),
         }
@@ -52,7 +55,7 @@ impl Database {
     #[allow(dead_code)]
     pub fn get_all_configs(&self) -> Result<Vec<ProviderConfig>> {
         let mut stmt = self.conn.prepare(
-            "SELECT provider, is_active, COALESCE(api_key_hint, ''), api_key, COALESCE(selected_model, '') FROM ai_config",
+            "SELECT provider, is_active, COALESCE(api_key_hint, ''), api_key, COALESCE(selected_model, ''), base_url FROM ai_config",
         )?;
         let rows = stmt.query_map([], |r| {
             let raw_key: Option<String> = r.get(3)?;
@@ -68,6 +71,7 @@ impl Database {
                 api_key_hint: r.get(2)?,
                 api_key,
                 selected_model: r.get(4)?,
+                base_url: r.get(5)?,
             })
         })?;
 
@@ -83,6 +87,7 @@ impl Database {
         provider: &str,
         key: Option<&str>,
         selected_model: Option<&str>,
+        base_url: Option<&str>,
     ) -> Result<()> {
         self.conn.execute(
             "INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES (?1, 0)",
@@ -110,6 +115,21 @@ impl Database {
             self.conn.execute(
                 "UPDATE ai_config SET selected_model = ?1 WHERE provider = ?2",
                 params![model, provider],
+            )?;
+        }
+
+        if let Some(url) = base_url {
+            let url = url.trim();
+            let normalized_url = if url.is_empty() && provider == "9router" {
+                Some("http://localhost:20128/v1")
+            } else if url.is_empty() {
+                None
+            } else {
+                Some(url.trim_end_matches('/'))
+            };
+            self.conn.execute(
+                "UPDATE ai_config SET base_url = ?1 WHERE provider = ?2",
+                params![normalized_url, provider],
             )?;
         }
 
@@ -224,7 +244,7 @@ mod tests {
         let db = Database::open(Path::new(":memory:")).expect("db open");
         let secret_key = "sk-proj-super-secret-key-12345";
 
-        db.save_provider_config("openai", Some(secret_key), Some("gpt-4o"))
+        db.save_provider_config("openai", Some(secret_key), Some("gpt-4o"), None)
             .expect("save config");
 
         // Raw SQL check: SQLite must NOT store plaintext
@@ -245,10 +265,27 @@ mod tests {
         assert_eq!(config.api_key.as_deref(), Some(secret_key));
         assert_eq!(config.api_key_hint, "2345");
         assert_eq!(config.selected_model, "gpt-4o");
+        assert_eq!(config.base_url, None);
 
         // Transparent decryption in get_api_key
         let api_key = db.get_api_key("openai").expect("get api key");
         assert_eq!(api_key.as_deref(), Some(secret_key));
+    }
+
+    #[test]
+    fn test_save_and_get_provider_base_url() {
+        let db = Database::open(Path::new(":memory:")).expect("db open");
+        let url = "https://gateway.example/v1";
+
+        db.save_provider_config("9router", None, None, Some(url))
+            .expect("save config");
+
+        let config = db.get_provider_config("9router").expect("get config");
+        assert_eq!(config.base_url.as_deref(), Some(url));
+
+        let all = db.get_all_configs().expect("get all configs");
+        let config = all.iter().find(|config| config.provider == "9router").unwrap();
+        assert_eq!(config.base_url.as_deref(), Some(url));
     }
 
     #[test]
@@ -285,7 +322,7 @@ mod tests {
         assert_eq!(claude_conf.api_key.as_deref(), Some(legacy_key));
 
         // Now simulate next save: should migrate to encrypted
-        db.save_provider_config("claude", Some(legacy_key), Some("claude-3-7-sonnet"))
+        db.save_provider_config("claude", Some(legacy_key), Some("claude-3-7-sonnet"), None)
             .expect("save config migration");
 
         let migrated_raw: String = db

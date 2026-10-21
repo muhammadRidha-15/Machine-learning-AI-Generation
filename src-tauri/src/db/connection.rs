@@ -17,6 +17,11 @@ impl Database {
         // ai_config extensions
         let _ = conn.execute("ALTER TABLE ai_config ADD COLUMN api_key TEXT", []);
         let _ = conn.execute("ALTER TABLE ai_config ADD COLUMN selected_model TEXT", []);
+        let _ = conn.execute("ALTER TABLE ai_config ADD COLUMN base_url TEXT", []);
+        let _ = conn.execute(
+            "UPDATE ai_config SET base_url = 'http://localhost:20128/v1' WHERE provider = '9router' AND base_url IS NULL",
+            [],
+        );
 
         // Phase 5: episodic_memory — add new columns to existing table
         let _ = conn.execute("ALTER TABLE episodic_memory ADD COLUMN dataset_name TEXT", []);
