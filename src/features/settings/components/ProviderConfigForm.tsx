@@ -52,17 +52,17 @@ export function ProviderConfigForm({
     draft.baseUrl.trim() !== meta.endpoint
 
   return (
-    <Card className="border border-neutral-200 dark:border-neutral-800 bg-neutral-50/60 dark:bg-neutral-900/40 p-4 sm:p-5 flex flex-col gap-4">
+    <Card className="p-4 sm:p-5 flex flex-col gap-4">
       {/* Header Info */}
-      <div className="flex items-center justify-between pb-2 border-b border-neutral-200/60 dark:border-neutral-800/60">
-        <span className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+      <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
+        <span className="text-xs font-medium text-text-secondary">
           {meta.description}
         </span>
         {isActive && (
           <Badge
             variant="primary"
             size="sm"
-            className="bg-emerald-600 text-white font-semibold text-[10px] uppercase gap-1"
+            className="font-semibold text-[10px] uppercase gap-1"
           >
             <LuCheck className="w-2.5 h-2.5 stroke-[3]" />
             PROVIDER AKTIF
@@ -75,13 +75,13 @@ export function ProviderConfigForm({
         <div className="flex items-center justify-between">
           <label
             htmlFor="provider-api-key"
-            className="text-xs font-semibold text-neutral-800 dark:text-neutral-200 flex items-center gap-1.5"
+            className="text-xs font-semibold text-text-primary flex items-center gap-1.5"
           >
             <span>API Key {meta.label}</span>
-            <span className="text-rose-500">*</span>
+            <span className="text-error">*</span>
           </label>
-          <div className="flex items-center gap-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
-            <LuLock className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <div className="flex items-center gap-1.5 text-[11px] text-text-secondary">
+            <LuLock className="w-3 h-3 text-primary shrink-0" />
             <span>Terenkripsi AES-256-GCM (enc:v1:...)</span>
           </div>
         </div>
@@ -95,7 +95,7 @@ export function ProviderConfigForm({
             value={draft.apiKey}
             onChange={(e) => onDraftChange({ apiKey: e.target.value })}
             onBlur={onApiKeyBlur}
-            className="w-full pr-24 font-mono text-xs bg-white dark:bg-neutral-900 border-neutral-300 dark:border-neutral-700"
+            className="pr-24 font-mono text-xs"
           />
           <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
             <Button
@@ -103,14 +103,14 @@ export function ProviderConfigForm({
               variant="ghost"
               size="xs"
               onClick={() => setShowApiKey((prev) => !prev)}
-              className="text-[11px] font-medium text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200 h-6 px-2 gap-1"
+              className="text-[11px] font-medium h-6 px-2 gap-1"
               leftIcon={showApiKey ? <LuEyeOff size={12} /> : <LuEye size={12} />}
             >
               {showApiKey ? 'Sembunyikan' : 'Tampilkan'}
             </Button>
           </div>
         </div>
-        <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+        <p className="text-[11px] text-text-secondary">
           Kunci didekripsi transparan di memory Rust Tauri dan tidak disimpan dalam plaintext.
         </p>
       </div>
@@ -120,7 +120,7 @@ export function ProviderConfigForm({
         <div className="flex items-center justify-between">
           <label
             htmlFor="provider-endpoint-url"
-            className="text-xs font-semibold text-neutral-800 dark:text-neutral-200"
+            className="text-xs font-semibold text-text-primary"
           >
             Base URL Endpoint
           </label>
@@ -130,7 +130,7 @@ export function ProviderConfigForm({
               variant="ghost"
               size="xs"
               onClick={() => onDraftChange({ baseUrl: '' })}
-              className="text-[11px] text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200 h-6 px-2 gap-1"
+              className="text-[11px] h-6 px-2 gap-1"
               leftIcon={<LuRotateCcw size={11} />}
             >
               Reset ke Default
@@ -144,7 +144,7 @@ export function ProviderConfigForm({
           value={currentUrl}
           onChange={(e) => onDraftChange({ baseUrl: e.target.value })}
           placeholder={meta.endpoint}
-          className="font-mono text-xs bg-white dark:bg-neutral-900 border-neutral-300 dark:border-neutral-700"
+          className="font-mono text-xs"
         />
       </div>
 
@@ -153,17 +153,13 @@ export function ProviderConfigForm({
         <div className="flex items-center justify-between">
           <label
             htmlFor="provider-model-select"
-            className="text-xs font-semibold text-neutral-800 dark:text-neutral-200"
+            className="text-xs font-semibold text-text-primary"
           >
             Model AI Terpilih
           </label>
           <div className="flex items-center gap-2">
-            <Badge
-              variant="success"
-              size="sm"
-              className="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/60 font-medium text-[11px] gap-1 px-2 py-0.5"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+            <Badge variant="success" size="sm">
+              <span className="w-1.5 h-1.5 rounded-full bg-success shrink-0" />
               <span>{models.length} Model Tersedia</span>
             </Badge>
             <Button
@@ -173,7 +169,7 @@ export function ProviderConfigForm({
               disabled={isFetchingModels || !draft.apiKey.trim()}
               onClick={onRefreshModels}
               title="Segarkan daftar model via cmd_fetch_provider_models"
-              className="h-6 px-2 text-[11px] text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200 gap-1"
+              className="h-6 px-2 text-[11px] gap-1"
               leftIcon={
                 <LuRefreshCw
                   size={12}
@@ -192,7 +188,7 @@ export function ProviderConfigForm({
             aria-label="Pilih Model"
             value={draft.model || models[0]}
             onChange={(e) => onDraftChange({ model: e.target.value })}
-            className="text-xs bg-white dark:bg-neutral-900 border-neutral-300 dark:border-neutral-700 font-medium"
+            className="text-xs font-medium"
           >
             {models.map((m) => (
               <option key={m} value={m}>
@@ -205,7 +201,7 @@ export function ProviderConfigForm({
             id="provider-model-select"
             aria-label="Pilih Model"
             disabled
-            className="text-xs bg-white dark:bg-neutral-900 border-neutral-300 dark:border-neutral-700"
+            className="text-xs"
           >
             <option value="">
               {isFetchingModels
@@ -215,7 +211,7 @@ export function ProviderConfigForm({
           </Select>
         )}
 
-        <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+        <p className="text-[11px] text-text-secondary">
           Model ini akan otomatis menerima injeksi skill domain machine learning saat memandu interview dan merancang step pipeline.
         </p>
 
@@ -234,7 +230,7 @@ export function ProviderConfigForm({
       {errorMsg && (
         <div
           role="alert"
-          className="p-3 rounded-lg bg-error-bg/10 border border-error text-error text-xs flex items-center gap-2"
+          className="p-3 rounded-lg bg-error-bg border border-error text-error text-xs flex items-center gap-2"
         >
           <LuCircleAlert size={16} className="shrink-0" />
           <span>{errorMsg}</span>
@@ -245,7 +241,7 @@ export function ProviderConfigForm({
       {status === 'success' && (
         <div
           role="status"
-          className="p-3 rounded-lg bg-success-bg/10 border border-success text-success text-xs flex items-center gap-2"
+          className="p-3 rounded-lg bg-success-bg border border-success text-success text-xs flex items-center gap-2"
         >
           <LuCheck size={16} className="shrink-0" />
           <span>Terhubung ke provider {meta.label}!</span>
@@ -261,7 +257,6 @@ export function ProviderConfigForm({
           isLoading={status === 'testing'}
           leftIcon={<LuZap size={14} />}
           onClick={onSaveAndActivate}
-          className="bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white"
         >
           Simpan & Aktifkan Provider
         </Button>

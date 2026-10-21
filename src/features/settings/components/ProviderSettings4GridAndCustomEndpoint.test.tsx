@@ -506,3 +506,85 @@ describe('TASK-087: ProviderTabPanel Custom Endpoint Dirty Tracking & Persistenc
     })
   })
 })
+
+describe('TASK-090: Semantic Design Tokens Migration (ProviderPicker & ProviderConfigForm)', () => {
+  const defaultMeta = PROVIDERS[0]
+  const defaultDraft = {
+    apiKey: 'sk-test-key-12345',
+    model: 'model-alpha',
+    baseUrl: 'http://localhost:20128/v1',
+  }
+
+  it('renders ProviderPicker without any dark:* or neutral-* hardcoded classes', () => {
+    const { container } = render(
+      <ProviderPicker
+        providers={PROVIDERS}
+        selectedId="9router"
+        activeId="9router"
+        onSelect={vi.fn()}
+      />
+    )
+
+    const allElements = container.querySelectorAll('*')
+    for (const el of allElements) {
+      const classAttr = el.getAttribute('class') || ''
+      expect(classAttr).not.toMatch(/\bdark:/)
+      expect(classAttr).not.toMatch(/\bneutral-\d+/)
+      expect(classAttr).not.toMatch(/\bbg-neutral-\d+/)
+      expect(classAttr).not.toMatch(/\btext-neutral-\d+/)
+      expect(classAttr).not.toMatch(/\bborder-neutral-\d+/)
+    }
+
+    // Selected card has active variant from Card primitive
+    const selectedPicker = screen.getByTestId('provider-picker-9router')
+    expect(selectedPicker.className).toMatch(/border-primary/)
+
+    // Unselected picker has interactive styling
+    const unselectedPicker = screen.getByTestId('provider-picker-gemini')
+    expect(unselectedPicker.className).toMatch(/hover:border-primary/)
+  })
+
+  it('renders ProviderConfigForm inputs and controls with semantic tokens and zero dark:* or neutral-* classes', () => {
+    const { container } = render(
+      <ProviderConfigForm
+        meta={defaultMeta}
+        draft={defaultDraft}
+        isActive={true}
+        models={['model-alpha', 'model-beta']}
+        isFetchingModels={false}
+        modelFetchError={null}
+        status="idle"
+        errorMsg=""
+        onDraftChange={vi.fn()}
+        onApiKeyBlur={vi.fn()}
+        onRefreshModels={vi.fn()}
+        onSaveAndActivate={vi.fn()}
+      />
+    )
+
+    const allElements = container.querySelectorAll('*')
+    for (const el of allElements) {
+      const classAttr = el.getAttribute('class') || ''
+      expect(classAttr).not.toMatch(/\bdark:/)
+      expect(classAttr).not.toMatch(/\bneutral-\d+/)
+      expect(classAttr).not.toMatch(/\bbg-neutral-\d+/)
+      expect(classAttr).not.toMatch(/\btext-neutral-\d+/)
+      expect(classAttr).not.toMatch(/\bborder-neutral-\d+/)
+    }
+
+    const apiKeyInput = document.getElementById('provider-api-key') as HTMLInputElement
+    expect(apiKeyInput.className).toMatch(/bg-surface/)
+    expect(apiKeyInput.className).toMatch(/text-text-primary/)
+    expect(apiKeyInput.className).toMatch(/border-border/)
+
+    const endpointInput = document.getElementById('provider-endpoint-url') as HTMLInputElement
+    expect(endpointInput.className).toMatch(/bg-surface/)
+    expect(endpointInput.className).toMatch(/text-text-primary/)
+    expect(endpointInput.className).toMatch(/border-border/)
+
+    const modelSelect = document.getElementById('provider-model-select') as HTMLSelectElement
+    expect(modelSelect.className).toMatch(/bg-surface/)
+    expect(modelSelect.className).toMatch(/text-text-primary/)
+    expect(modelSelect.className).toMatch(/border-border/)
+  })
+})
