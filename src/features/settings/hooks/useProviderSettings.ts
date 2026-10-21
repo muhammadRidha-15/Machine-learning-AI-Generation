@@ -17,7 +17,7 @@ export function isDraftDifferent(draft?: ProviderDraft, baseline?: ProviderDraft
   return (
     draft.apiKey !== baseline.apiKey ||
     draft.model !== baseline.model ||
-    (draft.baseUrl ?? '') !== (baseline.baseUrl ?? '')
+    draft.baseUrl !== baseline.baseUrl
   )
 }
 
@@ -105,7 +105,14 @@ export function useProviderSettings(
         const conf = configs[idx]
         const key = conf?.apiKey ?? conf?.api_key ?? ''
         const model = conf?.model ?? conf?.selected_model ?? ''
-        const baseUrl = conf?.baseUrl ?? conf?.base_url ?? p.endpoint
+
+        let baseUrl: string | undefined
+        const rawBaseUrl = conf?.baseUrl !== undefined ? conf.baseUrl : conf?.base_url
+        if (rawBaseUrl !== undefined && rawBaseUrl !== null) {
+          baseUrl = rawBaseUrl
+        } else {
+          baseUrl = p.endpoint
+        }
 
         baselines[p.id] = { apiKey: key, model, baseUrl }
         drafts[p.id] = { apiKey: key, model, baseUrl }
@@ -225,11 +232,13 @@ export function useProviderSettings(
 
       try {
         const finalModel = draft.model || selectedModels[0] || undefined
+        const baseUrlToSave =
+          draft.baseUrl !== undefined ? draft.baseUrl.trim() : undefined
         await providerApi.saveProviderConfig(
           id,
           draft.apiKey.trim() || undefined,
           finalModel,
-          draft.baseUrl?.trim() || undefined
+          baseUrlToSave
         )
 
         await providerApi.setActiveProvider(id)

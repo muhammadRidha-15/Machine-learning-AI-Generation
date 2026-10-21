@@ -206,13 +206,13 @@ describe('TASK-087: ProviderConfigForm Custom Editable Endpoint & Field Redesign
     expect(resetButton).toBeInTheDocument()
 
     fireEvent.click(resetButton)
-    expect(onDraftChange).toHaveBeenCalledWith({ baseUrl: defaultMeta.endpoint })
+    expect(onDraftChange).toHaveBeenCalledWith({ baseUrl: '' })
 
-    // When reset back to defaultMeta.endpoint, button disappears
+    // When reset back to empty string, button disappears and input renders empty
     rerender(
       <ProviderConfigForm
         meta={defaultMeta}
-        draft={{ ...defaultDraft, baseUrl: defaultMeta.endpoint }}
+        draft={{ ...defaultDraft, baseUrl: '' }}
         isActive={true}
         models={['model-alpha']}
         isFetchingModels={false}
@@ -227,6 +227,9 @@ describe('TASK-087: ProviderConfigForm Custom Editable Endpoint & Field Redesign
     )
 
     expect(screen.queryByRole('button', { name: /Reset ke Default/i })).not.toBeInTheDocument()
+    const input = document.getElementById('provider-endpoint-url') as HTMLInputElement
+    expect(input.value).toBe('')
+    expect(input.placeholder).toBe(defaultMeta.endpoint)
   })
 
   it('renders API Key field with AES-256-GCM encryption badge and interactive password visibility toggle', () => {
@@ -372,6 +375,134 @@ describe('TASK-087: ProviderTabPanel Custom Endpoint Dirty Tracking & Persistenc
       apiKey: 'key-9r',
       model: 'model-9r',
       baseUrl: 'http://127.0.0.1:3000/v1',
+    })
+  })
+
+  it('persists explicit empty string baseUrl: "" to cmd_set_provider_config when custom URL is cleared by user', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('9router')
+      if (cmd === 'cmd_get_provider_config') {
+        return Promise.resolve({
+          apiKey: 'key-9r',
+          model: 'model-9r',
+          baseUrl: 'http://custom-proxy:9000/v1',
+        })
+      }
+      if (cmd === 'cmd_set_provider_config' || cmd === 'cmd_set_active_provider') {
+        return Promise.resolve()
+      }
+      return Promise.resolve(null)
+    })
+
+    const ref = { current: null as any }
+    render(<ProviderTabPanel ref={ref} />)
+
+    const endpointInput = (await screen.findByLabelText(/Endpoint URL 9Router Gateway/i)) as HTMLInputElement
+    expect(endpointInput.value).toBe('http://custom-proxy:9000/v1')
+
+    // User clears the custom endpoint
+    fireEvent.change(endpointInput, { target: { value: '' } })
+    expect(endpointInput.value).toBe('')
+
+    // Save should NOT omit baseUrl or convert to undefined
+    const result = await ref.current.save()
+    expect(result.success).toBe(true)
+
+    expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_set_provider_config', {
+      provider: '9router',
+      apiKey: 'key-9r',
+      model: 'model-9r',
+      baseUrl: '',
+    })
+
+    // Input remains empty string and does not fall back visually to default endpoint
+    expect(endpointInput.value).toBe('')
+  })
+
+  it('persists explicit empty string baseUrl: "" to cmd_set_provider_config when "Reset ke Default" is clicked', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('9router')
+      if (cmd === 'cmd_get_provider_config') {
+        return Promise.resolve({
+          apiKey: 'key-9r',
+          model: 'model-9r',
+          baseUrl: 'http://custom-proxy:9000/v1',
+        })
+      }
+      if (cmd === 'cmd_set_provider_config' || cmd === 'cmd_set_active_provider') {
+        return Promise.resolve()
+      }
+      return Promise.resolve(null)
+    })
+
+    const ref = { current: null as any }
+    render(<ProviderTabPanel ref={ref} />)
+
+    const resetButton = await screen.findByRole('button', { name: /Reset ke Default/i })
+    expect(resetButton).toBeInTheDocument()
+
+    // Click Reset ke Default
+    fireEvent.click(resetButton)
+
+    // Save should persist empty string to reset backend state
+    const result = await ref.current.save()
+    expect(result.success).toBe(true)
+
+    expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_set_provider_config', {
+      provider: '9router',
+      apiKey: 'key-9r',
+      model: 'model-9r',
+      baseUrl: '',
+    })
+
+    // Button disappears after reset
+    expect(screen.queryByRole('button', { name: /Reset ke Default/i })).not.toBeInTheDocument()
+  })
+
+  it('distinguishes undefined from empty string on save and load', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string, args: any) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('gemini')
+      if (cmd === 'cmd_get_provider_config') {
+        if (args?.provider === 'gemini') {
+          // Backend returns empty string explicitly
+          return Promise.resolve({
+            apiKey: 'key-gemini',
+            model: 'gemini-1.5-pro',
+            base_url: '',
+          })
+        }
+        return Promise.resolve({
+          apiKey: 'key-other',
+          model: 'model-other',
+          base_url: null,
+        })
+      }
+      if (cmd === 'cmd_set_provider_config' || cmd === 'cmd_set_active_provider') {
+        return Promise.resolve()
+      }
+      return Promise.resolve(null)
+    })
+
+    const ref = { current: null as any }
+    render(<ProviderTabPanel ref={ref} activeProviderId="gemini" />)
+
+    const endpointInput = (await screen.findByLabelText(/Endpoint URL Google Gemini/i)) as HTMLInputElement
+    // Explicit empty string from backend is preserved (not replaced with default endpoint)
+    expect(endpointInput.value).toBe('')
+
+    // Modify API key only without touching baseUrl
+    const keyInput = screen.getByLabelText(/API Key Google Gemini/i)
+    fireEvent.change(keyInput, { target: { value: 'updated-key' } })
+
+    const result = await ref.current.save()
+    expect(result.success).toBe(true)
+
+    // BaseUrl preserved as empty string
+    expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_set_provider_config', {
+      provider: 'gemini',
+      apiKey: 'updated-key',
+      model: 'gemini-1.5-pro',
+      baseUrl: '',
     })
   })
 })

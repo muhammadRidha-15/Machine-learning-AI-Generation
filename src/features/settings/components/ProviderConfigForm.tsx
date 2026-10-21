@@ -46,7 +46,10 @@ export function ProviderConfigForm({
   const [showApiKey, setShowApiKey] = useState(false)
 
   const currentUrl = draft.baseUrl !== undefined ? draft.baseUrl : meta.endpoint
-  const isCustomUrl = draft.baseUrl !== undefined && draft.baseUrl !== meta.endpoint
+  const isCustomUrl =
+    draft.baseUrl !== undefined &&
+    draft.baseUrl.trim() !== '' &&
+    draft.baseUrl.trim() !== meta.endpoint
 
   return (
     <Card className="border border-neutral-200 dark:border-neutral-800 bg-neutral-50/60 dark:bg-neutral-900/40 p-4 sm:p-5 flex flex-col gap-4">
@@ -126,7 +129,7 @@ export function ProviderConfigForm({
               type="button"
               variant="ghost"
               size="xs"
-              onClick={() => onDraftChange({ baseUrl: meta.endpoint })}
+              onClick={() => onDraftChange({ baseUrl: '' })}
               className="text-[11px] text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200 h-6 px-2 gap-1"
               leftIcon={<LuRotateCcw size={11} />}
             >

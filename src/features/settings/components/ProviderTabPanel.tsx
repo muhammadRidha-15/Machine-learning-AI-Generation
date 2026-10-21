@@ -83,7 +83,11 @@ export const ProviderTabPanel = forwardRef<SettingsPanelHandle, ProviderTabPanel
             }
           }
 
-          if (draft?.baseUrl && !isValidUrl(draft.baseUrl)) {
+          if (
+            draft?.baseUrl !== undefined &&
+            draft.baseUrl.trim() !== '' &&
+            !isValidUrl(draft.baseUrl.trim())
+          ) {
             if (selectedProviderId !== p.id) {
               selectProvider(p.id)
             }
@@ -110,11 +114,13 @@ export const ProviderTabPanel = forwardRef<SettingsPanelHandle, ProviderTabPanel
         for (const p of modifiedProviders) {
           const draft = draftMap[p.id]
           const finalModel = draft?.model || undefined
+          const baseUrlToSave =
+            draft?.baseUrl !== undefined ? draft.baseUrl.trim() : undefined
           await providerApi.saveProviderConfig(
             p.id,
             draft?.apiKey?.trim() || undefined,
             finalModel,
-            draft?.baseUrl?.trim() || undefined
+            baseUrlToSave
           )
         }
 

@@ -50,7 +50,7 @@ const PROVIDER_VISUALS: Record<ProviderId, ProviderVisualConfig> = {
 
 function getSubtitle(p: ProviderMeta, customBaseUrl?: string): string {
   const visual = PROVIDER_VISUALS[p.id]
-  if (customBaseUrl && customBaseUrl !== p.endpoint) {
+  if (customBaseUrl && customBaseUrl.trim() !== '' && customBaseUrl.trim() !== p.endpoint) {
     try {
       const u = new URL(customBaseUrl)
       return u.host || customBaseUrl
