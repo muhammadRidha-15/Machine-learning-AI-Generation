@@ -7,7 +7,7 @@ Panduan kerja agent untuk proyek MLFlow Studio. Ikuti urutan kerja dan aturan ya
 1. Baca `D:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` untuk milestone, next action, struktur, dan keputusan terkunci.
 2. Baca `D:\Obsidian\Project1\SkripsiML\File_Structure.md` sebelum membuat, memindahkan, atau mengubah kode.
 3. Baca `D:\Obsidian\Project1\SkripsiML\Tickets` untuk rencana terkait task.
-4. Baca `D:\Obsidian\Project1\SkripsiML\CONTEXT.md` saat istilah domain atau kosakata proyek diperlukan.
+4. Baca `D:\Obsidian\Project1\SkripsiML\00-System-Overview.md` saat istilah domain atau gambaran sistem diperlukan.
 5. Sebelum edit kode, identifikasi file dan pola yang sudah ada; buat rencana singkat bila perubahan melibatkan lebih dari satu file.
 
 Jika path wajib tidak tersedia, berhenti sebelum edit dan laporkan path yang gagal. Jangan mengganti lokasi berdasarkan tebakan.
@@ -106,7 +106,6 @@ Perbarui dokumen Obsidian hanya bila task mengubah status, keputusan, atau struk
 - `11-Bug-Feature-Tracker.md`: bug ditemukan atau fitur ad-hoc diminta.
 - `Decisions/00-Decision-Log.md` atau ADR: keputusan arsitektur besar dibuat.
 - `File_Structure.md`: file/folder ditambahkan, dipindah, atau dihapus.
-- `CONTEXT.md`: istilah domain baru disepakati.
 
 Jangan mengubah dokumen tersebut bila tidak ada perubahan yang perlu dicatat.
 
@@ -121,4 +120,4 @@ Jangan mengubah dokumen tersebut bila tidak ada perubahan yang perlu dicatat.
 | Vault writing guide | `D:\Obsidian\Project1\SkripsiML\Context\04-Vault-Writing-Guide.md` |
 | Tracker | `D:\Obsidian\Project1\SkripsiML\11-Bug-Feature-Tracker.md` |
 | Progress log | `D:\Obsidian\Project1\SkripsiML\10-Progress-Log.md` |
-| Domain language | `D:\Obsidian\Project1\SkripsiML\CONTEXT.md` |
+| Domain overview | `D:\Obsidian\Project1\SkripsiML\00-System-Overview.md` |

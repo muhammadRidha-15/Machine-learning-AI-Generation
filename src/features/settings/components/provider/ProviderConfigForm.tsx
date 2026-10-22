@@ -155,7 +155,7 @@ export function ProviderConfigForm({
             htmlFor="provider-model-select"
             className="text-xs font-semibold text-text-primary"
           >
-            Model AI Terpilih
+            Pilih Model AI
           </label>
           <div className="flex items-center gap-2">
             <Badge variant="success" size="sm">
