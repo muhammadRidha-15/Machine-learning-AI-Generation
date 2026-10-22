@@ -2,9 +2,9 @@
 
 export { SettingsModal } from './components/SettingsModal'
 export { SettingsFooter } from './components/SettingsFooter'
-export { ProviderTabPanel } from './components/ProviderTabPanel'
-export { ProviderPicker } from './components/ProviderPicker'
-export { ProviderConfigForm } from './components/ProviderConfigForm'
+export { ProviderTabPanel } from './components/provider/ProviderTabPanel'
+export { ProviderPicker } from './components/provider/ProviderPicker'
+export { ProviderConfigForm } from './components/provider/ProviderConfigForm'
 export { MemorySettingsSection } from './components/memory/MemorySettingsSection'
 export { LibraryPlaceholder } from './components/library/LibraryPlaceholder'
 export { useProviderSettings } from './hooks/useProviderSettings'

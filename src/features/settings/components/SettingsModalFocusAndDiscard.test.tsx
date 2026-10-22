@@ -23,7 +23,7 @@ let triggerDirtyProvider: ((isDirty: boolean) => void) | null = null
 
 let currentSavePromise: Promise<{ success: boolean }> | null = null
 
-vi.mock('./ProviderTabPanel', () => ({
+vi.mock('./provider/ProviderTabPanel', () => ({
   ProviderTabPanel: forwardRef<SettingsPanelHandle, { onDirtyChange?: (d: boolean) => void }>(
     function MockProviderTabPanel(props, ref) {
       triggerDirtyProvider = props.onDirtyChange || null

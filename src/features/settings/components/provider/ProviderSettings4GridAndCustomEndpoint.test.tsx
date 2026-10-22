@@ -6,11 +6,11 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
 import { ProviderTabPanel } from './ProviderTabPanel'
 import { ProviderPicker } from './ProviderPicker'
 import { ProviderConfigForm } from './ProviderConfigForm'
-import { PROVIDERS } from '../providers.config'
-import { ProviderDraftMap, ProviderBaselineMap } from '../settings.types'
+import { PROVIDERS } from '../../providers.config'
+import { ProviderDraftMap, ProviderBaselineMap } from '../../settings.types'
 
 const mockTauriInvoke = vi.fn()
-vi.mock('../../../shared/utils/tauri', () => ({
+vi.mock('../../../../shared/utils/tauri', () => ({
   tauriInvoke: (...args: unknown[]) => mockTauriInvoke(...args),
 }))
 

@@ -1,13 +1,13 @@
-// filepath: src/features/settings/components/ProviderPicker.tsx
+// filepath: src/features/settings/components/provider/ProviderPicker.tsx
 
-import { Card, Badge } from '../../../shared/components/ui'
+import { Card, Badge } from '../../../../shared/components/ui'
 import {
   ProviderId,
   ProviderMeta,
   ProviderDraftMap,
   ProviderBaselineMap,
-} from '../settings.types'
-import { isDraftDifferent } from '../hooks/useProviderSettings'
+} from '../../settings.types'
+import { isDraftDifferent } from '../../hooks/useProviderSettings'
 import { LuCheck } from 'react-icons/lu'
 
 export interface ProviderPickerProps {

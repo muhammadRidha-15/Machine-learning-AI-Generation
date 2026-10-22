@@ -13,7 +13,7 @@ vi.mock('./memory/MemorySettingsSection', () => ({
   MemorySettingsSection: () => <div data-testid="memory-section">Memory</div>,
 }))
 
-vi.mock('./ProviderTabPanel', () => ({
+vi.mock('./provider/ProviderTabPanel', () => ({
   ProviderTabPanel: () => (
     <div data-testid="provider-panel">
       <input data-testid="provider-test-input" placeholder="api key" />

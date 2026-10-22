@@ -1,8 +1,8 @@
-// filepath: src/features/settings/components/ProviderConfigForm.tsx
+// filepath: src/features/settings/components/provider/ProviderConfigForm.tsx
 
 import { useState } from 'react'
-import { Button, Card, Badge, Input, Select } from '../../../shared/components/ui'
-import { ProviderMeta, ProviderDraft } from '../settings.types'
+import { Button, Card, Badge, Input, Select } from '../../../../shared/components/ui'
+import { ProviderMeta, ProviderDraft } from '../../settings.types'
 import {
   LuCheck,
   LuCircleAlert,

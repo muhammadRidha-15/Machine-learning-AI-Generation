@@ -29,7 +29,7 @@ const mockLibraryValidate = vi.fn()
 const mockLibrarySave = vi.fn()
 let libraryDirtyCb: ((d: boolean) => void) | null = null
 
-vi.mock('./ProviderTabPanel', () => ({
+vi.mock('./provider/ProviderTabPanel', () => ({
   ProviderTabPanel: forwardRef<SettingsPanelHandle, { onDirtyChange?: (d: boolean) => void }>(
     function MockProviderTabPanel(props, ref) {
       providerDirtyCb = props.onDirtyChange || null

@@ -2,12 +2,12 @@
 import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
-import { PROVIDERS } from '../providers.config'
-import { ProviderId } from '../settings.types'
+import { PROVIDERS } from '../../providers.config'
+import { ProviderId } from '../../settings.types'
 
 // Mock tauriInvoke
 const mockTauriInvoke = vi.fn()
-vi.mock('../../../shared/utils/tauri', () => ({
+vi.mock('../../../../shared/utils/tauri', () => ({
   tauriInvoke: (...args: unknown[]) => mockTauriInvoke(...args),
 }))
 

@@ -1,12 +1,12 @@
-// filepath: src/features/settings/components/ProviderTabPanel.tsx
+// filepath: src/features/settings/components/provider/ProviderTabPanel.tsx
 
 import { forwardRef, useImperativeHandle, useCallback } from 'react'
-import { Button } from '../../../shared/components/ui'
+import { Button } from '../../../../shared/components/ui'
 import { ProviderPicker } from './ProviderPicker'
 import { ProviderConfigForm } from './ProviderConfigForm'
-import { useProviderSettings, isDraftDifferent } from '../hooks/useProviderSettings'
-import { providerApi } from '../services/providerApi'
-import { ProviderMeta, ProviderId, SettingsPanelHandle } from '../settings.types'
+import { useProviderSettings, isDraftDifferent } from '../../hooks/useProviderSettings'
+import { providerApi } from '../../services/providerApi'
+import { ProviderMeta, ProviderId, SettingsPanelHandle } from '../../settings.types'
 import { LuCircleAlert } from 'react-icons/lu'
 
 export interface ProviderTabPanelProps {
