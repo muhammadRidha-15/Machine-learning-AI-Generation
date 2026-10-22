@@ -4,10 +4,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { createRef } from 'react'
 import { MemorySettingsSection } from './MemorySettingsSection'
-import { SettingsPanelHandle } from '../settings.types'
+import { SettingsPanelHandle } from '../../settings.types'
 
 // Mock usePipelineStore
-vi.mock('../../../stores/pipeline', () => ({
+vi.mock('../../../../stores/pipeline', () => ({
   usePipelineStore: () => ({
     memoryStats: {
       procedural_count: 5,

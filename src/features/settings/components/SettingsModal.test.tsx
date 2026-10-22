@@ -9,7 +9,7 @@ vi.mock('../../../shared/utils/tauri', () => ({
 }))
 
 // Mock child components
-vi.mock('./MemorySettingsSection', () => ({
+vi.mock('./memory/MemorySettingsSection', () => ({
   MemorySettingsSection: () => <div data-testid="memory-section">Memory</div>,
 }))
 

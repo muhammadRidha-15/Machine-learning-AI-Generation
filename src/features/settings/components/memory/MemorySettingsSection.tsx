@@ -1,6 +1,6 @@
 import { useEffect, useState, forwardRef, useImperativeHandle, useRef } from 'react'
-import { usePipelineStore } from '../../../stores/pipeline'
-import { SettingsPanelHandle } from '../settings.types'
+import { usePipelineStore } from '../../../../stores/pipeline'
+import { SettingsPanelHandle } from '../../settings.types'
 import { LuBrain } from 'react-icons/lu'
 import {
   IoCodeSlashOutline,

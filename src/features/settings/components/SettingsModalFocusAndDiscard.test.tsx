@@ -40,7 +40,7 @@ vi.mock('./ProviderTabPanel', () => ({
   ),
 }))
 
-vi.mock('./MemorySettingsSection', () => ({
+vi.mock('./memory/MemorySettingsSection', () => ({
   MemorySettingsSection: forwardRef<SettingsPanelHandle, { onDirtyChange?: (d: boolean) => void }>(
     function MockMemorySettingsSection(_props, ref) {
       useImperativeHandle(ref, () => ({

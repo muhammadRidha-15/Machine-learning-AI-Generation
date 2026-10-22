@@ -46,7 +46,7 @@ vi.mock('./ProviderTabPanel', () => ({
   ),
 }))
 
-vi.mock('./MemorySettingsSection', () => ({
+vi.mock('./memory/MemorySettingsSection', () => ({
   MemorySettingsSection: forwardRef<SettingsPanelHandle, { onDirtyChange?: (d: boolean) => void }>(
     function MockMemorySettingsSection(props, ref) {
       memoryDirtyCb = props.onDirtyChange || null
