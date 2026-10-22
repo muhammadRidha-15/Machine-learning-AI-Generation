@@ -52,7 +52,7 @@ vi.mock('./MemorySettingsSection', () => ({
   ),
 }))
 
-vi.mock('./LibraryPlaceholder', () => ({
+vi.mock('./library/LibraryPlaceholder', () => ({
   LibraryPlaceholder: forwardRef<SettingsPanelHandle, { onDirtyChange?: (d: boolean) => void }>(
     function MockLibraryPlaceholder(_props, ref) {
       useImperativeHandle(ref, () => ({

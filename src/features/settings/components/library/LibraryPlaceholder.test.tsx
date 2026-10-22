@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { createRef } from 'react'
 import { LibraryPlaceholder } from './LibraryPlaceholder'
-import { SettingsPanelHandle } from '../settings.types'
+import { SettingsPanelHandle } from '../../settings.types'
 
 describe('LibraryPlaceholder (TASK-071 / TASK-074)', () => {
   it('renders placeholder description', () => {

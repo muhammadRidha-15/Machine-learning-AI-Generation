@@ -1,7 +1,7 @@
-// filepath: src/features/settings/components/LibraryPlaceholder.tsx
+// filepath: src/features/settings/components/library/LibraryPlaceholder.tsx
 
 import { forwardRef, useImperativeHandle } from 'react'
-import { SettingsPanelHandle } from '../settings.types'
+import { SettingsPanelHandle } from '../../settings.types'
 
 export interface LibraryPlaceholderProps {
   onDirtyChange?: (isDirty: boolean) => void
