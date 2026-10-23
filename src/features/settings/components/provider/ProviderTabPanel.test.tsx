@@ -203,7 +203,7 @@ describe('ProviderTabPanel (TASK-068 / TASK-069)', () => {
     })
   })
 
-  it('renders an inline error below model dropdown, retains user input, and falls back to default models on cmd_fetch_provider_models failure', async () => {
+  it('renders an inline error below model dropdown, retains user input, and keeps dropdown disabled with no fallback on cmd_fetch_provider_models failure', async () => {
     mockTauriInvoke.mockImplementation((cmd: string) => {
       if (cmd === 'cmd_get_active_provider') return Promise.resolve('openai')
       if (cmd === 'cmd_get_provider_config') {
@@ -231,11 +231,11 @@ describe('ProviderTabPanel (TASK-068 / TASK-069)', () => {
     // User input is preserved
     expect(apiKeyInput.value).toBe('sk-user-entered-key')
 
-    // Model select should fall back to default configured models for openai ('gpt-4o', etc.)
+    // Model select should be disabled with "Model tidak tersedia" — no fallback to defaults
     const modelSelect = screen.getByLabelText(/Pilih Model/i) as HTMLSelectElement
-    const optionValues = Array.from(modelSelect.options).map((opt) => opt.value)
-    expect(optionValues).toContain('gpt-4o')
-    expect(optionValues).toContain('gpt-4o-mini')
+    expect(modelSelect).toBeDisabled()
+    const optionValues = Array.from(modelSelect.options).map((opt) => opt.text)
+    expect(optionValues).toContain('Model tidak tersedia')
   })
 
   it('preserves uncommitted inputs for previously selected provider in draftMap when switching providers in picker UI', async () => {

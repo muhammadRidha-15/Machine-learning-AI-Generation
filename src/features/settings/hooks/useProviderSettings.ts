@@ -159,15 +159,13 @@ export function useProviderSettings(
             return prev
           })
         } else {
-          // Fall back to default provider models
-          const meta = PROVIDERS.find((p) => p.id === providerId)
-          setModelsMap((prev) => ({ ...prev, [providerId]: meta?.models ?? [] }))
+          // API returned empty list — keep empty, no fallback
+          setModelsMap((prev) => ({ ...prev, [providerId]: [] }))
         }
       } catch {
-        // Fall back to default configured models and preserve user input
-        const meta = PROVIDERS.find((p) => p.id === providerId)
-        setModelsMap((prev) => ({ ...prev, [providerId]: meta?.models ?? [] }))
-        setModelFetchError('Gagal mengambil model dari API. Menggunakan daftar model bawaan.')
+        // Fetch failed — keep empty, no fallback to static defaults
+        setModelsMap((prev) => ({ ...prev, [providerId]: [] }))
+        setModelFetchError('Gagal mengambil model dari API. Pastikan API key valid dan coba lagi.')
       } finally {
         setModelFetchLoading(false)
       }
@@ -217,7 +215,7 @@ export function useProviderSettings(
     model: '',
     baseUrl: selectedMeta.endpoint,
   }
-  const selectedModels = modelsMap[selectedProviderId] || selectedMeta.models
+  const selectedModels = modelsMap[selectedProviderId] || []
 
   const saveAndActivate = useCallback(
     async (id: ProviderId) => {

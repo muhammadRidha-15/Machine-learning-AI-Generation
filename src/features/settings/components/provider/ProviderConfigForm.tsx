@@ -158,9 +158,15 @@ export function ProviderConfigForm({
             Pilih Model AI
           </label>
           <div className="flex items-center gap-2">
-            <Badge variant="success" size="sm">
-              <span className="w-1.5 h-1.5 rounded-full bg-success shrink-0" />
-              <span>{models.length} Model Tersedia</span>
+            <Badge variant={models.length > 0 ? 'success' : 'neutral'} size="sm">
+              {models.length > 0 ? (
+                <>
+                  <span className="w-1.5 h-1.5 rounded-full bg-success shrink-0" />
+                  <span>{models.length} Model Tersedia</span>
+                </>
+              ) : (
+                <span>Belum Terhubung</span>
+              )}
             </Badge>
             <Button
               type="button"
@@ -206,7 +212,7 @@ export function ProviderConfigForm({
             <option value="">
               {isFetchingModels
                 ? 'Memuat daftar model dari API...'
-                : 'Hubungkan API Key untuk memuat model dari API'}
+                : 'Model tidak tersedia'}
             </option>
           </Select>
         )}
