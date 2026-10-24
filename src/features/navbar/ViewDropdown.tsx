@@ -1,5 +1,6 @@
 import { LuPanelLeft, LuPanelRight, LuMaximize2, LuCheck } from 'react-icons/lu'
 import { BiSolidZap } from 'react-icons/bi'
+import { menuItemBase, fireAndClose } from './navbar.utils'
 
 export interface ViewDropdownProps {
   onToggleLeftPanel?: () => void
@@ -11,9 +12,6 @@ export interface ViewDropdownProps {
   isTokenBadgeVisible?: boolean
   onClose: () => void
 }
-
-const menuItemBase =
-  'flex items-center justify-between gap-3 px-3 py-1.5 text-xs text-text-primary bg-transparent border-none w-full text-left whitespace-nowrap hover:bg-surface transition-colors duration-150 cursor-pointer'
 
 function CheckMark({ visible }: { visible?: boolean }) {
   return visible ? (
@@ -33,10 +31,7 @@ export function ViewDropdown({
   isTokenBadgeVisible,
   onClose,
 }: ViewDropdownProps) {
-  const fire = (fn: () => void) => {
-    fn()
-    onClose()
-  }
+  const fire = (fn: () => void) => fireAndClose(fn, onClose)
 
   return (
     <div className="absolute top-full left-0 mt-1 min-w-[200px] w-max bg-surface-raised border border-border rounded-sm shadow-[0_8px_24px_rgba(0,0,0,0.2)] py-1 flex flex-col z-[100]">

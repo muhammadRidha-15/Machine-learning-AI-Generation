@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { usePipelineStore } from '../../stores/pipeline'
 import { AiMemoryModal } from '../ai-memory'
+import { Badge } from '../../shared/components/ui'
 
 export function MemoryDropdown() {
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -14,9 +15,7 @@ export function MemoryDropdown() {
       >
         <span>Memory</span>
         {librarySteps.length > 0 && (
-          <span className="inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full text-[10px] font-bold bg-primary text-white leading-none">
-            {librarySteps.length}
-          </span>
+          <Badge variant="primary" size="sm">{librarySteps.length}</Badge>
         )}
       </button>
 

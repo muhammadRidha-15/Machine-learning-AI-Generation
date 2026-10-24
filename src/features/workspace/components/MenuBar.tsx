@@ -1,8 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { FileDropdown } from '../../navbar'
-import { ViewDropdown } from '../../navbar'
-import { LibraryDropdown } from '../../navbar'
-import { MemoryDropdown } from '../../navbar'
+import { FileDropdown, ViewDropdown, LibraryDropdown, MemoryDropdown } from '../../navbar'
 
 interface MenuBarProps {
   onOpenSettings: () => void
