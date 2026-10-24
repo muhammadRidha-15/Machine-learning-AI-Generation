@@ -18,8 +18,8 @@ import {
   DataPreviewView,
   GraphicView,
   PipelineOutline,
-  MenuBar,
 } from './features/workspace'
+import { Navbar } from './features/navbar'
 import { LibraryManagerModal } from './features/library-manager'
 import { AI_STATUS_LABELS } from './shared/constants'
 import { appStyles } from './App.styles'
@@ -126,7 +126,7 @@ export default function App() {
 
       {/* ── HEADER ── */}
       <header style={appStyles.header}>
-        {/* Left — Logo & MenuBar */}
+        {/* Left — Logo & Navbar */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
           <div style={appStyles.logo.container}>
             <div style={appStyles.logo.icon}>
@@ -140,7 +140,7 @@ export default function App() {
 
           <div style={{ height: '16px', width: '1px', backgroundColor: 'var(--color-border)' }} />
 
-          <MenuBar
+          <Navbar
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenLibraryManager={() => setLibraryModalOpen(true)}
             onNewFile={handleNewFile}
