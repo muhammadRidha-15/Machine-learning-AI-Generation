@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { LuSettings2, LuRefreshCw } from 'react-icons/lu'
+import { Button } from '../../shared/components/ui/Button'
 import { usePackageManager } from '../library-manager/usePackageManager'
 
 export interface LibraryDropdownProps {
@@ -29,31 +30,36 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
 
   return (
     <div ref={dropdownRef} className="relative inline-block">
-      <button
+      <Button
+        variant="ghost"
+        size="sm"
         onClick={handleToggle}
-        className={`py-1 px-2 rounded-xs text-xs font-medium border-none transition-colors duration-[120ms] cursor-pointer hover:bg-surface-raised ${
+        className={`py-1 px-2 rounded-xs text-xs font-medium hover:bg-surface-raised ${
           isOpen ? 'text-text-primary bg-surface-raised' : 'text-text-secondary'
         }`}
       >
         Library
-      </button>
+      </Button>
 
       {isOpen && (
         <div className="absolute top-full left-0 mt-1 min-w-[220px] w-max bg-surface-raised border border-border rounded-sm shadow-[0_8px_24px_rgba(0,0,0,0.2)] py-1 flex flex-col z-[100]">
           {/* Header */}
           <div className="flex items-center justify-between px-3 pt-1 pb-1.5 text-xs font-semibold text-text-tertiary border-b border-border mb-0.5">
             <span>REQUIRED ML PACKAGES</span>
-            <button
+            <Button
+              variant="ghost"
+              size="xs"
               onClick={refreshPackages}
               disabled={isLoading}
               title="Refresh status"
-              className="bg-transparent border-none p-0 flex items-center text-text-tertiary cursor-pointer disabled:cursor-not-allowed"
+              aria-label="Refresh package status"
+              className="p-0 text-text-tertiary"
             >
               <LuRefreshCw
                 size={12}
                 className={isLoading ? 'animate-spin' : ''}
               />
-            </button>
+            </Button>
           </div>
 
           {/* Package list */}
@@ -83,8 +89,10 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
           {onOpenManagerModal && (
             <>
               <div className="h-px bg-border my-1" />
-              <button
-                className="flex items-center justify-between gap-4 px-3 py-1.5 text-xs text-primary font-medium hover:bg-surface transition-colors duration-150 cursor-pointer bg-transparent border-none w-full text-left whitespace-nowrap"
+              <Button
+                variant="ghost"
+                size="sm"
+                className="flex items-center justify-between gap-4 px-3 py-1.5 text-xs text-primary font-medium hover:bg-surface w-full text-left whitespace-nowrap"
                 onClick={() => {
                   setIsOpen(false)
                   onOpenManagerModal()
@@ -94,7 +102,7 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
                   <LuSettings2 size={14} />
                   <span>Kelola Semua Package...</span>
                 </div>
-              </button>
+              </Button>
             </>
           )}
         </div>
