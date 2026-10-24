@@ -15,10 +15,10 @@ export interface ViewDropdownProps {
 }
 
 function CheckMark({ visible }: { visible?: boolean }) {
-  return visible ? (
-    <LuCheck size={14} className="text-primary" />
-  ) : (
-    <span className="w-3.5" />
+  return (
+    <span className="ml-auto flex w-3.5 shrink-0 justify-end">
+      {visible && <LuCheck size={14} className="text-primary" />}
+    </span>
   )
 }
 

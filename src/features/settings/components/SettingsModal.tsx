@@ -6,7 +6,7 @@ import { Modal } from '../../../shared/components/ui/Modal'
 import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
 import { MemorySettingsSection } from './memory/MemorySettingsSection'
 import { ProviderTabPanel } from './provider/ProviderTabPanel'
-import { LibraryPlaceholder } from './library/LibraryPlaceholder'
+import { LibrarySettingsSection } from './library/LibrarySettingsSection'
 import { SettingsFooter } from './SettingsFooter'
 import { DiscardChangesModal } from './DiscardChangesModal'
 import { PROVIDERS } from '../providers.config'
@@ -353,7 +353,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
               />
             </div>
 
-            {/* Library tabpanel placeholder */}
+            {/* Library tabpanel */}
             <div
               role="tabpanel"
               tabIndex={0}
@@ -365,7 +365,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
                 activeTab !== 'library' ? 'hidden' : ''
               }`}
             >
-              <LibraryPlaceholder
+              <LibrarySettingsSection
                 ref={registerPanel('library')}
                 onDirtyChange={(isDirty) => handleDirtyChange('library', isDirty)}
               />
