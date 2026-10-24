@@ -20,6 +20,7 @@ vi.mock('../ai-memory', () => ({
   AiMemoryModal: ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) =>
     isOpen ? (
       <div data-testid="ai-memory-modal">
+        <div data-testid="ai-memory-backdrop" onClick={onClose} aria-hidden="true" />
         <span>AI Memory & Step Library</span>
         <button onClick={onClose} aria-label="Close Modal">
           Tutup
@@ -269,6 +270,31 @@ describe('Navbar Component (TASK-111)', () => {
       expect(screen.queryByRole('button', { name: /Panel Data/i })).not.toBeInTheDocument()
     })
 
+    it('closes active Library menu when clicking outside', () => {
+      render(
+        <div>
+          <div data-testid="outside-element">Outside</div>
+          <Navbar {...defaultProps} />
+        </div>
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: /^Library$/i }))
+      expect(screen.getByText('REQUIRED ML PACKAGES')).toBeInTheDocument()
+
+      fireEvent.mouseDown(screen.getByTestId('outside-element'))
+      expect(screen.queryByText('REQUIRED ML PACKAGES')).not.toBeInTheDocument()
+    })
+
+    it('closes Memory modal when clicking backdrop outside dialog content', () => {
+      render(<Navbar {...defaultProps} />)
+
+      fireEvent.click(screen.getByRole('button', { name: /Memory/i }))
+      expect(screen.getByTestId('ai-memory-modal')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByTestId('ai-memory-backdrop'))
+      expect(screen.queryByTestId('ai-memory-modal')).not.toBeInTheDocument()
+    })
+
     it('switches active menu on hover when another menu is already open', () => {
       render(<Navbar {...defaultProps} />)
 
@@ -364,6 +390,16 @@ describe('Navbar Component (TASK-111)', () => {
       expect(screen.getByTestId('ai-memory-modal')).toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: /Close Modal/i }))
+      expect(screen.queryByTestId('ai-memory-modal')).not.toBeInTheDocument()
+    })
+
+    it('closes AiMemoryModal when clicking backdrop overlay', () => {
+      render(<Navbar {...defaultProps} />)
+
+      fireEvent.click(screen.getByRole('button', { name: /Memory/i }))
+      expect(screen.getByTestId('ai-memory-modal')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByTestId('ai-memory-backdrop'))
       expect(screen.queryByTestId('ai-memory-modal')).not.toBeInTheDocument()
     })
   })
