@@ -1,0 +1,104 @@
+import { useState, useRef, useEffect } from 'react'
+import { LuSettings2, LuRefreshCw } from 'react-icons/lu'
+import { usePackageManager } from '../library-manager/usePackageManager'
+
+export interface LibraryDropdownProps {
+  onOpenManagerModal?: () => void
+}
+
+export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
+  const [isOpen, setIsOpen] = useState(false)
+  const dropdownRef = useRef<HTMLDivElement>(null)
+  const { requiredPackages, isLoading, refreshPackages } = usePackageManager(false)
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setIsOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  const handleToggle = () => {
+    const nextState = !isOpen
+    setIsOpen(nextState)
+    if (nextState) refreshPackages()
+  }
+
+  return (
+    <div ref={dropdownRef} className="relative inline-block">
+      <button
+        onClick={handleToggle}
+        className={`py-1 px-2 rounded-xs text-xs font-medium border-none transition-colors duration-[120ms] cursor-pointer hover:bg-surface-raised ${
+          isOpen ? 'text-text-primary bg-surface-raised' : 'text-text-secondary'
+        }`}
+      >
+        Library
+      </button>
+
+      {isOpen && (
+        <div className="absolute top-full left-0 mt-1 min-w-[220px] w-max bg-surface-raised border border-border rounded-sm shadow-[0_8px_24px_rgba(0,0,0,0.2)] py-1 flex flex-col z-[100]">
+          {/* Header */}
+          <div className="flex items-center justify-between px-3 pt-1 pb-1.5 text-xs font-semibold text-text-tertiary border-b border-border mb-0.5">
+            <span>REQUIRED ML PACKAGES</span>
+            <button
+              onClick={refreshPackages}
+              disabled={isLoading}
+              title="Refresh status"
+              className="bg-transparent border-none p-0 flex items-center text-text-tertiary cursor-pointer disabled:cursor-not-allowed"
+            >
+              <LuRefreshCw
+                size={12}
+                className={isLoading ? 'animate-spin' : ''}
+              />
+            </button>
+          </div>
+
+          {/* Package list */}
+          {isLoading && requiredPackages.length === 0 ? (
+            <div className="py-2 px-3 text-xs text-text-tertiary text-center">
+              Memeriksa package...
+            </div>
+          ) : (
+            requiredPackages.map((pkg) => (
+              <div
+                key={pkg.name}
+                className="flex items-center justify-between gap-4 px-3 py-1.5 text-xs hover:bg-surface transition-colors duration-150"
+              >
+                <span className="font-medium">{pkg.name}</span>
+                {pkg.status === 'installed' ? (
+                  <span className="text-xs text-text-tertiary font-mono">
+                    {pkg.version ? `v${pkg.version}` : 'installed'}
+                  </span>
+                ) : (
+                  <span className="text-xs font-semibold text-error">Missing</span>
+                )}
+              </div>
+            ))
+          )}
+
+          {/* Manage all */}
+          {onOpenManagerModal && (
+            <>
+              <div className="h-px bg-border my-1" />
+              <button
+                className="flex items-center justify-between gap-4 px-3 py-1.5 text-xs text-primary font-medium hover:bg-surface transition-colors duration-150 cursor-pointer bg-transparent border-none w-full text-left whitespace-nowrap"
+                onClick={() => {
+                  setIsOpen(false)
+                  onOpenManagerModal()
+                }}
+              >
+                <div className="flex items-center gap-2">
+                  <LuSettings2 size={14} />
+                  <span>Kelola Semua Package...</span>
+                </div>
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
