@@ -135,6 +135,9 @@ fn prompt_paths(relative_path: &str) -> Vec<PathBuf> {
 
     if let Ok(curr_dir) = std::env::current_dir() {
         paths.push(curr_dir.join("ai-reference").join("prompts").join(relative_path));
+        if let Some(parent) = curr_dir.parent() {
+            paths.push(parent.join("ai-reference").join("prompts").join(relative_path));
+        }
     }
 
     if let Ok(exe_path) = std::env::current_exe() {
@@ -155,6 +158,10 @@ fn skill_paths(filename: &str) -> Vec<PathBuf> {
     if let Ok(curr_dir) = std::env::current_dir() {
         paths.push(curr_dir.join("ai-reference").join("skills").join(filename));
         paths.push(curr_dir.join("ai-reference").join(filename));
+        if let Some(parent) = curr_dir.parent() {
+            paths.push(parent.join("ai-reference").join("skills").join(filename));
+            paths.push(parent.join("ai-reference").join(filename));
+        }
     }
 
     if let Ok(exe_path) = std::env::current_exe() {
@@ -178,6 +185,10 @@ fn guide_paths(filename: &str) -> Vec<PathBuf> {
     if let Ok(curr_dir) = std::env::current_dir() {
         paths.push(curr_dir.join("ai-reference").join("preprocessing").join(filename));
         paths.push(curr_dir.join("ai-reference").join("data-ingestion").join(filename));
+        if let Some(parent) = curr_dir.parent() {
+            paths.push(parent.join("ai-reference").join("preprocessing").join(filename));
+            paths.push(parent.join("ai-reference").join("data-ingestion").join(filename));
+        }
     }
 
     if let Ok(exe_path) = std::env::current_exe() {
@@ -381,6 +392,9 @@ fn algorithm_paths(subfolder: &str, filename: &str) -> Vec<PathBuf> {
 
     if let Ok(curr_dir) = std::env::current_dir() {
         paths.push(curr_dir.join("ai-reference").join("algorithms").join(subfolder).join(filename));
+        if let Some(parent) = curr_dir.parent() {
+            paths.push(parent.join("ai-reference").join("algorithms").join(subfolder).join(filename));
+        }
     }
 
     if let Ok(exe_path) = std::env::current_exe() {

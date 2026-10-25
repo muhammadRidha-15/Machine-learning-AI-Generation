@@ -1,20 +1,15 @@
 // filepath: src/commands/chat/send.rs
 
 use tauri::State;
-use serde::{Deserialize, Serialize};
 use crate::state::AppState;
 use crate::models::{ChatResult, PlannedStep, StepContext};
-use crate::ai::prompt_engine::render_prompt;
 use crate::ai::router::TaskType;
 use crate::ai::parser::extract_json;
 use crate::ai::chat_memory::extract_and_save_contexts_async;
 use crate::workspace::resolve_optimal_step_position_with_context;
+use super::context::{assemble_chat_context, ContextAssemblyInput};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ChatHistoryTurn {
-    pub role: String,
-    pub content: String,
-}
+pub use super::context::ChatHistoryTurn;
 
 #[tauri::command]
 pub async fn cmd_send_chat(
@@ -30,43 +25,17 @@ pub async fn cmd_send_chat(
         return Err("Pesan tidak boleh kosong".to_string());
     }
 
-    let dataset_info = if let Some(prof) = state.session.get_dataset_profile()? {
-        format!(
-            "Dataset aktif: {} baris, {} kolom. Kolom: {:?}. Tipe masalah: {:?}.",
-            prof.shape.first().unwrap_or(&0),
-            prof.shape.get(1).unwrap_or(&0),
-            prof.columns,
-            prof.problem_type
-        )
-    } else {
-        "Belum ada dataset yang diupload.".to_string()
-    };
-
-    let steps_str = steps_context.iter().enumerate().map(|(i, s)| {
-        let decision = s.user_decision.as_deref().unwrap_or("-");
-        let technique = s.technique.as_deref().unwrap_or("default");
-        let script_snippet = match &s.generated_script {
-            Some(sc) if !sc.trim().is_empty() => {
-                format!("\n      Existing Script:\n```python\n{}\n```", sc)
-            }
-            _ => String::from(" (no script generated yet)"),
-        };
-        format!("  {}. [step_id: \"{}\"] [{}] {} ({}) — teknik: {}, keputusan: {}{}",
-            i+1, s.step_id, s.status, s.step_name, s.step_type, technique, decision, script_snippet)
-    }).collect::<Vec<_>>().join("\n");
-
-    let target_cols_str = target_columns.join(", ");
+    let dataset_profile = state.session.get_dataset_profile()?;
 
     let model_eval_info = if let Ok(Some(tr)) = state.session.get_last_training_result() {
-        format!("Hasil Evaluasi Model Terakhir: {}", serde_json::to_string(&tr).unwrap_or_default())
+        Some(format!("Hasil Evaluasi Model Terakhir: {}", serde_json::to_string(&tr).unwrap_or_default()))
     } else {
-        "Belum ada model yang dilatih.".to_string()
+        None
     };
 
     // Phase 6 / TICK-603: Retrieve relevant chat context memory (Mem0-like)
-    let chat_memory_context = {
+    let memory_items: Vec<(String, String)> = {
         let db = state.db()?;
-        // Extract basic keywords from user message to match context_key/value
         let keywords: Vec<String> = message
             .split_whitespace()
             .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase())
@@ -74,48 +43,24 @@ pub async fn cmd_send_chat(
             .collect();
 
         match db.get_relevant_chat_contexts(&keywords, 5) {
-            Ok(contexts) if !contexts.is_empty() => {
-                let mut ctx_str = String::from("\nUser Memory & Preferences (Mem0-like):\n");
-                for c in contexts {
-                    ctx_str.push_str(&format!("- {}: {}\n", c.context_key, c.context_value));
-                }
-                ctx_str
-            }
-            _ => String::new(),
+            Ok(contexts) => contexts.into_iter().map(|c| (c.context_key, c.context_value)).collect(),
+            Err(_) => Vec::new(),
         }
     };
 
-    // Format in-session recent conversation history (last 10 turns)
-    let chat_history_str = match recent_history {
-        Some(turns) if !turns.is_empty() => {
-            let formatted = turns.iter()
-                .map(|t| {
-                    let role_label = if t.role == "user" { "User" } else { "AI Assistant" };
-                    format!("{}: {}", role_label, t.content.trim())
-                })
-                .collect::<Vec<_>>()
-                .join("\n\n");
-            formatted
-        }
-        _ => "Belum ada riwayat percakapan sebelumnya dalam sesi ini.".to_string(),
-    };
+    let assembled = assemble_chat_context(&ContextAssemblyInput {
+        message: &message,
+        steps_context: &steps_context,
+        target_columns: &target_columns,
+        goal_mode: &goal_mode,
+        recent_history: recent_history.as_deref(),
+        dataset_profile: dataset_profile.as_ref(),
+        model_eval_info: model_eval_info.as_deref(),
+        memory_items: &memory_items,
+    })?;
 
-    let system_prompt = render_prompt(
-        "chat/send-chat.system.md",
-        &[
-            ("dataset_info", dataset_info),
-            ("target_columns", target_cols_str),
-            ("goal_mode", goal_mode),
-            ("steps_context", steps_str),
-            ("model_evaluation_info", model_eval_info),
-            ("chat_memory_context", chat_memory_context),
-            ("chat_history", chat_history_str),
-        ],
-    )?;
-    let user_prompt = render_prompt(
-        "chat/send-chat.user.md",
-        &[("message", message.clone())],
-    )?;
+    let system_prompt = assembled.system_prompt;
+    let user_prompt = assembled.user_prompt;
 
     let current_session_id = state.session.get_current_session().ok().flatten().map(|s| s.id);
 
