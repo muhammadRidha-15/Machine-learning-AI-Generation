@@ -24,17 +24,8 @@ pub struct StepContext {
     pub generated_script: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ChatResult {
-    pub intent: String,
     pub message: String,
-    pub proposed_action: Option<String>,
-    pub step_id: Option<String>,
-    pub step_type: Option<String>,
-    pub technique: Option<String>,
-    pub step_name: Option<String>,
-    pub target_position: Option<i32>,
-    pub generated_script: Option<String>,
-    pub instruction: Option<String>,
 }
 
