@@ -63,6 +63,14 @@ pub struct StepResult {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegenerateResult {
+    pub step_id: String,
+    pub script: String,
+    pub provider_used: String,
+    pub parameters: Option<Vec<StepParameter>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ObjectiveResult {
     #[serde(deserialize_with = "deserialize_string_or_vec")]
     pub target_columns: Vec<String>,
@@ -266,5 +274,21 @@ mod tests {
                 "XGBoost".to_string(),
             ])
         );
+    }
+
+    #[test]
+    fn test_regenerate_result_serialization() {
+        let result = RegenerateResult {
+            step_id: "step-1".to_string(),
+            script: "import pandas as pd".to_string(),
+            provider_used: "claude".to_string(),
+            parameters: None,
+        };
+        let json = serde_json::to_string(&result).expect("Failed to serialize");
+        let deserialized: RegenerateResult = serde_json::from_str(&json).expect("Failed to deserialize");
+        assert_eq!(deserialized.step_id, "step-1");
+        assert_eq!(deserialized.script, "import pandas as pd");
+        assert_eq!(deserialized.provider_used, "claude");
+        assert!(deserialized.parameters.is_none());
     }
 }
