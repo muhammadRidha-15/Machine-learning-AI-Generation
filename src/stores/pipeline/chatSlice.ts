@@ -110,7 +110,7 @@ export const createChatSlice: StateCreator<
   regenerateStep: async (stepId, stepType, technique, instruction, parameters) => {
     set({ regeneratingStepId: stepId })
     try {
-      const result = await tauriInvoke<RegenerateResult>('cmd_apply_chat_action', {
+      const result = await tauriInvoke<RegenerateResult>('cmd_regenerate_step', {
         stepId, stepType, technique, instruction, parameters,
       })
       set((state) => ({

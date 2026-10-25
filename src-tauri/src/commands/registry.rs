@@ -37,7 +37,6 @@ pub(crate) fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::pipeline::session::cmd_get_column_advisor,
         // Chat commands
         crate::commands::chat::send::cmd_send_chat,
-        crate::commands::chat::actions::cmd_apply_chat_action,
         crate::commands::chat::actions::cmd_check_ai_status,
         // Settings commands
         crate::commands::settings::cmd_get_provider_config,
