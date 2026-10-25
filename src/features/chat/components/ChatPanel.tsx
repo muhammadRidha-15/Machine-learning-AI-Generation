@@ -3,7 +3,6 @@ import { tauriInvoke } from '../../../shared/utils/tauri'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { ChatMessageItem } from './chat/ChatMessageItem'
 import { ChatTypingIndicator } from './chat/ChatTypingIndicator'
-import { ChatProposalCard } from './chat/ChatProposalCard'
 import { ChatScrollButton } from './chat/ChatScrollButton'
 import { ChatInputArea } from './chat/ChatInputArea'
 
@@ -24,13 +23,6 @@ export function ChatPanel() {
     chatHistory,
     isSendingChat,
     sendChat,
-    pendingProposal,
-    setPendingProposal,
-    regenerateStep,
-    applyProposalScript,
-    insertStep,
-    deleteStep,
-    steps,
   } = usePipelineStore()
   const sending = isSendingChat || localSending
 
@@ -217,39 +209,6 @@ export function ChatPanel() {
         )}
 
         {sending && <ChatTypingIndicator />}
-
-        {/* Proposal box — shown after last AI message if pendingProposal exists */}
-        {pendingProposal && (
-          <ChatProposalCard
-            proposal={pendingProposal}
-            onApprove={async () => {
-              if ((pendingProposal.intent === 'regenerate_step' || pendingProposal.intent === 'modify_step') && pendingProposal.step_id) {
-                if (pendingProposal.generated_script) {
-                  await applyProposalScript(pendingProposal.step_id, pendingProposal.generated_script)
-                } else {
-                  await regenerateStep(
-                    pendingProposal.step_id,
-                    pendingProposal.step_type || 'custom',
-                    pendingProposal.technique || 'default',
-                    pendingProposal.instruction || undefined
-                  )
-                }
-              } else if (pendingProposal.intent === 'add_step') {
-                await insertStep({
-                  step_type: pendingProposal.step_type || 'custom',
-                  step_name: pendingProposal.step_name || 'Penyesuaian Custom Data',
-                  target_position: pendingProposal.target_position ?? steps.length,
-                  generated_script: pendingProposal.generated_script || undefined,
-                  reason: pendingProposal.instruction || undefined,
-                })
-              } else if (pendingProposal.intent === 'delete_step' && pendingProposal.step_id) {
-                await deleteStep(pendingProposal.step_id)
-              }
-              setPendingProposal(null)
-            }}
-            onDismiss={() => setPendingProposal(null)}
-          />
-        )}
 
         <div ref={messagesEndRef} />
       </div>

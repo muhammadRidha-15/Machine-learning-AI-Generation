@@ -1,6 +1,6 @@
 import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
-import type { ChatMessage, ChatResult, StepContext, StepStatus } from '../../types'
+import type { ChatMessage, ChatResult, StepContext } from '../../types'
 import type { ChatSlice, PipelineStore } from './types'
 
 export const createChatSlice: StateCreator<
@@ -10,7 +10,6 @@ export const createChatSlice: StateCreator<
   ChatSlice
 > = (set, get) => ({
   chatHistory: [],
-  pendingProposal: null,
   regeneratingStepId: null,
   isSendingChat: false,
 
@@ -57,53 +56,10 @@ export const createChatSlice: StateCreator<
         timestamp: new Date(),
       }
       set((state) => ({ chatHistory: [...state.chatHistory, assistantMsg] }))
-
-      if (result.intent !== 'chat' && result.proposed_action) {
-        set({
-          pendingProposal: {
-            proposed_action: result.proposed_action,
-            step_id: result.step_id,
-            step_type: result.step_type,
-            technique: result.technique,
-            step_name: result.step_name,
-            target_position: result.target_position,
-            generated_script: result.generated_script,
-            instruction: result.instruction,
-            intent: result.intent as 'regenerate_step' | 'modify_step' | 'objective_change' | 'add_step' | 'delete_step',
-          }
-        })
-      }
     } catch (e) {
-      set({ error: String(e) })
+      set({ error: typeof e === 'string' ? e : e instanceof Error ? e.message : String(e) })
     } finally {
       set({ isSendingChat: false })
-    }
-  },
-
-  setPendingProposal: (proposal) => set({ pendingProposal: proposal }),
-
-  applyProposalScript: async (stepId: string, script: string) => {
-    set({ regeneratingStepId: stepId })
-    try {
-      await get().saveStepScript(stepId, script)
-      set((state) => ({
-        plannedSteps: state.plannedSteps.map((s) =>
-          s.id === stepId
-            ? {
-                ...s,
-                status: 'pending' as StepStatus,
-                generated_script: script,
-                execution_result: undefined,
-                user_decision: undefined,
-              }
-            : s
-        ),
-        pendingProposal: null,
-      }))
-    } catch (e) {
-      set({ error: String(e) })
-    } finally {
-      set({ regeneratingStepId: null })
     }
   },
 })

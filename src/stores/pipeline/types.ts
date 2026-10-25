@@ -13,7 +13,6 @@ import type {
   LibraryStep,
   AppView,
   GoalMode,
-  ChatProposal,
   RegenerateResult,
   PlanMode,
   RecommendedAlgorithm,
@@ -134,12 +133,9 @@ export interface StepSlice {
 
 export interface ChatSlice {
   chatHistory: ChatMessage[]
-  pendingProposal: ChatProposal | null
   regeneratingStepId: string | null
   isSendingChat: boolean
   sendChat: (message: string) => Promise<void>
-  setPendingProposal: (proposal: ChatProposal | null) => void
-  applyProposalScript: (stepId: string, script: string) => Promise<void>
 }
 
 export interface ProviderSlice {

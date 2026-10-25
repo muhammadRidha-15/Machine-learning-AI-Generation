@@ -303,28 +303,7 @@ export interface StepContext {
 }
 
 export interface ChatResult {
-  intent: 'chat' | 'regenerate_step' | 'objective_change' | 'add_step' | 'delete_step'
   message: string
-  proposed_action: string | null
-  step_id: string | null
-  step_type: string | null
-  technique: string | null
-  step_name?: string | null
-  target_position?: number | null
-  generated_script?: string | null
-  instruction?: string | null
-}
-
-export interface ChatProposal {
-  proposed_action: string
-  step_id: string | null
-  step_type: string | null
-  technique: string | null
-  step_name?: string | null
-  target_position?: number | null
-  generated_script?: string | null
-  instruction?: string | null
-  intent: 'regenerate_step' | 'modify_step' | 'objective_change' | 'add_step' | 'delete_step'
 }
 
 export interface RegenerateResult {
