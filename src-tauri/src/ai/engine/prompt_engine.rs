@@ -135,6 +135,9 @@ fn prompt_paths(relative_path: &str) -> Vec<PathBuf> {
 
     if let Ok(curr_dir) = std::env::current_dir() {
         paths.push(curr_dir.join("ai-reference").join("prompts").join(relative_path));
+        if let Some(parent) = curr_dir.parent() {
+            paths.push(parent.join("ai-reference").join("prompts").join(relative_path));
+        }
     }
 
     if let Ok(exe_path) = std::env::current_exe() {
@@ -155,6 +158,10 @@ fn skill_paths(filename: &str) -> Vec<PathBuf> {
     if let Ok(curr_dir) = std::env::current_dir() {
         paths.push(curr_dir.join("ai-reference").join("skills").join(filename));
         paths.push(curr_dir.join("ai-reference").join(filename));
+        if let Some(parent) = curr_dir.parent() {
+            paths.push(parent.join("ai-reference").join("skills").join(filename));
+            paths.push(parent.join("ai-reference").join(filename));
+        }
     }
 
     if let Ok(exe_path) = std::env::current_exe() {
@@ -178,6 +185,10 @@ fn guide_paths(filename: &str) -> Vec<PathBuf> {
     if let Ok(curr_dir) = std::env::current_dir() {
         paths.push(curr_dir.join("ai-reference").join("preprocessing").join(filename));
         paths.push(curr_dir.join("ai-reference").join("data-ingestion").join(filename));
+        if let Some(parent) = curr_dir.parent() {
+            paths.push(parent.join("ai-reference").join("preprocessing").join(filename));
+            paths.push(parent.join("ai-reference").join("data-ingestion").join(filename));
+        }
     }
 
     if let Ok(exe_path) = std::env::current_exe() {
@@ -381,6 +392,9 @@ fn algorithm_paths(subfolder: &str, filename: &str) -> Vec<PathBuf> {
 
     if let Ok(curr_dir) = std::env::current_dir() {
         paths.push(curr_dir.join("ai-reference").join("algorithms").join(subfolder).join(filename));
+        if let Some(parent) = curr_dir.parent() {
+            paths.push(parent.join("ai-reference").join("algorithms").join(subfolder).join(filename));
+        }
     }
 
     if let Ok(exe_path) = std::env::current_exe() {
@@ -483,5 +497,38 @@ mod tests {
         let content = read_algorithm_guide("Random Forest", Some("classification"));
         assert!(!content.is_empty());
         assert!(content.contains("Random Forest"));
+    }
+
+    #[test]
+    fn test_render_relocated_regeneration_prompts() {
+        let system_rendered = render_step_prompt(
+            "pipeline/regenerate-step.system.md",
+            "scaling",
+            &[],
+        ).expect("pipeline/regenerate-step.system.md should render");
+
+        assert!(system_rendered.contains("OUTPUT RULES:"));
+        assert!(system_rendered.contains("EXECUTION ENVIRONMENT & RULES:"));
+        assert!(!system_rendered.contains("id: pipeline.regenerate-step.system"));
+
+        let user_rendered = render_prompt(
+            "pipeline/regenerate-step.user.md",
+            &[
+                ("profile_json", "{\"columns\": [\"age\", \"income\"]}".to_string()),
+                ("step_type", "scaling".to_string()),
+                ("technique", "StandardScaler".to_string()),
+                ("existing_script", "scaler = StandardScaler()\ndf[cols] = scaler.fit_transform(df[cols])".to_string()),
+                ("parameters", "{\"with_mean\": true}".to_string()),
+            ],
+        ).expect("pipeline/regenerate-step.user.md should render");
+
+        assert!(user_rendered.contains("Task: Generate Python preprocessing code for step type:"));
+        assert!(user_rendered.contains("scaling"));
+        assert!(user_rendered.contains("StandardScaler"));
+        assert!(user_rendered.contains("scaler = StandardScaler()"));
+        assert!(user_rendered.contains("{\"with_mean\": true}"));
+        assert!(!user_rendered.contains("instruction"));
+        assert!(!user_rendered.contains("User instruction"));
+        assert!(!user_rendered.contains("id: pipeline.regenerate-step.user"));
     }
 }
