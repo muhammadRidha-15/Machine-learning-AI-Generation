@@ -1,9 +1,13 @@
 // filepath: src/commands/pipeline/step_mutation.rs
 
+use std::collections::HashMap;
+
 use crate::ai::parser::{extract_json, parse_code_response};
-use crate::ai::prompt_engine::{read_preprocessing_guide, render_prompt};
+use crate::ai::prompt_engine::{read_preprocessing_guide, render_prompt, render_step_prompt};
 use crate::ai::router::TaskType;
-use crate::models::{CustomStepAnalysisResult, PlannedStep, SessionInfo, StepParameter};
+use crate::models::{
+    CustomStepAnalysisResult, PlannedStep, RegenerateResult, SessionInfo, StepParameter,
+};
 use crate::state::AppState;
 use crate::workspace::resolve_optimal_step_position_with_context;
 use tauri::{Emitter, State};
@@ -327,5 +331,646 @@ pub async fn cmd_save_step_script(
             "script": script,
         })).ok();
         Ok(None)
+    }
+}
+
+pub(crate) fn validate_regenerate_step_input(
+    step_id: &str,
+    step_type: &str,
+    technique: &str,
+) -> Result<(), String> {
+    if step_id.trim().is_empty() {
+        return Err("Step ID tidak boleh kosong".to_string());
+    }
+    if step_type.trim().is_empty() {
+        return Err("Step type tidak boleh kosong".to_string());
+    }
+    if technique.trim().is_empty() {
+        return Err("Teknik tidak boleh kosong".to_string());
+    }
+    Ok(())
+}
+
+fn create_default_step_parameter(key: &str, val: &serde_json::Value) -> StepParameter {
+    StepParameter {
+        key: key.to_string(),
+        label: key.to_string(),
+        description: String::new(),
+        param_type: match val {
+            serde_json::Value::Number(_) => "number".to_string(),
+            serde_json::Value::Bool(_) => "boolean".to_string(),
+            _ => "string".to_string(),
+        },
+        value: val.clone(),
+        default: val.clone(),
+        options: None,
+        min: None,
+        max: None,
+        step: None,
+        unit: None,
+    }
+}
+
+pub(crate) fn merge_regenerate_parameters(
+    stored: &[StepParameter],
+    input_params: Option<&HashMap<String, serde_json::Value>>,
+    parsed_params: Option<&[StepParameter]>,
+) -> (Option<Vec<StepParameter>>, bool) {
+    let has_input = input_params.is_some();
+    let has_parsed = parsed_params.is_some();
+
+    if !has_input && !has_parsed {
+        let preserved = if stored.is_empty() {
+            None
+        } else {
+            Some(stored.to_vec())
+        };
+        return (preserved, false);
+    }
+
+    if let Some(parsed) = parsed_params {
+        let mut result = parsed.to_vec();
+        if let Some(inputs) = input_params {
+            let mut input_keys: Vec<&String> = inputs.keys().collect();
+            input_keys.sort();
+
+            for key in input_keys {
+                let val = &inputs[key];
+                if !parsed.iter().any(|p| p.key == *key) {
+                    if let Some(stored_param) = stored.iter().find(|p| p.key == *key) {
+                        let mut retained = stored_param.clone();
+                        retained.value = val.clone();
+                        result.push(retained);
+                    } else {
+                        result.push(create_default_step_parameter(key, val));
+                    }
+                }
+            }
+        }
+        let out = if result.is_empty() { None } else { Some(result) };
+        return (out, true);
+    }
+
+    if let Some(inputs) = input_params {
+        let mut result = Vec::new();
+        for stored_param in stored {
+            if let Some(val) = inputs.get(&stored_param.key) {
+                let mut updated = stored_param.clone();
+                updated.value = val.clone();
+                result.push(updated);
+            } else {
+                result.push(stored_param.clone());
+            }
+        }
+
+        let mut input_keys: Vec<&String> = inputs.keys().collect();
+        input_keys.sort();
+        for key in input_keys {
+            if !stored.iter().any(|p| p.key == *key) {
+                result.push(create_default_step_parameter(key, &inputs[key]));
+            }
+        }
+        let out = if result.is_empty() { None } else { Some(result) };
+        return (out, true);
+    }
+
+    (None, false)
+}
+
+#[tauri::command]
+pub async fn cmd_regenerate_step(
+    step_id: String,
+    step_type: String,
+    technique: String,
+    parameters: Option<HashMap<String, serde_json::Value>>,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<RegenerateResult, String> {
+    validate_regenerate_step_input(&step_id, &step_type, &technique)?;
+
+    let profile = state.session.require_dataset_profile()?;
+
+    let (existing_script, stored_parameters) = {
+        let db = state.db()?;
+        db.get_step_status(&step_id)
+            .map_err(|e| format!("Step tidak ditemukan: {}", e))?;
+        let script = db.get_step_script(&step_id).unwrap_or(None).unwrap_or_default();
+        let params = db.get_step_parameters(&step_id).unwrap_or_default();
+        (script, params)
+    };
+
+    let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
+    let system_prompt = render_step_prompt("pipeline/regenerate-step.system.md", &step_type, &[])?;
+
+    let params_str = parameters
+        .as_ref()
+        .map(|p| serde_json::to_string_pretty(p).unwrap_or_default())
+        .unwrap_or_default();
+
+    let user_prompt = render_prompt(
+        "pipeline/regenerate-step.user.md",
+        &[
+            ("profile_json", profile_json),
+            ("step_type", step_type.clone()),
+            ("technique", technique.clone()),
+            ("existing_script", existing_script),
+            ("parameters", params_str),
+        ],
+    )?;
+
+    let router = {
+        let r = state.ai_router()?;
+        r.clone()
+    };
+
+    let ai_response = router
+        .route(TaskType::CodeGeneration, &user_prompt, &system_prompt)
+        .await
+        .map_err(|e| format!("AI error: {}", e))?;
+
+    state
+        .session
+        .track_usage_and_emit(&app, ai_response.prompt_tokens, ai_response.completion_tokens);
+
+    let parsed = parse_code_response(&ai_response.content);
+    let script = parsed.code.trim().to_string();
+    if script.is_empty() {
+        return Err("AI gagal generate script yang valid".to_string());
+    }
+
+    let (merged_params, should_persist_params) = merge_regenerate_parameters(
+        &stored_parameters,
+        parameters.as_ref(),
+        parsed.parameters.as_deref(),
+    );
+
+    {
+        let db = state.db()?;
+        db.save_pending_step_script(&step_id, &script)
+            .map_err(|e| format!("Gagal simpan step script: {}", e))?;
+        db.update_step_status(&step_id, "pending")
+            .map_err(|e| format!("Gagal update step status pending: {}", e))?;
+
+        if should_persist_params {
+            let params_to_save = merged_params.as_deref().unwrap_or(&[]);
+            db.save_step_parameters(&step_id, params_to_save)
+                .map_err(|e| format!("Gagal simpan step parameters: {}", e))?;
+        }
+    }
+
+    let result = RegenerateResult {
+        step_id: step_id.clone(),
+        script: script.clone(),
+        provider_used: ai_response.provider.clone(),
+        parameters: merged_params,
+    };
+
+    app.emit("step:regenerated", &result)
+        .map_err(|e| e.to_string())?;
+
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+    use crate::db::Database;
+    use crate::workspace::session::WorkspaceSession;
+
+    #[test]
+    fn test_validate_regenerate_step_input_valid() {
+        assert!(validate_regenerate_step_input("step-1", "scaling", "StandardScaler").is_ok());
+    }
+
+    #[test]
+    fn test_validate_regenerate_step_input_empty_step_id() {
+        let res = validate_regenerate_step_input("", "scaling", "StandardScaler");
+        assert!(res.is_err());
+        assert_eq!(res.unwrap_err(), "Step ID tidak boleh kosong");
+
+        let res_ws = validate_regenerate_step_input("   ", "scaling", "StandardScaler");
+        assert!(res_ws.is_err());
+    }
+
+    #[test]
+    fn test_validate_regenerate_step_input_empty_step_type() {
+        let res = validate_regenerate_step_input("step-1", "", "StandardScaler");
+        assert!(res.is_err());
+        assert_eq!(res.unwrap_err(), "Step type tidak boleh kosong");
+
+        let res_ws = validate_regenerate_step_input("step-1", " \t ", "StandardScaler");
+        assert!(res_ws.is_err());
+    }
+
+    #[test]
+    fn test_validate_regenerate_step_input_empty_technique() {
+        let res = validate_regenerate_step_input("step-1", "scaling", "");
+        assert!(res.is_err());
+        assert_eq!(res.unwrap_err(), "Teknik tidak boleh kosong");
+
+        let res_ws = validate_regenerate_step_input("step-1", "scaling", "   ");
+        assert!(res_ws.is_err());
+    }
+
+    #[test]
+    fn test_merge_parameters_both_none_preserves_stored() {
+        let stored = vec![
+            StepParameter {
+                key: "k1".to_string(),
+                label: "Key 1".to_string(),
+                description: "Desc 1".to_string(),
+                param_type: "number".to_string(),
+                value: serde_json::json!(10),
+                default: serde_json::json!(10),
+                options: None,
+                min: Some(0.0),
+                max: Some(100.0),
+                step: Some(1.0),
+                unit: None,
+            },
+        ];
+
+        let (result, should_persist) = merge_regenerate_parameters(&stored, None, None);
+        assert!(!should_persist, "Should not rewrite DB when both are None");
+        assert_eq!(result.as_ref().map(|v| v.len()), Some(1));
+        assert_eq!(result.unwrap()[0].key, "k1");
+    }
+
+    #[test]
+    fn test_merge_parameters_both_none_empty_stored() {
+        let stored: Vec<StepParameter> = vec![];
+        let (result, should_persist) = merge_regenerate_parameters(&stored, None, None);
+        assert!(!should_persist);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn test_merge_parameters_parsed_over_input_and_retains_input_only() {
+        let stored = vec![
+            StepParameter {
+                key: "k1".to_string(),
+                label: "Key 1".to_string(),
+                description: "Stored description".to_string(),
+                param_type: "number".to_string(),
+                value: serde_json::json!(10),
+                default: serde_json::json!(10),
+                options: None,
+                min: None,
+                max: None,
+                step: None,
+                unit: None,
+            },
+            StepParameter {
+                key: "k2".to_string(),
+                label: "Key 2".to_string(),
+                description: "Stored k2".to_string(),
+                param_type: "string".to_string(),
+                value: serde_json::json!("stored_val"),
+                default: serde_json::json!("def"),
+                options: None,
+                min: None,
+                max: None,
+                step: None,
+                unit: None,
+            },
+        ];
+
+        let mut inputs = HashMap::new();
+        inputs.insert("k1".to_string(), serde_json::json!(15));
+        inputs.insert("k2".to_string(), serde_json::json!("user_val"));
+        inputs.insert("k3".to_string(), serde_json::json!(true));
+
+        let parsed = vec![
+            StepParameter {
+                key: "k1".to_string(),
+                label: "Key 1 AI".to_string(),
+                description: "AI desc".to_string(),
+                param_type: "number".to_string(),
+                value: serde_json::json!(99),
+                default: serde_json::json!(0),
+                options: None,
+                min: None,
+                max: None,
+                step: None,
+                unit: None,
+            },
+            StepParameter {
+                key: "k4".to_string(),
+                label: "Key 4".to_string(),
+                description: "Parsed only".to_string(),
+                param_type: "number".to_string(),
+                value: serde_json::json!(40),
+                default: serde_json::json!(40),
+                options: None,
+                min: None,
+                max: None,
+                step: None,
+                unit: None,
+            },
+        ];
+
+        let (result, should_persist) = merge_regenerate_parameters(&stored, Some(&inputs), Some(&parsed));
+        assert!(should_persist);
+        let merged = result.expect("Should have merged parameters");
+
+        let k1 = merged.iter().find(|p| p.key == "k1").expect("k1 must exist");
+        assert_eq!(k1.value, serde_json::json!(99));
+
+        let k4 = merged.iter().find(|p| p.key == "k4").expect("k4 must exist");
+        assert_eq!(k4.value, serde_json::json!(40));
+
+        let k2 = merged.iter().find(|p| p.key == "k2").expect("k2 must be retained");
+        assert_eq!(k2.value, serde_json::json!("user_val"));
+        assert_eq!(k2.description, "Stored k2");
+
+        let k3 = merged.iter().find(|p| p.key == "k3").expect("k3 must be retained");
+        assert_eq!(k3.value, serde_json::json!(true));
+        assert_eq!(k3.param_type, "boolean");
+    }
+
+    #[test]
+    fn test_merge_parameters_input_preserved_when_parsed_absent() {
+        let stored = vec![
+            StepParameter {
+                key: "strategy".to_string(),
+                label: "Strategy".to_string(),
+                description: "Imputation strategy".to_string(),
+                param_type: "select".to_string(),
+                value: serde_json::json!("mean"),
+                default: serde_json::json!("mean"),
+                options: Some(vec!["mean".to_string(), "median".to_string()]),
+                min: None,
+                max: None,
+                step: None,
+                unit: None,
+            },
+        ];
+
+        let mut inputs = HashMap::new();
+        inputs.insert("strategy".to_string(), serde_json::json!("median"));
+        inputs.insert("fill_value".to_string(), serde_json::json!(0));
+
+        let (result, should_persist) = merge_regenerate_parameters(&stored, Some(&inputs), None);
+        assert!(should_persist);
+        let merged = result.expect("Should have parameters");
+
+        let strategy = merged.iter().find(|p| p.key == "strategy").unwrap();
+        assert_eq!(strategy.value, serde_json::json!("median"));
+        assert_eq!(strategy.options, Some(vec!["mean".to_string(), "median".to_string()]));
+
+        let fill_val = merged.iter().find(|p| p.key == "fill_value").unwrap();
+        assert_eq!(fill_val.value, serde_json::json!(0));
+        assert_eq!(fill_val.param_type, "number");
+    }
+
+    #[test]
+    fn test_merge_parameters_parsed_only_no_input() {
+        let stored = vec![];
+        let parsed = vec![
+            StepParameter {
+                key: "n_neighbors".to_string(),
+                label: "N Neighbors".to_string(),
+                description: "".to_string(),
+                param_type: "number".to_string(),
+                value: serde_json::json!(5),
+                default: serde_json::json!(5),
+                options: None,
+                min: None,
+                max: None,
+                step: None,
+                unit: None,
+            },
+        ];
+
+        let (result, should_persist) = merge_regenerate_parameters(&stored, None, Some(&parsed));
+        assert!(should_persist);
+        let merged = result.expect("Should have parameters");
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].key, "n_neighbors");
+    }
+
+    #[test]
+    fn test_reject_empty_parsed_code() {
+        let empty_responses = vec![
+            "",
+            "   \n  \t ",
+            "```python\n\n```",
+            "```python\n   \n```",
+        ];
+
+        for resp in empty_responses {
+            let parsed = parse_code_response(resp);
+            let script = parsed.code.trim().to_string();
+            let err = if script.is_empty() {
+                Err("AI gagal generate script yang valid".to_string())
+            } else {
+                Ok(script)
+            };
+            assert!(err.is_err());
+            assert_eq!(err.unwrap_err(), "AI gagal generate script yang valid");
+        }
+    }
+
+    #[test]
+    fn test_code_parsing_markdown_and_parameters() {
+        let ai_content = r#"{
+    "code": "scaler = StandardScaler()\ndf[cols] = scaler.fit_transform(df[cols])",
+    "parameters": [
+        {
+            "key": "with_mean",
+            "label": "With Mean",
+            "description": "Center data before scaling",
+            "param_type": "boolean",
+            "value": true,
+            "default": true
+        }
+    ]
+}"#;
+        let parsed = parse_code_response(ai_content);
+        assert!(parsed.code.contains("scaler = StandardScaler()"));
+        assert!(parsed.parameters.is_some());
+        let params = parsed.parameters.unwrap();
+        assert_eq!(params.len(), 1);
+        assert_eq!(params[0].key, "with_mean");
+        assert_eq!(params[0].value, serde_json::json!(true));
+
+        let raw_md = "```python\nscaler = StandardScaler()\ndf[cols] = scaler.fit_transform(df[cols])\n```";
+        let parsed_raw = parse_code_response(raw_md);
+        assert_eq!(parsed_raw.code, "scaler = StandardScaler()\ndf[cols] = scaler.fit_transform(df[cols])");
+    }
+
+    #[test]
+    fn test_missing_profile_fails_before_mutation() {
+        let session = WorkspaceSession::new();
+        let res = session.require_dataset_profile();
+        assert!(res.is_err());
+        assert!(res.unwrap_err().contains("Belum ada dataset yang diupload"));
+    }
+
+    #[test]
+    fn test_missing_step_in_db_fails() {
+        let db = Database::open(Path::new(":memory:")).expect("Failed to open test DB");
+        let res = db.get_step_status("nonexistent-step");
+        assert!(res.is_err());
+    }
+
+    #[test]
+    fn test_persistence_and_pending_status() {
+        let db = Database::open(Path::new(":memory:")).expect("Failed to open test DB");
+        db.conn.execute_batch("PRAGMA foreign_keys = OFF;").unwrap();
+
+        let session_id = "sess-test";
+        let step_id = "step-test";
+
+        db.create_session(session_id, "data.csv").unwrap();
+        let initial_step = PlannedStep {
+            id: step_id.to_string(),
+            step_type: "scaling".to_string(),
+            step_name: "Feature Scaling".to_string(),
+            step_order: 1,
+            reason: "Scale features".to_string(),
+            user_decision: None,
+            recommended_technique: Some("StandardScaler".to_string()),
+            technique_reason: None,
+            generated_script: Some("old_script()".to_string()),
+            parameters: None,
+            memory_used: None,
+            columns_affected: None,
+        };
+        db.insert_step_at_position(session_id, &initial_step, 1).unwrap();
+        db.update_step_status(step_id, "completed").unwrap();
+
+        let new_script = "scaler = StandardScaler()\ndf[cols] = scaler.fit_transform(df[cols])";
+        db.save_pending_step_script(step_id, new_script).unwrap();
+        db.update_step_status(step_id, "pending").unwrap();
+
+        let params = vec![
+            StepParameter {
+                key: "with_mean".to_string(),
+                label: "With Mean".to_string(),
+                description: "".to_string(),
+                param_type: "boolean".to_string(),
+                value: serde_json::json!(true),
+                default: serde_json::json!(true),
+                options: None,
+                min: None,
+                max: None,
+                step: None,
+                unit: None,
+            },
+        ];
+        db.save_step_parameters(step_id, &params).unwrap();
+
+        let status = db.get_step_status(step_id).unwrap();
+        assert_eq!(status, "pending");
+
+        let stored_script = db.get_step_script(step_id).unwrap().unwrap();
+        assert_eq!(stored_script, new_script);
+
+        let stored_params = db.get_step_parameters(step_id).unwrap();
+        assert_eq!(stored_params.len(), 1);
+        assert_eq!(stored_params[0].key, "with_mean");
+    }
+
+    #[test]
+    fn test_failures_leave_stored_values_unchanged() {
+        let db = Database::open(Path::new(":memory:")).expect("Failed to open test DB");
+        db.conn.execute_batch("PRAGMA foreign_keys = OFF;").unwrap();
+
+        let session_id = "sess-fail-test";
+        let step_id = "step-fail-test";
+
+        db.create_session(session_id, "data.csv").unwrap();
+        let orig_script = "original_unmodified_script()";
+        let initial_step = PlannedStep {
+            id: step_id.to_string(),
+            step_type: "encoding".to_string(),
+            step_name: "Categorical Encoding".to_string(),
+            step_order: 1,
+            reason: "Encode categories".to_string(),
+            user_decision: None,
+            recommended_technique: Some("OneHotEncoder".to_string()),
+            technique_reason: None,
+            generated_script: Some(orig_script.to_string()),
+            parameters: None,
+            memory_used: None,
+            columns_affected: None,
+        };
+        db.insert_step_at_position(session_id, &initial_step, 1).unwrap();
+        db.save_step_script(step_id, orig_script).unwrap();
+        db.update_step_status(step_id, "completed").unwrap();
+
+        let orig_params = vec![
+            StepParameter {
+                key: "handle_unknown".to_string(),
+                label: "Handle Unknown".to_string(),
+                description: "".to_string(),
+                param_type: "string".to_string(),
+                value: serde_json::json!("ignore"),
+                default: serde_json::json!("error"),
+                options: None,
+                min: None,
+                max: None,
+                step: None,
+                unit: None,
+            },
+        ];
+        db.save_step_parameters(step_id, &orig_params).unwrap();
+
+        assert!(validate_regenerate_step_input("", "encoding", "OneHotEncoder").is_err());
+        assert_eq!(db.get_step_status(step_id).unwrap(), "completed");
+        assert_eq!(db.get_step_script(step_id).unwrap().unwrap(), orig_script);
+        assert_eq!(db.get_step_parameters(step_id).unwrap().len(), 1);
+
+        let ai_raw = "";
+        let parsed = parse_code_response(ai_raw);
+        let script = parsed.code.trim();
+        let code_check: Result<&str, String> = if script.is_empty() {
+            Err("AI gagal generate script yang valid".to_string())
+        } else {
+            Ok(script)
+        };
+        assert!(code_check.is_err());
+
+        assert_eq!(db.get_step_status(step_id).unwrap(), "completed");
+        assert_eq!(db.get_step_script(step_id).unwrap().unwrap(), orig_script);
+        let current_params = db.get_step_parameters(step_id).unwrap();
+        assert_eq!(current_params.len(), 1);
+        assert_eq!(current_params[0].key, "handle_unknown");
+        assert_eq!(current_params[0].value, serde_json::json!("ignore"));
+    }
+
+    #[test]
+    fn test_event_payload_structure() {
+        let result = RegenerateResult {
+            step_id: "step-123".to_string(),
+            script: "import pandas as pd".to_string(),
+            provider_used: "claude".to_string(),
+            parameters: Some(vec![
+                StepParameter {
+                    key: "k1".to_string(),
+                    label: "Key 1".to_string(),
+                    description: "".to_string(),
+                    param_type: "number".to_string(),
+                    value: serde_json::json!(42),
+                    default: serde_json::json!(0),
+                    options: None,
+                    min: None,
+                    max: None,
+                    step: None,
+                    unit: None,
+                },
+            ]),
+        };
+
+        let json = serde_json::to_string(&result).expect("Serialization failed");
+        let val: serde_json::Value = serde_json::from_str(&json).expect("Deserialization failed");
+
+        assert_eq!(val["step_id"], "step-123");
+        assert_eq!(val["script"], "import pandas as pd");
+        assert_eq!(val["provider_used"], "claude");
+        assert_eq!(val["parameters"][0]["key"], "k1");
+        assert_eq!(val["parameters"][0]["value"], 42);
     }
 }

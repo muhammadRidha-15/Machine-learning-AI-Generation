@@ -27,6 +27,7 @@ pub(crate) fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::pipeline::step_mutation::cmd_generate_custom_step_script,
         crate::commands::pipeline::step_mutation::cmd_analyze_custom_step,
         crate::commands::pipeline::step_mutation::cmd_save_step_script,
+        crate::commands::pipeline::step_mutation::cmd_regenerate_step,
         crate::commands::pipeline::export::cmd_export_file,
         crate::commands::pipeline::export::cmd_export_dataset_from_session,
         crate::commands::pipeline::export::cmd_end_python_session,

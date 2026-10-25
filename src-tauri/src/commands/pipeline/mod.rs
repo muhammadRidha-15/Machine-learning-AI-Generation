@@ -11,3 +11,6 @@ pub(crate) mod planning;
 pub(crate) mod session;
 pub(crate) mod step_mutation;
 pub(crate) mod upload;
+
+#[allow(unused_imports)]
+pub use step_mutation::cmd_regenerate_step;
