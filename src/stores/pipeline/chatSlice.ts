@@ -10,7 +10,6 @@ export const createChatSlice: StateCreator<
   ChatSlice
 > = (set, get) => ({
   chatHistory: [],
-  regeneratingStepId: null,
   isSendingChat: false,
 
   sendChat: async (message) => {

@@ -1,5 +1,5 @@
 // filepath: src/features/pipeline/hooks/useStepCardPresenter.ts
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { usePipelineStore } from '../../../stores/pipeline'
 import type { PlannedStep, StepResult, RegenerateResult } from '../../../types'
@@ -59,19 +59,30 @@ export function useStepCardPresenter({
   const [isRegenerating, setIsRegenerating] = useState(false)
   const [parameters, setParameters] = useState(step.parameters ?? result?.parameters ?? [])
 
-  const regeneratingStepId = usePipelineStore((s) => s.regeneratingStepId)
-  const isCurrentlyRegenerating = isRegenerating || (regeneratingStepId === step.id)
-  const { isLoading, regenerateStep } = usePipelineStore()
+  const rawRegeneratingStepIds = usePipelineStore((s) => s.regeneratingStepIds)
+  const regenerateStep = usePipelineStore((s) => s.regenerateStep)
+  const isLoading = usePipelineStore((s) => s.isLoading)
+
+  const regeneratingStepIds = useMemo(() => {
+    if (rawRegeneratingStepIds && typeof (rawRegeneratingStepIds as any).has === 'function') {
+      return rawRegeneratingStepIds as unknown as { has: (id: string) => boolean }
+    }
+    return new Set(rawRegeneratingStepIds ?? [])
+  }, [rawRegeneratingStepIds])
+
+  const isParameterApplying = regeneratingStepIds.has(step.id)
+  const isCurrentlyRegenerating = isRegenerating || isParameterApplying
+  const isInputLocked = locked || isCurrentlyRegenerating
 
   const {
     isSingleEditing,
     setIsSingleEditing,
     singleScript,
     editedScript,
-    handleStartSingleEdit,
-    handleApplySingleEdit,
+    handleStartSingleEdit: baseHandleStartSingleEdit,
+    handleApplySingleEdit: baseHandleApplySingleEdit,
     handleCancelSingleEdit,
-    handleScriptChange,
+    handleScriptChange: baseHandleScriptChange,
   } = useStepScriptEdit({
     stepId: step.id,
     script,
@@ -81,6 +92,21 @@ export function useStepCardPresenter({
     setScriptVisible,
     onFullEditScriptChange,
   })
+
+  function handleStartSingleEdit() {
+    if (isInputLocked) return
+    baseHandleStartSingleEdit()
+  }
+
+  async function handleApplySingleEdit() {
+    if (isInputLocked) return
+    await baseHandleApplySingleEdit()
+  }
+
+  function handleScriptChange(newCode: string) {
+    if (isInputLocked) return
+    baseHandleScriptChange(newCode)
+  }
 
   const {
     running,
@@ -92,7 +118,7 @@ export function useStepCardPresenter({
     handleConfirmCascade,
   } = useStepExecution({
     step,
-    locked,
+    locked: isInputLocked,
     script,
     singleScript,
     fullEditMode,
@@ -160,7 +186,7 @@ export function useStepCardPresenter({
   }, [step.id])
 
   async function handleConfirmTechniqueChange() {
-    if (!pendingTechnique || isRegenerating) return
+    if (!pendingTechnique || isInputLocked) return
     setIsRegenerating(true)
     try {
       const regResult = await regenerateStep(step.id, step.step_type, pendingTechnique)
@@ -176,6 +202,7 @@ export function useStepCardPresenter({
   }
 
   async function handleApplyParameters(updatedParams: Record<string, any>) {
+    if (isInputLocked) return
     const regResult = await regenerateStep(step.id, step.step_type, appliedTechnique || selectedTechnique, undefined, updatedParams)
     if (regResult?.parameters && regResult.parameters.length > 0) {
       setParameters(regResult.parameters)
@@ -238,6 +265,8 @@ export function useStepCardPresenter({
     pendingTechnique,
     setPendingTechnique,
     isRegenerating: isCurrentlyRegenerating,
+    isInputLocked,
+    isParameterApplying,
     parameters,
     isSingleEditing,
     editedScript,

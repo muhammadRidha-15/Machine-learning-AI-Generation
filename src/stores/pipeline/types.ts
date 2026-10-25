@@ -133,7 +133,6 @@ export interface StepSlice {
 
 export interface ChatSlice {
   chatHistory: ChatMessage[]
-  regeneratingStepId: string | null
   isSendingChat: boolean
   sendChat: (message: string) => Promise<void>
 }
