@@ -180,6 +180,178 @@ impl WorkspaceSession {
         self.with_state(|s| s.column_advisor.clone())
     }
 
+    /// Returns existing column advisor results, or fetches them lazily from sidecar.
+    /// If sidecar analysis fails, falls back to minimal recommendations from DatasetProfile.
+    pub(crate) async fn ensure_column_advisor(
+        &self,
+        sidecar: &crate::sidecar::client::PythonSidecarClient,
+        target_col: Option<&str>,
+        profile: &DatasetProfile,
+    ) -> Result<Vec<ColumnAdvisorResult>, String> {
+        if let Ok(Some(existing)) = self.get_column_advisor() {
+            if !existing.is_empty() {
+                return Ok(existing);
+            }
+        }
+
+        if let Ok(csv_path) = self.require_csv_path() {
+            if let Ok(advisor_results) = sidecar.call_column_advisor(&csv_path, target_col).await {
+                if !advisor_results.is_empty() {
+                    let _ = self.set_column_advisor(advisor_results.clone());
+                    return Ok(advisor_results);
+                }
+            }
+        }
+
+        let fallback = self.build_fallback_column_advisor(profile, target_col);
+        let _ = self.set_column_advisor(fallback.clone());
+        Ok(fallback)
+    }
+
+    /// Generates safe default column advisor recommendations from DatasetProfile metadata.
+    pub(crate) fn build_fallback_column_advisor(
+        &self,
+        profile: &DatasetProfile,
+        target_col: Option<&str>,
+    ) -> Vec<ColumnAdvisorResult> {
+        let mut results = Vec::new();
+        let total_rows = profile.shape.first().copied().unwrap_or(0);
+
+        for col in &profile.columns {
+            if let Some(target) = target_col {
+                if col == target {
+                    continue;
+                }
+            }
+
+            let is_numeric = profile.numeric_cols.contains(col);
+            let null_count = profile
+                .missing_values
+                .get(col)
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            let missing_ratio = profile
+                .missing_ratio
+                .get(col)
+                .and_then(|v| v.as_f64())
+                .unwrap_or_else(|| {
+                    if total_rows > 0 {
+                        null_count as f64 / total_rows as f64
+                    } else {
+                        0.0
+                    }
+                });
+
+            if is_numeric {
+                let (recommended_imputer, imputer_reason) = if missing_ratio == 0.0 {
+                    (None, Some("No missing values".to_string()))
+                } else if missing_ratio <= 0.40 {
+                    (
+                        Some("median".to_string()),
+                        Some("Fallback default median imputation".to_string()),
+                    )
+                } else {
+                    (
+                        Some("drop_column_or_indicator".to_string()),
+                        Some("High missing ratio".to_string()),
+                    )
+                };
+
+                results.push(ColumnAdvisorResult {
+                    column: col.clone(),
+                    dtype: "numeric".to_string(),
+                    null_count,
+                    missing_ratio,
+                    mean: Some(0.0),
+                    median: Some(0.0),
+                    std: Some(0.0),
+                    min: Some(0.0),
+                    max: Some(0.0),
+                    range: Some(0.0),
+                    skewness: Some(0.0),
+                    outlier_ratio: Some(0.0),
+                    distribution: Some("normal".to_string()),
+                    recommended_scaler: Some("StandardScaler".to_string()),
+                    scaler_reason: Some("Fallback default standard scaling".to_string()),
+                    needs_outlier_removal: Some(false),
+                    outlier_reason: Some("Fallback low outlier ratio".to_string()),
+                    cardinality: None,
+                    top_values: None,
+                    has_high_cardinality: None,
+                    recommended_encoder: None,
+                    encoder_reason: None,
+                    recommended_imputer,
+                    imputer_reason,
+                });
+            } else {
+                let cardinality = profile
+                    .unique_counts
+                    .get(col)
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0);
+                let (recommended_imputer, imputer_reason) = if missing_ratio == 0.0 {
+                    (None, Some("No missing values".to_string()))
+                } else if missing_ratio <= 0.40 {
+                    (
+                        Some("most_frequent".to_string()),
+                        Some("Fallback default mode imputation".to_string()),
+                    )
+                } else {
+                    (
+                        Some("constant_Missing".to_string()),
+                        Some("High missing ratio".to_string()),
+                    )
+                };
+
+                let (recommended_encoder, encoder_reason) = if cardinality <= 10 {
+                    (
+                        Some("OneHotEncoder".to_string()),
+                        Some("Low cardinality, one-hot safe".to_string()),
+                    )
+                } else if target_col.is_some() {
+                    (
+                        Some("TargetEncoder".to_string()),
+                        Some("High cardinality, target-based encoding".to_string()),
+                    )
+                } else {
+                    (
+                        Some("FrequencyEncoder".to_string()),
+                        Some("High cardinality, frequency encoding".to_string()),
+                    )
+                };
+
+                results.push(ColumnAdvisorResult {
+                    column: col.clone(),
+                    dtype: "categorical".to_string(),
+                    null_count,
+                    missing_ratio,
+                    mean: None,
+                    median: None,
+                    std: None,
+                    min: None,
+                    max: None,
+                    range: None,
+                    skewness: None,
+                    outlier_ratio: None,
+                    distribution: None,
+                    recommended_scaler: None,
+                    scaler_reason: None,
+                    needs_outlier_removal: None,
+                    outlier_reason: None,
+                    cardinality: Some(cardinality),
+                    top_values: None,
+                    has_high_cardinality: Some(cardinality > 10),
+                    recommended_encoder,
+                    encoder_reason,
+                    recommended_imputer,
+                    imputer_reason,
+                });
+            }
+        }
+
+        results
+    }
+
     // ── Composite: Store upload state ────────────────────────
 
     pub(crate) fn store_upload(
@@ -352,6 +524,7 @@ impl WorkspaceSession {
             s.objective_spec = None;
             s.last_training_result = None;
             s.token_usage.reset();
+            s.column_advisor = None;
         })
     }
 }
@@ -581,5 +754,20 @@ mod tests {
         assert!(script.contains("df = pd.read_csv(r\"C:/data/main.csv\")"));
         assert!(script.contains("df2 = pd.read_csv(r\"C:/data/sec1.csv\")"));
         assert!(script.contains("df3 = pd.read_csv(r\"C:/data/sec2.csv\")"));
+    }
+
+    #[test]
+    fn test_build_fallback_column_advisor() {
+        let ws = WorkspaceSession::new();
+        let profile = fake_profile();
+        let fallback = ws.build_fallback_column_advisor(&profile, Some("b"));
+
+        // Column "b" is target column, should be excluded
+        assert_eq!(fallback.len(), 1);
+        let col_a = &fallback[0];
+        assert_eq!(col_a.column, "a");
+        assert_eq!(col_a.dtype, "numeric");
+        assert_eq!(col_a.null_count, 0);
+        assert_eq!(col_a.recommended_scaler.as_deref(), Some("StandardScaler"));
     }
 }

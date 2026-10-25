@@ -99,8 +99,9 @@ pub async fn cmd_upload_csv(
             }
         }
         Err(e) => {
-            eprintln!("[upload] Warning: Column advisor analysis failed: {}", e);
-            // Non-fatal: proceed with upload even if advisor fails
+            eprintln!("[upload] Warning: Column advisor analysis failed: {}. Using fallback.", e);
+            let fallback = state.session.build_fallback_column_advisor(&profile, target_col);
+            let _ = state.session.set_column_advisor(fallback);
         }
     }
 

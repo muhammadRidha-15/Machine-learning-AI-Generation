@@ -671,9 +671,9 @@ pub async fn cmd_plan_pipeline(
     let profile = state.session.ensure_secondary_profiles(&state.python_client).await?;
     let (resolved_targets, is_clustering) = resolve_planning_target(&profile, &state.session, target_columns)?;
 
-    // Get column advisor results from session (populated by TICK-910)
-    let column_advisor = state.session.get_column_advisor()?
-        .ok_or_else(|| "Column advisor results not found. Upload CSV first.".to_string())?;
+    // Get column advisor results from session (lazy fetch with fallback)
+    let primary_target = resolved_targets.first().map(|s| s.as_str());
+    let column_advisor = state.session.ensure_column_advisor(&state.python_client, primary_target, &profile).await?;
 
     emit_planning_progress(
         &app,

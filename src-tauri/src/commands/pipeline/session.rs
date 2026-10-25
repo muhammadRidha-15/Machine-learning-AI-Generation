@@ -79,6 +79,17 @@ pub async fn cmd_load_session(
 pub async fn cmd_get_column_advisor(
     state: State<'_, AppState>,
 ) -> Result<Vec<ColumnAdvisorResult>, String> {
+    if let Ok(Some(existing)) = state.session.get_column_advisor() {
+        if !existing.is_empty() {
+            return Ok(existing);
+        }
+    }
+
+    if let Ok(Some(profile)) = state.session.get_dataset_profile() {
+        let target_col = state.session.get_target_column().ok().flatten();
+        return state.session.ensure_column_advisor(&state.python_client, target_col.as_deref(), &profile).await;
+    }
+
     state.session.get_column_advisor()?
         .ok_or_else(|| "Column advisor belum dijalankan. Upload CSV terlebih dahulu.".to_string())
 }

@@ -11,6 +11,7 @@ Seams under test:
 import os
 import tempfile
 import pandas as pd
+import numpy as np
 import pytest
 
 # Ensure python-engine is on the path
@@ -351,3 +352,33 @@ class TestAnalyzeColumns:
         results = analyze_columns(df, target_column="target")
         assert len(results) == 1
         assert results[0]["column"] == "feature"
+
+    def test_single_row_numeric_no_nan(self):
+        """Single row numeric column produces std=0.0 not NaN, strictly JSON compliant."""
+        import json
+        df = pd.DataFrame({
+            "single": [42.0],
+            "target": [1],
+        })
+        results = analyze_columns(df, target_column="target")
+        assert len(results) == 1
+        col = results[0]
+        assert col["std"] == 0.0
+        assert not np.isnan(col["std"])
+        # Must serialize without error under strict JSON (RFC 8259)
+        serialized = json.dumps(results, allow_nan=False)
+        assert "NaN" not in serialized
+
+    def test_nan_and_inf_numeric_sanitized(self):
+        """All-NaN and Inf columns produce valid numeric floats, no NaN or Inf in JSON."""
+        import json
+        df = pd.DataFrame({
+            "all_nan": [np.nan, np.nan],
+            "infs": [np.inf, -np.inf],
+            "target": [0, 1],
+        })
+        results = analyze_columns(df, target_column="target")
+        assert len(results) == 2
+        serialized = json.dumps(results, allow_nan=False)
+        assert "NaN" not in serialized
+        assert "Infinity" not in serialized

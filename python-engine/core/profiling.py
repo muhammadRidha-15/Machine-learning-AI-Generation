@@ -10,6 +10,17 @@ import numpy as np
 from typing import Optional
 
 
+def _safe_float(val, fallback: float = 0.0) -> float:
+    """Convert value to float, replacing NaN, Inf, or unparseable values with fallback."""
+    try:
+        f = float(val)
+        if np.isnan(f) or np.isinf(f):
+            return fallback
+        return f
+    except (ValueError, TypeError, OverflowError):
+        return fallback
+
+
 def suggest_target_columns(df: pd.DataFrame) -> list[str]:
     """Suggest likely target/label columns based on naming heuristics."""
     candidates = []
@@ -112,7 +123,7 @@ def analyze_columns(df: pd.DataFrame, target_column: Optional[str] = None) -> li
         
         col_data = df[col]
         null_count = int(col_data.isnull().sum())  # type: ignore
-        missing_ratio = float(null_count / total_rows) if total_rows > 0 else 0.0
+        missing_ratio = _safe_float(null_count / total_rows, 0.0) if total_rows > 0 else 0.0
         
         # Detect identifier columns
         col_lower = col_str.lower()
@@ -159,13 +170,13 @@ def analyze_columns(df: pd.DataFrame, target_column: Optional[str] = None) -> li
             # Basic stats with fallback - convert to Python scalars immediately
             if n > 0:
                 try:
-                    analysis["mean"] = round(float(numeric_data.mean()), 4)  # type: ignore
-                    analysis["median"] = round(float(numeric_data.median()), 4)  # type: ignore
-                    analysis["std"] = round(float(numeric_data.std()), 4)  # type: ignore
-                    analysis["min"] = round(float(numeric_data.min()), 4)  # type: ignore
-                    analysis["max"] = round(float(numeric_data.max()), 4)  # type: ignore
-                    analysis["range"] = round(analysis["max"] - analysis["min"], 4)
-                except (ValueError, TypeError):
+                    analysis["mean"] = round(_safe_float(numeric_data.mean()), 4)
+                    analysis["median"] = round(_safe_float(numeric_data.median()), 4)
+                    analysis["std"] = round(_safe_float(numeric_data.std()), 4)
+                    analysis["min"] = round(_safe_float(numeric_data.min()), 4)
+                    analysis["max"] = round(_safe_float(numeric_data.max()), 4)
+                    analysis["range"] = round(_safe_float(analysis["max"] - analysis["min"]), 4)
+                except (ValueError, TypeError, OverflowError):
                     analysis["mean"] = 0.0
                     analysis["median"] = 0.0
                     analysis["std"] = 0.0
@@ -184,28 +195,26 @@ def analyze_columns(df: pd.DataFrame, target_column: Optional[str] = None) -> li
             skewness = 0.0
             if n >= 3:
                 try:
-                    raw_skew = float(numeric_data.skew())  # type: ignore
-                    if np.isnan(raw_skew) or np.isinf(raw_skew):
-                        skewness = 0.0
-                    else:
-                        skewness = raw_skew
-                except:
+                    skewness = _safe_float(numeric_data.skew(), 0.0)
+                except Exception:
                     skewness = 0.0
             analysis["skewness"] = round(skewness, 4)
             
             # Outlier detection with IQR guard
             outlier_ratio = 0.0
             if n > 0:
-                Q1 = numeric_data.quantile(0.25)
-                Q3 = numeric_data.quantile(0.75)
-                IQR = Q3 - Q1
-                
-                if IQR > 0:
-                    lower_bound = Q1 - 1.5 * IQR
-                    upper_bound = Q3 + 1.5 * IQR
-                    outliers = ((numeric_data < lower_bound) | (numeric_data > upper_bound)).sum()
-                    outlier_ratio = float(outliers / n)  # type: ignore
-                # else: IQR == 0 means constant/zero variance, no outliers
+                try:
+                    Q1 = _safe_float(numeric_data.quantile(0.25), 0.0)
+                    Q3 = _safe_float(numeric_data.quantile(0.75), 0.0)
+                    IQR = Q3 - Q1
+                    
+                    if IQR > 0:
+                        lower_bound = Q1 - 1.5 * IQR
+                        upper_bound = Q3 + 1.5 * IQR
+                        outliers = ((numeric_data < lower_bound) | (numeric_data > upper_bound)).sum()
+                        outlier_ratio = _safe_float(outliers / n, 0.0)
+                except Exception:
+                    outlier_ratio = 0.0
             
             analysis["outlier_ratio"] = round(outlier_ratio, 4)
             
