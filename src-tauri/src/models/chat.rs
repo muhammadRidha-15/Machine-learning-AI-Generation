@@ -2,8 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::models::StepParameter;
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatMessagePayload {
     pub id: i64,
@@ -40,10 +38,3 @@ pub struct ChatResult {
     pub instruction: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RegenerateResult {
-    pub step_id: String,
-    pub script: String,
-    pub provider_used: String,
-    pub parameters: Option<Vec<StepParameter>>,
-}
