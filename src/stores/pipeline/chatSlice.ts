@@ -1,6 +1,6 @@
 import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
-import type { ChatMessage, ChatResult, RegenerateResult, StepContext, StepStatus } from '../../types'
+import type { ChatMessage, ChatResult, StepContext, StepStatus } from '../../types'
 import type { ChatSlice, PipelineStore } from './types'
 
 export const createChatSlice: StateCreator<
@@ -102,36 +102,6 @@ export const createChatSlice: StateCreator<
       }))
     } catch (e) {
       set({ error: String(e) })
-    } finally {
-      set({ regeneratingStepId: null })
-    }
-  },
-
-  regenerateStep: async (stepId, stepType, technique, instruction, parameters) => {
-    set({ regeneratingStepId: stepId })
-    try {
-      const result = await tauriInvoke<RegenerateResult>('cmd_regenerate_step', {
-        stepId, stepType, technique, instruction, parameters,
-      })
-      set((state) => ({
-        plannedSteps: state.plannedSteps.map((s) =>
-          s.id === stepId
-            ? {
-                ...s,
-                status: 'pending' as StepStatus,
-                generated_script: result.script,
-                execution_result: undefined,
-                user_decision: undefined,
-                parameters: result.parameters ?? s.parameters,
-              }
-            : s
-        ),
-        pendingProposal: null,
-      }))
-      return result
-    } catch (e) {
-      set({ error: String(e) })
-      return null
     } finally {
       set({ regeneratingStepId: null })
     }

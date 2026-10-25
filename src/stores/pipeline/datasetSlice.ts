@@ -46,8 +46,6 @@ export const initialWorkspaceState = {
   activeStepId: null,
   customStepReview: null,
   chatHistory: [],
-  pendingProposal: null,
-  regeneratingStepId: null,
   error: null,
 }
 

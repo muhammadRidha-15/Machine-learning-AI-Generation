@@ -103,6 +103,7 @@ export interface StepSlice {
   activeStepId: string | null
   isLoading: boolean
   error: string | null
+  regeneratingStepIds: string[]
   customStepReview: { stepId: string; stepName: string; result: CustomStepAnalysisResult } | null
   clearError: () => void
   planPipeline: (targetColumns: string[], objective: string) => Promise<void>
@@ -122,6 +123,13 @@ export interface StepSlice {
   saveStepScript: (stepId: string, script: string) => Promise<void>
   saveCustomStepScript: (stepId: string, script: string) => Promise<void>
   clearCustomStepReview: () => void
+  regenerateStep: (
+    stepId: string,
+    stepType: string,
+    technique: string,
+    instruction?: string,
+    parameters?: Record<string, unknown>
+  ) => Promise<RegenerateResult | null>
 }
 
 export interface ChatSlice {
@@ -132,13 +140,6 @@ export interface ChatSlice {
   sendChat: (message: string) => Promise<void>
   setPendingProposal: (proposal: ChatProposal | null) => void
   applyProposalScript: (stepId: string, script: string) => Promise<void>
-  regenerateStep: (
-    stepId: string,
-    stepType: string,
-    technique: string,
-    instruction?: string,
-    parameters?: Record<string, unknown>
-  ) => Promise<RegenerateResult | null>
 }
 
 export interface ProviderSlice {

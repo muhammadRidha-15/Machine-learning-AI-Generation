@@ -1,5 +1,7 @@
 import type { StateCreator } from 'zustand'
 import { PipelineOrchestrator } from '../../features/pipeline/pipeline.service'
+import { tauriInvoke } from '../../shared/utils/tauri'
+import type { RegenerateResult, StepStatus } from '../../types'
 import type { PipelineStore, StepSlice } from './types'
 
 export const createStepSlice: StateCreator<
@@ -13,6 +15,7 @@ export const createStepSlice: StateCreator<
   activeStepId: null,
   isLoading: false,
   error: null,
+  regeneratingStepIds: [],
   customStepReview: null,
 
   clearError: () => set({ error: null }),
@@ -68,5 +71,43 @@ export const createStepSlice: StateCreator<
 
   clearCustomStepReview: () => {
     set({ customStepReview: null })
+  },
+
+  regenerateStep: async (stepId, stepType, technique, _instruction, parameters) => {
+    set((state) => ({
+      regeneratingStepIds: state.regeneratingStepIds.includes(stepId)
+        ? state.regeneratingStepIds
+        : [...state.regeneratingStepIds, stepId],
+    }))
+    try {
+      const result = await tauriInvoke<RegenerateResult>('cmd_regenerate_step', {
+        stepId,
+        stepType,
+        technique,
+        parameters,
+      })
+      set((state) => ({
+        plannedSteps: state.plannedSteps.map((s) =>
+          s.id === stepId
+            ? {
+                ...s,
+                status: 'pending' as StepStatus,
+                generated_script: result.script,
+                execution_result: undefined,
+                user_decision: undefined,
+                parameters: result.parameters ?? s.parameters,
+              }
+            : s,
+        ),
+      }))
+      return result
+    } catch (e) {
+      set({ error: String(e) })
+      return null
+    } finally {
+      set((state) => ({
+        regeneratingStepIds: state.regeneratingStepIds.filter((id) => id !== stepId),
+      }))
+    }
   },
 })
