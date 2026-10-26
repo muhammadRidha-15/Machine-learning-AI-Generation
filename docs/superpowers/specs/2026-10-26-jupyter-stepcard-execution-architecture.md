@@ -5,6 +5,14 @@
 > **Status:** Accepted design; implementation is planned post-Phase 2  
 > **Scope:** Stateful StepCard execution only. The stateless sandbox route is unchanged.
 
+## Tracking
+
+The accompanying Obsidian vault records this planned work without changing completed milestones:
+
+- `D:/Obsidian/Project1/SkripsiML/09-Roadmap.md` — Phase 2 item `TASK-154`, marked `Planned (Post-Phase 2)`, with Phase 8 `.mlflow` replay-manifest dependency.
+- `D:/Obsidian/Project1/SkripsiML/11-Bug-Feature-Tracker.md` — ad-hoc item `ADHOC-019`.
+- `D:/Obsidian/Project1/SkripsiML/Decisions/00-Decision-Log.md` — `DEC-039`, the kernel-per-session and fresh-kernel replay decision.
+
 ## 1. Decisions
 
 1. A project has one live, isolated Jupyter kernel per active execution session. A kernel is owned exclusively by its `session_id`; no kernel is shared across projects or sessions.
