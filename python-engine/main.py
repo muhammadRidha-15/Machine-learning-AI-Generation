@@ -34,6 +34,15 @@ async def health():
     return {"status": "ok", "version": "0.1.0"}
 
 
+@app.get("/health/jupyter")
+async def health_jupyter():
+    """Structured readiness check for Jupyter kernel runtime."""
+    from core.jupyter_runtime import check_jupyter_runtime
+
+    result = check_jupyter_runtime()
+    return result.to_dict()
+
+
 def free_port_if_occupied(port: int = 47821):
     """Bebaskan port 47821 jika ditempati zombie process yang tidak merespon /health."""
     try:
@@ -65,6 +74,16 @@ def free_port_if_occupied(port: int = 47821):
 
 if __name__ == "__main__":
     free_port_if_occupied(47821)
+
+    # Structured Jupyter runtime check at startup
+    from core.jupyter_runtime import check_jupyter_runtime
+
+    jupyter_check = check_jupyter_runtime()
+    if jupyter_check.ready:
+        print(f"[Jupyter] Runtime ready (kernelspec: {jupyter_check.kernel_spec_path})")
+    else:
+        print(f"[Jupyter] WARNING: {jupyter_check.user_message}")
+
     print('MLFlow Studio Python Engine Berjalan (Port 47821)...')
 
     config = uvicorn.Config(
