@@ -15,6 +15,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
+from uuid import uuid4
 
 import pandas as pd
 
@@ -23,12 +24,18 @@ from jupyter_client.manager import KernelManager
 from .jupyter_runtime import get_runtime_env
 from .jupyter_message_collector import JupyterMessageCollector
 from .profiling import build_profile
+from .replay_manifest import ExecutionManifest, replayable_steps
 
 
 class JupyterKernelAdapter:
     """Own one ``ipykernel`` child process for a stateful session."""
 
     _RESULT_PREFIX = "__MLFLOW_RESULT__:"
+    _IN_MEMORY_CHECKPOINT_LIMIT_BYTES = 64 * 1024 * 1024
+    _REGISTERED_ARTIFACTS = (
+        "model", "X_train", "X_test", "y_train", "y_test", "feature_cols",
+        "target_column", "target_col", "pipeline_descriptor", "metric_descriptor",
+    )
 
     def __init__(self, session_id: str, csv_path: str, target_column: Optional[str] = None, startup_timeout: int = 30) -> None:
         self.session_id = session_id
@@ -39,7 +46,9 @@ class JupyterKernelAdapter:
         self._manager: Any = None
         self._client: Any = None
         self._closed = False
-        self._successful_code: list[str] = []
+        self._manifest = ExecutionManifest(csv_path, target_column)
+        self._checkpoint_path: Optional[Path] = None
+        self._checkpoint_strategy: Optional[str] = None
         self._start(startup_timeout)
 
     @property
@@ -48,7 +57,7 @@ class JupyterKernelAdapter:
         pid = getattr(provisioner, "pid", None)
         return int(pid) if pid else None
 
-    def _start(self, startup_timeout: int, replay_code: tuple[str, ...] = ()) -> None:
+    def _start(self, startup_timeout: int) -> None:
         try:
             self._manager = KernelManager(connection_file=str(self._runtime_dir / "kernel.json"))
             self._manager.start_kernel(env=get_runtime_env())
@@ -61,10 +70,6 @@ class JupyterKernelAdapter:
                 f"target_column = {self.target_column!r}\n"
                 "target_col = target_column\nfeature_cols = list(df.columns)\n"
             )
-            for code in replay_code:
-                _, stderr, _, reply, _ = self._run_trusted(code, timeout=90)
-                if reply.get("status") != "ok":
-                    raise RuntimeError(stderr or "REPLAY_FAILED: A previous session step could not be replayed")
         except RuntimeError as error:
             self.shutdown()
             if str(error).startswith("REPLAY_FAILED:"):
@@ -103,40 +108,138 @@ class JupyterKernelAdapter:
                 return json.loads(base64.b64decode(line[len(self._RESULT_PREFIX):]).decode("utf-8"))
         raise RuntimeError("KERNEL_UNAVAILABLE: Kernel did not return state")
 
+    def _checkpoint_code(self, strategy: str, snapshot_path: Optional[Path]) -> str:
+        snapshot = repr(snapshot_path.as_posix()) if snapshot_path else "None"
+        return (
+            "import copy\n"
+            f"__mlflow_registered_artifacts = {self._REGISTERED_ARTIFACTS!r}\n"
+            "__mlflow_artifact_checkpoint = {}\n"
+            "__mlflow_artifact_errors = []\n"
+            "for __mlflow_name in __mlflow_registered_artifacts:\n"
+            "    if __mlflow_name in globals():\n"
+            "        try:\n"
+            "            __mlflow_artifact_checkpoint[__mlflow_name] = copy.deepcopy(globals()[__mlflow_name])\n"
+            "        except Exception:\n"
+            "            __mlflow_artifact_errors.append(__mlflow_name)\n"
+            f"__mlflow_checkpoint_strategy = {strategy!r}\n"
+            f"__mlflow_checkpoint_path = {snapshot}\n"
+            "if __mlflow_checkpoint_strategy == 'serialized_temp':\n"
+            "    df.to_pickle(__mlflow_checkpoint_path)\n"
+            "else:\n"
+            "    __mlflow_df_checkpoint = df.copy(deep=True)\n"
+        )
+
+    def _create_checkpoint(self) -> None:
+        state = self._read_json(
+            "{'exists': 'df' in globals(), 'is_dataframe': isinstance(df, pd.DataFrame) if 'df' in globals() else False, "
+            "'memory_bytes': int(df.memory_usage(deep=True).sum()) if 'df' in globals() and isinstance(df, pd.DataFrame) else 0}"
+        )
+        if not state["exists"] or not state["is_dataframe"]:
+            raise RuntimeError("ROLLBACK_FAILED: DataFrame checkpoint could not be created")
+        strategy = "serialized_temp" if state["memory_bytes"] > self._IN_MEMORY_CHECKPOINT_LIMIT_BYTES else "deep_copy"
+        path = self._runtime_dir / f"checkpoint-{uuid4().hex}.pkl" if strategy == "serialized_temp" else None
+        self._run_trusted(self._checkpoint_code(strategy, path))
+        errors = self._read_json("__mlflow_artifact_errors")
+        if errors:
+            self._discard_checkpoint()
+            raise RuntimeError("ROLLBACK_FAILED: Registered artifacts could not be checkpointed")
+        self._checkpoint_strategy = strategy
+        self._checkpoint_path = path
+
+    def _discard_checkpoint(self) -> None:
+        if self._checkpoint_path is not None:
+            self._checkpoint_path.unlink(missing_ok=True)
+        self._checkpoint_path = None
+        self._checkpoint_strategy = None
+
+    def _clear_kernel_checkpoint(self) -> None:
+        try:
+            self._run_trusted(
+                "for __mlflow_name in ('__mlflow_df_checkpoint', '__mlflow_artifact_checkpoint', "
+                "'__mlflow_artifact_errors', '__mlflow_registered_artifacts', '__mlflow_checkpoint_strategy', "
+                "'__mlflow_checkpoint_path'):\n"
+                "    globals().pop(__mlflow_name, None)\n"
+            )
+        except RuntimeError:
+            pass
+
+    def _restore_checkpoint(self) -> bool:
+        if self._checkpoint_strategy is None:
+            return False
+        try:
+            self._run_trusted(
+                "import copy\n"
+                "if __mlflow_checkpoint_strategy == 'serialized_temp':\n"
+                "    df = pd.read_pickle(__mlflow_checkpoint_path)\n"
+                "else:\n"
+                "    df = __mlflow_df_checkpoint.copy(deep=True)\n"
+                "for __mlflow_name in __mlflow_registered_artifacts:\n"
+                "    if __mlflow_name in __mlflow_artifact_checkpoint:\n"
+                "        globals()[__mlflow_name] = copy.deepcopy(__mlflow_artifact_checkpoint[__mlflow_name])\n"
+                "    else:\n"
+                "        globals().pop(__mlflow_name, None)\n"
+                "for __mlflow_internal_name in ('__mlflow_df_checkpoint', '__mlflow_artifact_checkpoint', "
+                "'__mlflow_artifact_errors', '__mlflow_registered_artifacts', '__mlflow_checkpoint_strategy', "
+                "'__mlflow_checkpoint_path'):\n"
+                "    globals().pop(__mlflow_internal_name, None)\n"
+            )
+            return True
+        except RuntimeError:
+            return False
+        finally:
+            self._discard_checkpoint()
+
+    def _validate_dataframe(self) -> None:
+        state = self._read_json(
+            "{'exists': 'df' in globals(), 'is_dataframe': isinstance(df, pd.DataFrame) if 'df' in globals() else False, "
+            "'columns': list(df.columns) if 'df' in globals() and isinstance(df, pd.DataFrame) else []}"
+        )
+        if not state["exists"] or not state["is_dataframe"]:
+            raise RuntimeError("EXECUTION_FAILED: Step did not leave a usable DataFrame")
+        if self.target_column and self.target_column not in state["columns"]:
+            raise RuntimeError(f"SAFETY NET: Target column '{self.target_column}' was dropped by this step.")
+        if self.get_metadata() is None:
+            raise RuntimeError("EXECUTION_FAILED: DataFrame could not be profiled after this step")
+
+    def _artifact_metadata(self) -> list[dict[str, Any]]:
+        artifacts = self._read_json(
+            "[{'kind': name, 'type': type(globals()[name]).__name__, 'regenerable': True} "
+            "for name in __mlflow_registered_artifacts if name in globals()]"
+        )
+        return list(artifacts)
+
     def execute(self, code: str) -> dict[str, Any]:
         self.last_activity = datetime.now()
         started = time.monotonic()
         try:
-            self._run_trusted("__mlflow_df_checkpoint = df.copy(deep=True)")
+            self._create_checkpoint()
             stdout, stderr, plots, reply, execution_output = self._run_trusted(code, timeout=90)
         except TimeoutError as error:
             self.interrupt()
-            self._restore_checkpoint()
-            return {"success": False, "stdout": "", "stderr": str(error), "execution_time_ms": 90_000, "plots": [], "execution_output": None}
+            restored = self._restore_checkpoint()
+            return {"success": False, "stdout": "", "stderr": f"EXECUTION_TIMEOUT: {error}", "execution_time_ms": 90_000, "plots": [], "execution_output": None, "rollback": {"df_restored": restored, "artifacts_restored": restored}}
         except RuntimeError as error:
-            self._restore_checkpoint()
-            return {"success": False, "stdout": "", "stderr": str(error), "execution_time_ms": 0, "plots": [], "execution_output": None}
+            restored = self._restore_checkpoint()
+            return {"success": False, "stdout": "", "stderr": str(error), "execution_time_ms": 0, "plots": [], "execution_output": None, "rollback": {"df_restored": restored, "artifacts_restored": restored}}
         duration_ms = int((time.monotonic() - started) * 1000)
         success = reply.get("status") == "ok"
         if not success:
-            self._restore_checkpoint()
-        elif self.target_column and self.target_column not in self._read_json("list(df.columns)"):
-            self._restore_checkpoint()
-            return {"success": False, "stdout": stdout, "stderr": f"SAFETY NET: Target column '{self.target_column}' was dropped by this step.", "execution_time_ms": duration_ms, "plots": plots, "execution_output": execution_output}
-        if success:
-            self._successful_code.append(code)
-        return {"success": success, "stdout": stdout, "stderr": stderr, "execution_time_ms": duration_ms, "plots": plots, "execution_output": execution_output}
-
-    def _restore_checkpoint(self) -> None:
+            restored = self._restore_checkpoint()
+            return {"success": False, "stdout": stdout, "stderr": stderr, "execution_time_ms": duration_ms, "plots": plots, "execution_output": execution_output, "rollback": {"df_restored": restored, "artifacts_restored": restored}}
         try:
-            self._run_trusted("df = __mlflow_df_checkpoint.copy(deep=True)")
-        except RuntimeError:
-            # A dead kernel cannot be rolled back in-process; SessionManager
-            # exposes it as unavailable and callers can deliberately restart.
-            pass
+            self._validate_dataframe()
+            artifacts = self._artifact_metadata()
+        except RuntimeError as error:
+            restored = self._restore_checkpoint()
+            return {"success": False, "stdout": stdout, "stderr": str(error), "execution_time_ms": duration_ms, "plots": plots, "execution_output": execution_output, "rollback": {"df_restored": restored, "artifacts_restored": restored}}
+        self._manifest.record_success(code, duration_ms, artifacts)
+        self._clear_kernel_checkpoint()
+        self._discard_checkpoint()
+        return {"success": True, "stdout": stdout, "stderr": stderr, "execution_time_ms": duration_ms, "plots": plots, "execution_output": execution_output, "rollback": {"df_restored": False, "artifacts_restored": False}}
 
     def set_target_column(self, target_column: Optional[str]) -> None:
         self.target_column = target_column
+        self._manifest.target_column = target_column
         self._run_trusted(f"target_column = {target_column!r}\ntarget_col = target_column")
 
     def get_metadata(self) -> Optional[dict[str, Any]]:
@@ -169,15 +272,56 @@ class JupyterKernelAdapter:
             self._manager.interrupt_kernel()
 
     def restart(self) -> None:
-        replay_code = tuple(self._successful_code)
+        manifest = self.get_replay_manifest()
         self.shutdown()
         self._closed = False
         self._runtime_dir = Path(tempfile.mkdtemp(prefix=f"mlflow-kernel-{self.session_id}-"))
-        self._start(30, replay_code)
+        self._start(30)
+        report = self._replay_manifest_in_current_kernel(manifest)
+        if not report["success"]:
+            self.shutdown()
+            raise RuntimeError(f"REPLAY_FAILED: Step {report['failed_step_id']} could not be replayed")
 
     def reset(self) -> None:
-        self._successful_code.clear()
+        self._manifest = ExecutionManifest(self.csv_path, self.target_column)
         self.restart()
+
+    def get_replay_manifest(self) -> dict[str, Any]:
+        return self._manifest.as_dict()
+
+    def _replay_manifest_in_current_kernel(self, manifest: dict[str, Any]) -> dict[str, Any]:
+        completed: list[dict[str, Any]] = []
+        try:
+            steps = replayable_steps(manifest, self.csv_path)
+        except RuntimeError as error:
+            return {"success": False, "completed_steps": completed, "failed_step_id": None, "error": str(error)}
+        self.target_column = (manifest.get("objective") or {}).get("target_column")
+        self._run_trusted(f"target_column = {self.target_column!r}\ntarget_col = target_column")
+        for step in steps:
+            stdout, stderr, _, reply, _ = self._run_trusted(step["code"], timeout=90)
+            if reply.get("status") != "ok":
+                return {"success": False, "completed_steps": completed, "failed_step_id": step["step_id"], "error": stderr or "REPLAY_FAILED: Replay script failed"}
+            try:
+                self._validate_dataframe()
+            except RuntimeError as error:
+                return {"success": False, "completed_steps": completed, "failed_step_id": step["step_id"], "error": str(error)}
+            completed.append({"step_id": step["step_id"], "position": step["position"], "success": True})
+        self._manifest = ExecutionManifest(self.csv_path, self.target_column)
+        for step in steps:
+            self._manifest.steps.append(dict(step))
+        self._manifest.artifacts = list(manifest.get("artifacts", []))
+        return {"success": True, "completed_steps": completed, "failed_step_id": None, "error": None}
+
+    def replay_manifest(self, manifest: dict[str, Any]) -> dict[str, Any]:
+        """Rebuild state in a new kernel from verified successful steps only."""
+        self.shutdown()
+        self._closed = False
+        self._runtime_dir = Path(tempfile.mkdtemp(prefix=f"mlflow-kernel-{self.session_id}-"))
+        self._start(30)
+        report = self._replay_manifest_in_current_kernel(manifest)
+        if not report["success"]:
+            self.shutdown()
+        return report
 
     def shutdown(self) -> None:
         if self._closed:
@@ -189,6 +333,7 @@ class JupyterKernelAdapter:
             if self._manager is not None and self._manager.is_alive():
                 self._manager.shutdown_kernel(now=True)
         finally:
+            self._discard_checkpoint()
             self._client = None
             self._manager = None
             shutil.rmtree(self._runtime_dir, ignore_errors=True)

@@ -89,6 +89,22 @@ class SessionManager:
             adapter.restart()
             return adapter.get_metadata() or {}
 
+    def get_replay_manifest(self, session_id: str) -> dict:
+        adapter, lock = self._session(session_id)
+        with lock:
+            getter = getattr(adapter, "get_replay_manifest", None)
+            if getter is None:
+                raise RuntimeError("REPLAY_UNAVAILABLE: Replay manifests require the Jupyter execution mode")
+            return getter()
+
+    def replay_session(self, session_id: str, manifest: dict) -> dict:
+        adapter, lock = self._session(session_id)
+        with lock:
+            replay = getattr(adapter, "replay_manifest", None)
+            if replay is None:
+                raise RuntimeError("REPLAY_UNAVAILABLE: Replay manifests require the Jupyter execution mode")
+            return replay(manifest)
+
     def get_session_health(self, session_id: str) -> dict:
         adapter, lock = self._session(session_id)
         with lock:

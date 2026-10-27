@@ -52,6 +52,14 @@ class ExecutionEngine:
             "profile": profile,
         }
 
+    def get_session_replay_manifest(self, session_id: str) -> Dict[str, Any]:
+        """Return the deterministic replay history for a Jupyter session."""
+        return self.session_manager.get_replay_manifest(session_id)
+
+    def replay_session_manifest(self, session_id: str, manifest: Dict[str, Any]) -> Dict[str, Any]:
+        """Replay a verified manifest in the session's fresh Jupyter kernel."""
+        return self.session_manager.replay_session(session_id, manifest)
+
     def execute_sandbox_step(
         self, script: str, csv_path: str, timeout: int = 30
     ) -> Dict[str, Any]:

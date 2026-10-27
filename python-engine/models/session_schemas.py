@@ -50,3 +50,4 @@ class ExecuteStepResponse(BaseModel):
     plots: list[str] = Field(default_factory=list)
     new_profile: Optional[dict[str, Any]] = None
     execution_output: Optional[JupyterExecutionOutput] = None
+    rollback: Optional[dict[str, bool]] = None
