@@ -1,5 +1,6 @@
-from pydantic import BaseModel
-from typing import Optional
+from typing import Any, Optional
+
+from pydantic import BaseModel, Field
 
 
 class CreateSessionRequest(BaseModel):
@@ -10,3 +11,42 @@ class CreateSessionRequest(BaseModel):
 class ExecuteStepRequest(BaseModel):
     code: str
     target_column: Optional[str] = None
+
+
+class RichDisplay(BaseModel):
+    mime_type: str
+    data: str
+    is_base64: bool
+
+
+class ExecutionError(BaseModel):
+    error_code: str
+    exception_name: str
+    exception_message: str
+    traceback: str
+
+
+class ExecutionDiagnostics(BaseModel):
+    execution_count: Optional[int] = None
+    states: list[str] = Field(default_factory=list)
+    discarded_display_count: int = 0
+    truncated: bool = False
+
+
+class JupyterExecutionOutput(BaseModel):
+    preview: Optional[str] = None
+    displays: list[RichDisplay] = Field(default_factory=list)
+    error: Optional[ExecutionError] = None
+    diagnostics: ExecutionDiagnostics = Field(default_factory=ExecutionDiagnostics)
+
+
+class ExecuteStepResponse(BaseModel):
+    """Backward-compatible stateful execution result exposed to Rust."""
+
+    success: bool
+    stdout: str = ""
+    stderr: str = ""
+    execution_time_ms: int = 0
+    plots: list[str] = Field(default_factory=list)
+    new_profile: Optional[dict[str, Any]] = None
+    execution_output: Optional[JupyterExecutionOutput] = None

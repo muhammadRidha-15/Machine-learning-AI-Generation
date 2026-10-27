@@ -95,6 +95,29 @@ export interface ModelComparisonItem {
   error_message?: string | null
 }
 
+export interface JupyterDisplayOutput {
+  mime_type: string
+  data: string
+  is_base64: boolean
+}
+
+export interface JupyterExecutionOutput {
+  preview: string | null
+  displays: JupyterDisplayOutput[]
+  error: {
+    error_code: string
+    exception_name: string
+    exception_message: string
+    traceback: string
+  } | null
+  diagnostics: {
+    execution_count: number | null
+    states: string[]
+    discarded_display_count: number
+    truncated: boolean
+  }
+}
+
 export interface StepResult {
   success: boolean
   stdout: string
@@ -108,6 +131,7 @@ export interface StepResult {
   parameters?: StepParameter[]
   metrics?: Record<string, any>
   plots?: Record<string, string>
+  execution_output?: JupyterExecutionOutput | null
   model_id?: string
   model_comparison?: ModelComparisonItem[]
 }

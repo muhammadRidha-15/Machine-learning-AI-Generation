@@ -5,7 +5,12 @@ from models.profiling_schemas import (
 )
 from models.session_schemas import (
     CreateSessionRequest,
+    ExecuteStepResponse,
     ExecuteStepRequest,
+    ExecutionDiagnostics,
+    ExecutionError,
+    JupyterExecutionOutput,
+    RichDisplay,
 )
 from models.executor_schemas import (
     ExecuteRequest,
@@ -33,9 +38,14 @@ __all__ = [
     "ProfileRequest",
     "ColumnAdvisorRequest",
     "FilePreviewRequest",
-    # Session (2)
+    # Session (7)
     "CreateSessionRequest",
     "ExecuteStepRequest",
+    "ExecuteStepResponse",
+    "RichDisplay",
+    "ExecutionError",
+    "ExecutionDiagnostics",
+    "JupyterExecutionOutput",
     # Executor (1)
     "ExecuteRequest",
     # Packages (4)

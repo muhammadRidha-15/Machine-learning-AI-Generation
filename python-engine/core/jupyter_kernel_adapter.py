@@ -14,7 +14,6 @@ import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
-from queue import Empty
 from typing import Any, Optional
 
 import pandas as pd
@@ -22,6 +21,7 @@ import pandas as pd
 from jupyter_client.manager import KernelManager
 
 from .jupyter_runtime import get_runtime_env
+from .jupyter_message_collector import JupyterMessageCollector
 from .profiling import build_profile
 
 
@@ -62,7 +62,7 @@ class JupyterKernelAdapter:
                 "target_col = target_column\nfeature_cols = list(df.columns)\n"
             )
             for code in replay_code:
-                _, stderr, _, reply = self._run_trusted(code, timeout=90)
+                _, stderr, _, reply, _ = self._run_trusted(code, timeout=90)
                 if reply.get("status") != "ok":
                     raise RuntimeError(stderr or "REPLAY_FAILED: A previous session step could not be replayed")
         except RuntimeError as error:
@@ -78,44 +78,12 @@ class JupyterKernelAdapter:
         if self._closed or self._manager is None or not self._manager.is_alive():
             raise RuntimeError("KERNEL_UNAVAILABLE: Jupyter kernel is not running")
 
-    def _drain_execution(self, message_id: str, timeout: int) -> tuple[str, str, list[str], dict[str, Any]]:
+    def _drain_execution(self, message_id: str, timeout: int) -> tuple[str, str, list[str], dict[str, Any], dict[str, Any]]:
         self._ensure_live()
-        stdout: list[str] = []
-        stderr: list[str] = []
-        plots: list[str] = []
-        deadline = time.monotonic() + timeout
-        while True:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError("EXECUTION_TIMEOUT: Step exceeded its execution limit")
-            try:
-                message = self._client.get_iopub_msg(timeout=min(remaining, 1))
-            except Empty:
-                continue
-            if message.get("parent_header", {}).get("msg_id") != message_id:
-                continue
-            message_type = message.get("msg_type")
-            content = message.get("content", {})
-            if message_type == "stream":
-                (stderr if content.get("name") == "stderr" else stdout).append(content.get("text", ""))
-            elif message_type == "error":
-                stderr.extend(content.get("traceback", []))
-            elif message_type in {"display_data", "execute_result"}:
-                png = content.get("data", {}).get("image/png")
-                if png:
-                    plots.append(f"data:image/png;base64,{png}")
-            elif message_type == "status" and content.get("execution_state") == "idle":
-                break
-        remaining = max(0.1, deadline - time.monotonic())
-        reply = self._client.get_shell_msg(timeout=remaining)
-        while reply.get("parent_header", {}).get("msg_id") != message_id:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError("EXECUTION_TIMEOUT: Kernel reply was not received")
-            reply = self._client.get_shell_msg(timeout=remaining)
-        return "".join(stdout), "\n".join(stderr), plots, reply.get("content", {})
+        output, reply = JupyterMessageCollector(self._client).collect(message_id, timeout)
+        return output["stdout"], output["stderr"], output["plots"], reply, output
 
-    def _run_trusted(self, code: str, timeout: int = 30) -> tuple[str, str, list[str], dict[str, Any]]:
+    def _run_trusted(self, code: str, timeout: int = 30) -> tuple[str, str, list[str], dict[str, Any], dict[str, Any]]:
         self._ensure_live()
         message_id = self._client.execute(code, allow_stdin=False, stop_on_error=True)
         return self._drain_execution(message_id, timeout)
@@ -127,7 +95,7 @@ class JupyterKernelAdapter:
             "print('" + self._RESULT_PREFIX + "' + base64.b64encode("
             "json.dumps(_mlflow_value, default=str).encode('utf-8')).decode('ascii'))"
         )
-        stdout, stderr, _, reply = self._run_trusted(code)
+        stdout, stderr, _, reply, _ = self._run_trusted(code)
         if reply.get("status") != "ok" or stderr:
             raise RuntimeError(stderr or "KERNEL_UNAVAILABLE: Unable to read kernel state")
         for line in stdout.splitlines():
@@ -140,24 +108,24 @@ class JupyterKernelAdapter:
         started = time.monotonic()
         try:
             self._run_trusted("__mlflow_df_checkpoint = df.copy(deep=True)")
-            stdout, stderr, plots, reply = self._run_trusted(code, timeout=90)
+            stdout, stderr, plots, reply, execution_output = self._run_trusted(code, timeout=90)
         except TimeoutError as error:
             self.interrupt()
             self._restore_checkpoint()
-            return {"success": False, "stdout": "", "stderr": str(error), "execution_time_ms": 90_000, "plots": []}
+            return {"success": False, "stdout": "", "stderr": str(error), "execution_time_ms": 90_000, "plots": [], "execution_output": None}
         except RuntimeError as error:
             self._restore_checkpoint()
-            return {"success": False, "stdout": "", "stderr": str(error), "execution_time_ms": 0, "plots": []}
+            return {"success": False, "stdout": "", "stderr": str(error), "execution_time_ms": 0, "plots": [], "execution_output": None}
         duration_ms = int((time.monotonic() - started) * 1000)
         success = reply.get("status") == "ok"
         if not success:
             self._restore_checkpoint()
         elif self.target_column and self.target_column not in self._read_json("list(df.columns)"):
             self._restore_checkpoint()
-            return {"success": False, "stdout": stdout, "stderr": f"SAFETY NET: Target column '{self.target_column}' was dropped by this step.", "execution_time_ms": duration_ms, "plots": plots}
+            return {"success": False, "stdout": stdout, "stderr": f"SAFETY NET: Target column '{self.target_column}' was dropped by this step.", "execution_time_ms": duration_ms, "plots": plots, "execution_output": execution_output}
         if success:
             self._successful_code.append(code)
-        return {"success": success, "stdout": stdout, "stderr": stderr, "execution_time_ms": duration_ms, "plots": plots}
+        return {"success": success, "stdout": stdout, "stderr": stderr, "execution_time_ms": duration_ms, "plots": plots, "execution_output": execution_output}
 
     def _restore_checkpoint(self) -> None:
         try:
