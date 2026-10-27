@@ -2,6 +2,7 @@
 
 import os
 import sys
+import threading
 
 import pandas as pd
 import pytest
@@ -74,6 +75,48 @@ def test_timeout_restores_dataframe_checkpoint(manager, sample_csv, monkeypatch)
     assert result["stderr"].startswith("EXECUTION_TIMEOUT:")
     assert result["rollback"] == {"df_restored": True, "artifacts_restored": True}
     assert "partial_timeout" not in manager.get_df_state(session_id)["columns"]
+
+
+def test_interrupt_restores_dataframe_and_registered_artifacts(manager, sample_csv, monkeypatch):
+    session_id, _ = manager.create_session(sample_csv, "target")
+    result_holder = {}
+    mutation_complete = threading.Event()
+    adapter = manager.sessions[session_id]
+    interrupted_code = (
+        "df['partial_interrupt'] = 1\n"
+        "pipeline_descriptor = {'partial': True}\n"
+        "print('mutation complete')\n"
+        "while True:\n"
+        "    pass"
+    )
+
+    original_get_iopub_msg = adapter._client.get_iopub_msg
+
+    def track_mutation_stream(*args, **kwargs):
+        message = original_get_iopub_msg(*args, **kwargs)
+        content = message.get("content", {})
+        if message.get("msg_type") == "stream" and "mutation complete" in content.get("text", ""):
+            mutation_complete.set()
+        return message
+
+    monkeypatch.setattr(adapter._client, "get_iopub_msg", track_mutation_stream)
+    worker = threading.Thread(
+        target=lambda: result_holder.setdefault("result", manager.execute_step(session_id, interrupted_code)),
+    )
+    worker.start()
+    assert mutation_complete.wait(timeout=5)
+    manager.interrupt_session(session_id)
+    worker.join(timeout=10)
+
+    assert not worker.is_alive()
+    result = result_holder["result"]
+    assert result["success"] is False
+    assert "KeyboardInterrupt" in result["stderr"]
+    assert "mutation complete" in result["stdout"]
+    assert result["rollback"] == {"df_restored": True, "artifacts_restored": True}
+    assert "partial_interrupt" not in manager.get_df_state(session_id)["columns"]
+    assert adapter._read_json("'pipeline_descriptor' in globals()") is False
+    assert manager.execute_step(session_id, "df['usable_after_interrupt'] = 1")["success"]
 
 
 def test_replay_uses_only_successful_steps_in_recorded_order(manager, sample_csv):

@@ -268,8 +268,9 @@ class JupyterKernelAdapter:
         return output_path
 
     def interrupt(self) -> None:
-        if not self._closed and self._manager is not None and self._manager.is_alive():
-            self._manager.interrupt_kernel()
+        manager = self._manager
+        if not self._closed and manager is not None and manager.is_alive():
+            manager.interrupt_kernel()
 
     def restart(self) -> None:
         manifest = self.get_replay_manifest()

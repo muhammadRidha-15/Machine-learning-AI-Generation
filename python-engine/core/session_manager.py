@@ -79,9 +79,9 @@ class SessionManager:
             return adapter.get_metadata() or {}
 
     def interrupt_session(self, session_id: str) -> None:
-        adapter, lock = self._session(session_id)
-        with lock:
-            adapter.interrupt()
+        adapter, _ = self._session(session_id)
+        # An interrupt must reach a cell that currently owns the session lock.
+        adapter.interrupt()
 
     def restart_session(self, session_id: str) -> dict:
         adapter, lock = self._session(session_id)
