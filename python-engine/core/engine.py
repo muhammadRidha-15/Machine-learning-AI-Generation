@@ -31,16 +31,6 @@ class ExecutionEngine:
         Returns:
             Dict containing success, stdout, stderr, execution_time_ms, new_profile
         """
-        validation = validate_script(code)
-        if not validation.is_safe:
-            return {
-                "success": False,
-                "stdout": "",
-                "stderr": f"Unsafe script: {validation.reason}",
-                "execution_time_ms": 0,
-                "new_profile": None,
-            }
-
         return self.session_manager.execute_step(session_id, code, target_column)
 
     def reset_session(self, session_id: str) -> Dict[str, Any]:

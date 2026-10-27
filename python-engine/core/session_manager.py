@@ -9,7 +9,10 @@ from datetime import datetime, timedelta
 from typing import Callable, Dict, Optional, Tuple
 
 from .jupyter_kernel_adapter import JupyterKernelAdapter
+from .execution_policy import ExecutionPolicy
+from .jupyter_observability import log_kernel_event
 from .stateful_execution import LegacyPythonKernelAdapter, StatefulExecutionAdapter
+from utils.validator import validate_script
 
 
 class SessionManager:
@@ -19,14 +22,16 @@ class SessionManager:
         self,
         idle_timeout_minutes: int = 30,
         mode: Optional[str] = None,
-        max_live_sessions: int = 3,
+        max_live_sessions: Optional[int] = None,
+        execution_policy: Optional[ExecutionPolicy] = None,
         adapter_factory: Optional[Callable[[str, str, Optional[str]], StatefulExecutionAdapter]] = None,
         start_cleanup_thread: bool = True,
     ) -> None:
         self.mode = mode or os.getenv("STATEFUL_EXECUTION_MODE", "legacy_in_process")
         if self.mode not in {"legacy_in_process", "jupyter"}:
             raise ValueError("STATEFUL_EXECUTION_MODE must be legacy_in_process or jupyter")
-        self.max_live_sessions = max_live_sessions
+        self.execution_policy = execution_policy or ExecutionPolicy.from_environment()
+        self.max_live_sessions = max_live_sessions or self.execution_policy.max_live_kernels
         self.idle_timeout = timedelta(minutes=idle_timeout_minutes)
         self.sessions: Dict[str, StatefulExecutionAdapter] = {}
         self._session_locks: Dict[str, threading.RLock] = {}
@@ -38,7 +43,7 @@ class SessionManager:
 
     def _create_adapter(self, session_id: str, csv_path: str, target_column: Optional[str]) -> StatefulExecutionAdapter:
         if self.mode == "jupyter":
-            return JupyterKernelAdapter(session_id, csv_path, target_column)
+            return JupyterKernelAdapter(session_id, csv_path, target_column, policy=self.execution_policy)
         return LegacyPythonKernelAdapter(session_id, csv_path, target_column)
 
     def _session(self, session_id: str) -> tuple[StatefulExecutionAdapter, threading.RLock]:
@@ -61,6 +66,16 @@ class SessionManager:
 
     def execute_step(self, session_id: str, code: str, target_column: Optional[str] = None) -> dict:
         adapter, lock = self._session(session_id)
+        validation = validate_script(code)
+        if not validation.is_safe:
+            return {
+                "success": False,
+                "stdout": "",
+                "stderr": f"Unsafe script: {validation.reason}",
+                "execution_time_ms": 0,
+                "new_profile": None,
+                "error_code": "VALIDATION_FAILED",
+            }
         if not lock.acquire(blocking=False):
             return {"success": False, "stdout": "", "stderr": "SESSION_BUSY: Session is executing another operation", "execution_time_ms": 0, "new_profile": None}
         try:
@@ -155,6 +170,7 @@ class SessionManager:
                     self.sessions.pop(session_id, None)
                     self._session_locks.pop(session_id, None)
                 adapter.shutdown()
+                log_kernel_event("idle_cleanup", session_id)
             finally:
                 lock.release()
 

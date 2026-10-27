@@ -14,6 +14,7 @@ import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
+from queue import Empty
 from typing import Any, Optional
 from uuid import uuid4
 
@@ -21,6 +22,8 @@ import pandas as pd
 
 from jupyter_client.manager import KernelManager
 
+from .execution_policy import ExecutionPolicy
+from .jupyter_observability import log_kernel_event
 from .jupyter_runtime import get_runtime_env
 from .jupyter_message_collector import JupyterMessageCollector
 from .profiling import build_profile
@@ -37,7 +40,14 @@ class JupyterKernelAdapter:
         "target_column", "target_col", "pipeline_descriptor", "metric_descriptor",
     )
 
-    def __init__(self, session_id: str, csv_path: str, target_column: Optional[str] = None, startup_timeout: int = 30) -> None:
+    def __init__(
+        self,
+        session_id: str,
+        csv_path: str,
+        target_column: Optional[str] = None,
+        startup_timeout: int = 30,
+        policy: Optional[ExecutionPolicy] = None,
+    ) -> None:
         self.session_id = session_id
         self.csv_path = csv_path
         self.target_column = target_column
@@ -49,6 +59,8 @@ class JupyterKernelAdapter:
         self._manifest = ExecutionManifest(csv_path, target_column)
         self._checkpoint_path: Optional[Path] = None
         self._checkpoint_strategy: Optional[str] = None
+        self._policy = policy or ExecutionPolicy.from_environment()
+        self._state = "starting"
         self._start(startup_timeout)
 
     @property
@@ -60,16 +72,24 @@ class JupyterKernelAdapter:
     def _start(self, startup_timeout: int) -> None:
         try:
             self._manager = KernelManager(connection_file=str(self._runtime_dir / "kernel.json"))
-            self._manager.start_kernel(env=get_runtime_env())
+            self._manager.start_kernel(
+                env=get_runtime_env(), extra_arguments=["--IPKernelApp.ip=127.0.0.1"]
+            )
+            log_kernel_event("kernel_created", self.session_id)
             self._client = self._manager.client()
             self._client.start_channels()
             self._client.wait_for_ready(timeout=startup_timeout)
+            connection_ip = self._manager.get_connection_info().get("ip")
+            if connection_ip not in {"127.0.0.1", "::1", "localhost"}:
+                raise RuntimeError("KERNEL_START_FAILED: Kernel did not bind to local runtime")
             self._run_trusted(
                 "import pandas as pd\nimport numpy as np\n"
                 f"df = pd.read_csv({self.csv_path!r})\n"
                 f"target_column = {self.target_column!r}\n"
                 "target_col = target_column\nfeature_cols = list(df.columns)\n"
             )
+            self._state = "ready"
+            log_kernel_event("kernel_ready", self.session_id)
         except RuntimeError as error:
             self.shutdown()
             if str(error).startswith("REPLAY_FAILED:"):
@@ -81,6 +101,7 @@ class JupyterKernelAdapter:
 
     def _ensure_live(self) -> None:
         if self._closed or self._manager is None or not self._manager.is_alive():
+            self._state = "failed"
             raise RuntimeError("KERNEL_UNAVAILABLE: Jupyter kernel is not running")
 
     def _drain_execution(self, message_id: str, timeout: int) -> tuple[str, str, list[str], dict[str, Any], dict[str, Any]]:
@@ -92,6 +113,36 @@ class JupyterKernelAdapter:
         self._ensure_live()
         message_id = self._client.execute(code, allow_stdin=False, stop_on_error=True)
         return self._drain_execution(message_id, timeout)
+
+    def _wait_for_idle(self, grace_seconds: int) -> bool:
+        """Wait only for the active kernel to become idle after an interrupt."""
+        deadline = time.monotonic() + grace_seconds
+        while time.monotonic() < deadline:
+            try:
+                message = self._client.get_iopub_msg(timeout=min(1, deadline - time.monotonic()))
+            except Empty:
+                continue
+            if message.get("msg_type") == "status" and message.get("content", {}).get("execution_state") == "idle":
+                return True
+        return False
+
+    def _recover_timeout(self) -> str:
+        """Interrupt a timed-out cell, then restart only if it remains stuck."""
+        log_kernel_event("interrupt_requested", self.session_id, outcome="timeout")
+        try:
+            self.interrupt()
+            if self._wait_for_idle(self._policy.interrupt_grace_seconds):
+                return "interrupted"
+        except Exception:
+            pass
+        try:
+            self.restart()
+            log_kernel_event("kernel_restarted", self.session_id, outcome="timeout")
+            return "restarted"
+        except Exception:
+            self._state = "failed"
+            log_kernel_event("kernel_restart_failed", self.session_id, outcome="timeout")
+            return "failed"
 
     def _read_json(self, expression: str) -> Any:
         code = (
@@ -211,31 +262,108 @@ class JupyterKernelAdapter:
     def execute(self, code: str) -> dict[str, Any]:
         self.last_activity = datetime.now()
         started = time.monotonic()
+        log_kernel_event("execution_started", self.session_id)
         try:
             self._create_checkpoint()
-            stdout, stderr, plots, reply, execution_output = self._run_trusted(code, timeout=90)
+            stdout, stderr, plots, reply, execution_output = self._run_trusted(
+                code,
+                timeout=self._policy.cell_timeout_seconds,
+            )
         except TimeoutError as error:
-            self.interrupt()
-            restored = self._restore_checkpoint()
-            return {"success": False, "stdout": "", "stderr": f"EXECUTION_TIMEOUT: {error}", "execution_time_ms": 90_000, "plots": [], "execution_output": None, "rollback": {"df_restored": restored, "artifacts_restored": restored}}
+            action = self._recover_timeout()
+            restored = self._restore_checkpoint() if action == "interrupted" else action == "restarted"
+            message = "EXECUTION_TIMEOUT: Step exceeded its execution limit."
+            if action == "restarted":
+                message += " Kernel was restarted and previous successful steps were restored."
+            elif action == "failed":
+                message += " Kernel recovery failed; restart this session before retrying."
+            log_kernel_event(
+                "execution_failed",
+                self.session_id,
+                duration_ms=int((time.monotonic() - started) * 1000),
+                outcome="EXECUTION_TIMEOUT",
+            )
+            return {
+                "success": False,
+                "stdout": "",
+                "stderr": message,
+                "execution_time_ms": self._policy.cell_timeout_seconds * 1000,
+                "plots": [],
+                "error_code": "EXECUTION_TIMEOUT",
+                "kernel_action": action,
+                "execution_output": None,
+                "rollback": {"df_restored": restored, "artifacts_restored": restored},
+            }
         except RuntimeError as error:
+            error_code = "KERNEL_UNAVAILABLE" if str(error).startswith("KERNEL_UNAVAILABLE") else "EXECUTION_FAILED"
+            if error_code == "KERNEL_UNAVAILABLE":
+                self.shutdown()
             restored = self._restore_checkpoint()
-            return {"success": False, "stdout": "", "stderr": str(error), "execution_time_ms": 0, "plots": [], "execution_output": None, "rollback": {"df_restored": restored, "artifacts_restored": restored}}
+            log_kernel_event("execution_failed", self.session_id, outcome=error_code)
+            return {
+                "success": False,
+                "stdout": "",
+                "stderr": str(error),
+                "execution_time_ms": 0,
+                "plots": [],
+                "error_code": error_code,
+                "execution_output": None,
+                "rollback": {"df_restored": restored, "artifacts_restored": restored},
+            }
         duration_ms = int((time.monotonic() - started) * 1000)
         success = reply.get("status") == "ok"
         if not success:
             restored = self._restore_checkpoint()
-            return {"success": False, "stdout": stdout, "stderr": stderr, "execution_time_ms": duration_ms, "plots": plots, "execution_output": execution_output, "rollback": {"df_restored": restored, "artifacts_restored": restored}}
+            log_kernel_event(
+                "execution_failed",
+                self.session_id,
+                duration_ms=duration_ms,
+                outcome="EXECUTION_FAILED",
+            )
+            return {
+                "success": False,
+                "stdout": stdout,
+                "stderr": stderr,
+                "execution_time_ms": duration_ms,
+                "plots": plots,
+                "execution_output": execution_output,
+                "rollback": {"df_restored": restored, "artifacts_restored": restored},
+            }
         try:
             self._validate_dataframe()
             artifacts = self._artifact_metadata()
         except RuntimeError as error:
             restored = self._restore_checkpoint()
-            return {"success": False, "stdout": stdout, "stderr": str(error), "execution_time_ms": duration_ms, "plots": plots, "execution_output": execution_output, "rollback": {"df_restored": restored, "artifacts_restored": restored}}
+            error_code = "TARGET_COLUMN_DROPPED" if str(error).startswith("SAFETY NET") else "EXECUTION_FAILED"
+            log_kernel_event(
+                "execution_failed",
+                self.session_id,
+                duration_ms=duration_ms,
+                outcome=error_code,
+            )
+            return {
+                "success": False,
+                "stdout": stdout,
+                "stderr": str(error),
+                "execution_time_ms": duration_ms,
+                "plots": plots,
+                "error_code": error_code,
+                "execution_output": execution_output,
+                "rollback": {"df_restored": restored, "artifacts_restored": restored},
+            }
         self._manifest.record_success(code, duration_ms, artifacts)
         self._clear_kernel_checkpoint()
         self._discard_checkpoint()
-        return {"success": True, "stdout": stdout, "stderr": stderr, "execution_time_ms": duration_ms, "plots": plots, "execution_output": execution_output, "rollback": {"df_restored": False, "artifacts_restored": False}}
+        log_kernel_event("execution_finished", self.session_id, duration_ms=duration_ms, outcome="ok")
+        return {
+            "success": True,
+            "stdout": stdout,
+            "stderr": stderr,
+            "execution_time_ms": duration_ms,
+            "plots": plots,
+            "execution_output": execution_output,
+            "rollback": {"df_restored": False, "artifacts_restored": False},
+        }
 
     def set_target_column(self, target_column: Optional[str]) -> None:
         self.target_column = target_column
@@ -282,6 +410,7 @@ class JupyterKernelAdapter:
         if not report["success"]:
             self.shutdown()
             raise RuntimeError(f"REPLAY_FAILED: Step {report['failed_step_id']} could not be replayed")
+        log_kernel_event("kernel_restarted", self.session_id, outcome="manual_or_recovery")
 
     def reset(self) -> None:
         self._manifest = ExecutionManifest(self.csv_path, self.target_column)
@@ -338,7 +467,9 @@ class JupyterKernelAdapter:
             self._client = None
             self._manager = None
             shutil.rmtree(self._runtime_dir, ignore_errors=True)
+            log_kernel_event("kernel_shutdown", self.session_id)
 
     def health(self) -> dict[str, Any]:
         alive = bool(self._manager and not self._closed and self._manager.is_alive())
-        return {"status": "ready" if alive else "dead", "mode": "jupyter", "pid": self.pid}
+        status = "failed" if self._state == "failed" else ("ready" if alive else "dead")
+        return {"status": status, "mode": "jupyter", "pid": self.pid}

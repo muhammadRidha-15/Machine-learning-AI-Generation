@@ -7,6 +7,11 @@ FORBIDDEN_IMPORTS = [
     "pickle", "marshal", "builtins", "importlib",
 ]
 
+ALLOWED_IMPORTS = {
+    "pandas", "numpy", "sklearn", "matplotlib", "seaborn", "scipy",
+    "math", "json", "warnings",
+}
+
 DANGEROUS_PATTERNS = [
     r"open\s*\(",
     r"\bexec\s*\(",
@@ -45,6 +50,11 @@ def validate_script(script: str) -> ValidationResult:
                         is_safe=False,
                         reason=f"Forbidden import: {module}"
                     )
+                if module not in ALLOWED_IMPORTS:
+                    return ValidationResult(
+                        is_safe=False,
+                        reason=f"Import not allowed: {module}"
+                    )
         elif isinstance(node, ast.ImportFrom):
             if node.module:
                 module = node.module.split(".")[0]
@@ -52,6 +62,11 @@ def validate_script(script: str) -> ValidationResult:
                     return ValidationResult(
                         is_safe=False,
                         reason=f"Forbidden import: {module}"
+                    )
+                if module not in ALLOWED_IMPORTS:
+                    return ValidationResult(
+                        is_safe=False,
+                        reason=f"Import not allowed: {module}"
                     )
 
     # 3. Cek dangerous patterns via regex
