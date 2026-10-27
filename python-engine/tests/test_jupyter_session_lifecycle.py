@@ -4,6 +4,7 @@ import os
 import sys
 import threading
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -11,6 +12,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.jupyter_runtime import check_jupyter_runtime
+from core.execution_policy import ExecutionPolicy
 from core.session_manager import SessionManager
 
 
@@ -100,3 +102,58 @@ def test_kernel_crash_becomes_structured_unavailable_state(manager, sample_csv):
     result = manager.execute_step(session_id, "df['x'] = 1")
     assert result["success"] is False
     assert "KERNEL_UNAVAILABLE" in result["stderr"]
+
+
+@pytest.mark.parametrize("code", ["import os\nos.system('echo forbidden')", "import pathlib"])
+def test_forbidden_code_is_rejected_before_kernel_dispatch(manager, sample_csv, monkeypatch, code):
+    session_id, _ = manager.create_session(sample_csv)
+    adapter = manager.sessions[session_id]
+    dispatched = False
+
+    def record_dispatch(_code):
+        nonlocal dispatched
+        dispatched = True
+        return {"success": True}
+
+    monkeypatch.setattr(adapter, "execute", record_dispatch)
+
+    result = manager.execute_step(session_id, code)
+
+    assert result["success"] is False
+    assert result["error_code"] == "VALIDATION_FAILED"
+    assert dispatched is False
+
+
+def test_timeout_interrupts_kernel_and_sidecar_session_remains_usable(sample_csv):
+    policy = ExecutionPolicy(cell_timeout_seconds=1, interrupt_grace_seconds=5, max_live_kernels=1)
+    manager = SessionManager(mode="jupyter", execution_policy=policy, start_cleanup_thread=False)
+    try:
+        session_id, _ = manager.create_session(sample_csv)
+        timed_out = manager.execute_step(session_id, "while True:\n    pass")
+
+        assert timed_out["success"] is False
+        assert timed_out["error_code"] == "EXECUTION_TIMEOUT"
+        assert timed_out["kernel_action"] in {"interrupted", "restarted"}
+
+        recovered = manager.execute_step(session_id, "df['after_timeout'] = 1")
+        assert recovered["success"] is True
+    finally:
+        manager.shutdown()
+
+
+def test_forced_kernel_crash_can_restart_and_does_not_expose_connection_secret(manager, sample_csv):
+    session_id, _ = manager.create_session(sample_csv)
+    adapter = manager.sessions[session_id]
+    runtime_dir = Path(adapter._runtime_dir)
+    adapter._manager.shutdown_kernel(now=True)
+
+    failed = manager.execute_step(session_id, "df['x'] = 1")
+    assert failed["success"] is False
+    assert failed["error_code"] == "KERNEL_UNAVAILABLE"
+    assert manager.get_session_health(session_id)["status"] == "failed"
+    assert "connection" not in manager.get_session_health(session_id)
+    assert "token" not in manager.get_session_health(session_id)
+    assert not runtime_dir.exists()
+
+    manager.restart_session(session_id)
+    assert manager.execute_step(session_id, "df['recovered'] = 1")["success"] is True
