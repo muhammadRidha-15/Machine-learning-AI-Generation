@@ -549,6 +549,7 @@ pub async fn cmd_run_step(
                 parameters: step_params,
                 metrics: None,
                 plots: None,
+                execution_output: None,
                 model_comparison: None,
             });
         }
@@ -599,6 +600,7 @@ pub async fn cmd_run_step(
 
     let metrics = exec_raw.get("metrics").cloned();
     let plots = exec_raw.get("plots").cloned();
+    let execution_output = exec_raw.get("execution_output").cloned();
     let model_comparison = exec_raw.get("model_comparison").cloned();
 
     Ok(StepResult {
@@ -614,6 +616,7 @@ pub async fn cmd_run_step(
         parameters: step_params,
         metrics,
         plots,
+        execution_output,
         model_comparison,
     })
 }

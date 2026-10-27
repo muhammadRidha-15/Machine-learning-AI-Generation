@@ -10,7 +10,7 @@ import tempfile
 import os
 
 from core.engine import execution_engine
-from models.session_schemas import CreateSessionRequest, ExecuteStepRequest
+from models.session_schemas import CreateSessionRequest, ExecuteStepRequest, ExecuteStepResponse
 
 router = APIRouter()
 
@@ -30,7 +30,7 @@ async def create_session(request: CreateSessionRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/{session_id}/execute")
+@router.post("/{session_id}/execute", response_model=ExecuteStepResponse)
 async def execute_step(session_id: str, request: ExecuteStepRequest):
     """Execute code statefully in session kernel."""
     try:
