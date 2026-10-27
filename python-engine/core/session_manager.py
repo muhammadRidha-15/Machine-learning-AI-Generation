@@ -189,4 +189,9 @@ class SessionManager:
         threading.Thread(target=cleanup_loop, daemon=True, name="session-idle-cleanup").start()
 
 
-session_manager = SessionManager(idle_timeout_minutes=30)
+# The FastAPI singleton uses Jupyter; direct SessionManager consumers preserve
+# the legacy default unless they opt into another execution mode.
+session_manager = SessionManager(
+    idle_timeout_minutes=30,
+    mode=os.getenv("STATEFUL_EXECUTION_MODE", "jupyter"),
+)

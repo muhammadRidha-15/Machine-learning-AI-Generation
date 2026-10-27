@@ -64,6 +64,22 @@ def test_engine_execute_session_step_success(engine, sample_csv):
     assert result["new_profile"]["shape"] == [5, 4]
 
 
+def test_engine_normalizes_jupyter_recovery_without_adapter_details():
+    result = ExecutionEngine._normalize_session_result({
+        "success": False,
+        "stdout": "",
+        "stderr": "Execution timed out",
+        "execution_time_ms": 1000,
+        "error_code": "EXECUTION_TIMEOUT",
+        "kernel_action": "restarted",
+        "rollback": {"df": True},
+    })
+
+    assert result["recovery_action"] == "retry"
+    assert result["rollback"] == {"df": True}
+    assert "kernel_action" not in result
+
+
 def test_engine_execute_session_step_unsafe(engine, sample_csv):
     session_id, _ = engine.create_session(sample_csv)
     unsafe_code = "import os\nos.system('echo hacked')"
@@ -156,6 +172,39 @@ def test_session_router_preview_endpoint(sample_csv):
     # Non-existent session preview
     err_resp = client.get("/session/non-existent-session-id/preview")
     assert err_resp.status_code == 404
+
+
+def test_session_router_executes_jupyter_and_exposes_safe_recovery_contract(sample_csv):
+    from fastapi.testclient import TestClient
+    from main import app
+
+    with TestClient(app) as client:
+        created = client.post("/session/create", json={"csv_path": sample_csv})
+        assert created.status_code == 200
+        session_id = created.json()["session_id"]
+
+        health = client.get(f"/session/{session_id}/health")
+        assert health.status_code == 200
+        assert "status" in health.json()
+
+        executed = client.post(
+            f"/session/{session_id}/execute",
+            json={"code": "print('stateful-jupyter-contract')"},
+        )
+        payload = executed.json()
+        assert executed.status_code == 200
+        assert payload["success"] is True
+        assert "stateful-jupyter-contract" in payload["stdout"]
+        assert payload["execution_output"]["diagnostics"]
+        assert "kernel_action" not in payload
+
+        reset = client.post(f"/session/{session_id}/reset")
+        assert reset.status_code == 200
+        assert reset.json()["success"] is True
+
+        ended = client.delete(f"/session/{session_id}")
+        assert ended.status_code == 200
+        assert ended.json()["success"] is True
 
 
 def test_engine_merge_data_bug013_regression(engine, sample_csv, tmp_path):

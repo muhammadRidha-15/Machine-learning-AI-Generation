@@ -110,6 +110,7 @@ export interface StepSlice {
   updateStepResult: (stepId: string, result: StepResult) => void
   updateStepDecision: (stepId: string, decision: UserDecision) => void
   runStep: (stepId: string, stepType: string) => Promise<StepResult | null>
+  resetSessionKernel: () => Promise<boolean>
   approveStep: (stepId: string) => Promise<void>
   skipStep: (stepId: string) => Promise<void>
   rerunStepAndCascade: (stepId: string) => Promise<void>

@@ -115,6 +115,7 @@ export function useStepCardPresenter({
     setShowCascadeDialog,
     handleRun,
     handleRerun,
+    handleResetSession,
     handleConfirmCascade,
   } = useStepExecution({
     step,
@@ -278,6 +279,7 @@ export function useStepCardPresenter({
     explanationText,
     handleRun,
     handleRerun,
+    handleResetSession,
     handleDownloadDataset,
     handleConfirmTechniqueChange,
     handleApplyParameters,

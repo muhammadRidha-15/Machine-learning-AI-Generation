@@ -11,6 +11,7 @@ import { StepDataPreview } from './StepDataPreview'
 import { StepActionBar } from './StepActionBar'
 import { StepCascadeDialog } from './StepCascadeDialog'
 import { StepCardSkeleton } from './StepCardSkeleton'
+import { Card } from '../../../../shared/components/ui'
 
 interface StepCardProps {
   step: PlannedStep
@@ -29,18 +30,9 @@ export function StepCard(props: StepCardProps) {
   }
 
   return (
-    <div
+    <Card
       id={`step-${step.id}`}
-      style={{
-        backgroundColor: 'var(--color-surface)',
-        border: p.result?.success === false
-          ? '2px solid var(--color-error)'
-          : `1px solid ${p.result?.success ? 'var(--color-primary)' : 'var(--color-border)'}`,
-        borderRadius: 'var(--radius-lg)',
-        overflow: 'hidden',
-        opacity: locked ? 0.5 : 1,
-        cursor: locked ? 'not-allowed' : 'default',
-      }}
+      className={`overflow-hidden ${p.result?.success === false ? 'border-2 border-error' : p.result?.success ? 'border-primary' : ''} ${locked ? 'cursor-not-allowed opacity-50' : ''}`}
     >
       <StepCardHeader
         step={step}
@@ -129,6 +121,7 @@ export function StepCard(props: StepCardProps) {
           onRequestCascade={() => p.setShowCascadeDialog(true)}
           fullEditMode={fullEditMode}
           onRunStep={p.handleRun}
+          onResetSession={p.handleResetSession}
         />
       )}
 
@@ -138,6 +131,6 @@ export function StepCard(props: StepCardProps) {
         onClose={() => p.setShowCascadeDialog(false)}
         onConfirm={p.handleConfirmCascade}
       />
-    </div>
+    </Card>
   )
 }

@@ -61,6 +61,12 @@ pub struct StepResult {
     pub plots: Option<serde_json::Value>,
     #[serde(default)]
     pub execution_output: Option<serde_json::Value>,
+    #[serde(default)]
+    pub rollback: Option<serde_json::Value>,
+    #[serde(default)]
+    pub error_code: Option<String>,
+    #[serde(default)]
+    pub recovery_action: Option<String>,
     pub model_comparison: Option<serde_json::Value>,
 }
 
@@ -292,5 +298,32 @@ mod tests {
         assert_eq!(deserialized.script, "import pandas as pd");
         assert_eq!(deserialized.provider_used, "claude");
         assert!(deserialized.parameters.is_none());
+    }
+
+    #[test]
+    fn test_step_result_serializes_recovery_fields() {
+        let result = StepResult {
+            success: false,
+            stdout: String::new(),
+            stderr: "Kernel unavailable".to_string(),
+            output_csv_path: None,
+            new_profile: None,
+            execution_time_ms: 0,
+            generated_script: String::new(),
+            provider_used: "system".to_string(),
+            explanation: None,
+            parameters: None,
+            metrics: None,
+            plots: None,
+            execution_output: None,
+            rollback: Some(serde_json::json!({ "df": true })),
+            error_code: Some("KERNEL_UNAVAILABLE".to_string()),
+            recovery_action: Some("reset_session".to_string()),
+            model_comparison: None,
+        };
+
+        let value = serde_json::to_value(result).expect("serialize StepResult");
+        assert_eq!(value["recovery_action"], "reset_session");
+        assert_eq!(value["rollback"]["df"], true);
     }
 }

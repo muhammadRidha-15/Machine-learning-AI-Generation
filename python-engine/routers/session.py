@@ -10,7 +10,13 @@ import tempfile
 import os
 
 from core.engine import execution_engine
-from models.session_schemas import CreateSessionRequest, ExecuteStepRequest, ExecuteStepResponse
+from models.session_schemas import (
+    CreateSessionRequest,
+    ExecuteStepRequest,
+    ExecuteStepResponse,
+    SessionHealthResponse,
+    SessionMutationResponse,
+)
 
 router = APIRouter()
 
@@ -44,7 +50,7 @@ async def execute_step(session_id: str, request: ExecuteStepRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/{session_id}/reset")
+@router.post("/{session_id}/reset", response_model=SessionMutationResponse)
 async def reset_session(session_id: str):
     """Reset persistent session kernel state back to initial dataset load."""
     try:
@@ -54,6 +60,15 @@ async def reset_session(session_id: str):
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/{session_id}/health", response_model=SessionHealthResponse)
+async def get_session_health(session_id: str):
+    """Return caller-safe health for the stateful execution session."""
+    health = await asyncio.to_thread(execution_engine.get_session_health, session_id)
+    if health is None:
+        raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+    return health
 
 
 @router.get("/{session_id}/state")
@@ -108,11 +123,11 @@ async def export_csv(session_id: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.delete("/{session_id}")
+@router.delete("/{session_id}", response_model=SessionMutationResponse)
 async def end_session(session_id: str):
     """End session and cleanup resources."""
     try:
         await asyncio.to_thread(execution_engine.end_session, session_id)
-        return {"message": "Session ended successfully"}
+        return {"success": True, "message": "Session ended successfully"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

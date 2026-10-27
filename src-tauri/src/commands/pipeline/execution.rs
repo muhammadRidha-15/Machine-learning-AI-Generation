@@ -550,6 +550,9 @@ pub async fn cmd_run_step(
                 metrics: None,
                 plots: None,
                 execution_output: None,
+                rollback: None,
+                error_code: None,
+                recovery_action: None,
                 model_comparison: None,
             });
         }
@@ -601,6 +604,15 @@ pub async fn cmd_run_step(
     let metrics = exec_raw.get("metrics").cloned();
     let plots = exec_raw.get("plots").cloned();
     let execution_output = exec_raw.get("execution_output").cloned();
+    let rollback = exec_raw.get("rollback").cloned();
+    let error_code = exec_raw
+        .get("error_code")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
+    let recovery_action = exec_raw
+        .get("recovery_action")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
     let model_comparison = exec_raw.get("model_comparison").cloned();
 
     Ok(StepResult {
@@ -617,6 +629,9 @@ pub async fn cmd_run_step(
         metrics,
         plots,
         execution_output,
+        rollback,
+        error_code,
+        recovery_action,
         model_comparison,
     })
 }
@@ -699,9 +714,11 @@ pub async fn cmd_reset_session_kernel(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     if let Ok(Some(sid)) = state.session.get_python_session_id() {
-        if let Err(e) = state.python_client.reset_session_kernel(&sid).await {
-            eprintln!("[cmd_reset_session_kernel] Warning: Failed to reset session kernel: {}", e);
-        }
+        state
+            .python_client
+            .reset_session_kernel(&sid)
+            .await
+            .map_err(|error| format!("Gagal reset kernel session: {error}"))?;
     }
     Ok(())
 }

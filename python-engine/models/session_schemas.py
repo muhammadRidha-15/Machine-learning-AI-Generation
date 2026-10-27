@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -51,3 +51,16 @@ class ExecuteStepResponse(BaseModel):
     new_profile: Optional[dict[str, Any]] = None
     execution_output: Optional[JupyterExecutionOutput] = None
     rollback: Optional[dict[str, bool]] = None
+    error_code: Optional[str] = None
+    recovery_action: Optional[Literal["retry", "reset_session"]] = None
+
+
+class SessionHealthResponse(BaseModel):
+    """Caller-safe stateful session status."""
+
+    status: str
+
+
+class SessionMutationResponse(BaseModel):
+    success: bool
+    message: str

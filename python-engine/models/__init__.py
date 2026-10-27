@@ -11,6 +11,8 @@ from models.session_schemas import (
     ExecutionError,
     JupyterExecutionOutput,
     RichDisplay,
+    SessionHealthResponse,
+    SessionMutationResponse,
 )
 from models.executor_schemas import (
     ExecuteRequest,
@@ -46,6 +48,8 @@ __all__ = [
     "ExecutionError",
     "ExecutionDiagnostics",
     "JupyterExecutionOutput",
+    "SessionHealthResponse",
+    "SessionMutationResponse",
     # Executor (1)
     "ExecuteRequest",
     # Packages (4)

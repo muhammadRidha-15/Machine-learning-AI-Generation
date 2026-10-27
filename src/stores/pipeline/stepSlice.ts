@@ -42,6 +42,8 @@ export const createStepSlice: StateCreator<
 
   runStep: (stepId, stepType) => PipelineOrchestrator.runStep(stepId, stepType, get, set),
 
+  resetSessionKernel: () => PipelineOrchestrator.resetSessionKernel(set),
+
   approveStep: (stepId) => PipelineOrchestrator.approveStep(stepId, set),
 
   skipStep: (stepId) => PipelineOrchestrator.skipStep(stepId, set),

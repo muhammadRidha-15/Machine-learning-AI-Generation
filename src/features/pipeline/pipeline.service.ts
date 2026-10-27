@@ -222,6 +222,26 @@ export const PipelineOrchestrator = {
     }
   },
 
+  async resetSessionKernel(set: StoreSetter): Promise<boolean> {
+    set({ isLoading: true, error: null })
+    try {
+      await tauriInvoke('cmd_reset_session_kernel')
+      set((state) => ({
+        plannedSteps: state.plannedSteps.map((step) =>
+          step.step_type === 'load_data'
+            ? step
+            : { ...step, status: 'pending', execution_result: undefined, user_decision: undefined },
+        ),
+      }))
+      return true
+    } catch (error) {
+      set({ error: String(error) })
+      return false
+    } finally {
+      set({ isLoading: false })
+    }
+  },
+
   async approveStep(stepId: string, set: StoreSetter): Promise<void> {
     try {
       await tauriInvoke('cmd_approve_step', { stepId })

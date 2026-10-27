@@ -1,10 +1,12 @@
 // filepath: src/features/pipeline/components/step-card/StepResultSection.tsx
 import { useState } from 'react'
+import { LuActivity, LuCheck, LuCircleAlert, LuCircleCheck, LuCopy, LuLoaderCircle, LuTerminal } from 'react-icons/lu'
 import type { StepResult } from '../../../../types'
+import { Badge, Button, Card } from '../../../../shared/components/ui'
 import { PlotVisualizer } from '../../../training/components/PlotVisualizer'
-import { ModelComparisonStepView } from './ModelComparisonStepView'
 import { hasAnyPlot } from '../../../../shared/utils/plotUtils'
-import { LuLoaderCircle, LuCircleCheck, LuCircleAlert, LuActivity, LuTerminal, LuCopy, LuCheck } from 'react-icons/lu'
+import { ModelComparisonStepView } from './ModelComparisonStepView'
+import { getExecutionPreview, getRichImageSources, getRichTextOutputs } from './executionOutput'
 
 export interface StepResultSectionProps {
   result: StepResult | null
@@ -18,27 +20,13 @@ export function StepResultSection({ result, running, status }: StepResultSection
 
   if (isRunning) {
     return (
-      <div style={{
-        padding: '16px 20px',
-        borderBottom: '1px solid var(--color-border)',
-        backgroundColor: 'var(--color-surface)',
-        display: 'flex',
-        alignItems: 'center',
-        gap: '12px',
-      }}>
-        <LuLoaderCircle className="animate-spin text-[var(--color-primary)] w-5 h-5 shrink-0" />
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
-            Proses Eksekusi / Training Sedang Berlangsung...
-          </div>
-          <div style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', marginTop: '2px' }}>
-            Memproses data, mengeksekusi kode ML, dan menghitung metriks evaluasi
-          </div>
+      <div className="flex items-center gap-3 border-b border-border bg-surface px-5 py-4">
+        <LuLoaderCircle className="h-5 w-5 shrink-0 animate-spin text-primary" />
+        <div className="flex-1">
+          <p className="text-sm font-semibold text-text-primary">Eksekusi sedang berlangsung</p>
+          <p className="mt-0.5 text-xs text-text-secondary">Memproses data dan menjalankan kode Python.</p>
         </div>
-        <div className="flex items-center gap-1.5 text-xs font-mono text-[var(--color-primary)] bg-[var(--color-primary-subtle)] px-2.5 py-1 rounded-full animate-pulse">
-          <LuActivity className="w-3.5 h-3.5" />
-          <span>Running</span>
-        </div>
+        <Badge variant="warning" className="animate-pulse"><LuActivity className="h-3.5 w-3.5" />Running</Badge>
       </div>
     )
   }
@@ -47,188 +35,83 @@ export function StepResultSection({ result, running, status }: StepResultSection
 
   const metricsEntries = result.metrics ? Object.entries(result.metrics) : []
   const hasPlots = hasAnyPlot(result.plots)
+  const preview = getExecutionPreview(result)
+  const richImages = getRichImageSources(result)
+  const richTextOutputs = getRichTextOutputs(result)
+  const outputText = [result.stdout, result.stderr, ...richTextOutputs].filter(Boolean).join('\n\n')
 
-  const handleCopyOutput = async () => {
-    if (!result) return
-    const textToCopy = [result.stdout, result.stderr].filter(Boolean).join('\n\n')
-    if (!textToCopy) return
+  async function handleCopyOutput() {
+    if (!outputText) return
     try {
-      await navigator.clipboard.writeText(textToCopy)
+      await navigator.clipboard.writeText(outputText)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
-    } catch (err) {
-      console.error('Failed to copy output:', err)
+    } catch (error) {
+      console.error('Failed to copy output:', error)
     }
   }
 
   return (
-    <div style={{
-      padding: '16px 20px',
-      borderBottom: '1px solid var(--color-border)',
-      backgroundColor: result.success ? 'var(--color-success-subtle)' : 'var(--color-error-subtle)',
-    }}>
-      {/* Status & Execution time */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: '8px',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-          {result.success ? (
-            <LuCircleCheck className="w-4 h-4 text-[var(--color-success)]" />
-          ) : (
-            <LuCircleAlert className="w-4 h-4 text-[var(--color-error)]" />
-          )}
+    <div className={`space-y-3 border-b border-border px-5 py-4 ${result.success ? 'bg-success-bg/40' : 'bg-error-bg/40'}`}>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 text-xs text-text-secondary">
+          {result.success ? <LuCircleCheck className="h-4 w-4 text-success" /> : <LuCircleAlert className="h-4 w-4 text-error" />}
           <span>Waktu eksekusi: {result.execution_time_ms}ms</span>
         </div>
-        {result.success && (
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-success)] bg-[var(--color-success-subtle)] px-2 py-0.5 rounded-full border border-[var(--color-success)]/20">
-            Selesai
-          </span>
-        )}
+        <Badge variant={result.success ? 'success' : 'error'}>{result.success ? 'Selesai' : result.error_code ?? 'Gagal'}</Badge>
       </div>
 
-      {/* Metrics Summary */}
       {result.success && metricsEntries.length > 0 && (
-        <div style={{ marginBottom: '12px' }}>
-          <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '8px' }}>
-            Metriks Evaluasi
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-            {metricsEntries.map(([k, v]) => {
-              const valFormatted = typeof v === 'number' ? (v < 1 && v > 0 ? (v * 100).toFixed(1) + '%' : v.toFixed(4)) : String(v)
-              return (
-                <div
-                  key={k}
-                  style={{
-                    backgroundColor: 'var(--color-surface)',
-                    border: '1px solid var(--color-border)',
-                    borderRadius: 'var(--radius-md)',
-                    padding: '4px 12px',
-                    fontSize: '12px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                  }}
-                >
-                  <span style={{ color: 'var(--color-text-tertiary)', textTransform: 'capitalize' }}>
-                    {k.replace(/_/g, ' ')}:
-                  </span>
-                  <span style={{ fontWeight: 600, color: 'var(--color-primary)' }}>
-                    {valFormatted}
-                  </span>
-                </div>
-              )
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-secondary">Metriks Evaluasi</p>
+          <div className="flex flex-wrap gap-2">
+            {metricsEntries.map(([key, value]) => {
+              const formatted = typeof value === 'number' ? (value > 0 && value < 1 ? `${(value * 100).toFixed(1)}%` : value.toFixed(4)) : String(value)
+              return <Badge key={key} variant="primary">{key.replace(/_/g, ' ')}: {formatted}</Badge>
             })}
           </div>
         </div>
       )}
 
-      {/* Multi-Model Comparison Table if available */}
       {result.success && result.model_comparison && result.model_comparison.length > 0 && (
-        <ModelComparisonStepView
-          comparisons={result.model_comparison}
-          bestAlgorithm={typeof result.metrics?.algorithm === 'string' ? result.metrics.algorithm : undefined}
-        />
+        <ModelComparisonStepView comparisons={result.model_comparison} bestAlgorithm={typeof result.metrics?.algorithm === 'string' ? result.metrics.algorithm : undefined} />
       )}
 
-      {/* Evaluation Plot Visualizer */}
-      {result.success && hasPlots && result.plots && (
-        <div style={{ marginBottom: '12px' }}>
-          <PlotVisualizer plots={result.plots} title="Visualisasi Hasil Step" />
+      {result.success && hasPlots && result.plots && <PlotVisualizer plots={result.plots} title="Visualisasi Hasil Step" />}
+
+      {preview && (
+        <Card className="overflow-auto p-3">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-secondary">Preview Output</p>
+          <pre className="font-mono text-xs whitespace-pre-wrap text-text-primary">{preview}</pre>
+        </Card>
+      )}
+
+      {richImages.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {richImages.map((source, index) => (
+            <Card key={`${source.slice(0, 32)}-${index}`} className="p-2">
+              <img src={source} alt={`Output visual ${index + 1}`} className="max-h-96 w-full rounded-md object-contain" />
+            </Card>
+          ))}
         </div>
       )}
 
-      {/* Cell Output / Terminal Console (stdout & stderr) */}
-      <div style={{ marginTop: '12px' }}>
-        <div
-          style={{
-            fontSize: '12px',
-            fontWeight: 600,
-            color: 'var(--color-text-tertiary)',
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-            marginBottom: '6px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <LuTerminal size={14} style={{ color: result.success ? 'var(--color-primary)' : 'var(--color-error)' }} />
-            <span>Cell Output / Terminal</span>
+      <div>
+        <div className="mb-1.5 flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-text-secondary">
+            <LuTerminal className={`h-3.5 w-3.5 ${result.success ? 'text-primary' : 'text-error'}`} />
+            Cell Output / Terminal
           </div>
-
-          <button
-            onClick={handleCopyOutput}
-            title="Salin output terminal ke clipboard"
-            className="hover:bg-surface transition-colors duration-150 cursor-pointer"
-            style={{
-              background: 'none',
-              border: 'none',
-              color: copied ? 'var(--color-success)' : 'var(--color-text-secondary)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              fontSize: '12px',
-              fontWeight: 500,
-              padding: '2px 8px',
-              borderRadius: 'var(--radius-xs)',
-            }}
-          >
-            {copied ? <LuCheck size={13} /> : <LuCopy size={13} />}
-            <span>{copied ? 'Tersalin!' : 'Salin'}</span>
-          </button>
+          <Button variant="ghost" size="xs" onClick={handleCopyOutput} disabled={!outputText} leftIcon={copied ? <LuCheck size={13} /> : <LuCopy size={13} />}>
+            {copied ? 'Tersalin!' : 'Salin'}
+          </Button>
         </div>
-
-        <div
-          style={{
-            backgroundColor: 'var(--color-surface-raised)',
-            border: result.success ? '1px solid var(--color-border)' : '1px solid var(--color-error)',
-            borderRadius: 'var(--radius-md)',
-            padding: '12px 16px',
-            maxHeight: '480px',
-            overflowX: 'auto',
-            overflowY: 'auto',
-            fontFamily: 'GeistMono Variable, Consolas, Monaco, monospace',
-            fontSize: '12px',
-            lineHeight: '1.6',
-          }}
-        >
-          {result.stdout ? (
-            <pre
-              style={{
-                margin: 0,
-                color: 'var(--color-text-primary)',
-                whiteSpace: 'pre',
-                fontFamily: 'inherit',
-              }}
-            >
-              {result.stdout}
-            </pre>
-          ) : !result.stderr ? (
-            <div style={{ color: 'var(--color-text-tertiary)', fontStyle: 'italic' }}>
-              Eksekusi selesai (tidak ada output print/stdout).
-            </div>
-          ) : null}
-
-          {result.stderr && (
-            <pre
-              style={{
-                margin: result.stdout ? '8px 0 0 0' : 0,
-                paddingTop: result.stdout ? '8px' : 0,
-                borderTop: result.stdout ? '1px dashed var(--color-error)' : 'none',
-                color: 'var(--color-error)',
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
-                fontFamily: 'inherit',
-              }}
-            >
-              {result.stderr}
-            </pre>
-          )}
-        </div>
+        <Card className={`max-h-120 overflow-auto p-3 font-mono text-xs ${result.success ? '' : 'border-error'}`}>
+          {result.stdout && <pre className="whitespace-pre text-text-primary">{result.stdout}</pre>}
+          {richTextOutputs.map((text, index) => <pre key={`${text.slice(0, 32)}-${index}`} className="mt-2 whitespace-pre-wrap text-text-primary">{text}</pre>)}
+          {!result.stdout && !result.stderr && richTextOutputs.length === 0 && <p className="italic text-text-secondary">Eksekusi selesai tanpa stdout.</p>}
+          {result.stderr && <pre className={`${result.stdout || richTextOutputs.length ? 'mt-2 border-t border-dashed border-error pt-2' : ''} whitespace-pre-wrap break-words text-error`}>{result.stderr}</pre>}
+        </Card>
       </div>
     </div>
   )

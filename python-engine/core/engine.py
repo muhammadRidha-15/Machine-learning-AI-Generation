@@ -4,7 +4,7 @@ Encapsulates AST safety validation, stateful session execution (PythonKernel/Ses
 and stateless sandbox execution (run_in_sandbox).
 """
 
-from typing import Dict, Any, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 from core.session_manager import session_manager, SessionManager
 from utils.executor import run_in_sandbox
 from utils.validator import validate_script
@@ -31,7 +31,8 @@ class ExecutionEngine:
         Returns:
             Dict containing success, stdout, stderr, execution_time_ms, new_profile
         """
-        return self.session_manager.execute_step(session_id, code, target_column)
+        result = self.session_manager.execute_step(session_id, code, target_column)
+        return self._normalize_session_result(result)
 
     def reset_session(self, session_id: str) -> Dict[str, Any]:
         """Reset persistent session kernel state back to initial dataset."""
@@ -41,6 +42,14 @@ class ExecutionEngine:
             "message": "Kernel session reset to initial state",
             "profile": profile,
         }
+
+    def get_session_health(self, session_id: str) -> Optional[Dict[str, str]]:
+        """Return caller-safe state without exposing adapter or process details."""
+        try:
+            health = self.session_manager.get_session_health(session_id)
+        except ValueError:
+            return None
+        return {"status": str(health.get("status", "unknown"))}
 
     def get_session_replay_manifest(self, session_id: str) -> Dict[str, Any]:
         """Return the deterministic replay history for a Jupyter session."""
@@ -110,6 +119,34 @@ class ExecutionEngine:
         """Terminate active session and cleanup kernel resources."""
         self.session_manager.end_session(session_id)
         return True
+
+    @staticmethod
+    def _normalize_session_result(result: Dict[str, Any]) -> Dict[str, Any]:
+        """Keep the public stateful contract stable across legacy and Jupyter adapters."""
+        error_code = result.get("error_code")
+        kernel_action = result.get("kernel_action")
+        recovery_action = None
+        if kernel_action in {"interrupted", "restarted"}:
+            recovery_action = "retry"
+        elif error_code == "KERNEL_UNAVAILABLE":
+            recovery_action = "reset_session"
+
+        plots = result.get("plots")
+        if not isinstance(plots, list):
+            plots = []
+
+        return {
+            "success": bool(result.get("success", False)),
+            "stdout": str(result.get("stdout", "")),
+            "stderr": str(result.get("stderr", "")),
+            "execution_time_ms": int(result.get("execution_time_ms", 0)),
+            "plots": plots,
+            "new_profile": result.get("new_profile"),
+            "execution_output": result.get("execution_output"),
+            "rollback": result.get("rollback"),
+            "error_code": error_code if isinstance(error_code, str) else None,
+            "recovery_action": recovery_action,
+        }
 
 
 # Global singleton instance for application FastAPI routers

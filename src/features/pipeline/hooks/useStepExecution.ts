@@ -32,7 +32,7 @@ export function useStepExecution({
   const [running, setRunning] = useState(step.status === 'running')
   const [showCascadeDialog, setShowCascadeDialog] = useState(false)
 
-  const { runStep, saveStepScript, rerunStepAndCascade, analyzeCustomStep } = usePipelineStore()
+  const { runStep, saveStepScript, rerunStepAndCascade, analyzeCustomStep, resetSessionKernel } = usePipelineStore()
 
   async function handleRun() {
     if (locked) return
@@ -82,6 +82,15 @@ export function useStepExecution({
     await rerunStepAndCascade(step.id)
   }
 
+  async function handleResetSession() {
+    if (locked) return
+    setRunning(true)
+    if (await resetSessionKernel()) {
+      setResult(null)
+    }
+    setRunning(false)
+  }
+
   return {
     running,
     setRunning,
@@ -89,6 +98,7 @@ export function useStepExecution({
     setShowCascadeDialog,
     handleRun,
     handleRerun,
+    handleResetSession,
     handleConfirmCascade,
   }
 }
