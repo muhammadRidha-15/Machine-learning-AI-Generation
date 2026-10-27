@@ -14,9 +14,10 @@ from typing import List, Optional
 
 # Minimum versions required for the kernel protocol
 _REQUIREMENTS = {
-    "jupyter_client": "8.6",
-    "ipykernel": "6.29",
-    "pyzmq": "25.1",
+    "jupyter_client": ("jupyter_client", "8.6"),
+    "ipykernel": ("ipykernel", "6.29"),
+    # pyzmq is the distribution name; its importable package is ``zmq``.
+    "pyzmq": ("zmq", "25.1"),
 }
 
 
@@ -81,9 +82,9 @@ def check_jupyter_runtime() -> RuntimeCheckResult:
     missing = []
     incompatible = []
 
-    for pkg, min_ver in _REQUIREMENTS.items():
+    for pkg, (module_name, min_ver) in _REQUIREMENTS.items():
         try:
-            mod = importlib.import_module(pkg)
+            mod = importlib.import_module(module_name)
         except ImportError:
             missing.append(pkg)
             continue

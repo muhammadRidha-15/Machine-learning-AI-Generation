@@ -3,12 +3,21 @@ import signal
 import subprocess
 import sys
 import urllib.request
+from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI
 from routers import executor, packages, profiler, session, trainer, visualizer
+from core.session_manager import session_manager
 
-app = FastAPI(title="MLFlow Studio Python Engine", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    session_manager.shutdown()
+
+
+app = FastAPI(title="MLFlow Studio Python Engine", version="0.1.0", lifespan=lifespan)
 
 app.include_router(profiler.router, prefix="/profile")
 app.include_router(executor.router, prefix="/execute")

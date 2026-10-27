@@ -1,236 +1,160 @@
-"""
-SessionManager - Manages multiple Python kernel sessions.
-Handles creation, execution, cleanup, and idle timeout.
-"""
+"""Own stateful-session adapters and their lifecycle."""
 
-from typing import Dict, Optional, Tuple
-from datetime import datetime, timedelta
-import uuid
+from __future__ import annotations
+
+import os
 import threading
-from .kernel import PythonKernel
+import uuid
+from datetime import datetime, timedelta
+from typing import Callable, Dict, Optional, Tuple
+
+from .jupyter_kernel_adapter import JupyterKernelAdapter
+from .stateful_execution import LegacyPythonKernelAdapter, StatefulExecutionAdapter
 
 
 class SessionManager:
-    """
-    Manages multiple Python kernel sessions.
-    
-    Features:
-    - Multi-session support (currently limited to 1 active session)
-    - Auto-cleanup on idle timeout (30 minutes default)
-    - Thread-safe operations
-    - Background cleanup thread
-    """
-    
-    def __init__(self, idle_timeout_minutes: int = 30):
-        """
-        Initialize SessionManager.
-        
-        Args:
-            idle_timeout_minutes: Auto-cleanup timeout in minutes
-        """
-        self.sessions: Dict[str, PythonKernel] = {}
+    """Serializes work per session and owns every adapter shutdown path."""
+
+    def __init__(
+        self,
+        idle_timeout_minutes: int = 30,
+        mode: Optional[str] = None,
+        max_live_sessions: int = 3,
+        adapter_factory: Optional[Callable[[str, str, Optional[str]], StatefulExecutionAdapter]] = None,
+        start_cleanup_thread: bool = True,
+    ) -> None:
+        self.mode = mode or os.getenv("STATEFUL_EXECUTION_MODE", "legacy_in_process")
+        if self.mode not in {"legacy_in_process", "jupyter"}:
+            raise ValueError("STATEFUL_EXECUTION_MODE must be legacy_in_process or jupyter")
+        self.max_live_sessions = max_live_sessions
         self.idle_timeout = timedelta(minutes=idle_timeout_minutes)
-        self._lock = threading.Lock()
-        
-        # Start background cleanup thread
-        self._start_cleanup_thread()
-    
+        self.sessions: Dict[str, StatefulExecutionAdapter] = {}
+        self._session_locks: Dict[str, threading.RLock] = {}
+        self._lock = threading.RLock()
+        self._stopped = threading.Event()
+        self._adapter_factory = adapter_factory or self._create_adapter
+        if start_cleanup_thread:
+            self._start_cleanup_thread()
+
+    def _create_adapter(self, session_id: str, csv_path: str, target_column: Optional[str]) -> StatefulExecutionAdapter:
+        if self.mode == "jupyter":
+            return JupyterKernelAdapter(session_id, csv_path, target_column)
+        return LegacyPythonKernelAdapter(session_id, csv_path, target_column)
+
+    def _session(self, session_id: str) -> tuple[StatefulExecutionAdapter, threading.RLock]:
+        with self._lock:
+            adapter = self.sessions.get(session_id)
+            lock = self._session_locks.get(session_id)
+        if adapter is None or lock is None:
+            raise ValueError(f"Session {session_id} not found")
+        return adapter, lock
+
     def create_session(self, csv_path: str, target_column: Optional[str] = None) -> Tuple[str, Optional[dict]]:
-        """
-        Create new Python session and load CSV.
-
-        Args:
-            csv_path: Path to initial CSV file
-            target_column: Target column name for safety net protection
-
-        Returns:
-            Tuple of (session_id, initial_profile)
-        """
-        session_id = str(uuid.uuid4())
-
         with self._lock:
-            # For now: single session limit (destroy old if exists)
-            # Future: support multiple concurrent sessions
-            if self.sessions:
-                old_session_id = list(self.sessions.keys())[0]
-                self.end_session(old_session_id)
+            if len(self.sessions) >= self.max_live_sessions:
+                raise RuntimeError("RESOURCE_LIMIT_EXCEEDED: Maximum live sessions reached")
+            session_id = str(uuid.uuid4())
+            adapter = self._adapter_factory(session_id, csv_path, target_column)
+            self.sessions[session_id] = adapter
+            self._session_locks[session_id] = threading.RLock()
+        return session_id, adapter.get_metadata()
 
-            kernel = PythonKernel(session_id, csv_path)
-            if target_column:
-                kernel.target_column = target_column
-            self.sessions[session_id] = kernel
-
-        profile = kernel.get_metadata()
-
-        return session_id, profile
-    
     def execute_step(self, session_id: str, code: str, target_column: Optional[str] = None) -> dict:
-        """
-        Execute code in session kernel.
-
-        Args:
-            session_id: Session identifier
-            code: Python code to execute
-            target_column: Optional target column name for safety net update
-
-        Returns:
-            {
-                'success': bool,
-                'stdout': str,
-                'stderr': str,
-                'execution_time_ms': int,
-                'new_profile': dict | None
-            }
-
-        Raises:
-            ValueError: If session not found
-        """
-        with self._lock:
-            kernel = self.sessions.get(session_id)
-            if not kernel:
-                raise ValueError(f"Session {session_id} not found")
-
-        # Update target column if provided
-        if target_column and not kernel.target_column:
-            kernel.target_column = target_column
-
-        # Execute code
-        result = kernel.execute(code)
-        
-        # Extract new profile if successful
-        if result['success']:
-            result['new_profile'] = kernel.get_metadata()
-        else:
-            result['new_profile'] = None
-        
-        return result
+        adapter, lock = self._session(session_id)
+        if not lock.acquire(blocking=False):
+            return {"success": False, "stdout": "", "stderr": "SESSION_BUSY: Session is executing another operation", "execution_time_ms": 0, "new_profile": None}
+        try:
+            if target_column and not adapter.target_column:
+                adapter.set_target_column(target_column)
+            result = adapter.execute(code)
+            result["new_profile"] = adapter.get_metadata() if result.get("success") else None
+            return result
+        finally:
+            lock.release()
 
     def reset_session(self, session_id: str) -> dict:
-        """
-        Reset kernel DataFrame state back to initial CSV load.
+        adapter, lock = self._session(session_id)
+        with lock:
+            adapter.reset()
+            return adapter.get_metadata() or {}
 
-        Args:
-            session_id: Session identifier
+    def interrupt_session(self, session_id: str) -> None:
+        adapter, lock = self._session(session_id)
+        with lock:
+            adapter.interrupt()
 
-        Returns:
-            Reset dataset metadata profile
+    def restart_session(self, session_id: str) -> dict:
+        adapter, lock = self._session(session_id)
+        with lock:
+            adapter.restart()
+            return adapter.get_metadata() or {}
 
-        Raises:
-            ValueError: If session not found
-        """
-        with self._lock:
-            kernel = self.sessions.get(session_id)
-            if not kernel:
-                raise ValueError(f"Session {session_id} not found")
-
-        kernel.reset()
-        return kernel.get_metadata() or {}
+    def get_session_health(self, session_id: str) -> dict:
+        adapter, lock = self._session(session_id)
+        with lock:
+            return adapter.health()
 
     def export_csv(self, session_id: str, output_path: str) -> str:
-        """
-        Export session DataFrame to CSV (on-demand).
-        
-        Args:
-            session_id: Session identifier
-            output_path: Destination path
-            
-        Returns:
-            output_path (confirmed)
-            
-        Raises:
-            ValueError: If session not found
-        """
-        with self._lock:
-            kernel = self.sessions.get(session_id)
-            if not kernel:
-                raise ValueError(f"Session {session_id} not found")
-        
-        return kernel.export_csv(output_path)
-    
+        adapter, lock = self._session(session_id)
+        with lock:
+            return adapter.export_csv(output_path)
+
     def get_df_state(self, session_id: str) -> Optional[dict]:
-        """
-        Get current DataFrame metadata.
-
-        Args:
-            session_id: Session identifier
-
-        Returns:
-            Dataset profile dict
-
-        Raises:
-            ValueError: If session not found
-        """
-        with self._lock:
-            kernel = self.sessions.get(session_id)
-            if not kernel:
-                raise ValueError(f"Session {session_id} not found")
-
-        return kernel.get_metadata()
+        adapter, lock = self._session(session_id)
+        with lock:
+            return adapter.get_metadata()
 
     def get_df_preview(self, session_id: str, limit: int = 10, offset: int = 0, df_name: str = "df") -> Optional[dict]:
-        """
-        Get real-time DataFrame preview for active session.
+        adapter, lock = self._session(session_id)
+        with lock:
+            return adapter.get_preview(limit=limit, offset=offset, df_name=df_name)
 
-        Args:
-            session_id: Session identifier
-            limit: Maximum rows to return (default 10)
-            offset: Starting row index (default 0)
-            df_name: Name of the DataFrame variable in kernel (default "df")
-
-        Returns:
-            Dict containing shape, columns, dtypes, data preview rows, etc.
-
-        Raises:
-            ValueError: If session not found
-        """
-        with self._lock:
-            kernel = self.sessions.get(session_id)
-            if not kernel:
-                raise ValueError(f"Session {session_id} not found")
-
-        return kernel.get_preview(limit=limit, offset=offset, df_name=df_name)
-    
     def end_session(self, session_id: str) -> None:
-        """
-        Manually end session and cleanup resources.
-        
-        Args:
-            session_id: Session identifier
-        """
         with self._lock:
-            kernel = self.sessions.pop(session_id, None)
-            if kernel:
-                kernel.cleanup()
-    
+            adapter = self.sessions.pop(session_id, None)
+            lock = self._session_locks.pop(session_id, None)
+        if adapter is not None and lock is not None:
+            with lock:
+                adapter.shutdown()
+
     def cleanup_idle_sessions(self) -> None:
-        """
-        Remove sessions idle > timeout.
-        Called periodically by background thread.
-        """
         now = datetime.now()
-        
         with self._lock:
-            expired = [
-                sid for sid, kernel in self.sessions.items()
-                if now - kernel.last_activity > self.idle_timeout
+            candidates = [
+                (session_id, adapter, self._session_locks[session_id])
+                for session_id, adapter in self.sessions.items()
+                if now - adapter.last_activity > self.idle_timeout
             ]
-            
-            for sid in expired:
-                kernel = self.sessions.pop(sid)
-                kernel.cleanup()
-                print(f"[SessionManager] Cleaned up idle session: {sid}")
-    
+        for session_id, adapter, lock in candidates:
+            # An active cell owns this lock. Never queue a shutdown behind it:
+            # the session has become active again by the time it would run.
+            if not lock.acquire(blocking=False):
+                continue
+            try:
+                if datetime.now() - adapter.last_activity <= self.idle_timeout:
+                    continue
+                with self._lock:
+                    if self.sessions.get(session_id) is not adapter:
+                        continue
+                    self.sessions.pop(session_id, None)
+                    self._session_locks.pop(session_id, None)
+                adapter.shutdown()
+            finally:
+                lock.release()
+
+    def shutdown(self) -> None:
+        with self._lock:
+            session_ids = list(self.sessions)
+        for session_id in session_ids:
+            self.end_session(session_id)
+        self._stopped.set()
+
     def _start_cleanup_thread(self) -> None:
-        """Start background thread for auto-cleanup."""
-        def cleanup_loop():
-            import time
-            while True:
-                time.sleep(300)  # Check every 5 minutes
+        def cleanup_loop() -> None:
+            while not self._stopped.wait(300):
                 self.cleanup_idle_sessions()
-        
-        thread = threading.Thread(target=cleanup_loop, daemon=True)
-        thread.start()
+
+        threading.Thread(target=cleanup_loop, daemon=True, name="session-idle-cleanup").start()
 
 
-# Global instance
 session_manager = SessionManager(idle_timeout_minutes=30)
