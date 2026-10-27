@@ -201,6 +201,16 @@ def test_session_router_executes_jupyter_and_exposes_safe_recovery_contract(samp
         reset = client.post(f"/session/{session_id}/reset")
         assert reset.status_code == 200
         assert reset.json()["success"] is True
+        assert reset.json()["message"] == "Kernel session reset to initial state"
+        assert reset.json()["profile"]["shape"] == [5, 3]
+
+        reused = client.post(
+            f"/session/{session_id}/execute",
+            json={"code": "print('session-reused-after-reset')"},
+        )
+        assert reused.status_code == 200
+        assert reused.json()["success"] is True
+        assert "session-reused-after-reset" in reused.json()["stdout"]
 
         ended = client.delete(f"/session/{session_id}")
         assert ended.status_code == 200

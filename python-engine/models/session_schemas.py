@@ -64,3 +64,4 @@ class SessionHealthResponse(BaseModel):
 class SessionMutationResponse(BaseModel):
     success: bool
     message: str
+    profile: Optional[dict[str, Any]] = None
