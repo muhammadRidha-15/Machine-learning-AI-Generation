@@ -11,6 +11,7 @@ from io import StringIO
 import json
 import shutil
 import tempfile
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -61,6 +62,8 @@ class JupyterKernelAdapter:
         self._checkpoint_strategy: Optional[str] = None
         self._policy = policy or ExecutionPolicy.from_environment()
         self._state = "starting"
+        self._active_execution_started = threading.Event()
+        self._track_execution_lifecycle = False
         self._start(startup_timeout)
 
     @property
@@ -106,8 +109,16 @@ class JupyterKernelAdapter:
 
     def _drain_execution(self, message_id: str, timeout: int) -> tuple[str, str, list[str], dict[str, Any], dict[str, Any]]:
         self._ensure_live()
-        output, reply = JupyterMessageCollector(self._client).collect(message_id, timeout)
+        output, reply = JupyterMessageCollector(self._client, self._observe_execution_message).collect(message_id, timeout)
         return output["stdout"], output["stderr"], output["plots"], reply, output
+
+    def _observe_execution_message(self, message: dict[str, Any]) -> None:
+        if (
+            self._track_execution_lifecycle
+            and message.get("msg_type") == "status"
+            and message.get("content", {}).get("execution_state") == "busy"
+        ):
+            self._active_execution_started.set()
 
     def _run_trusted(self, code: str, timeout: int = 30) -> tuple[str, str, list[str], dict[str, Any], dict[str, Any]]:
         self._ensure_live()
@@ -265,10 +276,15 @@ class JupyterKernelAdapter:
         log_kernel_event("execution_started", self.session_id)
         try:
             self._create_checkpoint()
-            stdout, stderr, plots, reply, execution_output = self._run_trusted(
-                code,
-                timeout=self._policy.cell_timeout_seconds,
-            )
+            self._active_execution_started.clear()
+            self._track_execution_lifecycle = True
+            try:
+                stdout, stderr, plots, reply, execution_output = self._run_trusted(
+                    code,
+                    timeout=self._policy.cell_timeout_seconds,
+                )
+            finally:
+                self._track_execution_lifecycle = False
         except TimeoutError as error:
             action = self._recover_timeout()
             restored = self._restore_checkpoint() if action == "interrupted" else action == "restarted"

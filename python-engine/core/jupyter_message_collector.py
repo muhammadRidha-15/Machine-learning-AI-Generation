@@ -6,7 +6,7 @@ import base64
 import re
 import time
 from queue import Empty
-from typing import Any
+from typing import Any, Callable
 
 
 _MIME_PRIORITY = ("image/png", "image/jpeg", "image/svg+xml", "text/html", "text/plain")
@@ -182,8 +182,9 @@ class JupyterMessageNormalizer:
 class JupyterMessageCollector:
     """Wait for the IOPub idle and shell reply that belong to one execute request."""
 
-    def __init__(self, client: Any) -> None:
+    def __init__(self, client: Any, on_message: Callable[[dict[str, Any]], None] | None = None) -> None:
         self._client = client
+        self._on_message = on_message
 
     def collect(self, message_id: str, timeout: int) -> tuple[dict[str, Any], dict[str, Any]]:
         normalizer = JupyterMessageNormalizer()
@@ -198,6 +199,8 @@ class JupyterMessageCollector:
                 continue
             if message.get("parent_header", {}).get("msg_id") != message_id:
                 continue
+            if self._on_message is not None:
+                self._on_message(message)
             normalizer.consume(message)
             if message.get("msg_type") == "status" and message.get("content", {}).get("execution_state") == "idle":
                 break
