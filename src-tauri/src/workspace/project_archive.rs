@@ -263,4 +263,71 @@ mod tests {
         };
         assert!(validate_project_manifest(&manifest).expect_err("future version must fail").contains("schema v"));
     }
+
+    #[test]
+    fn corrupt_or_tampered_archive_is_rejected_before_a_project_is_restored() {
+        let corrupt_path = temporary_path("corrupt");
+        std::fs::write(&corrupt_path, "not a zip archive").expect("write corrupt archive");
+        let corrupt_error = match read_project_archive(&corrupt_path) {
+            Ok(_) => panic!("corrupt archive must fail"),
+            Err(error) => error,
+        };
+        assert!(corrupt_error.contains("bukan ZIP valid"));
+
+        let dataset_path = temporary_path("tampered-dataset").with_extension("csv");
+        std::fs::write(&dataset_path, "feature,target\n1,0\n").expect("write dataset");
+        let tampered_path = temporary_path("tampered-script");
+        let script_path = "pipeline/scripts/0001-step-1.py";
+        let expected_script = "df = df.fillna(0)";
+        let dataset = std::fs::read(&dataset_path).expect("read dataset");
+        let manifest = ProjectManifest {
+            project_schema_version: PROJECT_SCHEMA_VERSION,
+            engine_compatibility: EngineCompatibility {
+                minimum_execution_manifest_version: EXECUTION_MANIFEST_VERSION,
+                execution_engine: "jupyter-replay".to_string(),
+            },
+            dataset: ProjectDataset {
+                archive_path: DATASET_PATH.to_string(),
+                sha256: hash_bytes(&dataset),
+                source_path_hint: "dataset.csv".to_string(),
+            },
+            objective: None,
+            session: ProjectSession { dataset_name: "dataset.csv".to_string(), algorithm: None },
+            steps: vec![approved_step()],
+            execution_manifest: serde_json::json!({
+                "execution_manifest_version": EXECUTION_MANIFEST_VERSION,
+                "dataset": { "source_path_hint": "dataset.csv", "sha256": hash_bytes(&dataset) },
+                "objective": {},
+                "steps": [{
+                    "step_id": "step-1",
+                    "position": 1,
+                    "status": "success",
+                    "validated": true,
+                    "replayable": true,
+                    "script_path": script_path,
+                    "script_sha256": hash_bytes(expected_script.as_bytes())
+                }],
+                "artifacts": []
+            }),
+            artifacts: Vec::new(),
+        };
+        let file = File::create(&tampered_path).expect("create tampered archive");
+        let mut writer = ZipWriter::new(file);
+        let options = SimpleFileOptions::default();
+        write_entry(&mut writer, DATASET_PATH, &dataset, options).expect("write dataset entry");
+        write_entry(&mut writer, script_path, b"df = df.fillna(999)", options).expect("write tampered script");
+        let manifest_bytes = serde_json::to_vec(&manifest).expect("serialize manifest");
+        write_entry(&mut writer, MANIFEST_PATH, &manifest_bytes, options).expect("write manifest entry");
+        writer.finish().expect("finish tampered archive");
+
+        let tampered_error = match read_project_archive(&tampered_path) {
+            Ok(_) => panic!("tampered script must fail"),
+            Err(error) => error,
+        };
+        assert!(tampered_error.contains("Integritas script replay gagal"));
+
+        let _ = std::fs::remove_file(corrupt_path);
+        let _ = std::fs::remove_file(dataset_path);
+        let _ = std::fs::remove_file(tampered_path);
+    }
 }
