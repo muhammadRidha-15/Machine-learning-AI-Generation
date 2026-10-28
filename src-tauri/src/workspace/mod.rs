@@ -1,6 +1,7 @@
 // filepath: src-tauri/src/workspace/mod.rs
 
 pub(crate) mod pipeline_semantics;
+pub(crate) mod project_archive;
 pub(crate) mod session;
 
 #[allow(unused_imports)]

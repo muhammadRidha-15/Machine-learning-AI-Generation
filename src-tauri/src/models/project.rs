@@ -1,0 +1,73 @@
+// filepath: src-tauri/src/models/project.rs
+
+use serde::{Deserialize, Serialize};
+
+use super::{ObjectiveSpec, StepParameter};
+
+pub const PROJECT_SCHEMA_VERSION: u32 = 1;
+pub const EXECUTION_MANIFEST_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectStep {
+    pub id: String,
+    pub step_type: String,
+    pub step_name: String,
+    pub step_order: i32,
+    pub status: String,
+    pub user_decision: Option<String>,
+    pub generated_script: Option<String>,
+    pub parameters: Option<Vec<StepParameter>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectManifest {
+    pub project_schema_version: u32,
+    pub engine_compatibility: EngineCompatibility,
+    pub dataset: ProjectDataset,
+    pub objective: Option<ObjectiveSpec>,
+    pub session: ProjectSession,
+    pub steps: Vec<ProjectStep>,
+    pub execution_manifest: serde_json::Value,
+    pub artifacts: Vec<ProjectArtifact>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EngineCompatibility {
+    pub minimum_execution_manifest_version: u32,
+    pub execution_engine: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectDataset {
+    pub archive_path: String,
+    pub sha256: String,
+    pub source_path_hint: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectSession {
+    pub dataset_name: String,
+    pub algorithm: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectArtifact {
+    pub kind: String,
+    pub path: String,
+    pub sha256: String,
+    pub regenerable: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectReplayState {
+    pub status: String,
+    pub failed_step_id: Option<String>,
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectImportResult {
+    pub session_id: String,
+    pub dataset_path: String,
+    pub replay: ProjectReplayState,
+}

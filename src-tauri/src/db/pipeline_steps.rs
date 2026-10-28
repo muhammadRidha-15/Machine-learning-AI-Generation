@@ -2,6 +2,7 @@
 
 use rusqlite::{params, OptionalExtension, Result};
 use crate::models::{PlannedStep, StepParameter};
+use crate::models::ProjectStep;
 use super::connection::Database;
 
 impl Database {
@@ -149,6 +150,41 @@ impl Database {
             steps.push(r?);
         }
         Ok(steps)
+    }
+
+    pub(crate) fn get_project_steps(&self, session_id: &str) -> Result<Vec<ProjectStep>> {
+        let mut statement = self.conn.prepare(
+            "SELECT id, step_type, step_name, step_order, status, user_decision, generated_script
+             FROM pipeline_steps WHERE session_id = ?1 ORDER BY step_order ASC",
+        )?;
+        let rows = statement.query_map(params![session_id], |row| {
+            let id: String = row.get(0)?;
+            Ok(ProjectStep {
+                parameters: self.get_step_parameters(&id).ok().filter(|items| !items.is_empty()),
+                id,
+                step_type: row.get(1)?,
+                step_name: row.get(2)?,
+                step_order: row.get(3)?,
+                status: row.get(4)?,
+                user_decision: row.get(5)?,
+                generated_script: row.get(6)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub(crate) fn restore_project_steps(&self, session_id: &str, steps: &[ProjectStep]) -> Result<()> {
+        for step in steps {
+            self.conn.execute(
+                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status, generated_script, user_decision)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![step.id, session_id, step.step_order, step.step_type, step.step_name, step.status, step.generated_script, step.user_decision],
+            )?;
+            if let Some(parameters) = &step.parameters {
+                self.save_step_parameters(&step.id, parameters)?;
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn get_step_order(&self, step_id: &str) -> Result<i32> {

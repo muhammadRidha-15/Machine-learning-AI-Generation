@@ -214,7 +214,7 @@ impl PythonSidecarClient {
     }
 
     /// Create new Python kernel session
-    pub(crate) async fn create_session(&self, csv_path: &str) -> anyhow::Result<(String, Value)> {
+    pub(crate) async fn create_session(&self, csv_path: &str, target_column: Option<&str>) -> anyhow::Result<(String, Value)> {
         self.ensure_alive().await?;
 
         let url = format!("{}/session/create", self.base_url);
@@ -224,7 +224,7 @@ impl PythonSidecarClient {
             match self
                 .client
                 .post(&url)
-                .json(&serde_json::json!({ "csv_path": csv_path }))
+                .json(&serde_json::json!({ "csv_path": csv_path, "target_column": target_column }))
                 .send()
                 .await
             {
@@ -283,6 +283,28 @@ impl PythonSidecarClient {
         }
         let body: Value = resp.json().await?;
         Ok(body)
+    }
+
+    pub(crate) async fn get_session_replay_manifest(&self, session_id: &str) -> anyhow::Result<Value> {
+        self.ensure_alive().await?;
+        let url = format!("{}/session/{}/replay-manifest", self.base_url, session_id);
+        let response = self.client.get(&url).send().await?;
+        if !response.status().is_success() {
+            let status = response.status();
+            return Err(anyhow::anyhow!("Replay manifest failed ({status}): {}", response.text().await?));
+        }
+        Ok(response.json().await?)
+    }
+
+    pub(crate) async fn replay_session_manifest(&self, session_id: &str, manifest: &Value) -> anyhow::Result<Value> {
+        self.ensure_alive().await?;
+        let url = format!("{}/session/{}/replay", self.base_url, session_id);
+        let response = self.client.post(&url).json(&serde_json::json!({ "manifest": manifest })).send().await?;
+        if !response.status().is_success() {
+            let status = response.status();
+            return Err(anyhow::anyhow!("Replay failed ({status}): {}", response.text().await?));
+        }
+        Ok(response.json().await?)
     }
 
     /// Get realtime DataFrame preview from active kernel session

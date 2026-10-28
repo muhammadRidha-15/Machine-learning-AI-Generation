@@ -1,7 +1,13 @@
 // filepath: src/commands/pipeline/export.rs
 
-use tauri::State;
+use std::path::Path;
+
+use sha2::Digest;
+use tauri::{AppHandle, Emitter, Manager, State};
+use uuid::Uuid;
 use crate::state::AppState;
+use crate::models::{ProjectImportResult, ProjectReplayState, SessionInfo};
+use crate::workspace::project_archive::{read_project_archive, write_project_archive, ProjectArchiveInput};
 
 #[tauri::command]
 pub async fn cmd_export_file(
@@ -149,4 +155,141 @@ pub async fn cmd_finalize_session(
     let _ = notes;
 
     Ok(id)
+}
+
+#[tauri::command]
+pub async fn cmd_export_project(
+    destination_path: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    app.emit("project-replay-progress", serde_json::json!({ "stage": "validating", "status": "running" }))
+        .map_err(|error| error.to_string())?;
+    let session = state.session.get_current_session()?
+        .ok_or_else(|| "Tidak ada proyek aktif untuk diekspor".to_string())?;
+    let dataset_path = state.session.require_csv_path()?;
+    let objective = state.session.get_objective_spec()?;
+    let (algorithm, steps) = {
+        let db = state.db()?;
+        let details = db.get_session_details(&session.id).map_err(|error| error.to_string())?;
+        let algorithm = details.and_then(|detail| detail.2);
+        let steps: Vec<crate::models::ProjectStep> = db
+            .get_project_steps(&session.id)
+            .map_err(|error| error.to_string())?;
+        (algorithm, steps)
+    };
+    let execution_manifest = match state.session.get_python_session_id()? {
+        Some(session_id) => state.python_client.get_session_replay_manifest(&session_id).await
+            .unwrap_or_else(|_| build_persisted_replay_manifest(&dataset_path, &steps)),
+        None => build_persisted_replay_manifest(&dataset_path, &steps),
+    };
+    write_project_archive(
+        Path::new(&destination_path),
+        ProjectArchiveInput {
+            dataset_path: Path::new(&dataset_path),
+            dataset_name: &session.dataset_name,
+            source_path_hint: &dataset_path,
+            algorithm,
+            objective,
+            steps: steps.to_vec(),
+            execution_manifest,
+        },
+    )?;
+    app.emit("project-replay-progress", serde_json::json!({ "stage": "exported", "status": "success" }))
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cmd_import_project(
+    source_path: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ProjectImportResult, String> {
+    app.emit("project-replay-progress", serde_json::json!({ "stage": "validating", "status": "running" }))
+        .map_err(|error| error.to_string())?;
+    let restored = read_project_archive(Path::new(&source_path))?;
+    let project_id = Uuid::new_v4().to_string();
+    let project_dir = app.path().app_data_dir().map_err(|error| error.to_string())?
+        .join("projects").join(&project_id);
+    std::fs::create_dir_all(&project_dir).map_err(|error| format!("Tidak dapat menyiapkan proyek: {error}"))?;
+    let dataset_path = project_dir.join("primary.csv");
+    std::fs::write(&dataset_path, &restored.dataset)
+        .map_err(|error| format!("Tidak dapat memulihkan dataset: {error}"))?;
+    let dataset_path_string = dataset_path.to_string_lossy().to_string();
+    let session_id = Uuid::new_v4().to_string();
+    {
+        let db = state.db()?;
+        db.create_session(&session_id, &restored.manifest.session.dataset_name).map_err(|error| error.to_string())?;
+        db.set_project_session_metadata(
+            &session_id,
+            &dataset_path_string,
+            restored.manifest.objective.as_ref().map(|objective| objective.problem_type.as_str()),
+            restored.manifest.session.algorithm.as_deref(),
+        ).map_err(|error| error.to_string())?;
+        db.restore_project_steps(&session_id, &restored.manifest.steps).map_err(|error| error.to_string())?;
+    }
+    app.emit("project-replay-progress", serde_json::json!({ "stage": "kernel", "status": "running" }))
+        .map_err(|error| error.to_string())?;
+    let target_column = restored.manifest.objective.as_ref().map(|objective| objective.target_column.as_str());
+    let (python_session_id, profile) = match state.python_client.create_session(&dataset_path_string, target_column).await {
+        Ok(created) => created,
+        Err(error) => return Ok(ProjectImportResult {
+            session_id,
+            dataset_path: dataset_path_string,
+            replay: ProjectReplayState { status: "recovery_required".to_string(), failed_step_id: None, message: Some(format!("Project data restored, but the new kernel could not start: {error}")) },
+        }),
+    };
+    let profile = serde_json::from_value(profile).map_err(|error| format!("Profil proyek tidak valid: {error}"))?;
+    state.session.store_upload(
+        dataset_path_string.clone(),
+        Some(python_session_id.clone()),
+        profile,
+        SessionInfo { id: session_id.clone(), dataset_name: restored.manifest.session.dataset_name.clone() },
+    )?;
+    if let Some(objective) = restored.manifest.objective.clone() {
+        state.session.set_target_column(objective.target_column.clone())?;
+        state.session.set_objective_spec(objective)?;
+    }
+    app.emit("project-replay-progress", serde_json::json!({ "stage": "replaying", "status": "running" }))
+        .map_err(|error| error.to_string())?;
+    let replay = match state.python_client.replay_session_manifest(&python_session_id, &restored.replay_manifest).await {
+        Ok(report) if report.get("success").and_then(serde_json::Value::as_bool) == Some(true) => ProjectReplayState {
+            status: "success".to_string(), failed_step_id: None, message: None,
+        },
+        Ok(report) => ProjectReplayState {
+            status: "recovery_required".to_string(),
+            failed_step_id: report.get("failed_step_id").and_then(serde_json::Value::as_str).map(str::to_owned),
+            message: report.get("error").and_then(serde_json::Value::as_str).map(str::to_owned),
+        },
+        Err(error) => ProjectReplayState {
+            status: "recovery_required".to_string(), failed_step_id: None, message: Some(error.to_string()),
+        },
+    };
+    app.emit("project-replay-progress", serde_json::json!({ "stage": "replayed", "status": replay.status, "failed_step_id": replay.failed_step_id }))
+        .map_err(|error| error.to_string())?;
+    Ok(ProjectImportResult { session_id, dataset_path: dataset_path_string, replay })
+}
+
+fn build_persisted_replay_manifest(dataset_path: &str, steps: &[crate::models::ProjectStep]) -> serde_json::Value {
+    let replay_steps = steps.iter().filter_map(|step| {
+        (step.status == "success" && step.user_decision.as_deref() == Some("approved"))
+            .then(|| step.generated_script.as_ref().map(|code| serde_json::json!({
+                "step_id": step.id,
+                "position": step.step_order,
+                "status": "success",
+                "validated": true,
+                "replayable": true,
+                "code": code,
+                "code_sha256": format!("{:x}", sha2::Sha256::digest(code.as_bytes())),
+            })))
+            .flatten()
+    }).collect::<Vec<_>>();
+    serde_json::json!({
+        "execution_manifest_version": 1,
+        "dataset": { "source_path_hint": dataset_path.replace('\\', "/"), "sha256": "" },
+        "objective": {},
+        "steps": replay_steps,
+        "artifacts": [],
+    })
 }

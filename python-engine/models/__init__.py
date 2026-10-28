@@ -7,6 +7,7 @@ from models.session_schemas import (
     CreateSessionRequest,
     ExecuteStepResponse,
     ExecuteStepRequest,
+    ReplaySessionRequest,
     ExecutionDiagnostics,
     ExecutionError,
     JupyterExecutionOutput,
@@ -43,6 +44,7 @@ __all__ = [
     # Session (7)
     "CreateSessionRequest",
     "ExecuteStepRequest",
+    "ReplaySessionRequest",
     "ExecuteStepResponse",
     "RichDisplay",
     "ExecutionError",

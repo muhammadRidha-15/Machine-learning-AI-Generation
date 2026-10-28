@@ -33,4 +33,5 @@ regex = "1"
 aes-gcm = "0.10"
 sha2 = "0.10"
 base64 = "0.22"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 

@@ -14,6 +14,7 @@ from models.session_schemas import (
     CreateSessionRequest,
     ExecuteStepRequest,
     ExecuteStepResponse,
+    ReplaySessionRequest,
     SessionHealthResponse,
     SessionMutationResponse,
 )
@@ -60,6 +61,30 @@ async def reset_session(session_id: str):
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/{session_id}/replay-manifest")
+async def get_replay_manifest(session_id: str):
+    """Return only serializable replay inputs; never kernel connection state."""
+    try:
+        return await asyncio.to_thread(execution_engine.get_session_replay_manifest, session_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/{session_id}/replay")
+async def replay_manifest(session_id: str, request: ReplaySessionRequest):
+    """Replay a pre-validated archive manifest in this session's fresh kernel."""
+    try:
+        return await asyncio.to_thread(
+            execution_engine.replay_session_manifest, session_id, request.manifest
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=409, detail=str(e))
 
 
 @router.get("/{session_id}/health", response_model=SessionHealthResponse)

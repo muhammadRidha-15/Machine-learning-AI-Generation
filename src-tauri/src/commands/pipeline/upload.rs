@@ -55,7 +55,7 @@ pub async fn cmd_upload_csv(
         }
     }
 
-    let (python_sid, profile) = match state.python_client.create_session(&path).await {
+    let (python_sid, profile) = match state.python_client.create_session(&path, None).await {
         Ok((sid, raw)) => {
             let prof: DatasetProfile = serde_json::from_value(raw)
                 .map_err(|e| format!("Parse profil gagal: {}", e))?;

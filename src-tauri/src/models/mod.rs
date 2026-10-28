@@ -5,6 +5,7 @@ pub mod dataset;
 pub mod memory;
 pub mod packages;
 pub mod pipeline;
+pub mod project;
 pub mod token;
 
 pub use chat::{ChatMessagePayload, ChatResult, StepContext};
@@ -18,5 +19,10 @@ pub use pipeline::{
     CustomStepAnalysisResult, DatasetAlgorithmCandidate, InterviewChatMessage, InterviewResponse,
     ObjectiveResult, ObjectiveSpec, PlannedStep, RawPlannedStep, RecommendedAlgorithm,
     RegenerateResult, StepParameter, StepResult,
+};
+pub use project::{
+    EngineCompatibility, ProjectArtifact, ProjectDataset, ProjectImportResult, ProjectManifest,
+    ProjectReplayState, ProjectSession, ProjectStep, EXECUTION_MANIFEST_VERSION,
+    PROJECT_SCHEMA_VERSION,
 };
 pub use token::TokenUsage;

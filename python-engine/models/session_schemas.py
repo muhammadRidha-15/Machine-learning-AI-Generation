@@ -13,6 +13,12 @@ class ExecuteStepRequest(BaseModel):
     target_column: Optional[str] = None
 
 
+class ReplaySessionRequest(BaseModel):
+    """Portable execution history supplied by a validated project archive."""
+
+    manifest: dict[str, Any]
+
+
 class RichDisplay(BaseModel):
     mime_type: str
     data: str

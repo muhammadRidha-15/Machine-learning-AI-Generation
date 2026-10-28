@@ -29,6 +29,20 @@ impl Database {
         Ok(())
     }
 
+    pub(crate) fn set_project_session_metadata(
+        &self,
+        session_id: &str,
+        dataset_path: &str,
+        problem_type: Option<&str>,
+        algorithm: Option<&str>,
+    ) -> Result<()> {
+        self.conn.execute(
+            "UPDATE sessions SET dataset_path = ?1, problem_type = ?2, algorithm = ?3 WHERE id = ?4",
+            params![dataset_path, problem_type, algorithm, session_id],
+        )?;
+        Ok(())
+    }
+
     pub(crate) fn list_sessions(&self) -> Result<Vec<SessionInfo>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, dataset_name FROM sessions ORDER BY created_at DESC",
