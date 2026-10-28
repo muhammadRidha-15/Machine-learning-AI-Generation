@@ -326,6 +326,7 @@ class JupyterKernelAdapter:
                 "stderr": stderr,
                 "execution_time_ms": duration_ms,
                 "plots": plots,
+                "error_code": "EXECUTION_FAILED",
                 "execution_output": execution_output,
                 "rollback": {"df_restored": restored, "artifacts_restored": restored},
             }

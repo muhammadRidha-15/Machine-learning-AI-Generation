@@ -66,6 +66,20 @@ def test_ending_or_expiring_session_does_not_stop_other_kernel(manager, sample_c
     assert second_id not in manager.sessions
 
 
+def test_ending_session_stops_child_kernel_and_removes_runtime_material(manager, sample_csv):
+    session_id, _ = manager.create_session(sample_csv)
+    adapter = manager.sessions[session_id]
+    kernel_manager = adapter._manager
+    runtime_dir = Path(adapter._runtime_dir)
+
+    assert kernel_manager.is_alive()
+    manager.end_session(session_id)
+
+    assert not kernel_manager.is_alive()
+    assert adapter.health()["status"] == "dead"
+    assert not runtime_dir.exists()
+
+
 def test_idle_cleanup_skips_session_with_active_operation(manager, sample_csv):
     session_id, _ = manager.create_session(sample_csv)
     adapter = manager.sessions[session_id]

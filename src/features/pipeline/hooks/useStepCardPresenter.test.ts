@@ -52,6 +52,8 @@ describe('useStepCardPresenter - TASK-145 Connect to StepSlice regeneration stat
   }
 
   const mockRegenerateStep = vi.fn()
+  const mockRunStep = vi.fn()
+  const mockResetSessionKernel = vi.fn()
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -62,6 +64,8 @@ describe('useStepCardPresenter - TASK-145 Connect to StepSlice regeneration stat
     usePipelineStore.setState({
       regeneratingStepIds: [],
       regenerateStep: mockRegenerateStep,
+      runStep: mockRunStep,
+      resetSessionKernel: mockResetSessionKernel,
       isLoading: false,
     } as any)
   })
@@ -274,5 +278,94 @@ describe('useStepCardPresenter - TASK-145 Connect to StepSlice regeneration stat
     expect(result.current.script).toBe('new regenerated script')
     expect(result.current.result).toBeNull()
     expect(result.current.decided).toBe(false)
+  })
+
+  it('locks the StepCard execution action while a run is pending and keeps rich output', async () => {
+    let resolveRun: (value: any) => void = () => {}
+    mockRunStep.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveRun = resolve
+    }))
+    const { result } = renderHook(() =>
+      useStepCardPresenter({ step: sampleStep })
+    )
+
+    let runPromise: Promise<void>
+    act(() => {
+      runPromise = result.current.handleRun()
+    })
+    expect(result.current.running).toBe(true)
+
+    await act(async () => {
+      resolveRun({
+        success: true,
+        stdout: 'completed',
+        stderr: '',
+        output_csv_path: null,
+        new_profile: null,
+        execution_time_ms: 12,
+        generated_script: sampleStep.generated_script,
+        provider_used: 'system',
+        execution_output: {
+          preview: 'feature  target',
+          displays: [{ mime_type: 'text/plain', data: 'table preview', is_base64: false }],
+          error: null,
+          diagnostics: { execution_count: 1, states: ['busy', 'idle'], discarded_display_count: 0, truncated: false },
+        },
+      })
+      await runPromise!
+    })
+
+    expect(mockRunStep).toHaveBeenCalledWith('step-1', 'scaling')
+    expect(result.current.running).toBe(false)
+    expect(result.current.result?.execution_output?.displays[0].data).toBe('table preview')
+  })
+
+  it('retries a structured execution failure and replaces it with the retry result', async () => {
+    mockRunStep
+      .mockResolvedValueOnce({ success: false, stdout: '', stderr: 'kernel timeout', output_csv_path: null, new_profile: null, execution_time_ms: 1, generated_script: '', provider_used: 'system', error_code: 'EXECUTION_TIMEOUT', recovery_action: 'retry' })
+      .mockResolvedValueOnce({ success: true, stdout: 'recovered', stderr: '', output_csv_path: null, new_profile: null, execution_time_ms: 1, generated_script: '', provider_used: 'system' })
+    const { result } = renderHook(() =>
+      useStepCardPresenter({ step: sampleStep })
+    )
+
+    await act(async () => {
+      await result.current.handleRun()
+      await result.current.handleRerun()
+    })
+
+    expect(mockRunStep).toHaveBeenCalledTimes(2)
+    expect(result.current.result?.success).toBe(true)
+    expect(result.current.result?.stdout).toBe('recovered')
+  })
+
+  it('clears the visible result only after a successful session reset', async () => {
+    mockResetSessionKernel.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    const stepWithResult: PlannedStep = {
+      ...sampleStep,
+      execution_result: {
+        success: false,
+        stdout: '',
+        stderr: 'retryable failure',
+        output_csv_path: null,
+        new_profile: null,
+        execution_time_ms: 1,
+        generated_script: '',
+        provider_used: 'system',
+      },
+    }
+    const { result } = renderHook(() =>
+      useStepCardPresenter({ step: stepWithResult })
+    )
+
+    await act(async () => {
+      await result.current.handleResetSession()
+    })
+    expect(result.current.result?.stderr).toBe('retryable failure')
+
+    await act(async () => {
+      await result.current.handleResetSession()
+    })
+    expect(mockResetSessionKernel).toHaveBeenCalledTimes(2)
+    expect(result.current.result).toBeNull()
   })
 })

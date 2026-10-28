@@ -91,8 +91,12 @@ class TestKernelSmoke:
     def test_kernel_execute_trivial(self, kernel_client):
         """Execute 1+1 and get result."""
         msg_id = kernel_client.execute("x = 1 + 1")
-        # Drain until execute_reply
-        reply = kernel_client.get_shell_msg(timeout=10)
+        # Read only the shell reply correlated with this execute request. A
+        # delayed kernel-info reply may remain queued after readiness checks.
+        while True:
+            reply = kernel_client.get_shell_msg(timeout=10)
+            if reply.get("parent_header", {}).get("msg_id") == msg_id:
+                break
         assert reply["msg_type"] == "execute_reply"
         assert reply["content"]["status"] == "ok"
 

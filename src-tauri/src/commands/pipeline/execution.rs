@@ -393,6 +393,55 @@ fn process_execution_metrics(
     }
 }
 
+fn map_sidecar_execution_result(
+    exec_raw: &serde_json::Value,
+    success: bool,
+    generated_script: String,
+    provider_used: String,
+    explanation: Option<String>,
+    parameters: Option<Vec<StepParameter>>,
+) -> StepResult {
+    let stdout = exec_raw["stdout"].as_str().unwrap_or("").to_string();
+    let mut stderr = exec_raw["stderr"].as_str().unwrap_or("").to_string();
+    if stderr.trim().is_empty() && !success {
+        stderr = exec_raw["detail"]
+            .as_str()
+            .or_else(|| exec_raw["message"].as_str())
+            .or_else(|| exec_raw["error"].as_str())
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("Eksekusi step gagal tanpa pesan error spesifik: {exec_raw}"));
+    }
+
+    let new_profile = success.then(|| {
+        exec_raw["new_profile"]
+            .as_object()
+            .and_then(|_| serde_json::from_value(exec_raw["new_profile"].clone()).ok())
+    }).flatten();
+
+    StepResult {
+        success,
+        stdout,
+        stderr,
+        output_csv_path: exec_raw["output_csv_path"].as_str().map(str::to_owned),
+        new_profile,
+        execution_time_ms: exec_raw["execution_time_ms"]
+            .as_i64()
+            .or_else(|| exec_raw["duration_ms"].as_i64())
+            .unwrap_or(0),
+        generated_script,
+        provider_used,
+        explanation,
+        parameters,
+        metrics: exec_raw.get("metrics").cloned(),
+        plots: exec_raw.get("plots").cloned(),
+        execution_output: exec_raw.get("execution_output").cloned(),
+        rollback: exec_raw.get("rollback").cloned(),
+        error_code: exec_raw.get("error_code").and_then(serde_json::Value::as_str).map(str::to_owned),
+        recovery_action: exec_raw.get("recovery_action").and_then(serde_json::Value::as_str).map(str::to_owned),
+        model_comparison: exec_raw.get("model_comparison").cloned(),
+    }
+}
+
 async fn record_step_outcomes_and_memory(
     app: &AppHandle,
     state: &AppState,
@@ -563,77 +612,29 @@ pub async fn cmd_run_step(
 
     process_execution_metrics(&state, &mut exec_raw, &step_type, success);
 
-    let stdout = exec_raw["stdout"].as_str().unwrap_or("").to_string();
-    let mut stderr = exec_raw["stderr"].as_str().unwrap_or("").to_string();
-    if stderr.trim().is_empty() && !success {
-        if let Some(detail) = exec_raw["detail"].as_str() {
-            stderr = detail.to_string();
-        } else if let Some(msg) = exec_raw["message"].as_str() {
-            stderr = msg.to_string();
-        } else if let Some(err) = exec_raw["error"].as_str() {
-            stderr = err.to_string();
-        } else {
-            stderr = format!("Eksekusi step gagal tanpa pesan error spesifik: {}", exec_raw);
-        }
-    }
-    let output_csv_path = exec_raw["output_csv_path"].as_str().map(|s| s.to_string());
-    let execution_time_ms = exec_raw["execution_time_ms"].as_i64()
-        .or_else(|| exec_raw["duration_ms"].as_i64())
-        .unwrap_or(0);
+    let result = map_sidecar_execution_result(
+        &exec_raw,
+        success,
+        script,
+        provider_used,
+        explanation,
+        step_params,
+    );
 
     record_step_outcomes_and_memory(
         &app,
         &state,
         &step_id,
         &step_type,
-        &script,
-        explanation.as_deref(),
-        &stderr,
+        &result.generated_script,
+        result.explanation.as_deref(),
+        &result.stderr,
         success,
     ).await;
 
-    let new_profile: Option<DatasetProfile> = if success {
-        exec_raw["new_profile"].as_object()
-            .and_then(|_| serde_json::from_value(exec_raw["new_profile"].clone()).ok())
-    } else {
-        None
-    };
+    state.session.update_after_step(result.new_profile.clone(), result.output_csv_path.clone())?;
 
-    state.session.update_after_step(new_profile.clone(), output_csv_path.clone())?;
-
-    let metrics = exec_raw.get("metrics").cloned();
-    let plots = exec_raw.get("plots").cloned();
-    let execution_output = exec_raw.get("execution_output").cloned();
-    let rollback = exec_raw.get("rollback").cloned();
-    let error_code = exec_raw
-        .get("error_code")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_owned);
-    let recovery_action = exec_raw
-        .get("recovery_action")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_owned);
-    let model_comparison = exec_raw.get("model_comparison").cloned();
-
-    Ok(StepResult {
-        success,
-        stdout,
-        stderr,
-        output_csv_path,
-        new_profile,
-        execution_time_ms,
-        generated_script: script,
-        provider_used,
-        explanation,
-        parameters: step_params,
-        metrics,
-        plots,
-        execution_output,
-        rollback,
-        error_code,
-        recovery_action,
-        model_comparison,
-    })
+    Ok(result)
 }
 
 #[tauri::command]
@@ -706,6 +707,34 @@ mod tests {
         assert_eq!(metrics["precision"], 0.91);
         assert_eq!(metrics["recall"], 0.92);
         assert_eq!(metrics["f1"], 0.95);
+    }
+
+    #[test]
+    fn maps_structured_jupyter_failure_for_stepcard_recovery() {
+        let raw = serde_json::json!({
+            "success": false,
+            "stderr": "Step exceeded its execution limit.",
+            "execution_time_ms": 90000,
+            "execution_output": {"diagnostics": {"states": ["busy", "idle"]}},
+            "rollback": {"df_restored": true, "artifacts_restored": true},
+            "error_code": "EXECUTION_TIMEOUT",
+            "recovery_action": "retry"
+        });
+
+        let result = map_sidecar_execution_result(
+            &raw,
+            false,
+            "df['x'] = 1".to_string(),
+            "system".to_string(),
+            None,
+            None,
+        );
+
+        assert!(!result.success);
+        assert_eq!(result.error_code.as_deref(), Some("EXECUTION_TIMEOUT"));
+        assert_eq!(result.recovery_action.as_deref(), Some("retry"));
+        assert_eq!(result.rollback, Some(serde_json::json!({"df_restored": true, "artifacts_restored": true})));
+        assert_eq!(result.execution_output, Some(serde_json::json!({"diagnostics": {"states": ["busy", "idle"]}})));
     }
 }
 

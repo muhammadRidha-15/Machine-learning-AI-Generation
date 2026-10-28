@@ -85,7 +85,7 @@ def test_interrupt_restores_dataframe_and_registered_artifacts(manager, sample_c
     interrupted_code = (
         "df['partial_interrupt'] = 1\n"
         "pipeline_descriptor = {'partial': True}\n"
-        "print('mutation complete')\n"
+        "print('mutation complete', flush=True)\n"
         "while True:\n"
         "    pass"
     )
