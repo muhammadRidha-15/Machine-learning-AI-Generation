@@ -20,6 +20,9 @@ dist
 dist-ssr
 *.local
 
+# Rust / Cargo build output
+src-tauri/target*/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

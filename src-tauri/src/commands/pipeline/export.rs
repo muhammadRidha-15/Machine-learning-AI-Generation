@@ -1,13 +1,74 @@
 // filepath: src/commands/pipeline/export.rs
 
-use std::path::Path;
+use std::{
+    fs::File,
+    io::Read,
+    path::Path,
+    time::UNIX_EPOCH,
+};
 
-use sha2::Digest;
+use serde::Serialize;
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 use crate::state::AppState;
 use crate::models::{ProjectImportResult, ProjectReplayState, SessionInfo};
 use crate::workspace::project_archive::{read_project_archive, write_project_archive, ProjectArchiveInput};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProjectFileFingerprint {
+    file_size: u64,
+    modified_at_ms: u128,
+    file_identity: Option<String>,
+    content_hash: String,
+    object_kind: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExportProjectResult {
+    status: &'static str,
+    active_path: String,
+    exported_fingerprint: Option<ProjectFileFingerprint>,
+}
+
+fn read_project_file_fingerprint(path: &Path) -> Result<ProjectFileFingerprint, String> {
+    let metadata = std::fs::metadata(path)
+        .map_err(|error| format!("Tidak dapat membaca metadata project export: {error}"))?;
+    if !metadata.is_file() {
+        return Err("Project export bukan regular file".to_string());
+    }
+
+    let modified_at_ms = metadata
+        .modified()
+        .map_err(|error| format!("Tidak dapat membaca waktu modifikasi project export: {error}"))?
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| format!("Waktu modifikasi project export tidak valid: {error}"))?
+        .as_millis();
+    let mut file = File::open(path)
+        .map_err(|error| format!("Tidak dapat membuka project export untuk fingerprint: {error}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0_u8; 8_192];
+
+    loop {
+        let bytes_read = file
+            .read(&mut buffer)
+            .map_err(|error| format!("Tidak dapat membaca project export untuk fingerprint: {error}"))?;
+        if bytes_read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..bytes_read]);
+    }
+
+    Ok(ProjectFileFingerprint {
+        file_size: metadata.len(),
+        modified_at_ms,
+        file_identity: None,
+        content_hash: format!("{:x}", hasher.finalize()),
+        object_kind: "regular-file",
+    })
+}
 
 #[tauri::command]
 pub async fn cmd_export_file(
@@ -162,7 +223,7 @@ pub async fn cmd_export_project(
     destination_path: String,
     app: AppHandle,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<ExportProjectResult, String> {
     app.emit("project-replay-progress", serde_json::json!({ "stage": "validating", "status": "running" }))
         .map_err(|error| error.to_string())?;
     let session = state.session.get_current_session()?
@@ -195,9 +256,24 @@ pub async fn cmd_export_project(
             execution_manifest,
         },
     )?;
+    let result = match read_project_file_fingerprint(Path::new(&destination_path)) {
+        Ok(exported_fingerprint) => ExportProjectResult {
+            status: "exported",
+            active_path: destination_path,
+            exported_fingerprint: Some(exported_fingerprint),
+        },
+        Err(error) => {
+            eprintln!("[export] Project published but fingerprint verification failed: {error}");
+            ExportProjectResult {
+                status: "published-unverified",
+                active_path: destination_path,
+                exported_fingerprint: None,
+            }
+        }
+    };
     app.emit("project-replay-progress", serde_json::json!({ "stage": "exported", "status": "success" }))
         .map_err(|error| error.to_string())?;
-    Ok(())
+    Ok(result)
 }
 
 #[tauri::command]
@@ -358,6 +434,19 @@ mod tests {
             }),
         }).expect("write project archive");
         archive_path
+    }
+
+    #[test]
+    fn project_file_fingerprint_describes_the_exported_archive() {
+        let directory = temporary_dir("fingerprint");
+        let archive_path = write_archive(&directory);
+
+        let fingerprint = read_project_file_fingerprint(&archive_path).expect("fingerprint archive");
+
+        assert_eq!(fingerprint.file_size, std::fs::metadata(&archive_path).expect("archive metadata").len());
+        assert_eq!(fingerprint.content_hash.len(), 64);
+        assert_eq!(fingerprint.object_kind, "regular-file");
+        let _ = std::fs::remove_dir_all(directory);
     }
 
     fn read_request(stream: &mut std::net::TcpStream) -> String {

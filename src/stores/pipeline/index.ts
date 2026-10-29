@@ -23,6 +23,8 @@ export const usePipelineStore = create<PipelineStore>()((...args) => ({
 }))
 
 export type { PipelineStore } from './types'
+export { exportProject } from './projectPersistenceExport'
+export type { ProjectExportOutcome } from './projectPersistenceExport'
 export type {
   ActivePathTrust,
   ActivePathRevalidation,
