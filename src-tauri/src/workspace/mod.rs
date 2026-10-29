@@ -2,6 +2,7 @@
 
 pub(crate) mod pipeline_semantics;
 pub(crate) mod project_archive;
+pub(crate) mod project_schema_registry;
 pub(crate) mod session;
 
 #[allow(unused_imports)]

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{ObjectiveSpec, StepParameter};
 
-pub const PROJECT_SCHEMA_VERSION: u32 = 1;
+pub use crate::workspace::project_schema_registry::ACTIVE_PROJECT_SCHEMA_VERSION as PROJECT_SCHEMA_VERSION;
 pub const EXECUTION_MANIFEST_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,8 +66,12 @@ pub struct ProjectReplayState {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProjectImportResult {
     pub session_id: String,
     pub dataset_path: String,
     pub replay: ProjectReplayState,
+    pub schema_version: String,
+    pub active_schema_version: String,
+    pub requires_resave: bool,
 }

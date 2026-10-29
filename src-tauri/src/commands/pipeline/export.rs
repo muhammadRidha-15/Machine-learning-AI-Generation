@@ -1,19 +1,16 @@
 // filepath: src/commands/pipeline/export.rs
 
-use std::{
-    fs::File,
-    io::Read,
-    path::Path,
-    time::UNIX_EPOCH,
-};
+use std::{fs::File, io::Read, path::Path, time::UNIX_EPOCH};
 
+use crate::models::{ProjectImportResult, ProjectReplayState, SessionInfo, PROJECT_SCHEMA_VERSION};
+use crate::state::AppState;
+use crate::workspace::project_archive::{
+    read_project_archive, write_project_archive, ProjectArchiveInput,
+};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
-use crate::state::AppState;
-use crate::models::{ProjectImportResult, ProjectReplayState, SessionInfo};
-use crate::workspace::project_archive::{read_project_archive, write_project_archive, ProjectArchiveInput};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -27,10 +24,11 @@ struct ProjectFileFingerprint {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ExportProjectResult {
+pub(crate) struct ExportProjectResult {
     status: &'static str,
     active_path: String,
     exported_fingerprint: Option<ProjectFileFingerprint>,
+    schema_version: String,
 }
 
 fn read_project_file_fingerprint(path: &Path) -> Result<ProjectFileFingerprint, String> {
@@ -46,15 +44,16 @@ fn read_project_file_fingerprint(path: &Path) -> Result<ProjectFileFingerprint, 
         .duration_since(UNIX_EPOCH)
         .map_err(|error| format!("Waktu modifikasi project export tidak valid: {error}"))?
         .as_millis();
-    let mut file = File::open(path)
-        .map_err(|error| format!("Tidak dapat membuka project export untuk fingerprint: {error}"))?;
+    let mut file = File::open(path).map_err(|error| {
+        format!("Tidak dapat membuka project export untuk fingerprint: {error}")
+    })?;
     let mut hasher = Sha256::new();
     let mut buffer = [0_u8; 8_192];
 
     loop {
-        let bytes_read = file
-            .read(&mut buffer)
-            .map_err(|error| format!("Tidak dapat membaca project export untuk fingerprint: {error}"))?;
+        let bytes_read = file.read(&mut buffer).map_err(|error| {
+            format!("Tidak dapat membaca project export untuk fingerprint: {error}")
+        })?;
         if bytes_read == 0 {
             break;
         }
@@ -96,7 +95,8 @@ pub async fn cmd_export_dataset_from_session(
     let session_id_opt = state.session.get_python_session_id()?;
     let sid = session_id_opt.ok_or_else(|| "Tidak ada sesi Python aktif".to_string())?;
 
-    let temp_csv = state.python_client
+    let temp_csv = state
+        .python_client
         .export_session_csv(&sid)
         .await
         .map_err(|e| format!("Gagal mengekspor dataset: {}", e))?;
@@ -109,9 +109,7 @@ pub async fn cmd_export_dataset_from_session(
 }
 
 #[tauri::command]
-pub async fn cmd_end_python_session(
-    state: State<'_, AppState>,
-) -> Result<(), String> {
+pub async fn cmd_end_python_session(state: State<'_, AppState>) -> Result<(), String> {
     let session_id_opt = state.session.take_python_session_id()?;
     if let Some(sid) = session_id_opt {
         let _ = state.python_client.end_session(&sid).await;
@@ -125,7 +123,9 @@ pub async fn cmd_finalize_session(
     notes: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<i64, String> {
-    let session = state.session.get_current_session()?
+    let session = state
+        .session
+        .get_current_session()?
         .ok_or_else(|| "Tidak ada sesi aktif untuk difinalisasi".to_string())?;
 
     let profile = state.session.require_dataset_profile()?;
@@ -134,7 +134,9 @@ pub async fn cmd_finalize_session(
 
     let (steps_json, final_accuracy, algorithm, approved_steps) = {
         let db = state.db()?;
-        let steps = db.get_session_steps(&session.id).map_err(|e| e.to_string())?;
+        let steps = db
+            .get_session_steps(&session.id)
+            .map_err(|e| e.to_string())?;
         let steps_json = serde_json::to_string(&steps).unwrap_or_default();
 
         let details = db.get_session_details(&session.id).ok().flatten();
@@ -144,7 +146,8 @@ pub async fn cmd_finalize_session(
         if final_acc.is_none() {
             if let Ok(Some(last_tr)) = state.session.get_last_training_result() {
                 if let Some(metrics) = last_tr.get("metrics") {
-                    final_acc = metrics.get("accuracy")
+                    final_acc = metrics
+                        .get("accuracy")
                         .or_else(|| metrics.get("r2"))
                         .or_else(|| metrics.get("f1"))
                         .or_else(|| metrics.get("val_accuracy"))
@@ -154,20 +157,29 @@ pub async fn cmd_finalize_session(
             }
             if let Some(acc) = final_acc {
                 if let Err(db_err) = db.update_session_accuracy(&session.id, acc) {
-                    eprintln!("[export] Warning: Failed to update session accuracy: {}", db_err);
+                    eprintln!(
+                        "[export] Warning: Failed to update session accuracy: {}",
+                        db_err
+                    );
                 }
             }
         }
 
-        let approved_steps: Vec<_> = steps.into_iter()
+        let approved_steps: Vec<_> = steps
+            .into_iter()
             .filter(|s| {
                 let is_excluded = matches!(
                     s.step_type.as_str(),
                     "load_data" | "training" | "evaluation" | "download_model"
                 );
                 !is_excluded
-                    && (s.user_decision.as_deref() == Some("approved") || s.reason.contains("User decision: Some(\"approved\")") || s.reason.contains("User decision: Some(approved)"))
-                    && s.generated_script.as_ref().map(|sc| !sc.trim().is_empty()).unwrap_or(false)
+                    && (s.user_decision.as_deref() == Some("approved")
+                        || s.reason.contains("User decision: Some(\"approved\")")
+                        || s.reason.contains("User decision: Some(approved)"))
+                    && s.generated_script
+                        .as_ref()
+                        .map(|sc| !sc.trim().is_empty())
+                        .unwrap_or(false)
             })
             .collect();
 
@@ -175,23 +187,25 @@ pub async fn cmd_finalize_session(
     };
 
     let db = state.db()?;
-    let id = db.save_episodic_memory(
-        &session.id,
-        &session.dataset_name,
-        Some(&dataset_hash),
-        &profile_json,
-        profile.problem_type.as_deref().unwrap_or("classification"),
-        algorithm.as_deref(),
-        &steps_json,
-        final_accuracy,
-        Some("accuracy"),
-    ).map_err(|e| format!("Gagal menyimpan episodic memory: {}", e))?;
+    let id = db
+        .save_episodic_memory(
+            &session.id,
+            &session.dataset_name,
+            Some(&dataset_hash),
+            &profile_json,
+            profile.problem_type.as_deref().unwrap_or("classification"),
+            algorithm.as_deref(),
+            &steps_json,
+            final_accuracy,
+            Some("accuracy"),
+        )
+        .map_err(|e| format!("Gagal menyimpan episodic memory: {}", e))?;
 
     for step in approved_steps {
         if let Some(script) = step.generated_script {
             if !script.trim().is_empty() {
-                let is_user_created = step.step_type == "custom"
-                    || step.step_type == "custom_transformation";
+                let is_user_created =
+                    step.step_type == "custom" || step.step_type == "custom_transformation";
 
                 let input = crate::models::SaveCustomStepInput {
                     step_type: step.step_type.clone(),
@@ -205,8 +219,13 @@ pub async fn cmd_finalize_session(
                     is_library_validated: false,
                     validation_reasoning: None,
                 };
-                if let Err(save_err) = crate::ai::self_learning::save_user_step_on_improvement(&db, &input) {
-                    eprintln!("[export] Warning: Failed to save user step to library on improvement: {}", save_err);
+                if let Err(save_err) =
+                    crate::ai::self_learning::save_user_step_on_improvement(&db, &input)
+                {
+                    eprintln!(
+                        "[export] Warning: Failed to save user step to library on improvement: {}",
+                        save_err
+                    );
                 }
             }
         }
@@ -224,15 +243,22 @@ pub async fn cmd_export_project(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ExportProjectResult, String> {
-    app.emit("project-replay-progress", serde_json::json!({ "stage": "validating", "status": "running" }))
-        .map_err(|error| error.to_string())?;
-    let session = state.session.get_current_session()?
+    app.emit(
+        "project-replay-progress",
+        serde_json::json!({ "stage": "validating", "status": "running" }),
+    )
+    .map_err(|error| error.to_string())?;
+    let session = state
+        .session
+        .get_current_session()?
         .ok_or_else(|| "Tidak ada proyek aktif untuk diekspor".to_string())?;
     let dataset_path = state.session.require_csv_path()?;
     let objective = state.session.get_objective_spec()?;
     let (algorithm, steps) = {
         let db = state.db()?;
-        let details = db.get_session_details(&session.id).map_err(|error| error.to_string())?;
+        let details = db
+            .get_session_details(&session.id)
+            .map_err(|error| error.to_string())?;
         let algorithm = details.and_then(|detail| detail.2);
         let steps: Vec<crate::models::ProjectStep> = db
             .get_project_steps(&session.id)
@@ -240,7 +266,10 @@ pub async fn cmd_export_project(
         (algorithm, steps)
     };
     let execution_manifest = match state.session.get_python_session_id()? {
-        Some(session_id) => state.python_client.get_session_replay_manifest(&session_id).await
+        Some(session_id) => state
+            .python_client
+            .get_session_replay_manifest(&session_id)
+            .await
             .unwrap_or_else(|_| build_persisted_replay_manifest(&dataset_path, &steps)),
         None => build_persisted_replay_manifest(&dataset_path, &steps),
     };
@@ -261,6 +290,7 @@ pub async fn cmd_export_project(
             status: "exported",
             active_path: destination_path,
             exported_fingerprint: Some(exported_fingerprint),
+            schema_version: PROJECT_SCHEMA_VERSION.to_string(),
         },
         Err(error) => {
             eprintln!("[export] Project published but fingerprint verification failed: {error}");
@@ -268,11 +298,15 @@ pub async fn cmd_export_project(
                 status: "published-unverified",
                 active_path: destination_path,
                 exported_fingerprint: None,
+                schema_version: PROJECT_SCHEMA_VERSION.to_string(),
             }
         }
     };
-    app.emit("project-replay-progress", serde_json::json!({ "stage": "exported", "status": "success" }))
-        .map_err(|error| error.to_string())?;
+    app.emit(
+        "project-replay-progress",
+        serde_json::json!({ "stage": "exported", "status": "success" }),
+    )
+    .map_err(|error| error.to_string())?;
     Ok(result)
 }
 
@@ -282,13 +316,20 @@ pub async fn cmd_import_project(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ProjectImportResult, String> {
-    app.emit("project-replay-progress", serde_json::json!({ "stage": "validating", "status": "running" }))
+    app.emit(
+        "project-replay-progress",
+        serde_json::json!({ "stage": "validating", "status": "running" }),
+    )
+    .map_err(|error| error.to_string())?;
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
         .map_err(|error| error.to_string())?;
-    let app_data_dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
     import_project_from_archive(&source_path, &app_data_dir, &state, |progress| {
         app.emit("project-replay-progress", progress)
             .map_err(|error| error.to_string())
-    }).await
+    })
+    .await
 }
 
 async fn import_project_from_archive<F>(
@@ -303,7 +344,8 @@ where
     let restored = read_project_archive(Path::new(source_path))?;
     let project_id = Uuid::new_v4().to_string();
     let project_dir = app_data_dir.join("projects").join(&project_id);
-    std::fs::create_dir_all(&project_dir).map_err(|error| format!("Tidak dapat menyiapkan proyek: {error}"))?;
+    std::fs::create_dir_all(&project_dir)
+        .map_err(|error| format!("Tidak dapat menyiapkan proyek: {error}"))?;
     let dataset_path = project_dir.join("primary.csv");
     std::fs::write(&dataset_path, &restored.dataset)
         .map_err(|error| format!("Tidak dapat memulihkan dataset: {error}"))?;
@@ -311,58 +353,122 @@ where
     let session_id = Uuid::new_v4().to_string();
     {
         let db = state.db()?;
-        db.create_session(&session_id, &restored.manifest.session.dataset_name).map_err(|error| error.to_string())?;
+        db.create_session(&session_id, &restored.manifest.session.dataset_name)
+            .map_err(|error| error.to_string())?;
         db.set_project_session_metadata(
             &session_id,
             &dataset_path_string,
-            restored.manifest.objective.as_ref().map(|objective| objective.problem_type.as_str()),
+            restored
+                .manifest
+                .objective
+                .as_ref()
+                .map(|objective| objective.problem_type.as_str()),
             restored.manifest.session.algorithm.as_deref(),
-        ).map_err(|error| error.to_string())?;
-        db.restore_project_steps(&session_id, &restored.manifest.steps).map_err(|error| error.to_string())?;
+        )
+        .map_err(|error| error.to_string())?;
+        db.restore_project_steps(&session_id, &restored.manifest.steps)
+            .map_err(|error| error.to_string())?;
     }
     report_progress(serde_json::json!({ "stage": "kernel", "status": "running" }))?;
-    let target_column = restored.manifest.objective.as_ref().map(|objective| objective.target_column.as_str());
-    let (python_session_id, profile) = match state.python_client.create_session(&dataset_path_string, target_column).await {
+    let target_column = restored
+        .manifest
+        .objective
+        .as_ref()
+        .map(|objective| objective.target_column.as_str());
+    let (python_session_id, profile) = match state
+        .python_client
+        .create_session(&dataset_path_string, target_column)
+        .await
+    {
         Ok(created) => created,
-        Err(error) => return Ok(ProjectImportResult {
-            session_id,
-            dataset_path: dataset_path_string,
-            replay: ProjectReplayState { status: "recovery_required".to_string(), failed_step_id: None, message: Some(format!("Project data restored, but the new kernel could not start: {error}")) },
-        }),
+        Err(error) => {
+            return Ok(ProjectImportResult {
+                session_id,
+                dataset_path: dataset_path_string,
+                replay: ProjectReplayState {
+                    status: "recovery_required".to_string(),
+                    failed_step_id: None,
+                    message: Some(format!(
+                        "Project data restored, but the new kernel could not start: {error}"
+                    )),
+                },
+                schema_version: restored.schema_validation.file_schema_version.to_string(),
+                active_schema_version: PROJECT_SCHEMA_VERSION.to_string(),
+                requires_resave: restored.schema_validation.requires_resave,
+            })
+        }
     };
-    let profile = serde_json::from_value(profile).map_err(|error| format!("Profil proyek tidak valid: {error}"))?;
+    let profile = serde_json::from_value(profile)
+        .map_err(|error| format!("Profil proyek tidak valid: {error}"))?;
     state.session.store_upload(
         dataset_path_string.clone(),
         Some(python_session_id.clone()),
         profile,
-        SessionInfo { id: session_id.clone(), dataset_name: restored.manifest.session.dataset_name.clone() },
+        SessionInfo {
+            id: session_id.clone(),
+            dataset_name: restored.manifest.session.dataset_name.clone(),
+        },
     )?;
     if let Some(objective) = restored.manifest.objective.clone() {
-        state.session.set_target_column(objective.target_column.clone())?;
+        state
+            .session
+            .set_target_column(objective.target_column.clone())?;
         state.session.set_objective_spec(objective)?;
     }
     report_progress(serde_json::json!({ "stage": "replaying", "status": "running" }))?;
-    let replay = match state.python_client.replay_session_manifest(&python_session_id, &restored.replay_manifest).await {
-        Ok(report) if report.get("success").and_then(serde_json::Value::as_bool) == Some(true) => ProjectReplayState {
-            status: "success".to_string(), failed_step_id: None, message: None,
-        },
+    let replay = match state
+        .python_client
+        .replay_session_manifest(&python_session_id, &restored.replay_manifest)
+        .await
+    {
+        Ok(report) if report.get("success").and_then(serde_json::Value::as_bool) == Some(true) => {
+            ProjectReplayState {
+                status: "success".to_string(),
+                failed_step_id: None,
+                message: None,
+            }
+        }
         Ok(report) => ProjectReplayState {
             status: "recovery_required".to_string(),
-            failed_step_id: report.get("failed_step_id").and_then(serde_json::Value::as_str).map(str::to_owned),
-            message: report.get("error").and_then(serde_json::Value::as_str).map(str::to_owned),
+            failed_step_id: report
+                .get("failed_step_id")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned),
+            message: report
+                .get("error")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned),
         },
         Err(error) => ProjectReplayState {
-            status: "recovery_required".to_string(), failed_step_id: None, message: Some(error.to_string()),
+            status: "recovery_required".to_string(),
+            failed_step_id: None,
+            message: Some(error.to_string()),
         },
     };
-    report_progress(serde_json::json!({ "stage": "replayed", "status": replay.status, "failed_step_id": replay.failed_step_id }))?;
-    Ok(ProjectImportResult { session_id, dataset_path: dataset_path_string, replay })
+    report_progress(
+        serde_json::json!({ "stage": "replayed", "status": replay.status, "failed_step_id": replay.failed_step_id }),
+    )?;
+    Ok(ProjectImportResult {
+        session_id,
+        dataset_path: dataset_path_string,
+        replay,
+        schema_version: restored.schema_validation.file_schema_version.to_string(),
+        active_schema_version: PROJECT_SCHEMA_VERSION.to_string(),
+        requires_resave: restored.schema_validation.requires_resave,
+    })
 }
 
-fn build_persisted_replay_manifest(dataset_path: &str, steps: &[crate::models::ProjectStep]) -> serde_json::Value {
-    let replay_steps = steps.iter().filter_map(|step| {
-        (step.status == "success" && step.user_decision.as_deref() == Some("approved"))
-            .then(|| step.generated_script.as_ref().map(|code| serde_json::json!({
+fn build_persisted_replay_manifest(
+    dataset_path: &str,
+    steps: &[crate::models::ProjectStep],
+) -> serde_json::Value {
+    let replay_steps =
+        steps
+            .iter()
+            .filter_map(|step| {
+                (step.status == "success" && step.user_decision.as_deref() == Some("approved"))
+                    .then(|| {
+                        step.generated_script.as_ref().map(|code| serde_json::json!({
                 "step_id": step.id,
                 "position": step.step_order,
                 "status": "success",
@@ -370,9 +476,11 @@ fn build_persisted_replay_manifest(dataset_path: &str, steps: &[crate::models::P
                 "replayable": true,
                 "code": code,
                 "code_sha256": format!("{:x}", sha2::Sha256::digest(code.as_bytes())),
-            })))
-            .flatten()
-    }).collect::<Vec<_>>();
+            }))
+                    })
+                    .flatten()
+            })
+            .collect::<Vec<_>>();
     serde_json::json!({
         "execution_manifest_version": 1,
         "dataset": { "source_path_hint": dataset_path.replace('\\', "/"), "sha256": "" },
@@ -405,9 +513,36 @@ mod tests {
 
     fn project_steps() -> Vec<ProjectStep> {
         vec![
-            ProjectStep { id: "approved-step".to_string(), step_type: "missing_values".to_string(), step_name: "Fill missing values".to_string(), step_order: 1, status: "success".to_string(), user_decision: Some("approved".to_string()), generated_script: Some("df['feature'] = df['feature'].fillna(0)".to_string()), parameters: None },
-            ProjectStep { id: "failed-step".to_string(), step_type: "outlier".to_string(), step_name: "Failed step".to_string(), step_order: 2, status: "failed".to_string(), user_decision: Some("approved".to_string()), generated_script: Some("raise RuntimeError('must not replay')".to_string()), parameters: None },
-            ProjectStep { id: "pending-step".to_string(), step_type: "scaling".to_string(), step_name: "Pending step".to_string(), step_order: 3, status: "pending".to_string(), user_decision: None, generated_script: Some("raise RuntimeError('must not replay')".to_string()), parameters: None },
+            ProjectStep {
+                id: "approved-step".to_string(),
+                step_type: "missing_values".to_string(),
+                step_name: "Fill missing values".to_string(),
+                step_order: 1,
+                status: "success".to_string(),
+                user_decision: Some("approved".to_string()),
+                generated_script: Some("df['feature'] = df['feature'].fillna(0)".to_string()),
+                parameters: None,
+            },
+            ProjectStep {
+                id: "failed-step".to_string(),
+                step_type: "outlier".to_string(),
+                step_name: "Failed step".to_string(),
+                step_order: 2,
+                status: "failed".to_string(),
+                user_decision: Some("approved".to_string()),
+                generated_script: Some("raise RuntimeError('must not replay')".to_string()),
+                parameters: None,
+            },
+            ProjectStep {
+                id: "pending-step".to_string(),
+                step_type: "scaling".to_string(),
+                step_name: "Pending step".to_string(),
+                step_order: 3,
+                status: "pending".to_string(),
+                user_decision: None,
+                generated_script: Some("raise RuntimeError('must not replay')".to_string()),
+                parameters: None,
+            },
         ]
     }
 
@@ -441,9 +576,15 @@ mod tests {
         let directory = temporary_dir("fingerprint");
         let archive_path = write_archive(&directory);
 
-        let fingerprint = read_project_file_fingerprint(&archive_path).expect("fingerprint archive");
+        let fingerprint =
+            read_project_file_fingerprint(&archive_path).expect("fingerprint archive");
 
-        assert_eq!(fingerprint.file_size, std::fs::metadata(&archive_path).expect("archive metadata").len());
+        assert_eq!(
+            fingerprint.file_size,
+            std::fs::metadata(&archive_path)
+                .expect("archive metadata")
+                .len()
+        );
         assert_eq!(fingerprint.content_hash.len(), 64);
         assert_eq!(fingerprint.object_kind, "regular-file");
         let _ = std::fs::remove_dir_all(directory);
@@ -456,10 +597,19 @@ mod tests {
             let read = stream.read(&mut buffer).expect("read request");
             assert_ne!(read, 0, "client closed request before headers");
             request.extend_from_slice(&buffer[..read]);
-            if let Some(index) = request.windows(4).position(|window| window == b"\r\n\r\n") { break index + 4; }
+            if let Some(index) = request.windows(4).position(|window| window == b"\r\n\r\n") {
+                break index + 4;
+            }
         };
         let headers = String::from_utf8_lossy(&request[..header_end]);
-        let content_length = headers.lines().find_map(|line| line.strip_prefix("content-length: ").or_else(|| line.strip_prefix("Content-Length: "))).and_then(|value| value.parse::<usize>().ok()).unwrap_or(0);
+        let content_length = headers
+            .lines()
+            .find_map(|line| {
+                line.strip_prefix("content-length: ")
+                    .or_else(|| line.strip_prefix("Content-Length: "))
+            })
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(0);
         while request.len() < header_end + content_length {
             let read = stream.read(&mut buffer).expect("read request body");
             assert_ne!(read, 0, "client closed request before body");
@@ -482,7 +632,10 @@ mod tests {
                 let (mut stream, _) = listener.accept().expect("accept test sidecar request");
                 let request = read_request(&mut stream);
                 if request.starts_with("POST /session/create ") {
-                    respond(&mut stream, json!({ "session_id": "fresh-python-session", "profile": { "shape": [2, 2], "columns": ["feature", "target"], "dtypes": {}, "missing_values": {}, "missing_ratio": {}, "numeric_cols": ["feature"], "categorical_cols": [], "unique_counts": {}, "sample": [], "problem_type": "classification", "target_candidates": ["target"] } }));
+                    respond(
+                        &mut stream,
+                        json!({ "session_id": "fresh-python-session", "profile": { "shape": [2, 2], "columns": ["feature", "target"], "dtypes": {}, "missing_values": {}, "missing_ratio": {}, "numeric_cols": ["feature"], "categorical_cols": [], "unique_counts": {}, "sample": [], "problem_type": "classification", "target_candidates": ["target"] } }),
+                    );
                 } else if request.starts_with("POST /session/fresh-python-session/replay ") {
                     respond(&mut stream, replay.clone());
                 } else {
@@ -496,42 +649,97 @@ mod tests {
     }
 
     fn test_state(sidecar_url: &str) -> AppState {
-        let mut state = AppState::new(Database::open(Path::new(":memory:")).expect("open test database"));
+        let mut state =
+            AppState::new(Database::open(Path::new(":memory:")).expect("open test database"));
         state.python_client = Arc::new(PythonSidecarClient::new(sidecar_url));
         state
     }
 
     fn request_body(request: &str) -> Value {
-        serde_json::from_str(request.split("\r\n\r\n").nth(1).expect("HTTP request body")).expect("JSON request body")
+        serde_json::from_str(request.split("\r\n\r\n").nth(1).expect("HTTP request body"))
+            .expect("JSON request body")
     }
 
     #[tokio::test]
     async fn import_project_restores_archive_then_replays_it_in_a_fresh_python_session() {
         let directory = temporary_dir("success");
         let archive_path = write_archive(&directory);
-        let (sidecar_url, server) = start_sidecar(json!({ "success": true, "completed_steps": [{ "position": 1 }] }));
+        let (sidecar_url, server) =
+            start_sidecar(json!({ "success": true, "completed_steps": [{ "position": 1 }] }));
         let state = test_state(&sidecar_url);
 
-        let result = import_project_from_archive(archive_path.to_str().expect("archive path is UTF-8"), &directory.join("app-data"), &state, |_| Ok(())).await.expect("import project");
+        let result = import_project_from_archive(
+            archive_path.to_str().expect("archive path is UTF-8"),
+            &directory.join("app-data"),
+            &state,
+            |_| Ok(()),
+        )
+        .await
+        .expect("import project");
         let requests = server.join().expect("test sidecar thread");
 
         assert_eq!(result.replay.status, "success");
-        assert_eq!(state.session.get_python_session_id().expect("read Python session"), Some("fresh-python-session".to_string()));
-        assert_eq!(state.session.require_csv_path().expect("read restored dataset"), result.dataset_path);
-        assert_eq!(std::fs::read_to_string(&result.dataset_path).expect("read restored dataset"), "feature,target\n1,0\n,1\n");
-        assert_eq!(state.session.get_objective_spec().expect("read objective").expect("objective restored").target_column, "target");
+        assert!(!result.requires_resave);
+        assert_eq!(
+            result.active_schema_version,
+            PROJECT_SCHEMA_VERSION.to_string()
+        );
+        assert_eq!(
+            state
+                .session
+                .get_python_session_id()
+                .expect("read Python session"),
+            Some("fresh-python-session".to_string())
+        );
+        assert_eq!(
+            state
+                .session
+                .require_csv_path()
+                .expect("read restored dataset"),
+            result.dataset_path
+        );
+        assert_eq!(
+            std::fs::read_to_string(&result.dataset_path).expect("read restored dataset"),
+            "feature,target\n1,0\n,1\n"
+        );
+        assert_eq!(
+            state
+                .session
+                .get_objective_spec()
+                .expect("read objective")
+                .expect("objective restored")
+                .target_column,
+            "target"
+        );
 
         let db = state.db().expect("read test database");
-        let restored_steps = db.get_project_steps(&result.session_id).expect("read restored pipeline");
+        let restored_steps = db
+            .get_project_steps(&result.session_id)
+            .expect("read restored pipeline");
         assert_eq!(restored_steps.len(), 3);
-        assert_eq!(restored_steps.iter().map(|step| step.status.as_str()).collect::<Vec<_>>(), vec!["success", "failed", "pending"]);
+        assert_eq!(
+            restored_steps
+                .iter()
+                .map(|step| step.status.as_str())
+                .collect::<Vec<_>>(),
+            vec!["success", "failed", "pending"]
+        );
         drop(db);
 
-        let create_request = requests.iter().find(|request| request.starts_with("POST /session/create ")).expect("create session request");
+        let create_request = requests
+            .iter()
+            .find(|request| request.starts_with("POST /session/create "))
+            .expect("create session request");
         let create_body = request_body(create_request);
-        assert_eq!(create_body["csv_path"].as_str(), Some(result.dataset_path.as_str()));
+        assert_eq!(
+            create_body["csv_path"].as_str(),
+            Some(result.dataset_path.as_str())
+        );
         assert_eq!(create_body["target_column"].as_str(), Some("target"));
-        let replay_request = requests.iter().find(|request| request.starts_with("POST /session/fresh-python-session/replay ")).expect("replay request");
+        let replay_request = requests
+            .iter()
+            .find(|request| request.starts_with("POST /session/fresh-python-session/replay "))
+            .expect("replay request");
         assert!(replay_request.contains("approved-step"));
         assert!(!replay_request.contains("failed-step"));
         assert!(!replay_request.contains("pending-step"));
@@ -544,20 +752,59 @@ mod tests {
     async fn import_project_keeps_restored_workspace_available_when_replay_requires_recovery() {
         let directory = temporary_dir("recovery");
         let archive_path = write_archive(&directory);
-        let (sidecar_url, server) = start_sidecar(json!({ "success": false, "failed_step_id": "approved-step", "error": "replay failed after restoring the dataset" }));
+        let (sidecar_url, server) = start_sidecar(
+            json!({ "success": false, "failed_step_id": "approved-step", "error": "replay failed after restoring the dataset" }),
+        );
         let state = test_state(&sidecar_url);
 
-        let result = import_project_from_archive(archive_path.to_str().expect("archive path is UTF-8"), &directory.join("app-data"), &state, |_| Ok(())).await.expect("import project with replay recovery");
+        let result = import_project_from_archive(
+            archive_path.to_str().expect("archive path is UTF-8"),
+            &directory.join("app-data"),
+            &state,
+            |_| Ok(()),
+        )
+        .await
+        .expect("import project with replay recovery");
         let requests = server.join().expect("test sidecar thread");
 
         assert_eq!(result.replay.status, "recovery_required");
-        assert_eq!(result.replay.failed_step_id.as_deref(), Some("approved-step"));
-        assert_eq!(result.replay.message.as_deref(), Some("replay failed after restoring the dataset"));
-        assert_eq!(state.session.get_current_session().expect("read workspace session").expect("workspace session restored").id, result.session_id);
-        assert_eq!(state.session.get_python_session_id().expect("read Python session"), Some("fresh-python-session".to_string()));
+        assert_eq!(
+            result.replay.failed_step_id.as_deref(),
+            Some("approved-step")
+        );
+        assert_eq!(
+            result.replay.message.as_deref(),
+            Some("replay failed after restoring the dataset")
+        );
+        assert_eq!(
+            state
+                .session
+                .get_current_session()
+                .expect("read workspace session")
+                .expect("workspace session restored")
+                .id,
+            result.session_id
+        );
+        assert_eq!(
+            state
+                .session
+                .get_python_session_id()
+                .expect("read Python session"),
+            Some("fresh-python-session".to_string())
+        );
         assert!(Path::new(&result.dataset_path).is_file());
-        assert_eq!(state.db().expect("read test database").get_project_steps(&result.session_id).expect("read restored pipeline").len(), 3);
-        assert!(requests.iter().any(|request| request.starts_with("POST /session/fresh-python-session/replay ")));
+        assert_eq!(
+            state
+                .db()
+                .expect("read test database")
+                .get_project_steps(&result.session_id)
+                .expect("read restored pipeline")
+                .len(),
+            3
+        );
+        assert!(requests
+            .iter()
+            .any(|request| request.starts_with("POST /session/fresh-python-session/replay ")));
 
         let _ = std::fs::remove_dir_all(directory);
     }
