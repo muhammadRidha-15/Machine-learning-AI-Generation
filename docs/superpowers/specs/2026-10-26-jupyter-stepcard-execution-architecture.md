@@ -2,14 +2,14 @@
 
 > **Document ID:** TASK-154  
 > **Date:** 2026-10-26  
-> **Status:** Accepted design; implementation is planned post-Phase 2  
+> **Status:** Implemented and cut over on 2026-10-29
 > **Scope:** Stateful StepCard execution only. The stateless sandbox route is unchanged.
 
 ## Tracking
 
-The accompanying Obsidian vault records this planned work without changing completed milestones:
+The accompanying Obsidian vault records the completed cutover and its verification:
 
-- `D:/Obsidian/Project1/SkripsiML/09-Roadmap.md` — Phase 2 item `TASK-154`, marked `Planned (Post-Phase 2)`, with Phase 8 `.mlflow` replay-manifest dependency.
+- `D:/Obsidian/Project1/SkripsiML/09-Roadmap.md` — completed Phase 2 item `TASK-154`, with Phase 8 `.mlflow` replay-manifest support.
 - `D:/Obsidian/Project1/SkripsiML/11-Bug-Feature-Tracker.md` — ad-hoc item `ADHOC-019`.
 - `D:/Obsidian/Project1/SkripsiML/Decisions/00-Decision-Log.md` — `DEC-039`, the kernel-per-session and fresh-kernel replay decision.
 
@@ -20,18 +20,18 @@ The accompanying Obsidian vault records this planned work without changing compl
 3. AST validation and the existing import allowlist remain mandatory before every stateful execution. Jupyter is an execution transport, **not** a security sandbox.
 4. Phase-one rollback restores only `df` and registered pipeline artifacts. Arbitrary Python globals, imports, variables, plots, and unregistered files are not transactional.
 5. A saved `.mlflow` project never contains a live process, connection file, kernel ID, or arbitrary kernel memory. Opening a project creates a new kernel, loads the dataset, and replays successful StepCards in order.
-6. The existing FastAPI session routes and Rust command contracts remain compatible in the first migration. An internal mode flag selects the legacy or Jupyter adapter.
+6. The existing FastAPI session routes and Rust command contracts remain compatible. `SessionManager` always creates `JupyterKernelAdapter` instances.
 7. `POST /execute/step` remains a stateless subprocess-sandbox path and never uses a Jupyter kernel.
 
 ## 2. Seam and ownership
 
-`ExecutionEngine` remains the single stateful-execution façade. It owns selection of an `StatefulExecutionAdapter`; routers and Rust callers continue to call the same session façade and do not import `jupyter_client`.
+`ExecutionEngine` remains the single stateful-execution façade. `SessionManager` owns `JupyterKernelAdapter` instances; routers and Rust callers continue to call the same session façade and do not import `jupyter_client`.
 
 ```text
 React -> Rust command -> sidecar client -> FastAPI /session/*
                                       -> ExecutionEngine
-                                         -> StatefulExecutionAdapter
-                                            -> LegacyPythonKernelAdapter | JupyterKernelAdapter
+                                         -> SessionManager
+                                            -> JupyterKernelAdapter
 
 React -> Rust command -> sidecar client -> FastAPI /execute/step
                                       -> subprocess sandbox (unchanged)
@@ -122,16 +122,11 @@ Initial defaults are configuration values, not hard-coded UI policy:
 
 `restart` is required after: kernel death or protocol loss; unresponsive interrupt grace expiry; rollback failure; sustained resource overage; a failed replay; user reset; or explicit user restart. A normal script exception does not restart a healthy kernel after a successful rollback.
 
-## 6. Internal migration mode
+## 6. Controlled cutover
 
-The sidecar reads one internal configuration value, `stateful_execution_mode`:
+The stateful session path has one execution transport: `JupyterKernelAdapter`. FastAPI route shapes and Rust sidecar client methods remain unchanged, while AST validation, timeout/restart handling, idle cleanup, replay, and structured lifecycle diagnostics remain enforced by the Jupyter session stack. The adapter protocol remains only as an internal test seam; it does not select a runtime execution mode.
 
-- `legacy_in_process` — default until Jupyter adapter tests and rollout criteria pass; current behavior.
-- `jupyter` — uses `JupyterKernelAdapter` for `/session/*` only.
-
-Mode is process-start configuration, recorded in diagnostics and test fixtures, and is not exposed as an end-user setting in phase one. The adapter contract allows a fake adapter in unit tests. Contract tests run the same session lifecycle, success, validation rejection, error rollback, interrupt, and cleanup scenarios against both adapters where semantics overlap.
-
-FastAPI route shapes and Rust sidecar client methods remain unchanged. If a Jupyter-specific operation cannot be completed, the request fails with its mapped error; it must not silently execute the same stateful script through the legacy `exec()` adapter. Operators may deliberately restart the sidecar in `legacy_in_process` mode as a rollback of the migration. `/execute/step` remains isolated in `run_in_sandbox` regardless of this flag.
+`POST /execute/step` remains isolated in `run_in_sandbox` and continues to execute with the subprocess sandbox.
 
 ## 7. Minimal `.mlflow` execution manifest and replay
 
@@ -175,11 +170,11 @@ On open: extract and checksum the dataset; create a fresh session and Jupyter ke
 - Validation happens before every execution and replay. The allowlist, forbidden imports, forbidden builtins, and AST checks remain the security gate.
 - Bind Jupyter only to the local sidecar process. Treat kernel connection files/tokens as secrets: create them in a restricted runtime directory, never expose them through HTTP, logs, manifests, or frontend state, and delete them on shutdown.
 - The Jupyter kernel inherits only the minimum controlled environment; it must not receive user-selected working directories or executable paths. It is not presented as a security boundary.
-- Required structured events: `kernel_created`, `kernel_ready`, `execution_started`, `execution_finished`, `execution_failed`, `interrupt_requested`, `kernel_restarted`, `kernel_shutdown`, `idle_cleanup`, `resource_limit`, `rollback_result`, and `replay_result`. Include session correlation ID, execution sequence, mode, duration, outcome/error code, memory sample, and restart reason. Do not log code bodies, dataset contents, tokens, or connection-file paths.
-- Health diagnostics report adapter mode, live/idle kernel count, pending executions, last cleanup, and the last kernel/replay failure code. They do not expose kernel internals to UI callers.
+- Required structured events: `kernel_created`, `kernel_ready`, `execution_started`, `execution_finished`, `execution_failed`, `interrupt_requested`, `kernel_restarted`, `kernel_shutdown`, `idle_cleanup`, `resource_limit`, `rollback_result`, and `replay_result`. Include session correlation ID, execution sequence, duration, outcome/error code, memory sample, and restart reason. Do not log code bodies, dataset contents, tokens, or connection-file paths.
+- Health diagnostics report live/idle kernel count, pending executions, last cleanup, and the last kernel/replay failure code. They do not expose kernel internals to UI callers.
 
 ## 9. Implementation boundaries and acceptance tests
 
-This design does not add Jupyter dependencies, replace `PythonKernel`, change any Rust command, expand the sandbox allowlist, serialize models/kernel memory, or modify project ZIP implementation. Those are follow-on implementation tickets.
+The cutover does not change Rust commands, expand the sandbox allowlist, serialize models/kernel memory, or modify the project ZIP contract.
 
-The Jupyter implementation is ready to ship only when it proves: one isolated kernel per session; `/execute/step` still invokes the subprocess sandbox; AST rejection occurs before kernel dispatch; failed cells restore `df` and registered artifacts; interrupt/restart/cleanup are deterministic; a saved project opens by fresh-kernel replay; and no connection data or live process state is written to `.mlflow`.
+Go/no-go evidence recorded on 2026-10-29: `pytest -q` passed 140 tests; the project-reopen regression covers fresh-kernel replay; the five-run Windows baseline measured 1239.95 ms median cold startup and 73.78 ms median small-step execution, consistent with the 2026-10-28 reference; and the runtime imports `ipykernel 6.31.0` with `jupyter_client 8.10.0`. These checks approved the cutover. The Jupyter lifecycle suite covers timeout, restart, cleanup failure, and incompatible replay handling; its structured diagnostics remain the monitoring surface after release.

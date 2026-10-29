@@ -29,7 +29,7 @@ def sample_csv(tmp_path):
 
 @pytest.fixture
 def manager():
-    instance = SessionManager(mode="jupyter", start_cleanup_thread=False)
+    instance = SessionManager(start_cleanup_thread=False)
     try:
         yield instance
     finally:

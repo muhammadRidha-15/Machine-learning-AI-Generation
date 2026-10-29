@@ -31,7 +31,7 @@ def sample_csv(tmp_path):
 
 @pytest.fixture
 def manager():
-    instance = SessionManager(mode="jupyter", start_cleanup_thread=False)
+    instance = SessionManager(start_cleanup_thread=False)
     try:
         yield instance
     finally:
@@ -140,7 +140,7 @@ def test_forbidden_code_is_rejected_before_kernel_dispatch(manager, sample_csv, 
 
 def test_timeout_interrupts_kernel_and_sidecar_session_remains_usable(sample_csv):
     policy = ExecutionPolicy(cell_timeout_seconds=1, interrupt_grace_seconds=5, max_live_kernels=1)
-    manager = SessionManager(mode="jupyter", execution_policy=policy, start_cleanup_thread=False)
+    manager = SessionManager(execution_policy=policy, start_cleanup_thread=False)
     try:
         session_id, _ = manager.create_session(sample_csv)
         timed_out = manager.execute_step(session_id, "while True:\n    pass")

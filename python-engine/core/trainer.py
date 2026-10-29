@@ -16,7 +16,7 @@ from sklearn.svm import SVC, SVR
 from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
 from sklearn.neural_network import MLPClassifier, MLPRegressor
 
-from core.kernel import read_csv_robust
+from core.profiling import read_csv_robust
 from core.algorithm_registry import get_model_class, create_model
 from core.trainer_export import generate_standalone_pipeline_code
 from core.trainer_diagnostics import (

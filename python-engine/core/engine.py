@@ -1,6 +1,6 @@
 """
 ExecutionEngine - Deep execution module for Python sidecar.
-Encapsulates AST safety validation, stateful session execution (PythonKernel/SessionManager),
+Encapsulates AST safety validation, Jupyter-backed stateful session execution,
 and stateless sandbox execution (run_in_sandbox).
 """
 
@@ -122,7 +122,7 @@ class ExecutionEngine:
 
     @staticmethod
     def _normalize_session_result(result: Dict[str, Any]) -> Dict[str, Any]:
-        """Keep the public stateful contract stable across legacy and Jupyter adapters."""
+        """Keep the public stateful contract stable across Jupyter lifecycle outcomes."""
         error_code = result.get("error_code")
         kernel_action = result.get("kernel_action")
         recovery_action = None

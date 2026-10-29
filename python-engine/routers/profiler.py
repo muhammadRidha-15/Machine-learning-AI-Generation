@@ -1,8 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from starlette.concurrency import run_in_threadpool
 
-from core.kernel import read_csv_robust
-from core.profiling import build_profile, analyze_columns
+from core.profiling import analyze_columns, build_profile, read_csv_robust
 from models.profiling_schemas import (
     ColumnAdvisorRequest,
     FilePreviewRequest,

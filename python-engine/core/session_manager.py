@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import threading
 import uuid
 from datetime import datetime, timedelta
@@ -11,7 +10,7 @@ from typing import Callable, Dict, Optional, Tuple
 from .jupyter_kernel_adapter import JupyterKernelAdapter
 from .execution_policy import ExecutionPolicy
 from .jupyter_observability import log_kernel_event
-from .stateful_execution import LegacyPythonKernelAdapter, StatefulExecutionAdapter
+from .stateful_execution import StatefulExecutionAdapter
 from utils.validator import validate_script
 
 
@@ -21,15 +20,11 @@ class SessionManager:
     def __init__(
         self,
         idle_timeout_minutes: int = 30,
-        mode: Optional[str] = None,
         max_live_sessions: Optional[int] = None,
         execution_policy: Optional[ExecutionPolicy] = None,
         adapter_factory: Optional[Callable[[str, str, Optional[str]], StatefulExecutionAdapter]] = None,
         start_cleanup_thread: bool = True,
     ) -> None:
-        self.mode = mode or os.getenv("STATEFUL_EXECUTION_MODE", "legacy_in_process")
-        if self.mode not in {"legacy_in_process", "jupyter"}:
-            raise ValueError("STATEFUL_EXECUTION_MODE must be legacy_in_process or jupyter")
         self.execution_policy = execution_policy or ExecutionPolicy.from_environment()
         self.max_live_sessions = max_live_sessions or self.execution_policy.max_live_kernels
         self.idle_timeout = timedelta(minutes=idle_timeout_minutes)
@@ -42,9 +37,7 @@ class SessionManager:
             self._start_cleanup_thread()
 
     def _create_adapter(self, session_id: str, csv_path: str, target_column: Optional[str]) -> StatefulExecutionAdapter:
-        if self.mode == "jupyter":
-            return JupyterKernelAdapter(session_id, csv_path, target_column, policy=self.execution_policy)
-        return LegacyPythonKernelAdapter(session_id, csv_path, target_column)
+        return JupyterKernelAdapter(session_id, csv_path, target_column, policy=self.execution_policy)
 
     def _session(self, session_id: str) -> tuple[StatefulExecutionAdapter, threading.RLock]:
         with self._lock:
@@ -189,9 +182,4 @@ class SessionManager:
         threading.Thread(target=cleanup_loop, daemon=True, name="session-idle-cleanup").start()
 
 
-# The FastAPI singleton uses Jupyter; direct SessionManager consumers preserve
-# the legacy default unless they opt into another execution mode.
-session_manager = SessionManager(
-    idle_timeout_minutes=30,
-    mode=os.getenv("STATEFUL_EXECUTION_MODE", "jupyter"),
-)
+session_manager = SessionManager(idle_timeout_minutes=30)

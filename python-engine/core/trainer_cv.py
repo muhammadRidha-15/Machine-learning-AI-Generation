@@ -10,7 +10,7 @@ from sklearn.model_selection import train_test_split, KFold, StratifiedKFold, cr
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import LabelEncoder
 
-from core.kernel import read_csv_robust
+from core.profiling import read_csv_robust
 from core.algorithm_registry import get_model_class, create_model
 from core.trainer_tuning import train_with_tuning
 from core.trainer_diagnostics import (

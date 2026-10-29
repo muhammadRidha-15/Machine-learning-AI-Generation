@@ -54,7 +54,7 @@ def measure_jupyter_execution(runs: int) -> dict[str, Any]:
         ).to_csv(csv_path, index=False)
 
         for _ in range(runs):
-            manager = SessionManager(mode="jupyter", start_cleanup_thread=False)
+            manager = SessionManager(start_cleanup_thread=False)
             try:
                 startup_started = time.perf_counter()
                 session_id, _ = manager.create_session(str(csv_path), "target")

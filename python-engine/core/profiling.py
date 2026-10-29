@@ -10,6 +10,32 @@ import numpy as np
 from typing import Optional
 
 
+def read_csv_robust(csv_path: str) -> pd.DataFrame:
+    """Read a CSV across supported encodings and common semicolon exports."""
+    encodings = ["utf-8", "utf-8-sig", "latin-1", "cp1252"]
+    dataframe: Optional[pd.DataFrame] = None
+    last_error: Optional[Exception] = None
+
+    for encoding in encodings:
+        try:
+            dataframe = pd.read_csv(csv_path, encoding=encoding)
+            break
+        except Exception as error:
+            last_error = error
+
+    if dataframe is None:
+        raise last_error or ValueError(f"Gagal membaca file CSV: {csv_path}")
+
+    if len(dataframe.columns) == 1 and ";" in str(dataframe.columns[0]):
+        for encoding in encodings:
+            try:
+                return pd.read_csv(csv_path, encoding=encoding, sep=";")
+            except Exception:
+                continue
+
+    return dataframe
+
+
 def _safe_float(val, fallback: float = 0.0) -> float:
     """Convert value to float, replacing NaN, Inf, or unparseable values with fallback."""
     try:
@@ -93,7 +119,6 @@ def profile_from_csv(csv_path: str) -> Optional[dict]:
     Used by the executor fallback route (non-session execution).
     """
     try:
-        from core.kernel import read_csv_robust
         df = read_csv_robust(csv_path)
         return build_profile(df)
     except Exception:

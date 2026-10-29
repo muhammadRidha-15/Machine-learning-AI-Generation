@@ -17,7 +17,7 @@ This specification outlines the targeted, non-breaking upgrade to the existing M
 
 1. **Direct Trainer Pre-Split Leakage (`python-engine/core/trainer.py:213-221`):**
    Categorical one-hot encoding (`pd.get_dummies`) and median imputation run globally on the full feature matrix `X` before `train_test_split`. Test fold distribution leaks into training preprocessing.
-2. **Kernel Safety Net Evaluation on Train Set (`python-engine/core/kernel.py:114-118`):**
+2. **Session Safety Net Evaluation on Train Set:**
    When `split_set` column is missing, `test_mask` defaults to `train_mask`, evaluating models on training samples.
 3. **Ignored Cross-Validation:**
    `cv_folds` parameter accepted in FastAPI and Tauri boundaries, but `trainer.py` only executes a single train/test split.
@@ -88,7 +88,7 @@ Heuristic diagnostics returned alongside metrics:
 ## 4. Tickets Breakdown & Phasing
 
 - **TICK-901:** Fix Data Leakage in `trainer.py` Direct Path
-- **TICK-902:** Fix Safety Net Bug in `kernel.py` `_ensure_model_context`
+- **TICK-902:** Fix Safety Net Bug in the session model-context helper
 - **TICK-903:** Fix Pipeline Mode Leakage in Preprocessing Prompts & Reference Guides
 - **TICK-904:** Multi-Model Comparison & Empirical CV Validation
 - **TICK-905:** Hyperparameter Tuning via `RandomizedSearchCV`

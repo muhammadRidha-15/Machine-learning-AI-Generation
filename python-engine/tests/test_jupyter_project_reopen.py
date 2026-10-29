@@ -27,7 +27,7 @@ def sample_csv(tmp_path):
 
 
 def create_manager():
-    return SessionManager(mode="jupyter", start_cleanup_thread=False)
+    return SessionManager(start_cleanup_thread=False)
 
 
 def test_reopen_replays_portable_success_steps_in_a_new_kernel(sample_csv):
