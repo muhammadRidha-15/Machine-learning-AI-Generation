@@ -7,6 +7,30 @@ use super::{ObjectiveSpec, StepParameter};
 pub use crate::workspace::project_schema_registry::ACTIVE_PROJECT_SCHEMA_VERSION as PROJECT_SCHEMA_VERSION;
 pub const EXECUTION_MANIFEST_VERSION: u32 = 1;
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ProjectSchemaCompatibility {
+    Current,
+    Migratable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSchemaValidation {
+    pub file_schema_version: u32,
+    pub active_schema_version: u32,
+    pub compatibility: ProjectSchemaCompatibility,
+    pub migration_path: Vec<u32>,
+    pub requires_resave: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectValidationFailure {
+    pub code: String,
+    pub reason: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectStep {
     pub id: String,
@@ -71,7 +95,5 @@ pub struct ProjectImportResult {
     pub session_id: String,
     pub dataset_path: String,
     pub replay: ProjectReplayState,
-    pub schema_version: String,
-    pub active_schema_version: String,
-    pub requires_resave: bool,
+    pub validation: ProjectSchemaValidation,
 }

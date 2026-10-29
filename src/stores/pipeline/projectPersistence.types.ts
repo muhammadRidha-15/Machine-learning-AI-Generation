@@ -100,3 +100,31 @@ export interface ExportReconciliation {
   exportedFingerprint: FileFingerprint | null;
   schemaVersion?: string;
 }
+
+export type ProjectSchemaCompatibility = "current" | "migratable";
+
+export interface ProjectSchemaValidation {
+  fileSchemaVersion: number;
+  activeSchemaVersion: number;
+  compatibility: ProjectSchemaCompatibility;
+  migrationPath: number[];
+  requiresResave: boolean;
+}
+
+export interface ProjectReplayState {
+  status: string;
+  failedStepId: string | null;
+  message: string | null;
+}
+
+export interface ProjectImportResult {
+  sessionId: string;
+  datasetPath: string;
+  replay: ProjectReplayState;
+  validation: ProjectSchemaValidation;
+}
+
+export interface ProjectValidationFailure {
+  code: string;
+  reason: string;
+}

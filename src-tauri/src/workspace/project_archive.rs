@@ -16,8 +16,9 @@ use crate::models::{
     ProjectStep, EXECUTION_MANIFEST_VERSION, PROJECT_SCHEMA_VERSION,
 };
 use crate::workspace::project_schema_registry::{
-    canonical_json_bytes, ProjectSchemaRegistry, SchemaValidationResult, ValidatedArchive,
-    CANONICAL_JSON_PROFILE,
+    canonical_json_bytes, parse_canonical_json_bytes, ArchiveValidationBudget,
+    DeadlineValidationBudget, ProjectSchemaRegistry, ProjectValidationError,
+    SchemaValidationResult, ValidatedArchive, CANONICAL_JSON_PROFILE,
 };
 
 const MANIFEST_PATH: &str = "manifest.json";
@@ -35,6 +36,7 @@ pub(crate) struct ProjectArchiveInput<'a> {
     pub execution_manifest: serde_json::Value,
 }
 
+#[derive(Debug)]
 pub(crate) struct RestoredProject {
     pub manifest: ProjectManifest,
     pub dataset: Vec<u8>,
@@ -111,70 +113,95 @@ pub(crate) fn write_project_archive(
     Ok(())
 }
 
-pub(crate) fn read_project_archive(source: &Path) -> Result<RestoredProject, String> {
+pub(crate) fn read_project_archive(
+    source: &Path,
+) -> Result<RestoredProject, ProjectValidationError> {
+    let mut budget = DeadlineValidationBudget::for_archive_validation();
+    read_project_archive_with_budget(source, &mut budget)
+}
+
+fn read_project_archive_with_budget(
+    source: &Path,
+    budget: &mut dyn ArchiveValidationBudget,
+) -> Result<RestoredProject, ProjectValidationError> {
     let registry = ProjectSchemaRegistry;
-    let validated = registry
-        .validate_archive(source)
-        .map_err(|error| error.to_string())?;
+    let validated = registry.validate_archive_with_budget(source, budget)?;
+    budget.checkpoint()?;
     let file =
-        File::open(source).map_err(|error| format!("Tidak dapat membuka proyek: {error}"))?;
+        File::open(source).map_err(|_| archive_error("Archive proyek tidak dapat dibuka."))?;
     let mut archive =
-        ZipArchive::new(file).map_err(|error| format!("File .mlflow bukan ZIP valid: {error}"))?;
+        ZipArchive::new(file).map_err(|_| archive_error("File .mlflow bukan ZIP valid."))?;
+    budget.checkpoint()?;
     let (manifest, schema_validation) = if validated.contains(MANIFEST_PATH) {
-        let archive_manifest: serde_json::Value =
-            serde_json::from_slice(&read_entry(&mut archive, &validated, MANIFEST_PATH)?)
-                .map_err(|error| format!("Manifest archive tidak valid: {error}"))?;
+        let archive_manifest = parse_canonical_json_bytes(
+            &read_entry(&mut archive, &validated, MANIFEST_PATH, budget).map_err(archive_error)?,
+        )?;
         if archive_manifest
             .get("canonical_json_profile")
             .and_then(serde_json::Value::as_str)
             != Some(CANONICAL_JSON_PROFILE)
         {
-            return Err("Profil canonical JSON archive tidak didukung".to_string());
+            return Err(archive_error(
+                "Profil canonical JSON archive tidak didukung.",
+            ));
         }
-        let project_bytes = read_entry(&mut archive, &validated, PROJECT_PATH)?;
-        let project_value: serde_json::Value = serde_json::from_slice(&project_bytes)
-            .map_err(|error| format!("Project archive tidak valid: {error}"))?;
-        if canonical_json_bytes(&project_value).map_err(|error| error.to_string())? != project_bytes
-        {
-            return Err("Project archive tidak memakai canonical JSON yang diwajibkan".to_string());
-        }
+        let project_value = parse_canonical_json_bytes(
+            &read_entry(&mut archive, &validated, PROJECT_PATH, budget).map_err(archive_error)?,
+        )?;
         let manifest: ProjectManifest = serde_json::from_value(project_value)
-            .map_err(|error| format!("Project archive tidak valid: {error}"))?;
+            .map_err(|_| archive_error("Project archive tidak valid."))?;
         if archive_manifest
             .get("project_schema_version")
             .and_then(serde_json::Value::as_u64)
             != Some(u64::from(manifest.project_schema_version))
         {
-            return Err("Versi schema manifest dan project tidak konsisten".to_string());
+            return Err(archive_error(
+                "Versi schema manifest dan project tidak konsisten.",
+            ));
         }
-        let migrated = registry
-            .migrate_manifest(manifest)
-            .map_err(|error| error.to_string())?;
+        let migrated = registry.migrate_manifest(manifest)?;
         (migrated.manifest, migrated.validation)
     } else {
-        let legacy: ProjectManifest =
-            serde_json::from_slice(&read_entry(&mut archive, &validated, LEGACY_MANIFEST_PATH)?)
-                .map_err(|error| format!("Manifest proyek tidak valid: {error}"))?;
-        let migrated = registry
-            .migrate_manifest(legacy)
-            .map_err(|error| error.to_string())?;
+        let legacy: ProjectManifest = serde_json::from_slice(
+            &read_entry(&mut archive, &validated, LEGACY_MANIFEST_PATH, budget)
+                .map_err(archive_error)?,
+        )
+        .map_err(|_| archive_error("Manifest proyek tidak valid."))?;
+        let migrated = registry.migrate_manifest(legacy)?;
         let mut validation = migrated.validation;
         validation.requires_resave = true;
         (migrated.manifest, validation)
     };
 
-    let dataset = read_entry(&mut archive, &validated, &manifest.dataset.archive_path)?;
+    let dataset = read_entry(
+        &mut archive,
+        &validated,
+        &manifest.dataset.archive_path,
+        budget,
+    )
+    .map_err(archive_error)?;
     if hash_bytes(&dataset) != manifest.dataset.sha256 {
-        return Err("Integritas dataset proyek gagal diverifikasi".to_string());
+        return Err(archive_error(
+            "Integritas dataset proyek gagal diverifikasi.",
+        ));
     }
-    let replay_manifest =
-        hydrate_replay_scripts(&mut archive, &validated, &manifest.execution_manifest)?;
+    let replay_manifest = hydrate_replay_scripts(
+        &mut archive,
+        &validated,
+        &manifest.execution_manifest,
+        budget,
+    )
+    .map_err(archive_error)?;
     Ok(RestoredProject {
         manifest,
         dataset,
         replay_manifest,
         schema_validation,
     })
+}
+
+fn archive_error(reason: impl Into<String>) -> ProjectValidationError {
+    ProjectValidationError::new("invalid-archive", reason)
 }
 
 fn package_replay_scripts(
@@ -231,6 +258,7 @@ fn hydrate_replay_scripts(
     archive: &mut ZipArchive<File>,
     validated: &ValidatedArchive,
     persisted: &serde_json::Value,
+    budget: &mut dyn ArchiveValidationBudget,
 ) -> Result<serde_json::Value, String> {
     let mut manifest = persisted.clone();
     let Some(steps) = manifest
@@ -244,7 +272,7 @@ fn hydrate_replay_scripts(
             .get("script_path")
             .and_then(serde_json::Value::as_str)
             .ok_or_else(|| "Step replay tidak memiliki path script".to_string())?;
-        let script = read_entry(archive, validated, path)?;
+        let script = read_entry(archive, validated, path, budget)?;
         let code =
             String::from_utf8(script).map_err(|_| "Script proyek bukan UTF-8 valid".to_string())?;
         let hash = step
@@ -277,6 +305,7 @@ fn read_entry(
     archive: &mut ZipArchive<File>,
     validated: &ValidatedArchive,
     path: &str,
+    budget: &mut dyn ArchiveValidationBudget,
 ) -> Result<Vec<u8>, String> {
     let size = validated
         .entry_size(path)
@@ -285,9 +314,17 @@ fn read_entry(
         .by_name(path)
         .map_err(|_| format!("Archive tidak memiliki {path}"))?;
     let mut bytes = Vec::with_capacity(size as usize);
-    entry
-        .read_to_end(&mut bytes)
-        .map_err(|error| format!("Tidak dapat membaca {path}: {error}"))?;
+    let mut chunk = [0_u8; 64 * 1024];
+    loop {
+        budget.checkpoint().map_err(|error| error.to_string())?;
+        let read = entry
+            .read(&mut chunk)
+            .map_err(|error| format!("Tidak dapat membaca {path}: {error}"))?;
+        if read == 0 {
+            break;
+        }
+        bytes.extend_from_slice(&chunk[..read]);
+    }
     if bytes.len() as u64 != size {
         return Err(format!("Ukuran entry archive berubah saat dibaca: {path}"));
     }
@@ -400,6 +437,72 @@ mod tests {
             PROJECT_SCHEMA_VERSION
         );
 
+        let _ = std::fs::remove_file(archive_path);
+    }
+
+    #[test]
+    fn archive_rejects_non_canonical_manifest_json() {
+        let dataset_path = temporary_path("non-canonical-dataset").with_extension("csv");
+        std::fs::write(&dataset_path, "feature,target\n1,0\n").expect("write dataset");
+        let archive_path = temporary_path("non-canonical-manifest");
+        write_project_archive(&archive_path, ProjectArchiveInput {
+            dataset_path: &dataset_path, dataset_name: "dataset.csv", source_path_hint: "dataset.csv",
+            algorithm: None, objective: None, steps: vec![approved_step()],
+            execution_manifest: serde_json::json!({ "execution_manifest_version": 1, "dataset": {}, "steps": [{ "code": "df = df.fillna(0)" }], "artifacts": [] }),
+        }).expect("write archive");
+
+        let source = File::open(&archive_path).expect("open canonical archive");
+        let mut source = ZipArchive::new(source).expect("read canonical archive");
+        let project = read_entry(
+            &mut source,
+            &ProjectSchemaRegistry
+                .validate_archive(&archive_path)
+                .expect("validate archive"),
+            PROJECT_PATH,
+            &mut DeadlineValidationBudget::for_archive_validation(),
+        )
+        .expect("read project");
+        let dataset = read_entry(
+            &mut source,
+            &ProjectSchemaRegistry
+                .validate_archive(&archive_path)
+                .expect("validate archive"),
+            DATASET_PATH,
+            &mut DeadlineValidationBudget::for_archive_validation(),
+        )
+        .expect("read dataset");
+        let script_path = "pipeline/scripts/0001-step-1.py";
+        let script = read_entry(
+            &mut source,
+            &ProjectSchemaRegistry
+                .validate_archive(&archive_path)
+                .expect("validate archive"),
+            script_path,
+            &mut DeadlineValidationBudget::for_archive_validation(),
+        )
+        .expect("read script");
+        drop(source);
+
+        let output = File::create(&archive_path).expect("replace archive");
+        let mut writer = ZipWriter::new(output);
+        let options = SimpleFileOptions::default().unix_permissions(0o100644);
+        write_entry(
+            &mut writer,
+            MANIFEST_PATH,
+            b"{\"project_schema_version\":1,\"canonical_json_profile\":\"MLFlow-JCS-1\"}\n",
+            options,
+        )
+        .expect("write tampered manifest");
+        write_entry(&mut writer, PROJECT_PATH, &project, options).expect("write project");
+        write_entry(&mut writer, DATASET_PATH, &dataset, options).expect("write dataset");
+        write_entry(&mut writer, script_path, &script, options).expect("write script");
+        writer.finish().expect("finish tampered archive");
+
+        let error =
+            read_project_archive(&archive_path).expect_err("non canonical manifest must fail");
+        assert_eq!(error.code(), "non-canonical-json");
+
+        let _ = std::fs::remove_file(dataset_path);
         let _ = std::fs::remove_file(archive_path);
     }
 }

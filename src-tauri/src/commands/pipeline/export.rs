@@ -7,6 +7,7 @@ use crate::state::AppState;
 use crate::workspace::project_archive::{
     read_project_archive, write_project_archive, ProjectArchiveInput,
 };
+use crate::workspace::project_schema_registry::ProjectValidationError;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -341,7 +342,7 @@ async fn import_project_from_archive<F>(
 where
     F: Fn(serde_json::Value) -> Result<(), String>,
 {
-    let restored = read_project_archive(Path::new(source_path))?;
+    let restored = read_project_archive(Path::new(source_path)).map_err(project_import_failure)?;
     let project_id = Uuid::new_v4().to_string();
     let project_dir = app_data_dir.join("projects").join(&project_id);
     std::fs::create_dir_all(&project_dir)
@@ -392,9 +393,7 @@ where
                         "Project data restored, but the new kernel could not start: {error}"
                     )),
                 },
-                schema_version: restored.schema_validation.file_schema_version.to_string(),
-                active_schema_version: PROJECT_SCHEMA_VERSION.to_string(),
-                requires_resave: restored.schema_validation.requires_resave,
+                validation: restored.schema_validation,
             })
         }
     };
@@ -452,9 +451,14 @@ where
         session_id,
         dataset_path: dataset_path_string,
         replay,
-        schema_version: restored.schema_validation.file_schema_version.to_string(),
-        active_schema_version: PROJECT_SCHEMA_VERSION.to_string(),
-        requires_resave: restored.schema_validation.requires_resave,
+        validation: restored.schema_validation,
+    })
+}
+
+fn project_import_failure(error: ProjectValidationError) -> String {
+    serde_json::to_string(&error.into_failure()).unwrap_or_else(|_| {
+        "{\"code\":\"invalid-archive\",\"reason\":\"Archive proyek tidak dapat divalidasi.\"}"
+            .to_string()
     })
 }
 
@@ -660,6 +664,18 @@ mod tests {
             .expect("JSON request body")
     }
 
+    #[test]
+    fn project_import_failure_uses_the_safe_registry_error_contract() {
+        let encoded = project_import_failure(ProjectValidationError::new(
+            "unsupported-schema",
+            "Versi proyek lebih baru dan belum didukung aplikasi ini.",
+        ));
+        let failure: crate::models::ProjectValidationFailure =
+            serde_json::from_str(&encoded).expect("safe error JSON");
+
+        assert_eq!(failure.code, "unsupported-schema");
+    }
+
     #[tokio::test]
     async fn import_project_restores_archive_then_replays_it_in_a_fresh_python_session() {
         let directory = temporary_dir("success");
@@ -679,9 +695,9 @@ mod tests {
         let requests = server.join().expect("test sidecar thread");
 
         assert_eq!(result.replay.status, "success");
-        assert!(!result.requires_resave);
+        assert!(!result.validation.requires_resave);
         assert_eq!(
-            result.active_schema_version,
+            result.validation.active_schema_version.to_string(),
             PROJECT_SCHEMA_VERSION.to_string()
         );
         assert_eq!(

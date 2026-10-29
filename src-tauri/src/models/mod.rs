@@ -22,7 +22,7 @@ pub use pipeline::{
 };
 pub use project::{
     EngineCompatibility, ProjectArtifact, ProjectDataset, ProjectImportResult, ProjectManifest,
-    ProjectReplayState, ProjectSession, ProjectStep, EXECUTION_MANIFEST_VERSION,
-    PROJECT_SCHEMA_VERSION,
+    ProjectReplayState, ProjectSchemaCompatibility, ProjectSchemaValidation, ProjectSession,
+    ProjectStep, ProjectValidationFailure, EXECUTION_MANIFEST_VERSION, PROJECT_SCHEMA_VERSION,
 };
 pub use token::TokenUsage;

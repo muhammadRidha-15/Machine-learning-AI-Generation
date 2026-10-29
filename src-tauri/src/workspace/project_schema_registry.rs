@@ -8,12 +8,15 @@ use std::fmt;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
-use serde::Serialize;
 use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
 
-use crate::models::{ProjectManifest, EXECUTION_MANIFEST_VERSION};
+use crate::models::{
+    ProjectManifest, ProjectSchemaCompatibility, ProjectSchemaValidation, ProjectValidationFailure,
+    EXECUTION_MANIFEST_VERSION,
+};
 
 pub const ACTIVE_PROJECT_SCHEMA_VERSION: u32 = 1;
 pub const CANONICAL_JSON_PROFILE: &str = "MLFlow-JCS-1";
@@ -25,23 +28,10 @@ const MAX_JSON_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_COMPRESSION_RATIO: u64 = 100;
 const EOCD_SIGNATURE: u32 = 0x0605_4b50;
 const CENTRAL_DIRECTORY_SIGNATURE: u32 = 0x0201_4b50;
+const VALIDATION_TIMEOUT: Duration = Duration::from_secs(10);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum SchemaCompatibility {
-    Current,
-    Migratable,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct SchemaValidationResult {
-    pub file_schema_version: u32,
-    pub active_schema_version: u32,
-    pub compatibility: SchemaCompatibility,
-    pub migration_path: Vec<u32>,
-    pub requires_resave: bool,
-}
+pub(crate) type SchemaValidationResult = ProjectSchemaValidation;
+pub(crate) type SchemaCompatibility = ProjectSchemaCompatibility;
 
 #[derive(Debug, Clone)]
 pub(crate) struct MigratedManifest {
@@ -71,22 +61,32 @@ struct ZipEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ProjectValidationError {
-    pub code: &'static str,
-    pub reason: String,
+    pub failure: ProjectValidationFailure,
 }
 
 impl ProjectValidationError {
-    fn new(code: &'static str, reason: impl Into<String>) -> Self {
+    pub(crate) fn new(code: impl Into<String>, reason: impl Into<String>) -> Self {
         Self {
-            code,
-            reason: reason.into(),
+            failure: ProjectValidationFailure {
+                code: code.into(),
+                reason: reason.into(),
+            },
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn code(&self) -> &str {
+        &self.failure.code
+    }
+
+    pub(crate) fn into_failure(self) -> ProjectValidationFailure {
+        self.failure
     }
 }
 
 impl fmt::Display for ProjectValidationError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}: {}", self.code, self.reason)
+        write!(formatter, "{}: {}", self.failure.code, self.failure.reason)
     }
 }
 
@@ -94,6 +94,38 @@ impl std::error::Error for ProjectValidationError {}
 
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct ProjectSchemaRegistry;
+
+pub(crate) trait ArchiveValidationBudget {
+    fn checkpoint(&mut self) -> Result<(), ProjectValidationError>;
+}
+
+pub(crate) struct DeadlineValidationBudget {
+    deadline: Instant,
+}
+
+impl DeadlineValidationBudget {
+    pub(crate) fn new(timeout: Duration) -> Self {
+        Self {
+            deadline: Instant::now() + timeout,
+        }
+    }
+
+    pub(crate) fn for_archive_validation() -> Self {
+        Self::new(VALIDATION_TIMEOUT)
+    }
+}
+
+impl ArchiveValidationBudget for DeadlineValidationBudget {
+    fn checkpoint(&mut self) -> Result<(), ProjectValidationError> {
+        if Instant::now() > self.deadline {
+            return Err(ProjectValidationError::new(
+                "validation-timeout",
+                "Validasi archive melewati batas waktu keamanan.",
+            ));
+        }
+        Ok(())
+    }
+}
 
 impl ProjectSchemaRegistry {
     pub(crate) fn active_version(&self) -> u32 {
@@ -173,10 +205,21 @@ impl ProjectSchemaRegistry {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn validate_archive(
         &self,
         source: &Path,
     ) -> Result<ValidatedArchive, ProjectValidationError> {
+        let mut budget = DeadlineValidationBudget::for_archive_validation();
+        self.validate_archive_with_budget(source, &mut budget)
+    }
+
+    pub(crate) fn validate_archive_with_budget(
+        &self,
+        source: &Path,
+        budget: &mut dyn ArchiveValidationBudget,
+    ) -> Result<ValidatedArchive, ProjectValidationError> {
+        budget.checkpoint()?;
         let metadata = std::fs::symlink_metadata(source).map_err(|error| {
             ProjectValidationError::new(
                 "unreadable-archive",
@@ -202,13 +245,14 @@ impl ProjectSchemaRegistry {
                 format!("Tidak dapat membuka archive: {error}"),
             )
         })?;
-        let directory = read_central_directory(&mut file, metadata.len())?;
+        let directory = read_central_directory(&mut file, metadata.len(), budget)?;
         let mut entries = HashMap::new();
         let mut normalized_names = BTreeSet::new();
         let mut total_uncompressed = 0_u64;
         let mut total_json = 0_u64;
 
         for entry in directory {
+            budget.checkpoint()?;
             validate_archive_path(&entry.name)?;
             let collision_key = entry.name.nfc().collect::<String>().to_lowercase();
             if !normalized_names.insert(collision_key) {
@@ -281,6 +325,18 @@ pub(crate) fn canonical_json_bytes(value: &Value) -> Result<Vec<u8>, ProjectVali
     let mut canonical = canonicalize_json(value)?;
     canonical.push('\n');
     Ok(canonical.into_bytes())
+}
+
+pub(crate) fn parse_canonical_json_bytes(bytes: &[u8]) -> Result<Value, ProjectValidationError> {
+    let value = serde_json::from_slice(bytes)
+        .map_err(|_| ProjectValidationError::new("invalid-json", "JSON archive tidak valid."))?;
+    if canonical_json_bytes(&value)? != bytes {
+        return Err(ProjectValidationError::new(
+            "non-canonical-json",
+            "JSON archive tidak memakai canonical JSON yang diwajibkan.",
+        ));
+    }
+    Ok(value)
 }
 
 pub(crate) fn canonicalize_json(value: &Value) -> Result<String, ProjectValidationError> {
@@ -461,12 +517,15 @@ struct CentralDirectoryEntry {
 fn read_central_directory(
     file: &mut File,
     file_len: u64,
+    budget: &mut dyn ArchiveValidationBudget,
 ) -> Result<Vec<CentralDirectoryEntry>, ProjectValidationError> {
+    budget.checkpoint()?;
     let tail_len = file_len.min(65_557) as usize;
     file.seek(SeekFrom::End(-(tail_len as i64)))
         .map_err(io_error)?;
     let mut tail = vec![0_u8; tail_len];
-    file.read_exact(&mut tail).map_err(io_error)?;
+    read_exact_with_budget(file, &mut tail, budget)?;
+    budget.checkpoint()?;
     let eocd_offset = tail
         .windows(4)
         .rposition(|window| le_u32(window) == EOCD_SIGNATURE)
@@ -508,17 +567,19 @@ fn read_central_directory(
     file.seek(SeekFrom::Start(central_offset))
         .map_err(io_error)?;
     let mut bytes = vec![0_u8; central_size as usize];
-    file.read_exact(&mut bytes).map_err(io_error)?;
-    parse_central_directory(&bytes, entry_count)
+    read_exact_with_budget(file, &mut bytes, budget)?;
+    parse_central_directory(&bytes, entry_count, budget)
 }
 
 fn parse_central_directory(
     bytes: &[u8],
     expected_entries: u64,
+    budget: &mut dyn ArchiveValidationBudget,
 ) -> Result<Vec<CentralDirectoryEntry>, ProjectValidationError> {
     let mut offset = 0_usize;
     let mut entries = Vec::with_capacity(expected_entries as usize);
     while offset < bytes.len() {
+        budget.checkpoint()?;
         let fixed = bytes.get(offset..offset + 46).ok_or_else(|| {
             ProjectValidationError::new("malformed-zip", "Entry central directory ZIP terpotong.")
         })?;
@@ -612,6 +673,20 @@ fn parse_central_directory(
     Ok(entries)
 }
 
+fn read_exact_with_budget(
+    reader: &mut impl Read,
+    bytes: &mut [u8],
+    budget: &mut dyn ArchiveValidationBudget,
+) -> Result<(), ProjectValidationError> {
+    const CHUNK_BYTES: usize = 64 * 1024;
+
+    for chunk in bytes.chunks_mut(CHUNK_BYTES) {
+        budget.checkpoint()?;
+        reader.read_exact(chunk).map_err(io_error)?;
+    }
+    budget.checkpoint()
+}
+
 fn validate_regular_file_metadata(host: u8, attributes: u32) -> Result<(), ProjectValidationError> {
     match host {
         0 | 10 => {
@@ -678,7 +753,7 @@ mod tests {
         assert_eq!(
             canonicalize_json(&value)
                 .expect_err("non NFC must fail")
-                .code,
+                .code(),
             "non-canonical-unicode"
         );
     }
@@ -689,7 +764,7 @@ mod tests {
         assert_eq!(
             canonicalize_json(&value)
                 .expect_err("numeric identifier must fail")
-                .code,
+                .code(),
             "unsafe-number"
         );
     }
@@ -714,7 +789,7 @@ mod tests {
             .validate_manifest(&legacy_manifest(ACTIVE_PROJECT_SCHEMA_VERSION + 1))
             .expect_err("future schema must fail");
 
-        assert_eq!(error.code, "unsupported-schema");
+        assert_eq!(error.code(), "unsupported-schema");
     }
 
     #[test]
@@ -728,7 +803,7 @@ mod tests {
             ProjectSchemaRegistry
                 .validate_archive(&duplicate_path)
                 .expect_err("duplicate entries must fail")
-                .code,
+                .code(),
             "duplicate-entry"
         );
 
@@ -742,7 +817,7 @@ mod tests {
             ProjectSchemaRegistry
                 .validate_archive(&descriptor_path)
                 .expect_err("data descriptor must fail")
-                .code,
+                .code(),
             "data-descriptor"
         );
 
@@ -762,7 +837,7 @@ mod tests {
             ProjectSchemaRegistry
                 .validate_archive(&encrypted_path)
                 .expect_err("encrypted entries must fail")
-                .code,
+                .code(),
             "encrypted-entry"
         );
 
@@ -775,7 +850,7 @@ mod tests {
             ProjectSchemaRegistry
                 .validate_archive(&multi_disk_path)
                 .expect_err("multi disk archive must fail")
-                .code,
+                .code(),
             "multi-disk-zip"
         );
 
@@ -794,7 +869,7 @@ mod tests {
             ProjectSchemaRegistry
                 .validate_archive(&non_regular_path)
                 .expect_err("symlink metadata must fail")
-                .code,
+                .code(),
             "non-regular-entry"
         );
 
@@ -807,12 +882,35 @@ mod tests {
             ProjectSchemaRegistry
                 .validate_archive(&limited_path)
                 .expect_err("single entry limit must fail")
-                .code,
+                .code(),
             "entry-too-large"
         );
 
         let _ = std::fs::remove_file(non_regular_path);
         let _ = std::fs::remove_file(limited_path);
+    }
+
+    #[test]
+    fn archive_validation_returns_timeout_when_budget_is_exhausted() {
+        struct ExhaustedBudget;
+
+        impl ArchiveValidationBudget for ExhaustedBudget {
+            fn checkpoint(&mut self) -> Result<(), ProjectValidationError> {
+                Err(ProjectValidationError::new(
+                    "validation-timeout",
+                    "Validasi archive melewati batas waktu keamanan.",
+                ))
+            }
+        }
+
+        let path = temporary_path("timeout");
+        write_zip(&path, &["manifest.json", "project.json"]);
+        let error = ProjectSchemaRegistry
+            .validate_archive_with_budget(&path, &mut ExhaustedBudget)
+            .expect_err("exhausted budget must fail before archive promotion");
+
+        assert_eq!(error.code(), "validation-timeout");
+        let _ = std::fs::remove_file(path);
     }
 
     fn temporary_path(name: &str) -> std::path::PathBuf {
