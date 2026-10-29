@@ -57,9 +57,18 @@ export const createDatasetSlice: StateCreator<
 > = (set, get) => ({
   ...initialWorkspaceState,
   setSelectedPreviewVar: (varName) => set({ selectedPreviewVar: varName }),
-  setTargetColumn: (col) => set({ targetColumn: col }),
-  setObjective: (val) => set({ objective: val }),
-  setObjectiveSpec: (spec) => set({ objectiveSpec: spec }),
+  setTargetColumn: (col) => {
+    set({ targetColumn: col })
+    get().recordPersistedMutation()
+  },
+  setObjective: (val) => {
+    set({ objective: val })
+    get().recordPersistedMutation()
+  },
+  setObjectiveSpec: (spec) => {
+    set({ objectiveSpec: spec })
+    get().recordPersistedMutation()
+  },
   setIsInterviewDone: (done) => set({ isInterviewDone: done, interviewPhase: done ? 'done' : 'interview' }),
   setInterviewPhase: (phase) => set({ interviewPhase: phase, isInterviewDone: phase === 'done' }),
   resetWorkspaceState: () => set(initialWorkspaceState),
@@ -81,6 +90,7 @@ export const createDatasetSlice: StateCreator<
     const updatedSecFiles = [...state.secondaryFiles, newFile]
 
     set({ secondaryFiles: updatedSecFiles })
+    get().recordPersistedMutation()
 
     const loadStep = state.plannedSteps.find((s) => s.step_type === 'load_data')
     if (loadStep) {
@@ -114,6 +124,7 @@ export const createDatasetSlice: StateCreator<
         f.filePath === filePath ? { ...f, ...config } : f
       ),
     }))
+    get().recordPersistedMutation()
   },
 
   removeSecondaryFile: (filePath: string) => {
@@ -121,6 +132,7 @@ export const createDatasetSlice: StateCreator<
     const updatedSecFiles = state.secondaryFiles.filter((f) => f.filePath !== filePath)
 
     set({ secondaryFiles: updatedSecFiles })
+    get().recordPersistedMutation()
 
     const loadStep = state.plannedSteps.find((s) => s.step_type === 'load_data')
     if (loadStep) {
@@ -139,12 +151,14 @@ export const createDatasetSlice: StateCreator<
       const initialTargets = initialTarget ? [initialTarget] : []
 
       get().resetWorkspaceState()
+      get().beginNewProject()
       set({
         csvPath: path,
         datasetProfile: profile,
         targetColumn: initialTarget,
         targetColumns: initialTargets,
       })
+      get().recordPersistedMutation()
       void get().fetchDatasetAlgorithms()
     } catch (e) {
       set({ error: String(e) })
@@ -180,6 +194,7 @@ export const createDatasetSlice: StateCreator<
         objectiveExplanation: result.explanation,
         planMode: 'auto',
       })
+      get().recordPersistedMutation()
       void get().fetchDatasetAlgorithms()
       void get().recommendAlgorithm()
     } catch (e) {
@@ -298,5 +313,6 @@ export const createDatasetSlice: StateCreator<
       interviewPhase: 'done',
       isInterviewDone: true,
     })
+    get().recordPersistedMutation()
   },
 })

@@ -95,6 +95,8 @@ export const createSessionSlice: StateCreator<
         chatHistory: restoredChat,
         currentView: 'pipeline',
       })
+      get().beginNewProject()
+      get().recordPersistedMutation()
     } catch (e) {
       set({ error: String(e) })
     } finally {
@@ -108,5 +110,6 @@ export const createSessionSlice: StateCreator<
     } catch {
     }
     get().resetWorkspaceState()
+    get().beginNewProject()
   },
 })

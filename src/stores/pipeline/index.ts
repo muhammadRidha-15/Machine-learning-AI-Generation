@@ -5,6 +5,7 @@ import { createDatasetSlice } from './datasetSlice'
 import { createMemorySlice } from './memorySlice'
 import { createNavigationSlice } from './navigationSlice'
 import { createProviderSlice } from './providerSlice'
+import { createProjectPersistenceSlice } from './projectPersistenceSlice'
 import { createSessionSlice } from './sessionSlice'
 import { createStepSlice } from './stepSlice'
 import type { PipelineStore } from './types'
@@ -18,6 +19,19 @@ export const usePipelineStore = create<PipelineStore>()((...args) => ({
   ...createChatSlice(...args),
   ...createProviderSlice(...args),
   ...createMemorySlice(...args),
+  ...createProjectPersistenceSlice(...args),
 }))
 
 export type { PipelineStore } from './types'
+export type {
+  ActivePathTrust,
+  ActivePathRevalidation,
+  ActiveProjectInput,
+  ArtifactDescriptor,
+  ArtifactSnapshotLease,
+  ExportReconciliation,
+  ExportSnapshot,
+  FileFingerprint,
+  JupyterPersistedState,
+  PersistedProjectPayload,
+} from './projectPersistence.types'

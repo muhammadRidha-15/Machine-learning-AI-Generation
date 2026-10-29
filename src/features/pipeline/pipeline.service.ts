@@ -146,6 +146,7 @@ export const PipelineOrchestrator = {
       }
 
       set({ plannedSteps: finalSteps, targetColumns, targetColumn: targetColumns[0] ?? null })
+      get().recordPersistedMutation()
     } catch (e) {
       set({ error: String(e) })
     } finally {
@@ -182,6 +183,7 @@ export const PipelineOrchestrator = {
             : s,
         ),
       }))
+      get().recordPersistedMutation()
 
       if (!result.success) {
         const stepName = get().plannedSteps.find((s) => s.id === stepId)?.step_name || 'Step'
@@ -222,7 +224,7 @@ export const PipelineOrchestrator = {
     }
   },
 
-  async resetSessionKernel(set: StoreSetter): Promise<boolean> {
+  async resetSessionKernel(get: StoreGetter, set: StoreSetter): Promise<boolean> {
     set({ isLoading: true, error: null })
     try {
       await tauriInvoke('cmd_reset_session_kernel')
@@ -233,6 +235,7 @@ export const PipelineOrchestrator = {
             : { ...step, status: 'pending', execution_result: undefined, user_decision: undefined },
         ),
       }))
+      get().recordPersistedMutation()
       return true
     } catch (error) {
       set({ error: String(error) })
@@ -242,7 +245,7 @@ export const PipelineOrchestrator = {
     }
   },
 
-  async approveStep(stepId: string, set: StoreSetter): Promise<void> {
+  async approveStep(stepId: string, get: StoreGetter, set: StoreSetter): Promise<void> {
     try {
       await tauriInvoke('cmd_approve_step', { stepId })
       set((state) => ({
@@ -250,12 +253,13 @@ export const PipelineOrchestrator = {
           s.id === stepId ? { ...s, user_decision: 'approved' as UserDecision } : s,
         ),
       }))
+      get().recordPersistedMutation()
     } catch (e) {
       set({ error: String(e) })
     }
   },
 
-  async skipStep(stepId: string, set: StoreSetter): Promise<void> {
+  async skipStep(stepId: string, get: StoreGetter, set: StoreSetter): Promise<void> {
     try {
       await tauriInvoke('cmd_skip_step', { stepId })
       set((state) => ({
@@ -263,6 +267,7 @@ export const PipelineOrchestrator = {
           s.id === stepId ? { ...s, user_decision: 'skipped' as UserDecision } : s,
         ),
       }))
+      get().recordPersistedMutation()
     } catch (e) {
       set({ error: String(e) })
     }
@@ -468,6 +473,7 @@ export const PipelineOrchestrator = {
       })
 
       set({ plannedSteps: updatedPlanned, steps: updatedSteps })
+      get().recordPersistedMutation()
       return newPlannedStep
     } catch (e) {
       set({ error: String(e) })
@@ -503,6 +509,7 @@ export const PipelineOrchestrator = {
         .map((s, idx) => ({ ...s, step_order: idx }))
 
       set({ plannedSteps: updatedPlanned, steps: updatedSteps })
+      get().recordPersistedMutation()
     } catch (e) {
       set({ error: String(e) })
     }
@@ -560,6 +567,7 @@ export const PipelineOrchestrator = {
           : s,
       )
       set({ plannedSteps: updated })
+      get().recordPersistedMutation()
     } catch (e) {
       set({ error: String(e) })
     } finally {
@@ -614,6 +622,7 @@ export const PipelineOrchestrator = {
           : s,
       )
       set({ plannedSteps: updated })
+      get().recordPersistedMutation()
     } catch (e) {
       set({ error: String(e) })
     }

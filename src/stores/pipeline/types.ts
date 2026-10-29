@@ -21,6 +21,16 @@ import type {
   SecondaryFile,
   ObjectiveSpec,
 } from '../../types'
+import type {
+  ActivePathRevalidation,
+  ActiveProjectInput,
+  ActivePathTrust,
+  ArtifactSnapshotLease,
+  ExportReconciliation,
+  ExportSnapshot,
+  FileFingerprint,
+  PersistedProjectPayload,
+} from './projectPersistence.types'
 
 export type InterviewPhase = 'interview' | 'algorithm_selection' | 'done'
 
@@ -160,6 +170,29 @@ export interface MemorySlice {
   setPatchModalOpen: (open: boolean) => void
 }
 
+export interface ProjectPersistenceSlice {
+  projectGeneration: number
+  revision: number
+  exportedRevision: number | null
+  requiresResave: boolean
+  dirty: boolean
+  activePath: string | null
+  activeFingerprint: FileFingerprint | null
+  activePathTrust: ActivePathTrust
+  schemaVersion: string
+  persistedPayload: PersistedProjectPayload
+  artifactSnapshotLease: ArtifactSnapshotLease | null
+  replaceActiveProject: (project: ActiveProjectInput) => void
+  beginNewProject: () => void
+  recordPersistedMutation: () => void
+  setProjectPayload: (payload: PersistedProjectPayload) => void
+  setArtifactSnapshotLease: (lease: ArtifactSnapshotLease | null) => void
+  setRequiresResave: (requiresResave: boolean) => void
+  createExportSnapshot: () => ExportSnapshot
+  reconcileExportResult: (snapshot: ExportSnapshot, result: ExportReconciliation) => boolean
+  applyActivePathRevalidation: (result: ActivePathRevalidation) => void
+}
+
 export type PipelineStore = NavigationSlice &
   DatasetSlice &
   SessionSlice &
@@ -167,4 +200,5 @@ export type PipelineStore = NavigationSlice &
   StepSlice &
   ChatSlice &
   ProviderSlice &
-  MemorySlice
+  MemorySlice &
+  ProjectPersistenceSlice

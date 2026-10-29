@@ -19,34 +19,41 @@ export const createStepSlice: StateCreator<
   customStepReview: null,
 
   clearError: () => set({ error: null }),
-  setPlannedSteps: (steps) => set({ plannedSteps: steps }),
+  setPlannedSteps: (steps) => {
+    set({ plannedSteps: steps })
+    get().recordPersistedMutation()
+  },
 
-  updateStepResult: (stepId, result) =>
+  updateStepResult: (stepId, result) => {
     set((state) => ({
       plannedSteps: state.plannedSteps.map((s) =>
         s.id === stepId
           ? { ...s, status: result.success ? 'success' : 'failed', execution_result: result }
           : s,
       ),
-    })),
+    }))
+    get().recordPersistedMutation()
+  },
 
-  updateStepDecision: (stepId, decision) =>
+  updateStepDecision: (stepId, decision) => {
     set((state) => ({
       plannedSteps: state.plannedSteps.map((s) =>
         s.id === stepId ? { ...s, user_decision: decision } : s,
       ),
-    })),
+    }))
+    get().recordPersistedMutation()
+  },
 
   planPipeline: (targetColumns, objective) =>
     PipelineOrchestrator.planPipeline(targetColumns, objective, get, set),
 
   runStep: (stepId, stepType) => PipelineOrchestrator.runStep(stepId, stepType, get, set),
 
-  resetSessionKernel: () => PipelineOrchestrator.resetSessionKernel(set),
+  resetSessionKernel: () => PipelineOrchestrator.resetSessionKernel(get, set),
 
-  approveStep: (stepId) => PipelineOrchestrator.approveStep(stepId, set),
+  approveStep: (stepId) => PipelineOrchestrator.approveStep(stepId, get, set),
 
-  skipStep: (stepId) => PipelineOrchestrator.skipStep(stepId, set),
+  skipStep: (stepId) => PipelineOrchestrator.skipStep(stepId, get, set),
 
   rerunStepAndCascade: (stepId) => PipelineOrchestrator.rerunStepAndCascade(stepId, get, set),
 
@@ -102,6 +109,7 @@ export const createStepSlice: StateCreator<
             : s,
         ),
       }))
+      get().recordPersistedMutation()
       return result
     } catch (e) {
       set({ error: String(e) })

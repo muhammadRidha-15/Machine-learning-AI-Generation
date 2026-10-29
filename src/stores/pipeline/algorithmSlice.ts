@@ -21,9 +21,13 @@ export const createAlgorithmSlice: StateCreator<
   isRecommendingAlgorithm: false,
   userOverrodeWarning: false,
   isAlgorithmLocked: false,
-  setPlanMode: (mode) => set({ planMode: mode }),
+  setPlanMode: (mode) => {
+    set({ planMode: mode })
+    get().recordPersistedMutation()
+  },
   setTrainingMode: (mode) => {
     set({ trainingMode: mode })
+    get().recordPersistedMutation()
     const { previewPlan, multiModelCandidates } = get()
     if (!previewPlan || previewPlan.length === 0) return
 
@@ -65,6 +69,7 @@ export const createAlgorithmSlice: StateCreator<
   },
   setMultiModelCandidates: (candidates) => {
     set({ multiModelCandidates: candidates })
+    get().recordPersistedMutation()
     const { previewPlan } = get()
     if (!previewPlan || previewPlan.length === 0) return
     const compIdx = previewPlan.findIndex((s) => s.step_type === 'model_comparison')
@@ -89,8 +94,14 @@ export const createAlgorithmSlice: StateCreator<
       set({ previewPlan: updated })
     }
   },
-  setTuningMode: (mode) => set({ tuningMode: mode }),
-  setSelectedAlgorithm: (algo) => set({ algorithm: algo }),
+  setTuningMode: (mode) => {
+    set({ tuningMode: mode })
+    get().recordPersistedMutation()
+  },
+  setSelectedAlgorithm: (algo) => {
+    set({ algorithm: algo })
+    get().recordPersistedMutation()
+  },
   lockAlgorithm: () => set({ isAlgorithmLocked: true }),
   unlockAlgorithm: () => set({ isAlgorithmLocked: false }),
 
