@@ -22,18 +22,34 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
+  const openDropdown = () => {
+    if (isOpen) return
+
+    setIsOpen(true)
+    refreshPackages()
+  }
+
   const handleToggle = () => {
-    const nextState = !isOpen
-    setIsOpen(nextState)
-    if (nextState) refreshPackages()
+    if (isOpen) {
+      setIsOpen(false)
+      return
+    }
+
+    openDropdown()
   }
 
   return (
-    <div ref={dropdownRef} className="relative inline-block">
+    <div
+      ref={dropdownRef}
+      className="relative inline-block"
+      data-testid="navbar-library-menu"
+      onMouseLeave={() => setIsOpen(false)}
+    >
       <Button
         variant="ghost"
         size="sm"
         onClick={handleToggle}
+        onMouseEnter={openDropdown}
         className={`py-1 px-2 rounded-xs text-xs font-medium hover:bg-surface-raised ${
           isOpen ? 'text-text-primary bg-surface-raised' : 'text-text-secondary'
         }`}
@@ -42,7 +58,7 @@ export function LibraryDropdown({ onOpenManagerModal }: LibraryDropdownProps) {
       </Button>
 
       {isOpen && (
-        <div className="absolute top-full left-0 mt-1 min-w-[220px] w-max bg-surface-raised border border-border rounded-sm shadow-[0_8px_24px_rgba(0,0,0,0.2)] py-1 flex flex-col z-[100]">
+        <div className="absolute top-full left-0 mt-1 min-w-[220px] w-max bg-surface-raised border border-border rounded-sm shadow-[0_8px_24px_rgba(0,0,0,0.2)] py-1 flex flex-col z-[100] before:content-[''] before:absolute before:-top-1.5 before:left-0 before:right-0 before:h-1.5">
           {/* Header */}
           <div className="flex items-center justify-between px-3 pt-1 pb-1.5 text-xs font-semibold text-text-tertiary border-b border-border mb-0.5">
             <span>REQUIRED ML PACKAGES</span>

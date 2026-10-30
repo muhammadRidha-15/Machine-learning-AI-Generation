@@ -53,14 +53,14 @@ export function Navbar({
 
   return (
     <div ref={menuRef} className="relative flex items-center gap-1">
-      <div className="relative">
-        <Button variant="ghost" size="sm" className={menuButtonClass('file')} onClick={() => setActiveMenu(activeMenu === 'file' ? null : 'file')} onMouseEnter={() => activeMenu && setActiveMenu('file')}>
+      <div className="relative" data-testid="navbar-file-menu" onMouseLeave={closeMenu}>
+        <Button variant="ghost" size="sm" className={menuButtonClass('file')} onClick={() => setActiveMenu(activeMenu === 'file' ? null : 'file')} onMouseEnter={() => setActiveMenu('file')}>
           File
         </Button>
         {activeMenu === 'file' && <FileDropdown onNewFile={onNewFile} onResetWorkspace={onResetWorkspace} onOpenSettings={onOpenSettings} onClose={closeMenu} />}
       </div>
-      <div className="relative">
-        <Button variant="ghost" size="sm" className={menuButtonClass('view')} onClick={() => setActiveMenu(activeMenu === 'view' ? null : 'view')} onMouseEnter={() => activeMenu && setActiveMenu('view')}>
+      <div className="relative" data-testid="navbar-view-menu" onMouseLeave={closeMenu}>
+        <Button variant="ghost" size="sm" className={menuButtonClass('view')} onClick={() => setActiveMenu(activeMenu === 'view' ? null : 'view')} onMouseEnter={() => setActiveMenu('view')}>
           View
         </Button>
         {activeMenu === 'view' && (

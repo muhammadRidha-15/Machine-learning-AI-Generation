@@ -295,32 +295,49 @@ describe('Navbar Component (TASK-111)', () => {
       expect(screen.queryByTestId('ai-memory-modal')).not.toBeInTheDocument()
     })
 
-    it('switches active menu on hover when another menu is already open', () => {
+    it('opens File and View menus on hover from closed state and switches between them', () => {
       render(<Navbar {...defaultProps} />)
 
-      // Open File menu first
-      fireEvent.click(screen.getByRole('button', { name: /^File$/i }))
+      fireEvent.mouseEnter(screen.getByRole('button', { name: /^File$/i }))
       expect(screen.getByText('Pengaturan...')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /Panel Data/i })).not.toBeInTheDocument()
 
-      // Hover over View button
       fireEvent.mouseEnter(screen.getByRole('button', { name: /^View$/i }))
       expect(screen.queryByText('Pengaturan...')).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: /Panel Data/i })).toBeInTheDocument()
 
-      // Hover back to File button
       fireEvent.mouseEnter(screen.getByRole('button', { name: /^File$/i }))
       expect(screen.getByText('Pengaturan...')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Panel Data/i })).not.toBeInTheDocument()
+    })
+
+    it('closes active File menu when mouse leaves menu area', () => {
+      render(<Navbar {...defaultProps} />)
+
+      fireEvent.mouseEnter(screen.getByRole('button', { name: /^File$/i }))
+      expect(screen.getByText('Pengaturan...')).toBeInTheDocument()
+
+      fireEvent.mouseLeave(screen.getByTestId('navbar-file-menu'))
+      expect(screen.queryByText('Pengaturan...')).not.toBeInTheDocument()
+    })
+
+    it('closes active View menu when mouse leaves menu area', () => {
+      render(<Navbar {...defaultProps} />)
+
+      fireEvent.mouseEnter(screen.getByRole('button', { name: /^View$/i }))
+      expect(screen.getByRole('button', { name: /Panel Data/i })).toBeInTheDocument()
+
+      fireEvent.mouseLeave(screen.getByTestId('navbar-view-menu'))
       expect(screen.queryByRole('button', { name: /Panel Data/i })).not.toBeInTheDocument()
     })
   })
 
   // Test 5: Library and Memory dropdown interactions
   describe('Test 5: Library and Memory dropdown interactions', () => {
-    it('opens Library dropdown, calls refreshPackages, and displays packages', () => {
+    it('opens Library dropdown on hover, refreshes packages, and displays packages', () => {
       render(<Navbar {...defaultProps} />)
 
-      fireEvent.click(screen.getByRole('button', { name: /^Library$/i }))
+      fireEvent.mouseEnter(screen.getByRole('button', { name: /^Library$/i }))
 
       expect(mockRefreshPackages).toHaveBeenCalledTimes(1)
       expect(screen.getByText('REQUIRED ML PACKAGES')).toBeInTheDocument()
@@ -328,6 +345,16 @@ describe('Navbar Component (TASK-111)', () => {
       expect(screen.getByText('v1.4.0')).toBeInTheDocument()
       expect(screen.getByText('xgboost')).toBeInTheDocument()
       expect(screen.getByText('Missing')).toBeInTheDocument()
+    })
+
+    it('closes Library dropdown when mouse leaves menu area', () => {
+      render(<Navbar {...defaultProps} />)
+
+      fireEvent.mouseEnter(screen.getByRole('button', { name: /^Library$/i }))
+      expect(screen.getByText('REQUIRED ML PACKAGES')).toBeInTheDocument()
+
+      fireEvent.mouseLeave(screen.getByTestId('navbar-library-menu'))
+      expect(screen.queryByText('REQUIRED ML PACKAGES')).not.toBeInTheDocument()
     })
 
     it('calls refreshPackages when clicking the refresh button in Library dropdown', () => {
