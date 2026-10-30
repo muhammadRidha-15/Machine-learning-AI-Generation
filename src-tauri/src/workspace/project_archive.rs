@@ -12,7 +12,7 @@ use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
 use crate::models::{
-    EngineCompatibility, ProjectArtifact, ProjectDataset, ProjectManifest, ProjectSession,
+    EngineCompatibility, ProjectDataset, ProjectManifest, ProjectSession,
     ProjectStep, EXECUTION_MANIFEST_VERSION, PROJECT_SCHEMA_VERSION,
 };
 use crate::workspace::project_artifact_store::{

@@ -274,7 +274,7 @@ pub async fn cmd_export_project(
             .unwrap_or_else(|_| build_persisted_replay_manifest(&dataset_path, &steps)),
         None => build_persisted_replay_manifest(&dataset_path, &steps),
     };
-    let artifact_lease = state.artifact_store.lease_active()?;
+    let artifact_lease = state.artifact_store.lease_for_project(&session.id)?;
     write_project_archive(
         Path::new(&destination_path),
         ProjectArchiveInput {
@@ -352,19 +352,16 @@ where
         &state.artifact_store,
         &artifact_transaction,
     ) {
-        let _ = state.artifact_store.rollback(artifact_transaction);
-        return Err(project_import_failure(error));
+        return Err(rollback_import_failure(&state.artifact_store, &artifact_transaction, project_import_failure(error)));
     }
     let project_id = Uuid::new_v4().to_string();
     let project_dir = app_data_dir.join("projects").join(&project_id);
     if let Err(error) = std::fs::create_dir_all(&project_dir) {
-        let _ = state.artifact_store.rollback(artifact_transaction);
-        return Err(format!("Tidak dapat menyiapkan proyek: {error}"));
+        return Err(rollback_import_failure(&state.artifact_store, &artifact_transaction, format!("Tidak dapat menyiapkan proyek: {error}")));
     }
     let dataset_path = project_dir.join("primary.csv");
     if let Err(error) = std::fs::write(&dataset_path, &restored.dataset) {
-        let _ = state.artifact_store.rollback(artifact_transaction);
-        return Err(format!("Tidak dapat memulihkan dataset: {error}"));
+        return Err(rollback_import_failure(&state.artifact_store, &artifact_transaction, format!("Tidak dapat memulihkan dataset: {error}")));
     }
     let dataset_path_string = dataset_path.to_string_lossy().to_string();
     let session_id = Uuid::new_v4().to_string();
@@ -387,15 +384,17 @@ where
             .map_err(|error| error.to_string())?;
         Ok(())
     })() {
-        let _ = state.artifact_store.rollback(artifact_transaction);
-        return Err(error);
+        return Err(rollback_import_failure(&state.artifact_store, &artifact_transaction, error));
     }
-    let artifact_generation = state.artifact_store.next_generation()?;
     if let Err(error) = state
         .artifact_store
-        .promote(artifact_transaction, artifact_generation)
+        .promote(&artifact_transaction, &session_id)
     {
-        return Err(error);
+        return Err(rollback_import_failure(
+            &state.artifact_store,
+            &artifact_transaction,
+            error,
+        ));
     }
     report_progress(serde_json::json!({ "stage": "kernel", "status": "running" }))?;
     let target_column = restored
@@ -487,6 +486,17 @@ fn project_import_failure(error: ProjectValidationError) -> String {
         "{\"code\":\"invalid-archive\",\"reason\":\"Archive proyek tidak dapat divalidasi.\"}"
             .to_string()
     })
+}
+
+fn rollback_import_failure(
+    store: &crate::workspace::project_artifact_store::ProjectArtifactStore,
+    transaction: &crate::workspace::project_artifact_store::ImportArtifactTransaction,
+    failure: String,
+) -> String {
+    match store.rollback(transaction) {
+        Ok(()) => failure,
+        Err(cleanup) => format!("{failure}; cleanup artifact staging gagal: {cleanup}"),
+    }
 }
 
 fn build_persisted_replay_manifest(
@@ -681,8 +691,8 @@ mod tests {
     }
 
     fn test_state(sidecar_url: &str) -> AppState {
-        let mut state =
-            AppState::new(Database::open(Path::new(":memory:")).expect("open test database"));
+        let mut state = AppState::new(Database::open(Path::new(":memory:")).expect("open test database"))
+            .expect("create test state");
         state.python_client = Arc::new(PythonSidecarClient::new(sidecar_url));
         state
     }

@@ -44,7 +44,8 @@ pub fn run() {
             let artifact_root = app.path().app_data_dir()
                 .expect("Failed to get app data dir")
                 .join("project-artifacts");
-            let app_state = AppState::new_with_artifact_root(db, artifact_root);
+            let app_state = AppState::new_with_artifact_root(db, artifact_root)
+                .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
             {
                 let db = app_state
                     .db()

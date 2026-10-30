@@ -18,19 +18,19 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(db: Database) -> Self {
+    pub fn new(db: Database) -> Result<Self, String> {
         let root = std::env::temp_dir().join(format!("mlflow-artifacts-{}", uuid::Uuid::new_v4()));
         Self::new_with_artifact_root(db, root)
     }
 
-    pub fn new_with_artifact_root(db: Database, artifact_root: PathBuf) -> Self {
-        AppState {
+    pub fn new_with_artifact_root(db: Database, artifact_root: PathBuf) -> Result<Self, String> {
+        Ok(AppState {
             db: Arc::new(Mutex::new(db)),
             python_client: Arc::new(PythonSidecarClient::new("http://127.0.0.1:47821")),
             ai_router: Arc::new(Mutex::new(Router9::default())),
             session: WorkspaceSession::new(),
-            artifact_store: Arc::new(ProjectArtifactStore::new(artifact_root)),
-        }
+            artifact_store: Arc::new(ProjectArtifactStore::new(artifact_root)?),
+        })
     }
 
     pub(crate) fn db(&self) -> Result<std::sync::MutexGuard<'_, Database>, String> {
@@ -57,7 +57,7 @@ mod tests {
 
     #[test]
     fn test_app_state_lock_acquisition_and_scoping() {
-        let state = AppState::new(open_test_db());
+        let state = AppState::new(open_test_db()).expect("create state");
 
         // Test normal acquisition and auto-drop
         {
@@ -77,7 +77,7 @@ mod tests {
 
     #[test]
     fn test_app_state_mutex_poison_recovery_graceful_error() {
-        let state = AppState::new(open_test_db());
+        let state = AppState::new(open_test_db()).expect("create state");
 
         // Intentionally poison db mutex in a separate thread
         let db_arc = state.db.clone();
