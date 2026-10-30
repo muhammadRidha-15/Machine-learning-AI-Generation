@@ -15,6 +15,9 @@ use crate::models::{
     EngineCompatibility, ProjectArtifact, ProjectDataset, ProjectManifest, ProjectSession,
     ProjectStep, EXECUTION_MANIFEST_VERSION, PROJECT_SCHEMA_VERSION,
 };
+use crate::workspace::project_artifact_store::{
+    ArtifactSnapshotLease, ImportArtifactTransaction, ProjectArtifactStore,
+};
 use crate::workspace::project_schema_registry::{
     canonical_json_bytes, parse_canonical_json_bytes, ArchiveValidationBudget,
     DeadlineValidationBudget, ProjectSchemaRegistry, ProjectValidationError,
@@ -34,6 +37,7 @@ pub(crate) struct ProjectArchiveInput<'a> {
     pub objective: Option<crate::models::ObjectiveSpec>,
     pub steps: Vec<ProjectStep>,
     pub execution_manifest: serde_json::Value,
+    pub artifact_lease: Option<&'a ArtifactSnapshotLease>,
 }
 
 #[derive(Debug)]
@@ -78,7 +82,10 @@ pub(crate) fn write_project_archive(
         },
         steps: input.steps,
         execution_manifest,
-        artifacts: Vec::<ProjectArtifact>::new(),
+        artifacts: input
+            .artifact_lease
+            .map(|lease| lease.artifacts().to_vec())
+            .unwrap_or_default(),
     };
     ProjectSchemaRegistry
         .validate_manifest(&manifest)
@@ -107,9 +114,68 @@ pub(crate) fn write_project_archive(
     for (path, script) in scripts {
         write_entry(&mut archive, &path, script.as_bytes(), options)?;
     }
+    if let Some(lease) = input.artifact_lease {
+        let mut artifacts = lease.artifacts().to_vec();
+        artifacts.sort_unstable_by(|left, right| left.path.cmp(&right.path));
+        for artifact in artifacts {
+            let mut reader = lease.open(&artifact.artifact_id)?;
+            write_stream_entry(
+                &mut archive,
+                &artifact.path,
+                &mut reader,
+                options,
+                artifact.byte_size,
+            )?;
+        }
+    }
     archive
         .finish()
         .map_err(|error| format!("Tidak dapat menyelesaikan proyek: {error}"))?;
+    Ok(())
+}
+
+pub(crate) fn stage_project_artifacts(
+    source: &Path,
+    manifest: &ProjectManifest,
+    store: &ProjectArtifactStore,
+    transaction: &ImportArtifactTransaction,
+) -> Result<(), ProjectValidationError> {
+    let registry = ProjectSchemaRegistry;
+    let mut budget = DeadlineValidationBudget::for_archive_validation();
+    let validated = registry.validate_archive_with_budget(source, &mut budget)?;
+    let file =
+        File::open(source).map_err(|_| archive_error("Archive proyek tidak dapat dibuka."))?;
+    let mut archive =
+        ZipArchive::new(file).map_err(|_| archive_error("File .mlflow bukan ZIP valid."))?;
+    for artifact in &manifest.artifacts {
+        if artifact.artifact_id.is_empty()
+            || artifact.path.is_empty()
+            || artifact.kind.is_empty()
+            || artifact.byte_size > crate::workspace::project_artifact_store::MAX_ARTIFACT_BYTES
+        {
+            return Err(archive_error("Descriptor artifact proyek tidak valid."));
+        }
+        if validated.entry_size(&artifact.path) != Some(artifact.byte_size) {
+            return Err(archive_error("Ukuran artifact proyek tidak konsisten."));
+        }
+        let mut entry = archive
+            .by_name(&artifact.path)
+            .map_err(|_| archive_error("Artifact proyek tidak ditemukan."))?;
+        let staged = store
+            .stage_reader(
+                transaction,
+                &artifact.artifact_id,
+                &artifact.path,
+                &artifact.kind,
+                &mut entry,
+            )
+            .map_err(archive_error)?;
+        if staged.sha256 != artifact.sha256 || staged.byte_size != artifact.byte_size {
+            return Err(archive_error(
+                "Integritas artifact proyek gagal diverifikasi.",
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -301,6 +367,24 @@ fn write_entry(
         .map_err(|error| format!("Tidak dapat menulis {path}: {error}"))
 }
 
+fn write_stream_entry<R: Read>(
+    writer: &mut ZipWriter<File>,
+    path: &str,
+    reader: &mut R,
+    options: SimpleFileOptions,
+    expected_size: u64,
+) -> Result<(), String> {
+    writer
+        .start_file(path, options)
+        .map_err(|error| format!("Tidak dapat menulis {path}: {error}"))?;
+    let written = std::io::copy(reader, writer)
+        .map_err(|error| format!("Tidak dapat menulis {path}: {error}"))?;
+    if written != expected_size {
+        return Err(format!("Ukuran artifact berubah saat diekspor: {path}"));
+    }
+    Ok(())
+}
+
 fn read_entry(
     archive: &mut ZipArchive<File>,
     validated: &ValidatedArchive,
@@ -372,6 +456,7 @@ mod tests {
             dataset_path: &dataset_path, dataset_name: "dataset.csv", source_path_hint: "C:\\private\\dataset.csv",
             algorithm: None, objective: None, steps: vec![approved_step()],
             execution_manifest: serde_json::json!({ "execution_manifest_version": 1, "dataset": {}, "steps": [{ "code": "df = df.fillna(0)" }], "artifacts": [] }),
+            artifact_lease: None,
         }).expect("write archive");
 
         let restored = read_project_archive(&archive_path).expect("read archive");
@@ -449,6 +534,7 @@ mod tests {
             dataset_path: &dataset_path, dataset_name: "dataset.csv", source_path_hint: "dataset.csv",
             algorithm: None, objective: None, steps: vec![approved_step()],
             execution_manifest: serde_json::json!({ "execution_manifest_version": 1, "dataset": {}, "steps": [{ "code": "df = df.fillna(0)" }], "artifacts": [] }),
+            artifact_lease: None,
         }).expect("write archive");
 
         let source = File::open(&archive_path).expect("open canonical archive");

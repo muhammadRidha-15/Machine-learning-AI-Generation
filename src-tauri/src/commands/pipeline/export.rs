@@ -5,7 +5,7 @@ use std::{fs::File, io::Read, path::Path, time::UNIX_EPOCH};
 use crate::models::{ProjectImportResult, ProjectReplayState, SessionInfo, PROJECT_SCHEMA_VERSION};
 use crate::state::AppState;
 use crate::workspace::project_archive::{
-    read_project_archive, write_project_archive, ProjectArchiveInput,
+    read_project_archive, stage_project_artifacts, write_project_archive, ProjectArchiveInput,
 };
 use crate::workspace::project_schema_registry::ProjectValidationError;
 use serde::Serialize;
@@ -274,6 +274,7 @@ pub async fn cmd_export_project(
             .unwrap_or_else(|_| build_persisted_replay_manifest(&dataset_path, &steps)),
         None => build_persisted_replay_manifest(&dataset_path, &steps),
     };
+    let artifact_lease = state.artifact_store.lease_active()?;
     write_project_archive(
         Path::new(&destination_path),
         ProjectArchiveInput {
@@ -284,6 +285,7 @@ pub async fn cmd_export_project(
             objective,
             steps: steps.to_vec(),
             execution_manifest,
+            artifact_lease: artifact_lease.as_ref(),
         },
     )?;
     let result = match read_project_file_fingerprint(Path::new(&destination_path)) {
@@ -343,16 +345,30 @@ where
     F: Fn(serde_json::Value) -> Result<(), String>,
 {
     let restored = read_project_archive(Path::new(source_path)).map_err(project_import_failure)?;
+    let artifact_transaction = state.artifact_store.begin_import()?;
+    if let Err(error) = stage_project_artifacts(
+        Path::new(source_path),
+        &restored.manifest,
+        &state.artifact_store,
+        &artifact_transaction,
+    ) {
+        let _ = state.artifact_store.rollback(artifact_transaction);
+        return Err(project_import_failure(error));
+    }
     let project_id = Uuid::new_v4().to_string();
     let project_dir = app_data_dir.join("projects").join(&project_id);
-    std::fs::create_dir_all(&project_dir)
-        .map_err(|error| format!("Tidak dapat menyiapkan proyek: {error}"))?;
+    if let Err(error) = std::fs::create_dir_all(&project_dir) {
+        let _ = state.artifact_store.rollback(artifact_transaction);
+        return Err(format!("Tidak dapat menyiapkan proyek: {error}"));
+    }
     let dataset_path = project_dir.join("primary.csv");
-    std::fs::write(&dataset_path, &restored.dataset)
-        .map_err(|error| format!("Tidak dapat memulihkan dataset: {error}"))?;
+    if let Err(error) = std::fs::write(&dataset_path, &restored.dataset) {
+        let _ = state.artifact_store.rollback(artifact_transaction);
+        return Err(format!("Tidak dapat memulihkan dataset: {error}"));
+    }
     let dataset_path_string = dataset_path.to_string_lossy().to_string();
     let session_id = Uuid::new_v4().to_string();
-    {
+    if let Err(error) = (|| -> Result<(), String> {
         let db = state.db()?;
         db.create_session(&session_id, &restored.manifest.session.dataset_name)
             .map_err(|error| error.to_string())?;
@@ -369,6 +385,17 @@ where
         .map_err(|error| error.to_string())?;
         db.restore_project_steps(&session_id, &restored.manifest.steps)
             .map_err(|error| error.to_string())?;
+        Ok(())
+    })() {
+        let _ = state.artifact_store.rollback(artifact_transaction);
+        return Err(error);
+    }
+    let artifact_generation = state.artifact_store.next_generation()?;
+    if let Err(error) = state
+        .artifact_store
+        .promote(artifact_transaction, artifact_generation)
+    {
+        return Err(error);
     }
     report_progress(serde_json::json!({ "stage": "kernel", "status": "running" }))?;
     let target_column = restored
@@ -571,6 +598,7 @@ mod tests {
                 ],
                 "artifacts": []
             }),
+            artifact_lease: None,
         }).expect("write project archive");
         archive_path
     }

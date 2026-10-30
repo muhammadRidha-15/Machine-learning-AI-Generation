@@ -76,9 +76,14 @@ pub struct ProjectSession {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectArtifact {
+    #[serde(default)]
+    pub artifact_id: String,
     pub kind: String,
     pub path: String,
     pub sha256: String,
+    #[serde(default)]
+    pub byte_size: u64,
+    #[serde(default)]
     pub regenerable: bool,
 }
 

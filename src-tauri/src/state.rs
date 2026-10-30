@@ -1,10 +1,12 @@
 // filepath: src-tauri/src/state.rs
 
-use std::sync::{Arc, Mutex};
+use crate::ai::router::Router9;
 use crate::db::Database;
 use crate::sidecar::client::PythonSidecarClient;
-use crate::ai::router::Router9;
+use crate::workspace::project_artifact_store::ProjectArtifactStore;
 use crate::workspace::WorkspaceSession;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -12,15 +14,22 @@ pub struct AppState {
     pub python_client: Arc<PythonSidecarClient>,
     pub ai_router: Arc<Mutex<Router9>>,
     pub session: WorkspaceSession,
+    pub artifact_store: Arc<ProjectArtifactStore>,
 }
 
 impl AppState {
     pub fn new(db: Database) -> Self {
+        let root = std::env::temp_dir().join(format!("mlflow-artifacts-{}", uuid::Uuid::new_v4()));
+        Self::new_with_artifact_root(db, root)
+    }
+
+    pub fn new_with_artifact_root(db: Database, artifact_root: PathBuf) -> Self {
         AppState {
             db: Arc::new(Mutex::new(db)),
             python_client: Arc::new(PythonSidecarClient::new("http://127.0.0.1:47821")),
             ai_router: Arc::new(Mutex::new(Router9::default())),
             session: WorkspaceSession::new(),
+            artifact_store: Arc::new(ProjectArtifactStore::new(artifact_root)),
         }
     }
 
@@ -75,7 +84,8 @@ mod tests {
         let _ = std::thread::spawn(move || {
             let _guard = db_arc.lock().unwrap();
             panic!("Intentional panic to poison mutex");
-        }).join();
+        })
+        .join();
 
         // Calling state.db() should gracefully return Err instead of panicking
         let result = state.db();

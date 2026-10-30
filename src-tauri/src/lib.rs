@@ -41,7 +41,10 @@ pub fn run() {
 
             let db = Database::open(&db_path).expect("Failed to open SQLite database");
 
-            let app_state = AppState::new(db);
+            let artifact_root = app.path().app_data_dir()
+                .expect("Failed to get app data dir")
+                .join("project-artifacts");
+            let app_state = AppState::new_with_artifact_root(db, artifact_root);
             {
                 let db = app_state
                     .db()
