@@ -33,6 +33,7 @@ pub(crate) fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::pipeline::export::cmd_end_python_session,
         crate::commands::pipeline::export::cmd_finalize_session,
         crate::commands::pipeline::export::cmd_export_project,
+        crate::commands::pipeline::export::cmd_inspect_project_target,
         crate::commands::pipeline::export::cmd_import_project,
         crate::commands::pipeline::session::cmd_list_sessions,
         crate::commands::pipeline::session::cmd_load_session,

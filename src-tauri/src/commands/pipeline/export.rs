@@ -1,27 +1,18 @@
 // filepath: src/commands/pipeline/export.rs
 
-use std::{fs::File, io::Read, path::Path, time::UNIX_EPOCH};
+use std::path::Path;
 
 use crate::models::{ProjectImportResult, ProjectReplayState, SessionInfo, PROJECT_SCHEMA_VERSION};
 use crate::state::AppState;
 use crate::workspace::project_archive::{
     read_project_archive, stage_project_artifacts, write_project_archive, ProjectArchiveInput,
 };
+use crate::workspace::project_file_store::{ProjectFileFingerprint, TargetInspectionResult};
 use crate::workspace::project_schema_registry::ProjectValidationError;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
+use sha2::Digest;
 use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ProjectFileFingerprint {
-    file_size: u64,
-    modified_at_ms: u128,
-    file_identity: Option<String>,
-    content_hash: String,
-    object_kind: &'static str,
-}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,44 +21,6 @@ pub(crate) struct ExportProjectResult {
     active_path: String,
     exported_fingerprint: Option<ProjectFileFingerprint>,
     schema_version: String,
-}
-
-fn read_project_file_fingerprint(path: &Path) -> Result<ProjectFileFingerprint, String> {
-    let metadata = std::fs::metadata(path)
-        .map_err(|error| format!("Tidak dapat membaca metadata project export: {error}"))?;
-    if !metadata.is_file() {
-        return Err("Project export bukan regular file".to_string());
-    }
-
-    let modified_at_ms = metadata
-        .modified()
-        .map_err(|error| format!("Tidak dapat membaca waktu modifikasi project export: {error}"))?
-        .duration_since(UNIX_EPOCH)
-        .map_err(|error| format!("Waktu modifikasi project export tidak valid: {error}"))?
-        .as_millis();
-    let mut file = File::open(path).map_err(|error| {
-        format!("Tidak dapat membuka project export untuk fingerprint: {error}")
-    })?;
-    let mut hasher = Sha256::new();
-    let mut buffer = [0_u8; 8_192];
-
-    loop {
-        let bytes_read = file.read(&mut buffer).map_err(|error| {
-            format!("Tidak dapat membaca project export untuk fingerprint: {error}")
-        })?;
-        if bytes_read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..bytes_read]);
-    }
-
-    Ok(ProjectFileFingerprint {
-        file_size: metadata.len(),
-        modified_at_ms,
-        file_identity: None,
-        content_hash: format!("{:x}", hasher.finalize()),
-        object_kind: "regular-file",
-    })
 }
 
 #[tauri::command]
@@ -241,6 +194,7 @@ pub async fn cmd_finalize_session(
 #[tauri::command]
 pub async fn cmd_export_project(
     destination_path: String,
+    approved_target_token: Option<String>,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ExportProjectResult, String> {
@@ -275,31 +229,42 @@ pub async fn cmd_export_project(
         None => build_persisted_replay_manifest(&dataset_path, &steps),
     };
     let artifact_lease = state.artifact_store.lease_for_project(&session.id)?;
-    write_project_archive(
-        Path::new(&destination_path),
-        ProjectArchiveInput {
-            dataset_path: Path::new(&dataset_path),
-            dataset_name: &session.dataset_name,
-            source_path_hint: &dataset_path,
-            algorithm,
-            objective,
-            steps: steps.to_vec(),
-            execution_manifest,
-            artifact_lease: artifact_lease.as_ref(),
+    let published = state.project_file_store.publish_new(
+        &destination_path,
+        approved_target_token.as_deref(),
+        |temporary_path| {
+            write_project_archive(
+                temporary_path,
+                ProjectArchiveInput {
+                    dataset_path: Path::new(&dataset_path),
+                    dataset_name: &session.dataset_name,
+                    source_path_hint: &dataset_path,
+                    algorithm,
+                    objective,
+                    steps: steps.to_vec(),
+                    execution_manifest,
+                    artifact_lease: artifact_lease.as_ref(),
+                },
+            )
+        },
+        |temporary_path| {
+            read_project_archive(temporary_path)
+                .map(|_| ())
+                .map_err(project_import_failure)
         },
     )?;
-    let result = match read_project_file_fingerprint(Path::new(&destination_path)) {
-        Ok(exported_fingerprint) => ExportProjectResult {
+    let result = match published.fingerprint {
+        Some(exported_fingerprint) => ExportProjectResult {
             status: "exported",
-            active_path: destination_path,
+            active_path: published.display_path,
             exported_fingerprint: Some(exported_fingerprint),
             schema_version: PROJECT_SCHEMA_VERSION.to_string(),
         },
-        Err(error) => {
-            eprintln!("[export] Project published but fingerprint verification failed: {error}");
+        None => {
+            eprintln!("[export] Project published but fingerprint verification failed");
             ExportProjectResult {
                 status: "published-unverified",
-                active_path: destination_path,
+                active_path: published.display_path,
                 exported_fingerprint: None,
                 schema_version: PROJECT_SCHEMA_VERSION.to_string(),
             }
@@ -311,6 +276,14 @@ pub async fn cmd_export_project(
     )
     .map_err(|error| error.to_string())?;
     Ok(result)
+}
+
+#[tauri::command]
+pub async fn cmd_inspect_project_target(
+    destination_path: String,
+    state: State<'_, AppState>,
+) -> Result<TargetInspectionResult, String> {
+    state.project_file_store.inspect_target(&destination_path)
 }
 
 #[tauri::command]
@@ -352,16 +325,28 @@ where
         &state.artifact_store,
         &artifact_transaction,
     ) {
-        return Err(rollback_import_failure(&state.artifact_store, &artifact_transaction, project_import_failure(error)));
+        return Err(rollback_import_failure(
+            &state.artifact_store,
+            &artifact_transaction,
+            project_import_failure(error),
+        ));
     }
     let project_id = Uuid::new_v4().to_string();
     let project_dir = app_data_dir.join("projects").join(&project_id);
     if let Err(error) = std::fs::create_dir_all(&project_dir) {
-        return Err(rollback_import_failure(&state.artifact_store, &artifact_transaction, format!("Tidak dapat menyiapkan proyek: {error}")));
+        return Err(rollback_import_failure(
+            &state.artifact_store,
+            &artifact_transaction,
+            format!("Tidak dapat menyiapkan proyek: {error}"),
+        ));
     }
     let dataset_path = project_dir.join("primary.csv");
     if let Err(error) = std::fs::write(&dataset_path, &restored.dataset) {
-        return Err(rollback_import_failure(&state.artifact_store, &artifact_transaction, format!("Tidak dapat memulihkan dataset: {error}")));
+        return Err(rollback_import_failure(
+            &state.artifact_store,
+            &artifact_transaction,
+            format!("Tidak dapat memulihkan dataset: {error}"),
+        ));
     }
     let dataset_path_string = dataset_path.to_string_lossy().to_string();
     let session_id = Uuid::new_v4().to_string();
@@ -384,7 +369,11 @@ where
             .map_err(|error| error.to_string())?;
         Ok(())
     })() {
-        return Err(rollback_import_failure(&state.artifact_store, &artifact_transaction, error));
+        return Err(rollback_import_failure(
+            &state.artifact_store,
+            &artifact_transaction,
+            error,
+        ));
     }
     if let Err(error) = state
         .artifact_store
@@ -613,25 +602,6 @@ mod tests {
         archive_path
     }
 
-    #[test]
-    fn project_file_fingerprint_describes_the_exported_archive() {
-        let directory = temporary_dir("fingerprint");
-        let archive_path = write_archive(&directory);
-
-        let fingerprint =
-            read_project_file_fingerprint(&archive_path).expect("fingerprint archive");
-
-        assert_eq!(
-            fingerprint.file_size,
-            std::fs::metadata(&archive_path)
-                .expect("archive metadata")
-                .len()
-        );
-        assert_eq!(fingerprint.content_hash.len(), 64);
-        assert_eq!(fingerprint.object_kind, "regular-file");
-        let _ = std::fs::remove_dir_all(directory);
-    }
-
     fn read_request(stream: &mut std::net::TcpStream) -> String {
         let mut request = Vec::new();
         let mut buffer = [0; 4096];
@@ -691,8 +661,9 @@ mod tests {
     }
 
     fn test_state(sidecar_url: &str) -> AppState {
-        let mut state = AppState::new(Database::open(Path::new(":memory:")).expect("open test database"))
-            .expect("create test state");
+        let mut state =
+            AppState::new(Database::open(Path::new(":memory:")).expect("open test database"))
+                .expect("create test state");
         state.python_client = Arc::new(PythonSidecarClient::new(sidecar_url));
         state
     }

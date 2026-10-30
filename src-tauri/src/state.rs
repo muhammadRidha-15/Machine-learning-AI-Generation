@@ -4,6 +4,7 @@ use crate::ai::router::Router9;
 use crate::db::Database;
 use crate::sidecar::client::PythonSidecarClient;
 use crate::workspace::project_artifact_store::ProjectArtifactStore;
+use crate::workspace::project_file_store::ProjectFileStore;
 use crate::workspace::WorkspaceSession;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -15,6 +16,7 @@ pub struct AppState {
     pub ai_router: Arc<Mutex<Router9>>,
     pub session: WorkspaceSession,
     pub artifact_store: Arc<ProjectArtifactStore>,
+    pub project_file_store: Arc<ProjectFileStore>,
 }
 
 impl AppState {
@@ -30,6 +32,7 @@ impl AppState {
             ai_router: Arc::new(Mutex::new(Router9::default())),
             session: WorkspaceSession::new(),
             artifact_store: Arc::new(ProjectArtifactStore::new(artifact_root)?),
+            project_file_store: Arc::new(ProjectFileStore::new()),
         })
     }
 
