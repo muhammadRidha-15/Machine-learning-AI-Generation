@@ -101,6 +101,36 @@ export interface ExportReconciliation {
   schemaVersion?: string;
 }
 
+export interface MissingProjectTarget {
+  status: "missing";
+  displayPath: string;
+}
+
+export interface ConflictingProjectTarget {
+  status: "conflict";
+  displayPath: string;
+  fingerprint: FileFingerprint;
+  approvalToken: string;
+}
+
+export interface UnsupportedProjectTarget {
+  status: "overwrite-unsupported";
+  displayPath: string;
+  reason: string;
+}
+
+export interface UnsafeProjectTarget {
+  status: "unsafe";
+  displayPath: string | null;
+  reason: string;
+}
+
+export type ProjectTargetInspection =
+  | MissingProjectTarget
+  | ConflictingProjectTarget
+  | UnsupportedProjectTarget
+  | UnsafeProjectTarget;
+
 export type ProjectSchemaCompatibility = "current" | "migratable";
 
 export interface ProjectSchemaValidation {

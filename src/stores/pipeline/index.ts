@@ -23,8 +23,12 @@ export const usePipelineStore = create<PipelineStore>()((...args) => ({
 }))
 
 export type { PipelineStore } from './types'
-export { exportProject } from './projectPersistenceExport'
-export type { ProjectExportOutcome } from './projectPersistenceExport'
+export {
+  exportProject,
+  inspectProjectTarget,
+  ProjectTargetInspectionError,
+} from './projectPersistenceExport'
+export type { ProjectExportOptions, ProjectExportOutcome } from './projectPersistenceExport'
 export { importProject, parseProjectValidationFailure } from './projectPersistenceImport'
 export type {
   ActivePathTrust,
@@ -37,6 +41,7 @@ export type {
   FileFingerprint,
   JupyterPersistedState,
   ProjectImportResult,
+  ProjectTargetInspection,
   ProjectSchemaCompatibility,
   ProjectSchemaValidation,
   ProjectValidationFailure,
