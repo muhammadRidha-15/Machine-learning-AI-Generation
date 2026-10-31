@@ -173,20 +173,6 @@ impl Database {
         rows.collect()
     }
 
-    pub(crate) fn restore_project_steps(&self, session_id: &str, steps: &[ProjectStep]) -> Result<()> {
-        for step in steps {
-            self.conn.execute(
-                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status, generated_script, user_decision)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![step.id, session_id, step.step_order, step.step_type, step.step_name, step.status, step.generated_script, step.user_decision],
-            )?;
-            if let Some(parameters) = &step.parameters {
-                self.save_step_parameters(&step.id, parameters)?;
-            }
-        }
-        Ok(())
-    }
-
     pub(crate) fn get_step_order(&self, step_id: &str) -> Result<i32> {
         self.conn.query_row(
             "SELECT step_order FROM pipeline_steps WHERE id = ?1",

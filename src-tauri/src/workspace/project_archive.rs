@@ -12,8 +12,8 @@ use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
 use crate::models::{
-    EngineCompatibility, ProjectDataset, ProjectManifest, ProjectSession,
-    ProjectStep, EXECUTION_MANIFEST_VERSION, PROJECT_SCHEMA_VERSION,
+    EngineCompatibility, ProjectDataset, ProjectManifest, ProjectSession, ProjectStep,
+    EXECUTION_MANIFEST_VERSION, PROJECT_SCHEMA_VERSION,
 };
 use crate::workspace::project_artifact_store::{
     ArtifactSnapshotLease, ImportArtifactTransaction, ProjectArtifactStore,
@@ -134,15 +134,15 @@ pub(crate) fn write_project_archive(
     Ok(())
 }
 
-pub(crate) fn stage_project_artifacts(
+pub(crate) fn stage_project_artifacts_with_budget(
     source: &Path,
     manifest: &ProjectManifest,
     store: &ProjectArtifactStore,
     transaction: &ImportArtifactTransaction,
+    budget: &mut dyn ArchiveValidationBudget,
 ) -> Result<(), ProjectValidationError> {
     let registry = ProjectSchemaRegistry;
-    let mut budget = DeadlineValidationBudget::for_archive_validation();
-    let validated = registry.validate_archive_with_budget(source, &mut budget)?;
+    let validated = registry.validate_archive_with_budget(source, budget)?;
     let file =
         File::open(source).map_err(|_| archive_error("Archive proyek tidak dapat dibuka."))?;
     let mut archive =
@@ -186,7 +186,7 @@ pub(crate) fn read_project_archive(
     read_project_archive_with_budget(source, &mut budget)
 }
 
-fn read_project_archive_with_budget(
+pub(crate) fn read_project_archive_with_budget(
     source: &Path,
     budget: &mut dyn ArchiveValidationBudget,
 ) -> Result<RestoredProject, ProjectValidationError> {

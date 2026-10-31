@@ -1,8 +1,8 @@
 // filepath: src/db/sessions.rs
 
-use rusqlite::{params, Result};
 use super::connection::Database;
-use crate::models::SessionInfo;
+use crate::models::{ProjectStep, SessionInfo};
+use rusqlite::{params, Result};
 
 impl Database {
     pub(crate) fn create_session(&self, id: &str, dataset_name: &str) -> Result<()> {
@@ -13,7 +13,12 @@ impl Database {
         Ok(())
     }
 
-    pub(crate) fn update_session_algorithm(&self, session_id: &str, algorithm: &str, mode: &str) -> Result<()> {
+    pub(crate) fn update_session_algorithm(
+        &self,
+        session_id: &str,
+        algorithm: &str,
+        mode: &str,
+    ) -> Result<()> {
         self.conn.execute(
             "UPDATE sessions SET algorithm = ?1, algorithm_mode = ?2 WHERE id = ?3",
             params![algorithm, mode, session_id],
@@ -29,24 +34,64 @@ impl Database {
         Ok(())
     }
 
-    pub(crate) fn set_project_session_metadata(
-        &self,
+    pub(crate) fn restore_project_session(
+        &mut self,
         session_id: &str,
+        dataset_name: &str,
         dataset_path: &str,
         problem_type: Option<&str>,
         algorithm: Option<&str>,
+        steps: &[ProjectStep],
     ) -> Result<()> {
-        self.conn.execute(
-            "UPDATE sessions SET dataset_path = ?1, problem_type = ?2, algorithm = ?3 WHERE id = ?4",
-            params![dataset_path, problem_type, algorithm, session_id],
+        let transaction = self.conn.transaction()?;
+        transaction.execute(
+            "INSERT INTO sessions (id, dataset_name, status, dataset_path, problem_type, algorithm) VALUES (?1, ?2, 'active', ?3, ?4, ?5)",
+            params![session_id, dataset_name, dataset_path, problem_type, algorithm],
         )?;
-        Ok(())
+        for step in steps {
+            transaction.execute(
+                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status, generated_script, user_decision)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![step.id, session_id, step.step_order, step.step_type, step.step_name, step.status, step.generated_script, step.user_decision],
+            )?;
+            if let Some(parameters) = &step.parameters {
+                for parameter in parameters {
+                    let options = parameter
+                        .options
+                        .as_ref()
+                        .map(|value| serde_json::to_string(value).unwrap_or_default());
+                    let value = serde_json::to_string(&parameter.value).unwrap_or_default();
+                    let default_value =
+                        serde_json::to_string(&parameter.default).unwrap_or_default();
+                    transaction.execute(
+                        "INSERT INTO step_parameters (step_id, param_key, param_label, param_description, param_type, value, default_value, options, min_value, max_value, step_value, unit)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                        params![step.id, parameter.key, parameter.label, parameter.description, parameter.param_type, value, default_value, options, parameter.min, parameter.max, parameter.step, parameter.unit],
+                    )?;
+                }
+            }
+        }
+        transaction.commit()
+    }
+
+    pub(crate) fn discard_restored_project_session(&mut self, session_id: &str) -> Result<()> {
+        let transaction = self.conn.transaction()?;
+        transaction.execute(
+            "DELETE FROM step_parameters WHERE step_id IN (SELECT id FROM pipeline_steps WHERE session_id = ?1)",
+            params![session_id],
+        )?;
+        transaction.execute(
+            "DELETE FROM pipeline_steps WHERE session_id = ?1",
+            params![session_id],
+        )?;
+        transaction.execute("DELETE FROM sessions WHERE id = ?1", params![session_id])?;
+        transaction.commit()
     }
 
     pub(crate) fn list_sessions(&self) -> Result<Vec<SessionInfo>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, dataset_name FROM sessions ORDER BY created_at DESC",
-        )?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, dataset_name FROM sessions ORDER BY created_at DESC")?;
         let rows = stmt.query_map([], |row| {
             Ok(SessionInfo {
                 id: row.get(0)?,
@@ -61,10 +106,13 @@ impl Database {
         Ok(list)
     }
 
-    pub(crate) fn get_session_info(&self, session_id: &str) -> Result<Option<(String, Option<String>, Option<String>)>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT dataset_name, dataset_path, algorithm FROM sessions WHERE id = ?1",
-        )?;
+    pub(crate) fn get_session_info(
+        &self,
+        session_id: &str,
+    ) -> Result<Option<(String, Option<String>, Option<String>)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT dataset_name, dataset_path, algorithm FROM sessions WHERE id = ?1")?;
         let mut rows = stmt.query(params![session_id])?;
 
         if let Some(row) = rows.next()? {
@@ -77,7 +125,10 @@ impl Database {
         }
     }
 
-    pub(crate) fn get_session_details(&self, session_id: &str) -> Result<Option<(String, Option<String>, Option<String>, Option<f64>)>> {
+    pub(crate) fn get_session_details(
+        &self,
+        session_id: &str,
+    ) -> Result<Option<(String, Option<String>, Option<String>, Option<f64>)>> {
         let mut stmt = self.conn.prepare(
             "SELECT dataset_name, dataset_path, algorithm, final_accuracy FROM sessions WHERE id = ?1",
         )?;
@@ -94,4 +145,3 @@ impl Database {
         }
     }
 }
-

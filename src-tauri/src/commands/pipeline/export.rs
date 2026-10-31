@@ -2,17 +2,17 @@
 
 use std::path::Path;
 
-use crate::models::{ProjectImportResult, ProjectReplayState, SessionInfo, PROJECT_SCHEMA_VERSION};
+use crate::models::{ProjectImportResult, PROJECT_SCHEMA_VERSION};
 use crate::state::AppState;
 use crate::workspace::project_archive::{
-    read_project_archive, stage_project_artifacts, write_project_archive, ProjectArchiveInput,
+    read_project_archive, write_project_archive, ProjectArchiveInput,
 };
 use crate::workspace::project_file_store::{ProjectFileFingerprint, TargetInspectionResult};
+use crate::workspace::project_import::import_project_from_archive;
 use crate::workspace::project_schema_registry::ProjectValidationError;
 use serde::Serialize;
 use sha2::Digest;
 use tauri::{AppHandle, Emitter, Manager, State};
-use uuid::Uuid;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -308,184 +308,11 @@ pub async fn cmd_import_project(
     .await
 }
 
-async fn import_project_from_archive<F>(
-    source_path: &str,
-    app_data_dir: &Path,
-    state: &AppState,
-    report_progress: F,
-) -> Result<ProjectImportResult, String>
-where
-    F: Fn(serde_json::Value) -> Result<(), String>,
-{
-    let restored = read_project_archive(Path::new(source_path)).map_err(project_import_failure)?;
-    let artifact_transaction = state.artifact_store.begin_import()?;
-    if let Err(error) = stage_project_artifacts(
-        Path::new(source_path),
-        &restored.manifest,
-        &state.artifact_store,
-        &artifact_transaction,
-    ) {
-        return Err(rollback_import_failure(
-            &state.artifact_store,
-            &artifact_transaction,
-            project_import_failure(error),
-        ));
-    }
-    let project_id = Uuid::new_v4().to_string();
-    let project_dir = app_data_dir.join("projects").join(&project_id);
-    if let Err(error) = std::fs::create_dir_all(&project_dir) {
-        return Err(rollback_import_failure(
-            &state.artifact_store,
-            &artifact_transaction,
-            format!("Tidak dapat menyiapkan proyek: {error}"),
-        ));
-    }
-    let dataset_path = project_dir.join("primary.csv");
-    if let Err(error) = std::fs::write(&dataset_path, &restored.dataset) {
-        return Err(rollback_import_failure(
-            &state.artifact_store,
-            &artifact_transaction,
-            format!("Tidak dapat memulihkan dataset: {error}"),
-        ));
-    }
-    let dataset_path_string = dataset_path.to_string_lossy().to_string();
-    let session_id = Uuid::new_v4().to_string();
-    if let Err(error) = (|| -> Result<(), String> {
-        let db = state.db()?;
-        db.create_session(&session_id, &restored.manifest.session.dataset_name)
-            .map_err(|error| error.to_string())?;
-        db.set_project_session_metadata(
-            &session_id,
-            &dataset_path_string,
-            restored
-                .manifest
-                .objective
-                .as_ref()
-                .map(|objective| objective.problem_type.as_str()),
-            restored.manifest.session.algorithm.as_deref(),
-        )
-        .map_err(|error| error.to_string())?;
-        db.restore_project_steps(&session_id, &restored.manifest.steps)
-            .map_err(|error| error.to_string())?;
-        Ok(())
-    })() {
-        return Err(rollback_import_failure(
-            &state.artifact_store,
-            &artifact_transaction,
-            error,
-        ));
-    }
-    if let Err(error) = state
-        .artifact_store
-        .promote(&artifact_transaction, &session_id)
-    {
-        return Err(rollback_import_failure(
-            &state.artifact_store,
-            &artifact_transaction,
-            error,
-        ));
-    }
-    report_progress(serde_json::json!({ "stage": "kernel", "status": "running" }))?;
-    let target_column = restored
-        .manifest
-        .objective
-        .as_ref()
-        .map(|objective| objective.target_column.as_str());
-    let (python_session_id, profile) = match state
-        .python_client
-        .create_session(&dataset_path_string, target_column)
-        .await
-    {
-        Ok(created) => created,
-        Err(error) => {
-            return Ok(ProjectImportResult {
-                session_id,
-                dataset_path: dataset_path_string,
-                replay: ProjectReplayState {
-                    status: "recovery_required".to_string(),
-                    failed_step_id: None,
-                    message: Some(format!(
-                        "Project data restored, but the new kernel could not start: {error}"
-                    )),
-                },
-                validation: restored.schema_validation,
-            })
-        }
-    };
-    let profile = serde_json::from_value(profile)
-        .map_err(|error| format!("Profil proyek tidak valid: {error}"))?;
-    state.session.store_upload(
-        dataset_path_string.clone(),
-        Some(python_session_id.clone()),
-        profile,
-        SessionInfo {
-            id: session_id.clone(),
-            dataset_name: restored.manifest.session.dataset_name.clone(),
-        },
-    )?;
-    if let Some(objective) = restored.manifest.objective.clone() {
-        state
-            .session
-            .set_target_column(objective.target_column.clone())?;
-        state.session.set_objective_spec(objective)?;
-    }
-    report_progress(serde_json::json!({ "stage": "replaying", "status": "running" }))?;
-    let replay = match state
-        .python_client
-        .replay_session_manifest(&python_session_id, &restored.replay_manifest)
-        .await
-    {
-        Ok(report) if report.get("success").and_then(serde_json::Value::as_bool) == Some(true) => {
-            ProjectReplayState {
-                status: "success".to_string(),
-                failed_step_id: None,
-                message: None,
-            }
-        }
-        Ok(report) => ProjectReplayState {
-            status: "recovery_required".to_string(),
-            failed_step_id: report
-                .get("failed_step_id")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned),
-            message: report
-                .get("error")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned),
-        },
-        Err(error) => ProjectReplayState {
-            status: "recovery_required".to_string(),
-            failed_step_id: None,
-            message: Some(error.to_string()),
-        },
-    };
-    report_progress(
-        serde_json::json!({ "stage": "replayed", "status": replay.status, "failed_step_id": replay.failed_step_id }),
-    )?;
-    Ok(ProjectImportResult {
-        session_id,
-        dataset_path: dataset_path_string,
-        replay,
-        validation: restored.schema_validation,
-    })
-}
-
 fn project_import_failure(error: ProjectValidationError) -> String {
     serde_json::to_string(&error.into_failure()).unwrap_or_else(|_| {
         "{\"code\":\"invalid-archive\",\"reason\":\"Archive proyek tidak dapat divalidasi.\"}"
             .to_string()
     })
-}
-
-fn rollback_import_failure(
-    store: &crate::workspace::project_artifact_store::ProjectArtifactStore,
-    transaction: &crate::workspace::project_artifact_store::ImportArtifactTransaction,
-    failure: String,
-) -> String {
-    match store.rollback(transaction) {
-        Ok(()) => failure,
-        Err(cleanup) => format!("{failure}; cleanup artifact staging gagal: {cleanup}"),
-    }
 }
 
 fn build_persisted_replay_manifest(
@@ -529,10 +356,11 @@ mod tests {
     use std::thread;
 
     use serde_json::{json, Value};
+    use uuid::Uuid;
 
     use super::*;
     use crate::db::Database;
-    use crate::models::{ObjectiveSpec, ProjectStep};
+    use crate::models::{DatasetProfile, ObjectiveSpec, ProjectStep, SessionInfo};
     use crate::sidecar::client::PythonSidecarClient;
 
     fn temporary_dir(name: &str) -> PathBuf {
@@ -671,6 +499,38 @@ mod tests {
     fn request_body(request: &str) -> Value {
         serde_json::from_str(request.split("\r\n\r\n").nth(1).expect("HTTP request body"))
             .expect("JSON request body")
+    }
+
+    fn old_workspace_profile() -> DatasetProfile {
+        DatasetProfile {
+            shape: vec![1, 1],
+            columns: vec!["old".to_string()],
+            dtypes: json!({}),
+            missing_values: json!({}),
+            missing_ratio: json!({}),
+            numeric_cols: vec![],
+            categorical_cols: vec![],
+            unique_counts: json!({}),
+            sample: json!([]),
+            problem_type: None,
+            target_candidates: vec![],
+            secondary_profiles: None,
+        }
+    }
+
+    fn seed_old_workspace(state: &AppState) {
+        state
+            .session
+            .store_upload(
+                "old.csv".to_string(),
+                Some("old-python".to_string()),
+                old_workspace_profile(),
+                SessionInfo {
+                    id: "old-session".to_string(),
+                    dataset_name: "old.csv".to_string(),
+                },
+            )
+            .expect("seed active workspace");
     }
 
     #[test]
@@ -831,6 +691,84 @@ mod tests {
             .iter()
             .any(|request| request.starts_with("POST /session/fresh-python-session/replay ")));
 
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[tokio::test]
+    async fn import_kernel_failure_replaces_workspace_only_after_project_promotion() {
+        let directory = temporary_dir("kernel-recovery");
+        let archive_path = write_archive(&directory);
+        let state = test_state("http://127.0.0.1:9");
+        seed_old_workspace(&state);
+
+        let result = import_project_from_archive(
+            archive_path.to_str().expect("archive path is UTF-8"),
+            &directory.join("app-data"),
+            &state,
+            |_| Ok(()),
+        )
+        .await
+        .expect("import retains a recoverable workspace");
+
+        assert_eq!(result.replay.status, "recovery_required");
+        assert_eq!(
+            state
+                .session
+                .get_current_session()
+                .expect("read restored workspace")
+                .expect("restored workspace")
+                .id,
+            result.session_id
+        );
+        assert_eq!(
+            state.session.get_python_session_id().expect("read kernel"),
+            None
+        );
+        assert!(state
+            .session
+            .get_dataset_profile()
+            .expect("read profile")
+            .is_none());
+        assert!(Path::new(&result.dataset_path).is_file());
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[tokio::test]
+    async fn invalid_import_keeps_the_previous_workspace_active() {
+        let directory = temporary_dir("invalid-source");
+        let archive_path = directory.join("invalid.mlflow");
+        std::fs::write(&archive_path, b"not a zip").expect("write invalid source");
+        let state = test_state("http://127.0.0.1:9");
+        seed_old_workspace(&state);
+
+        assert!(import_project_from_archive(
+            archive_path.to_str().expect("archive path is UTF-8"),
+            &directory.join("app-data"),
+            &state,
+            |_| Ok(()),
+        )
+        .await
+        .is_err());
+        assert_eq!(
+            state
+                .session
+                .get_current_session()
+                .expect("read old workspace")
+                .expect("old workspace")
+                .id,
+            "old-session"
+        );
+        assert_eq!(
+            state.session.require_csv_path().expect("read old path"),
+            "old.csv"
+        );
+        assert_eq!(
+            state
+                .session
+                .get_python_session_id()
+                .expect("read old kernel"),
+            Some("old-python".to_string())
+        );
         let _ = std::fs::remove_dir_all(directory);
     }
 }

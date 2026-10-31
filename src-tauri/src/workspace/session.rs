@@ -371,6 +371,25 @@ impl WorkspaceSession {
         })
     }
 
+    /// Makes a restored project inspectable even if a fresh Python kernel
+    /// cannot be bootstrapped. A later recovery may fill in its profile.
+    pub(crate) fn restore_import(
+        &self,
+        csv_path: String,
+        python_sid: Option<String>,
+        profile: Option<DatasetProfile>,
+        session: SessionInfo,
+    ) -> Result<(), String> {
+        self.with_state(|s| {
+            s.current_csv = Some(csv_path);
+            s.secondary_csvs = Vec::new();
+            s.python_session_id = python_sid;
+            s.dataset_profile = profile;
+            s.current_session = Some(session);
+            s.column_advisor = None;
+        })
+    }
+
     // ── Composite: Update after step execution ───────────────
 
     /// Atomically updates profile and csv path after a successful step execution.

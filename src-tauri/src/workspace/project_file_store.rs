@@ -58,6 +58,20 @@ pub(crate) struct PublishedProject {
     pub fingerprint: Option<ProjectFileFingerprint>,
 }
 
+/// A source archive whose identity and complete content fingerprint were
+/// captured before import work begins.
+#[derive(Debug, Clone)]
+pub(crate) struct BoundProjectSource {
+    canonical_path: PathBuf,
+    fingerprint: ProjectFileFingerprint,
+}
+
+impl BoundProjectSource {
+    pub(crate) fn path(&self) -> &Path {
+        &self.canonical_path
+    }
+}
+
 /// Owns target inspection and publishing so archive writers never write to a final path.
 pub(crate) struct ProjectFileStore {
     approvals: Mutex<HashMap<String, ApprovedTarget>>,
@@ -102,6 +116,32 @@ impl ProjectFileStore {
             display_path,
             reason: "overwrite-unsupported",
         })
+    }
+
+    /// Rejects links and non-files, then records the exact source identity.
+    /// Import callers must re-check this binding before promotion.
+    pub(crate) fn bind_import_source(&self, source: &Path) -> Result<BoundProjectSource, String> {
+        let metadata = fs::symlink_metadata(source)
+            .map_err(|error| format!("Tidak dapat membaca archive proyek: {error}"))?;
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            return Err("unsafe-source: Archive proyek bukan regular file.".to_string());
+        }
+        let canonical_path = fs::canonicalize(source)
+            .map_err(|error| format!("Tidak dapat menormalisasi archive proyek: {error}"))?;
+        Ok(BoundProjectSource {
+            fingerprint: fingerprint_path(&canonical_path)?,
+            canonical_path,
+        })
+    }
+
+    pub(crate) fn verify_import_source(&self, source: &BoundProjectSource) -> Result<(), String> {
+        let current = self.bind_import_source(source.path())?;
+        if current.canonical_path != source.canonical_path
+            || current.fingerprint != source.fingerprint
+        {
+            return Err("source-changed: Archive proyek berubah selama import.".to_string());
+        }
+        Ok(())
     }
 
     pub(crate) fn publish_new<F, V>(
@@ -330,6 +370,40 @@ mod tests {
             normalize_target("project").expect("normalize"),
             PathBuf::from("project.mlflow")
         );
+    }
+
+    #[test]
+    fn bound_import_source_rejects_content_changes() {
+        let directory = directory("source-binding");
+        let source = directory.join("project.mlflow");
+        fs::write(&source, b"original").expect("write source");
+        let store = ProjectFileStore::new();
+        let bound = store.bind_import_source(&source).expect("bind source");
+
+        fs::write(&source, b"changed").expect("change source");
+
+        assert_eq!(
+            store
+                .verify_import_source(&bound)
+                .expect_err("reject changed source"),
+            "source-changed: Archive proyek berubah selama import."
+        );
+        let _ = fs::remove_dir_all(directory);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn bound_import_source_rejects_symlink_reparse_points() {
+        use std::os::windows::fs::symlink_file;
+
+        let directory = directory("source-reparse");
+        let target = directory.join("target.mlflow");
+        let link = directory.join("link.mlflow");
+        fs::write(&target, b"archive").expect("write target");
+        symlink_file(&target, &link).expect("create file symlink");
+
+        assert!(ProjectFileStore::new().bind_import_source(&link).is_err());
+        let _ = fs::remove_dir_all(directory);
     }
 
     #[test]
