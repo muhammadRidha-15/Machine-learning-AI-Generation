@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 from pathlib import Path
 import pytest
@@ -7,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi.testclient import TestClient
 from main import app
+from routers import packages as packages_router
 
 client = TestClient(app)
 
@@ -53,3 +55,19 @@ def test_required_boosting_packages_cannot_be_uninstalled(package_name):
     assert response.json()["detail"] == (
         f"Package '{package_name.split('=')[0].lower()}' is required and cannot be uninstalled."
     )
+
+
+def test_uninstall_normalizes_validated_package_name(monkeypatch):
+    commands: list[list[str]] = []
+
+    def run_pip(command, **_kwargs):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, returncode=0, stdout="Uninstalled shap")
+
+    monkeypatch.setattr(packages_router.subprocess, "run", run_pip)
+
+    response = client.post("/packages/uninstall", json={"package_name": "shap==0.46.0"})
+
+    assert response.status_code == 200
+    assert response.json()["package_name"] == "shap"
+    assert commands == [[sys.executable, "-m", "pip", "uninstall", "-y", "shap"]]

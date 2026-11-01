@@ -134,15 +134,20 @@ async def list_packages():
         raise HTTPException(status_code=500, detail=f"Failed to list packages: {str(e)}")
 
 
-def _validate_package_name(name: str) -> str:
-    """Strip optional version spec and validate the base name is safe."""
-    # Allow e.g. "pandas==2.2.0" or "pandas>=1.0"
-    base = re.split(r"[=!<>]", name.strip())[0]
+def _get_validated_package_base_name(name: str) -> str:
+    """Extract and validate a package base name from an optional version spec."""
+    base = re.split(r"[=!<>]", name.strip(), maxsplit=1)[0]
     if not _SAFE_PACKAGE_NAME.match(base):
         raise HTTPException(
             status_code=400,
             detail=f"Invalid package name: '{base}'. Only alphanumeric, dash, dot, underscore allowed.",
         )
+    return base.lower()
+
+
+def _validate_package_name(name: str) -> str:
+    """Validate a package requirement while preserving an optional version spec."""
+    _get_validated_package_base_name(name)
     return name.strip()
 
 
@@ -175,12 +180,11 @@ async def install_package(req: PackageActionRequest):
 
 @router.post("/uninstall", response_model=PackageActionResponse)
 async def uninstall_package(req: PackageActionRequest):
-    pkg = _validate_package_name(req.package_name)
-    package_base_name = re.split(r"[=!<>]", pkg, maxsplit=1)[0].lower()
-    if package_base_name in _REQUIRED_BOOSTING_PACKAGES:
+    pkg = _get_validated_package_base_name(req.package_name)
+    if pkg in _REQUIRED_BOOSTING_PACKAGES:
         raise HTTPException(
             status_code=400,
-            detail=f"Package '{package_base_name}' is required and cannot be uninstalled.",
+            detail=f"Package '{pkg}' is required and cannot be uninstalled.",
         )
 
     try:
