@@ -29,9 +29,17 @@ const mockPackages = [
     name: 'xgboost',
     version: '1.7.0',
     status: 'installed' as const,
+    is_required: true,
+    is_optional: false,
+    description: 'Gradient boosting library',
+  },
+  {
+    name: 'shap',
+    version: '0.46.0',
+    status: 'installed' as const,
     is_required: false,
     is_optional: true,
-    description: 'Gradient boosting library',
+    description: 'Model explanations library',
   },
 ]
 
@@ -86,6 +94,7 @@ describe('LibrarySettingsSection (TASK-110)', () => {
     expect(screen.getByText('pandas')).toBeInTheDocument()
     expect(screen.getByText('scikit-learn')).toBeInTheDocument()
     expect(screen.getByText('xgboost')).toBeInTheDocument()
+    expect(screen.getByText('shap')).toBeInTheDocument()
   })
 
   it('exposes split validate and save methods via forwardRef returning success', async () => {
@@ -118,14 +127,16 @@ describe('LibrarySettingsSection (TASK-110)', () => {
 
     expect(screen.getByText('pandas')).toBeInTheDocument()
     expect(screen.getByText('scikit-learn')).toBeInTheDocument()
-    expect(screen.queryByText('xgboost')).not.toBeInTheDocument()
+    expect(screen.getByText('xgboost')).toBeInTheDocument()
+    expect(screen.queryByText('shap')).not.toBeInTheDocument()
 
     const optionalTab = screen.getByRole('tab', { name: /Opsional/i })
     fireEvent.click(optionalTab)
 
     expect(screen.queryByText('pandas')).not.toBeInTheDocument()
     expect(screen.queryByText('scikit-learn')).not.toBeInTheDocument()
-    expect(screen.getByText('xgboost')).toBeInTheDocument()
+    expect(screen.queryByText('xgboost')).not.toBeInTheDocument()
+    expect(screen.getByText('shap')).toBeInTheDocument()
   })
 
   it('filters packages by search query', () => {
@@ -151,15 +162,22 @@ describe('LibrarySettingsSection (TASK-110)', () => {
     })
   })
 
-  it('calls uninstallPackage when uninstall button clicked', async () => {
+  it('does not offer uninstall for required packages', () => {
     render(<LibrarySettingsSection />)
 
-    const uninstallButton = screen.getByLabelText('Uninstall pandas')
+    expect(screen.queryByLabelText('Uninstall pandas')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Uninstall xgboost')).not.toBeInTheDocument()
+  })
+
+  it('calls uninstallPackage when uninstall button clicked for an optional package', async () => {
+    render(<LibrarySettingsSection />)
+
+    const uninstallButton = screen.getByLabelText('Uninstall shap')
     fireEvent.click(uninstallButton)
 
-    expect(mockUninstallPackage).toHaveBeenCalledWith('pandas')
+    expect(mockUninstallPackage).toHaveBeenCalledWith('shap')
     await waitFor(() => {
-      expect(screen.getByText(/Berhasil menghapus pandas/i)).toBeInTheDocument()
+      expect(screen.getByText(/Berhasil menghapus shap/i)).toBeInTheDocument()
     })
   })
 

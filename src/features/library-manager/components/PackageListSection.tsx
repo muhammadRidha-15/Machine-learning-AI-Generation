@@ -1,4 +1,5 @@
 import { LuCheck, LuX, LuDownload, LuTrash2, LuRefreshCw } from 'react-icons/lu'
+import { Badge, Button, Card } from '../../../shared/components/ui'
 import type { PackageItem } from '../library-manager.types'
 
 export interface PackageListSectionProps {
@@ -78,7 +79,7 @@ export function PackageRow({
   const isInstalled = pkg.status === 'installed'
 
   return (
-    <div className="flex items-center justify-between rounded-md border border-border bg-surface-raised p-3 transition-colors hover:border-border-subtle">
+    <Card className="flex items-center justify-between bg-surface-raised p-3 transition-colors hover:border-border-subtle">
       <div className="flex items-center gap-3">
         <div
           className={`flex h-6 w-6 items-center justify-center rounded-full ${
@@ -94,9 +95,9 @@ export function PackageRow({
               {pkg.name}
             </span>
             {pkg.is_required && (
-              <span className="rounded-xs bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+              <Badge variant="primary" size="sm">
                 Required
-              </span>
+              </Badge>
             )}
           </div>
           <span className="text-xs text-text-tertiary">
@@ -107,37 +108,33 @@ export function PackageRow({
 
       <div className="flex items-center gap-2">
         {isInstalled ? (
-          <button
-            type="button"
+          !pkg.is_required && (
+            <Button
+              variant="danger"
+              size="xs"
             onClick={onUninstall}
             disabled={isOperating}
             title={`Uninstall ${pkg.name}`}
-            className="flex items-center gap-1 rounded-sm border border-error/30 bg-error/10 px-3 py-1 text-xs font-medium text-error transition-opacity hover:bg-error/20 disabled:cursor-not-allowed disabled:opacity-50"
+              isLoading={isOperating}
+              leftIcon={<LuTrash2 size={12} />}
           >
-            {isOperating ? (
-              <LuRefreshCw size={12} className="animate-spin" />
-            ) : (
-              <LuTrash2 size={12} />
-            )}
-            <span>Uninstall</span>
-          </button>
+              Uninstall
+            </Button>
+          )
         ) : (
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="xs"
             onClick={onInstall}
             disabled={isOperating}
             title={`Install ${pkg.name}`}
-            className="flex items-center gap-1 rounded-sm bg-primary px-3 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            isLoading={isOperating}
+            leftIcon={<LuDownload size={12} />}
           >
-            {isOperating ? (
-              <LuRefreshCw size={12} className="animate-spin" />
-            ) : (
-              <LuDownload size={12} />
-            )}
-            <span>Install</span>
-          </button>
+            Install
+          </Button>
         )}
       </div>
-    </div>
+    </Card>
   )
 }

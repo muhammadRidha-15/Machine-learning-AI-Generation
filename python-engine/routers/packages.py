@@ -14,6 +14,8 @@ router = APIRouter()
 
 _SAFE_PACKAGE_NAME = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$")
 
+_REQUIRED_BOOSTING_PACKAGES = ("xgboost", "lightgbm", "catboost")
+
 REQUIRED_PACKAGES = [
     "pandas",
     "numpy",
@@ -22,12 +24,10 @@ REQUIRED_PACKAGES = [
     "matplotlib",
     "seaborn",
     "imbalanced-learn",
+    *_REQUIRED_BOOSTING_PACKAGES,
 ]
 
 OPTIONAL_PACKAGES = [
-    "xgboost",
-    "lightgbm",
-    "catboost",
     "shap",
     "lime",
     "optuna",
@@ -176,6 +176,13 @@ async def install_package(req: PackageActionRequest):
 @router.post("/uninstall", response_model=PackageActionResponse)
 async def uninstall_package(req: PackageActionRequest):
     pkg = _validate_package_name(req.package_name)
+    package_base_name = re.split(r"[=!<>]", pkg, maxsplit=1)[0].lower()
+    if package_base_name in _REQUIRED_BOOSTING_PACKAGES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Package '{package_base_name}' is required and cannot be uninstalled.",
+        )
+
     try:
         res = subprocess.run(
             [sys.executable, "-m", "pip", "uninstall", "-y", pkg],

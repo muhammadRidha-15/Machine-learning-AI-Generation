@@ -1,5 +1,6 @@
 import os
 import sys
+from pathlib import Path
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -8,6 +9,21 @@ from fastapi.testclient import TestClient
 from main import app
 
 client = TestClient(app)
+
+
+def test_requirements_pin_required_boosting_packages():
+    requirements = Path(__file__).resolve().parents[1] / "requirements.txt"
+    dependencies = {
+        line.strip()
+        for line in requirements.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.startswith("#")
+    }
+
+    assert {
+        "xgboost==2.1.1",
+        "lightgbm==4.5.0",
+        "catboost==1.2.7",
+    }.issubset(dependencies)
 
 
 def test_list_packages():
@@ -23,8 +39,17 @@ def test_list_packages():
     assert len(packages) > 0
 
     req_names = {p["name"].lower() for p in packages if p["is_required"]}
-    assert "pandas" in req_names
-    assert "scikit-learn" in req_names
+    assert {"pandas", "scikit-learn", "xgboost", "lightgbm", "catboost"}.issubset(req_names)
 
     optional_names = {p["name"].lower() for p in packages if p["is_optional"]}
-    assert {"prophet", "statsmodels", "scikit-surprise"}.isdisjoint(optional_names)
+    assert {"xgboost", "lightgbm", "catboost", "prophet", "statsmodels", "scikit-surprise"}.isdisjoint(optional_names)
+
+
+@pytest.mark.parametrize("package_name", ["xgboost", "lightgbm", "catboost", "XGBoost==2.1.1"])
+def test_required_boosting_packages_cannot_be_uninstalled(package_name):
+    response = client.post("/packages/uninstall", json={"package_name": package_name})
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        f"Package '{package_name.split('=')[0].lower()}' is required and cannot be uninstalled."
+    )

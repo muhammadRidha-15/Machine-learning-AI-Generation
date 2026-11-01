@@ -308,7 +308,7 @@ export const LibrarySettingsSection = forwardRef<
                 </div>
 
                 <div className="shrink-0 flex items-center gap-2">
-                  {isInstalled ? (
+                  {isInstalled && !pkg.is_required ? (
                     <Button
                       variant="outline"
                       size="xs"
