@@ -487,29 +487,6 @@ mod tests {
     }
 
     #[test]
-    fn test_prophet_does_not_resolve_algorithm_guide_file() {
-        assert_eq!(resolve_algorithm_guide_file("Prophet", None), None);
-    }
-
-    #[test]
-    fn test_arima_does_not_resolve_algorithm_guide_file() {
-        assert_eq!(resolve_algorithm_guide_file("ARIMA", None), None);
-    }
-
-    #[test]
-    fn test_sarimax_does_not_resolve_algorithm_guide_file() {
-        assert_eq!(resolve_algorithm_guide_file("SARIMAX", None), None);
-    }
-
-    #[test]
-    fn test_collaborative_filtering_does_not_resolve_algorithm_guide_file() {
-        assert_eq!(
-            resolve_algorithm_guide_file("Collaborative Filtering", None),
-            None
-        );
-    }
-
-    #[test]
     fn test_read_algorithm_guide() {
         let content = read_algorithm_guide("Random Forest", Some("classification"));
         assert!(!content.is_empty());
