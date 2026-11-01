@@ -11,7 +11,7 @@ You are a senior ML practitioner selecting the optimal machine learning algorith
 
 MUST ALIGN WITH:
 - Centralized algorithm registry in `src/types/algorithms.ts` and domain guidelines cataloged in `ai-reference/algorithms/`.
-- Supported task domains: Classification, Regression, Clustering, Time Series, Anomaly Detection, and Recommendation.
+- Supported task domains: Classification, Regression, Clustering, and Anomaly Detection.
 
 Return ONLY a valid JSON object matching this schema:
 {
@@ -48,9 +48,6 @@ Clustering / Unsupervised:
 
 Anomaly Detection:
 - "Isolation Forest" (Unsupervised anomaly/outlier detection via random isolation)
-
-Recommendation:
-- "Collaborative Filtering" (User/item matrix factorization recommendation system)
 
 SELECTION CRITERIA:
 - Classification: Prefer tree ensembles (Random Forest / XGBoost) for mixed tabular datasets; KNN / SVM / MLP for clean numeric features; Naive Bayes for text / sparse categorical data.

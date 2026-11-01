@@ -268,14 +268,8 @@ pub(crate) fn resolve_algorithm_guide_file(
         Some(("clustering", "gmm.md"))
     } else if lower.contains("isolation") {
         Some(("anomaly-detection", "isolation-forest.md"))
-    } else if lower.contains("prophet") {
-        Some(("time-series", "prophet.md"))
-    } else if lower.contains("arima") || lower.contains("sarimax") {
-        Some(("time-series", "arima-sarimax.md"))
     } else if lower.contains("mlp") || lower.contains("neural") {
         Some(("deep-learning", "mlp-neural-network.md"))
-    } else if lower.contains("collaborative") || lower.contains("recommend") {
-        Some(("recommendation", "collaborative-filtering.md"))
     } else {
         None
     }
@@ -490,6 +484,29 @@ mod tests {
 
         let file_rf_reg = resolve_algorithm_guide_file("Random Forest Regressor", Some("regression"));
         assert_eq!(file_rf_reg, Some(("regression", "random-forest-regressor.md")));
+    }
+
+    #[test]
+    fn test_prophet_does_not_resolve_algorithm_guide_file() {
+        assert_eq!(resolve_algorithm_guide_file("Prophet", None), None);
+    }
+
+    #[test]
+    fn test_arima_does_not_resolve_algorithm_guide_file() {
+        assert_eq!(resolve_algorithm_guide_file("ARIMA", None), None);
+    }
+
+    #[test]
+    fn test_sarimax_does_not_resolve_algorithm_guide_file() {
+        assert_eq!(resolve_algorithm_guide_file("SARIMAX", None), None);
+    }
+
+    #[test]
+    fn test_collaborative_filtering_does_not_resolve_algorithm_guide_file() {
+        assert_eq!(
+            resolve_algorithm_guide_file("Collaborative Filtering", None),
+            None
+        );
     }
 
     #[test]

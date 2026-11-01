@@ -4,9 +4,7 @@ export type AlgorithmCategory =
   | 'classification'
   | 'regression'
   | 'clustering'
-  | 'time_series'
   | 'anomaly_detection'
-  | 'recommendation'
 
 export type AlgorithmType =
   // Classification
@@ -30,13 +28,8 @@ export type AlgorithmType =
   | 'hierarchical'
   | 'dbscan'
   | 'gmm'
-  // Time Series
-  | 'arima'
-  | 'prophet'
   // Anomaly Detection
   | 'isolation_forest'
-  // Recommendation
-  | 'collaborative_filtering'
 
 export interface AlgorithmMetadata {
   id: AlgorithmType
@@ -255,30 +248,6 @@ export const ALGORITHMS: Record<AlgorithmType, AlgorithmMetadata> = {
     availability: 'stable',
   },
 
-  // ─── Time Series ────────────────────────────────────────────────────────────
-  arima: {
-    id: 'arima',
-    name: 'ARIMA / SARIMAX',
-    category: 'time_series',
-    description: 'Model deret waktu statistik klasik untuk tren dan musiman.',
-    icon: 'Clock',
-    sklearnClass: 'statsmodels.tsa.statespace.sarimax.SARIMAX',
-    requiresScaling: false,
-    handlesCategoricalNatively: false,
-    availability: 'experimental',
-  },
-  prophet: {
-    id: 'prophet',
-    name: 'Prophet (Meta)',
-    category: 'time_series',
-    description: 'Model deret waktu Meta untuk pola musiman harian/mingguan.',
-    icon: 'Calendar',
-    sklearnClass: 'prophet.Prophet',
-    requiresScaling: false,
-    handlesCategoricalNatively: true,
-    availability: 'experimental',
-  },
-
   // ─── Anomaly Detection ───────────────────────────────────────────────────────
   isolation_forest: {
     id: 'isolation_forest',
@@ -292,18 +261,6 @@ export const ALGORITHMS: Record<AlgorithmType, AlgorithmMetadata> = {
     availability: 'stable',
   },
 
-  // ─── Recommendation ─────────────────────────────────────────────────────────
-  collaborative_filtering: {
-    id: 'collaborative_filtering',
-    name: 'Collaborative Filtering',
-    category: 'recommendation',
-    description: 'Sistem rekomendasi matriks faktorisasi user/item.',
-    icon: 'ThumbsUp',
-    sklearnClass: 'scikit-surprise.SVD',
-    requiresScaling: true,
-    handlesCategoricalNatively: true,
-    availability: 'beta',
-  },
 }
 
 export function getAlgorithmMetadata(idOrName: string): AlgorithmMetadata | undefined {

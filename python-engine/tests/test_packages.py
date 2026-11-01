@@ -25,3 +25,6 @@ def test_list_packages():
     req_names = {p["name"].lower() for p in packages if p["is_required"]}
     assert "pandas" in req_names
     assert "scikit-learn" in req_names
+
+    optional_names = {p["name"].lower() for p in packages if p["is_optional"]}
+    assert {"prophet", "statsmodels", "scikit-surprise"}.isdisjoint(optional_names)
