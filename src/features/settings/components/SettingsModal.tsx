@@ -12,22 +12,31 @@ import { DiscardChangesModal } from './DiscardChangesModal'
 import { PROVIDERS } from '../providers.config'
 import { TabId, TAB_HEADERS, SettingsPanelHandle } from '../settings.types'
 import { providerApi } from '../services/providerApi'
+import { ProjectAutoSaveSettings } from '../../projectPersistence/components/ProjectAutoSaveSettings'
+import type { AutoSaveRuntime } from '../../projectPersistence'
 
 interface SettingsModalProps {
   isOpen: boolean
   onClose: () => void
   onSaved: () => void | Promise<void>
+  autoSave?: {
+    enabled: boolean
+    runtime: Readonly<AutoSaveRuntime>
+    onEnabledChange(enabled: boolean): void
+    onRetry(): void
+  }
 }
 
 const SETTINGS_TABS: Array<{ id: TabId; label: string }> = [
   { id: 'provider', label: 'Provider' },
   { id: 'memory', label: 'Memory' },
   { id: 'library', label: 'Library' },
+  { id: 'autosave', label: 'Simpan Otomatis' },
 ]
 
-const TAB_ORDER: TabId[] = ['provider', 'memory', 'library']
+const TAB_ORDER: TabId[] = ['provider', 'memory', 'library', 'autosave']
 
-export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) {
+export function SettingsModal({ isOpen, onClose, onSaved, autoSave }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<TabId>('provider')
   const [activeProviderId, setActiveProviderId] = useState<string>('9router')
   const [isSaving, setIsSaving] = useState(false)
@@ -38,6 +47,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
     provider: false,
     memory: false,
     library: false,
+    autosave: false,
   })
 
   const panelRefs = useRef<Map<TabId, SettingsPanelHandle>>(new Map())
@@ -126,6 +136,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
       provider: false,
       memory: false,
       library: false,
+      autosave: false,
     })
     setErrorMessage(null)
     onClose()
@@ -369,6 +380,27 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
                 ref={registerPanel('library')}
                 onDirtyChange={(isDirty) => handleDirtyChange('library', isDirty)}
               />
+            </div>
+
+            <div
+              role="tabpanel"
+              tabIndex={0}
+              id="tabpanel-autosave"
+              aria-labelledby="tab-autosave"
+              hidden={activeTab !== 'autosave'}
+              style={activeTab !== 'autosave' ? { display: 'none' } : undefined}
+              className={`overflow-y-auto flex-1 min-h-0 flex flex-col gap-5 ${
+                activeTab !== 'autosave' ? 'hidden' : ''
+              }`}
+            >
+              {autoSave && (
+                <ProjectAutoSaveSettings
+                  enabled={autoSave.enabled}
+                  runtime={autoSave.runtime}
+                  onEnabledChange={autoSave.onEnabledChange}
+                  onRetry={autoSave.onRetry}
+                />
+              )}
             </div>
           </div>
         </div>

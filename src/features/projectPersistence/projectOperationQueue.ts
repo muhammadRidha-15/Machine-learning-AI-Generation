@@ -237,14 +237,17 @@ export class ProjectOperationQueue {
       }
       if (inspection.status === 'unsafe') {
         if (usesActivePath) this.dependencies.persistence.applyActivePathRevalidation({ trust: 'untrusted', fingerprint: null })
-        return { status: 'blocked-target', error: inspection.reason }
+        return this.resolveBlockedTarget(inspection)
       }
       if (inspection.status === 'overwrite-unsupported') {
-        return { status: 'blocked-target', error: inspection.reason }
+        return this.resolveBlockedTarget(inspection)
       }
       if (usesActivePath && !matchesActiveFingerprint(state.activeFingerprint, inspection.fingerprint)) {
         this.dependencies.persistence.applyActivePathRevalidation({ trust: 'untrusted', fingerprint: null })
-        return { status: 'blocked-target', error: 'active-target-changed' }
+        if (!this.dependencies.dialogs.resolveTargetInspection) {
+          return { status: 'blocked-target', error: 'active-target-changed' }
+        }
+        return this.resolveBlockedTarget(inspection)
       }
       if (usesActivePath) {
         this.dependencies.persistence.applyActivePathRevalidation({
@@ -252,14 +255,34 @@ export class ProjectOperationQueue {
           fingerprint: inspection.fingerprint,
         })
       }
-      if (await this.dependencies.dialogs.approveOverwrite(inspection)) {
-        return { status: 'ready', approvedTargetToken: inspection.approvalToken }
-      }
-      return { status: 'cancelled' }
+      return this.resolveBlockedTarget(inspection)
     } catch (error) {
       if (usesActivePath) this.dependencies.persistence.applyActivePathRevalidation({ trust: 'untrusted', fingerprint: null })
       return { status: 'blocked-target', error: toErrorMessage(error) }
     }
+  }
+
+  private async resolveBlockedTarget(
+    inspection: Exclude<Awaited<ReturnType<ProjectOperationQueueDependencies['bridge']['inspectTarget']>>, { status: 'missing' }>,
+  ): Promise<{ status: 'ready'; approvedTargetToken?: string } | ProjectOperationResult> {
+    const resolution = this.dependencies.dialogs.resolveTargetInspection
+      ? await this.dependencies.dialogs.resolveTargetInspection(inspection)
+      : inspection.status === 'conflict' && await this.dependencies.dialogs.approveOverwrite?.(inspection)
+        ? 'overwrite'
+        : 'cancel'
+
+    if (resolution === 'save-as') {
+      const saveAsPath = await this.dependencies.dialogs.chooseSavePath()
+      if (!saveAsPath) return { status: 'cancelled' }
+      return this.prepareTarget('save-as', saveAsPath, null)
+    }
+    if (resolution === 'reload') {
+      return { status: 'blocked-target', error: 'reload-requested', targetPath: inspection.displayPath ?? undefined }
+    }
+    if (resolution === 'overwrite' && inspection.status === 'conflict') {
+      return { status: 'ready', approvedTargetToken: inspection.approvalToken }
+    }
+    return { status: 'cancelled' }
   }
 }
 

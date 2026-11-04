@@ -21,7 +21,7 @@ import {
 } from './features/workspace'
 import { Navbar } from './features/navbar'
 import { LibraryManagerModal } from './features/library-manager'
-import { useProjectPersistenceRuntime } from './features/projectPersistence'
+import { useProjectFileManagement } from './features/projectPersistence'
 import { AI_STATUS_LABELS } from './shared/constants'
 import { appStyles } from './App.styles'
 import { ObjectiveChangeConfirmModal } from './features/pipeline/components/ObjectiveChangeConfirmModal'
@@ -29,7 +29,7 @@ import type { PlannedStep } from './types'
 import './App.css'
 
 export default function App() {
-  const projectPersistence = useProjectPersistenceRuntime()
+  const projectPersistence = useProjectFileManagement()
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const plannedSteps = usePipelineStore((s) => s.plannedSteps)
   const interviewPhase = usePipelineStore((s) => s.interviewPhase)
@@ -146,9 +146,12 @@ export default function App() {
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenLibraryManager={() => setLibraryModalOpen(true)}
             onNewFile={handleNewFile}
-            onOpenProject={() => { void projectPersistence.request({ kind: 'open-project' }) }}
-            onSaveProject={() => { void projectPersistence.request({ kind: 'manual-save' }) }}
-            onSaveProjectAs={() => { void projectPersistence.request({ kind: 'save-as' }) }}
+            onOpenProject={() => { void projectPersistence.requestOpen() }}
+            onSaveProject={() => { void projectPersistence.requestSave() }}
+            onSaveProjectAs={() => { void projectPersistence.requestSaveAs() }}
+            autoSaveEnabled={projectPersistence.autoSave.enabled}
+            autoSaveStatus={projectPersistence.autoSave.runtime.status}
+            onAutoSaveChange={(enabled) => { void projectPersistence.setAutoSaveEnabled(enabled) }}
             onResetWorkspace={resetPipeline}
             onToggleLeftPanel={toggleLeftPanel}
             onToggleRightPanel={toggleRightPanel}
@@ -365,7 +368,15 @@ export default function App() {
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         onSaved={initConnectionStatus}
+        autoSave={{
+          enabled: projectPersistence.autoSave.enabled,
+          runtime: projectPersistence.autoSave.runtime,
+          onEnabledChange: (enabled) => { void projectPersistence.setAutoSaveEnabled(enabled) },
+          onRetry: () => { void projectPersistence.retryAutoSave() },
+        }}
       />
+
+      {projectPersistence.dialogs}
 
       <LibraryManagerModal
         isOpen={libraryModalOpen}

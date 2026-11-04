@@ -161,6 +161,7 @@ describe('SettingsModal', () => {
     const providerPanel = document.getElementById('tabpanel-provider')
     const memoryPanel = document.getElementById('tabpanel-memory')
     const libraryPanel = document.getElementById('tabpanel-library')
+    const autoSavePanel = document.getElementById('tabpanel-autosave')
 
     expect(providerPanel).toBeInTheDocument()
     expect(providerPanel).toHaveAttribute('role', 'tabpanel')
@@ -176,6 +177,10 @@ describe('SettingsModal', () => {
     expect(libraryPanel).toHaveAttribute('role', 'tabpanel')
     expect(libraryPanel).toHaveAttribute('tabIndex', '0')
     expect(libraryPanel).toHaveAttribute('aria-labelledby', 'tab-library')
+
+    expect(autoSavePanel).toBeInTheDocument()
+    expect(autoSavePanel).toHaveAttribute('role', 'tabpanel')
+    expect(autoSavePanel).toHaveAttribute('aria-labelledby', 'tab-autosave')
   })
 
   it('retains all tabpanel DOM nodes when switching tabs, toggling visibility strictly via hidden and display: none', () => {
@@ -183,6 +188,7 @@ describe('SettingsModal', () => {
     const providerPanel = document.getElementById('tabpanel-provider')!
     const memoryPanel = document.getElementById('tabpanel-memory')!
     const libraryPanel = document.getElementById('tabpanel-library')!
+    const autoSavePanel = document.getElementById('tabpanel-autosave')!
 
     // Provider active
     expect(providerPanel).not.toHaveAttribute('hidden')
@@ -191,6 +197,9 @@ describe('SettingsModal', () => {
     expect(memoryPanel.style.display).toBe('none')
     expect(libraryPanel).toHaveAttribute('hidden')
     expect(libraryPanel.style.display).toBe('none')
+    expect(autoSavePanel).toHaveAttribute('hidden')
+    expect(autoSavePanel).toHaveClass('hidden')
+    expect(autoSavePanel.style.display).toBe('none')
 
     // Switch to Memory
     fireEvent.click(screen.getByRole('tab', { name: 'Memory' }))
@@ -211,6 +220,12 @@ describe('SettingsModal', () => {
     expect(memoryPanel).toHaveAttribute('hidden')
     expect(libraryPanel).not.toHaveAttribute('hidden')
     expect(libraryPanel.style.display).not.toBe('none')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Simpan Otomatis' }))
+    expect(libraryPanel).toHaveAttribute('hidden')
+    expect(autoSavePanel).not.toHaveAttribute('hidden')
+    expect(autoSavePanel).not.toHaveClass('hidden')
+    expect(autoSavePanel.style.display).not.toBe('none')
   })
 
   it('persists uncommitted form inputs within tabpanels across tab transitions', () => {

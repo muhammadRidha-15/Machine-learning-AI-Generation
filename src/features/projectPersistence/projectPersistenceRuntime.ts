@@ -10,6 +10,7 @@ import type {
 } from '../../stores/pipeline/projectPersistence.types'
 import { AutoSaveController, type AutoSavePreference, type AutoSaveScheduler } from './autoSaveController'
 import { createAutoSavePreference } from './autoSavePreference'
+import { ensureProjectExtension } from './projectPath'
 import { ProjectOperationQueue, type ProjectOperationClock, type ProjectOperationScheduler } from './projectOperationQueue'
 import type {
   ProjectFileBridge,
@@ -23,7 +24,7 @@ type PersistenceStore = Pick<StoreApi<PipelineStore>, 'getState' | 'subscribe'>
 export interface ProjectPersistenceRuntimeDependencies {
   store?: PersistenceStore
   bridge?: ProjectFileBridge
-  dialogs?: ProjectOperationDialogs
+  dialogs?: Partial<ProjectOperationDialogs>
   preference?: AutoSavePreference
   clock?: ProjectOperationClock
   queueScheduler?: ProjectOperationScheduler
@@ -65,7 +66,7 @@ export class ProjectPersistenceRuntime {
     }
     this.queue = new ProjectOperationQueue({
       bridge,
-      dialogs: dependencies.dialogs ?? createProjectOperationDialogs(),
+      dialogs: createProjectOperationDialogs(dependencies.dialogs),
       persistence,
       clock: dependencies.clock ?? systemClock,
       scheduler: dependencies.queueScheduler ?? microtaskScheduler,
@@ -127,12 +128,15 @@ function createProjectFileBridge(): ProjectFileBridge {
   }
 }
 
-function createProjectOperationDialogs(): ProjectOperationDialogs {
+function createProjectOperationDialogs(overrides: Partial<ProjectOperationDialogs> = {}): ProjectOperationDialogs {
   return {
-    chooseSavePath: () => save({
-      defaultPath: 'project.mlflow',
-      filters: [{ name: 'MLFlow Project', extensions: ['mlflow'] }],
-    }),
+    chooseSavePath: async () => {
+      const path = await save({
+        defaultPath: 'project.mlflow',
+        filters: [{ name: 'MLFlow Project', extensions: ['mlflow'] }],
+      })
+      return path ? ensureProjectExtension(path) : null
+    },
     chooseOpenPath: () => open({
       multiple: false,
       filters: [{ name: 'MLFlow Project', extensions: ['mlflow'] }],
@@ -141,6 +145,7 @@ function createProjectOperationDialogs(): ProjectOperationDialogs {
       `Ganti file proyek yang sudah ada?\n${inspection.displayPath}`,
       { kind: 'warning', title: 'Ganti proyek' },
     ),
+    ...overrides,
   }
 }
 

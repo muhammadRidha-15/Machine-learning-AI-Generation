@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import type { ProjectTargetInspection } from '../../../stores/pipeline/projectPersistence.types'
+import { ProjectFileDialogs } from './ProjectFileDialogs'
+import { ProjectFileDialogController } from '../projectFileDialogController'
+
+const supportedConflict: ProjectTargetInspection = {
+  status: 'conflict',
+  displayPath: 'C:/work/project.mlflow',
+  fingerprint: { fileSize: 1, modifiedAtMs: 2, fileIdentity: 'file', contentHash: 'hash', objectKind: 'regular-file' },
+  approvalToken: 'opaque-token',
+}
+
+describe('ProjectFileDialogs', () => {
+  it('offers overwrite only for a safely replaceable target and restores focus after cancel', async () => {
+    const controller = new ProjectFileDialogController()
+    const opener = document.createElement('button')
+    opener.textContent = 'Save project'
+    document.body.appendChild(opener)
+    opener.focus()
+    render(<ProjectFileDialogs controller={controller} />)
+
+    let result: Promise<string>
+    await act(async () => {
+      result = controller.dialogs.resolveTargetInspection(supportedConflict)
+    })
+    expect(await screen.findByRole('alertdialog', { name: /konflik file proyek/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /overwrite anyway/i })).toBeInTheDocument()
+    expect(screen.getByDisplayValue('C:/work/project.mlflow')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^batal$/i }))
+    await expect(result!).resolves.toBe('cancel')
+    expect(opener).toHaveFocus()
+    opener.remove()
+  })
+
+  it('keeps Save As available but hides overwrite when the backend cannot replace safely', async () => {
+    const controller = new ProjectFileDialogController()
+    render(<ProjectFileDialogs controller={controller} />)
+    let result: Promise<string>
+    await act(async () => {
+      result = controller.dialogs.resolveTargetInspection({
+        status: 'overwrite-unsupported',
+        displayPath: 'C:/work/project.mlflow',
+        reason: 'overwrite-unsupported',
+      })
+    })
+
+    expect(await screen.findByRole('button', { name: /simpan proyek sebagai/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /reload from disk/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /overwrite anyway/i })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /simpan proyek sebagai/i }))
+    await expect(result!).resolves.toBe('save-as')
+  })
+
+  it('retains the dirty decision dialog after a save failure', async () => {
+    const controller = new ProjectFileDialogController()
+    const onSave = vi.fn().mockResolvedValue(false)
+    render(<ProjectFileDialogs controller={controller} onSaveDirty={onSave} />)
+    act(() => controller.openDirtyDialog('open-project'))
+
+    fireEvent.click(await screen.findByRole('button', { name: /^simpan$/i }))
+    await act(async () => undefined)
+
+    expect(onSave).toHaveBeenCalledOnce()
+    expect(screen.getByRole('alertdialog', { name: /perubahan belum disimpan/i })).toBeInTheDocument()
+  })
+})

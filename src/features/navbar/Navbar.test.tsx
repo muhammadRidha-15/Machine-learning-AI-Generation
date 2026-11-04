@@ -145,6 +145,29 @@ describe('Navbar Component (TASK-111)', () => {
       expect(screen.queryByRole('button', { name: /Simpan Proyek Sebagai/i })).not.toBeInTheDocument()
     })
 
+    it('exposes the Auto Save state to assistive technology and toggles it', () => {
+      const onAutoSaveChange = vi.fn()
+      render(<Navbar {...defaultProps} autoSaveEnabled={true} autoSaveStatus="scheduled" onAutoSaveChange={onAutoSaveChange} />)
+
+      fireEvent.click(screen.getByRole('button', { name: /^File$/i }))
+      const toggle = screen.getByRole('switch', { name: /aktifkan simpan otomatis/i })
+      expect(toggle).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByText('scheduled')).toBeInTheDocument()
+      fireEvent.click(toggle)
+      expect(onAutoSaveChange).toHaveBeenCalledWith(false)
+    })
+
+    it('supports arrow navigation and Escape focus restoration in the File menu', () => {
+      render(<Navbar {...defaultProps} />)
+      const trigger = screen.getByRole('button', { name: /^File$/i })
+      fireEvent.click(trigger)
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+      expect(screen.getByRole('button', { name: /File Baru/i })).toHaveFocus()
+      fireEvent.keyDown(screen.getByRole('button', { name: /File Baru/i }), { key: 'Escape' })
+      expect(screen.queryByRole('button', { name: /File Baru/i })).not.toBeInTheDocument()
+      expect(trigger).toHaveFocus()
+    })
+
     it('triggers onResetWorkspace callback and closes dropdown', () => {
       render(<Navbar {...defaultProps} />)
 

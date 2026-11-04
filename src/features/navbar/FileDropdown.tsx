@@ -1,6 +1,7 @@
 import { IoMdSettings } from 'react-icons/io'
 import { LuFilePenLine, LuFilePlus, LuFolderOpen, LuRotateCcw, LuSave } from 'react-icons/lu'
 import { Button } from '../../shared/components/ui/Button'
+import { Badge } from '../../shared/components/ui/Badge'
 import { menuItemBase, fireAndClose } from './navbar.utils'
 
 export interface FileDropdownProps {
@@ -9,15 +10,18 @@ export interface FileDropdownProps {
   onSaveProject?: () => void
   onSaveProjectAs?: () => void
   onResetWorkspace?: () => void
+  autoSaveEnabled?: boolean
+  autoSaveStatus?: string
+  onAutoSaveChange?: (enabled: boolean) => void
   onOpenSettings: () => void
   onClose: () => void
 }
 
-export function FileDropdown({ onNewFile, onOpenProject, onSaveProject, onSaveProjectAs, onResetWorkspace, onOpenSettings, onClose }: FileDropdownProps) {
+export function FileDropdown({ onNewFile, onOpenProject, onSaveProject, onSaveProjectAs, onResetWorkspace, autoSaveEnabled = false, autoSaveStatus = 'Tidak aktif', onAutoSaveChange, onOpenSettings, onClose }: FileDropdownProps) {
   const fire = (fn: () => unknown) => fireAndClose(fn, onClose)
 
   return (
-    <div className="absolute top-full left-0 mt-1 min-w-[200px] w-max bg-surface-raised border border-border rounded-sm shadow-[0_8px_24px_rgba(0,0,0,0.2)] py-1 flex flex-col z-[100] before:content-[''] before:absolute before:-top-1.5 before:left-0 before:right-0 before:h-1.5">
+    <div role="menu" aria-label="Menu File" className="absolute top-full left-0 mt-1 min-w-[200px] w-max bg-surface-raised border border-border rounded-sm shadow-[0_8px_24px_rgba(0,0,0,0.2)] py-1 flex flex-col z-[100] before:content-[''] before:absolute before:-top-1.5 before:left-0 before:right-0 before:h-1.5">
       {onNewFile && (
         <Button variant="ghost" size="sm" className={menuItemBase} onClick={() => fire(onNewFile)}>
           <div className="flex items-center gap-2">
@@ -46,6 +50,23 @@ export function FileDropdown({ onNewFile, onOpenProject, onSaveProject, onSavePr
           <LuFilePenLine size={15} className="text-text-secondary" />
           Simpan Proyek Sebagai...
         </Button>
+      )}
+
+      {onAutoSaveChange && (
+        <div className="mx-2 my-1 flex items-center justify-between gap-3 border-y border-border py-2">
+          <span className="text-xs text-text-secondary">Simpan otomatis</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            role="switch"
+            aria-label="Aktifkan Simpan Otomatis"
+            aria-checked={autoSaveEnabled}
+            onClick={() => onAutoSaveChange(!autoSaveEnabled)}
+          >
+            <Badge variant={autoSaveEnabled ? 'success' : 'neutral'}>{autoSaveStatus}</Badge>
+          </Button>
+        </div>
       )}
 
       {onResetWorkspace && (

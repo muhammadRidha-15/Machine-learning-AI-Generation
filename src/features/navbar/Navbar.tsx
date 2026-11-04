@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Button } from '../../shared/components/ui/Button'
 import { FileDropdown } from './FileDropdown'
 import { LibraryDropdown } from './LibraryDropdown'
@@ -13,6 +13,9 @@ export interface NavbarProps {
   onSaveProject?: () => void
   onSaveProjectAs?: () => void
   onResetWorkspace?: () => void
+  autoSaveEnabled?: boolean
+  autoSaveStatus?: string
+  onAutoSaveChange?: (enabled: boolean) => void
   onToggleLeftPanel?: () => void
   onToggleRightPanel?: () => void
   onResetPanels?: () => void
@@ -30,6 +33,9 @@ export function Navbar({
   onSaveProject,
   onSaveProjectAs,
   onResetWorkspace,
+  autoSaveEnabled,
+  autoSaveStatus,
+  onAutoSaveChange,
   onToggleLeftPanel,
   onToggleRightPanel,
   onResetPanels,
@@ -56,14 +62,33 @@ export function Navbar({
       activeMenu === menuName ? 'text-text-primary bg-surface-raised' : 'text-text-secondary'
     }`
   const closeMenu = () => setActiveMenu(null)
+  const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      closeMenu()
+      event.currentTarget.querySelector<HTMLButtonElement>('button')?.focus()
+      return
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menu"] button:not([disabled])'))
+    if (buttons.length === 0) return
+    const currentIndex = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    const nextIndex = currentIndex === -1
+      ? event.key === 'ArrowDown' ? 0 : buttons.length - 1
+      : event.key === 'ArrowDown'
+        ? (currentIndex + 1) % buttons.length
+        : (currentIndex - 1 + buttons.length) % buttons.length
+    event.preventDefault()
+    buttons[nextIndex]?.focus()
+  }
 
   return (
     <div ref={menuRef} className="relative flex items-center gap-1">
-      <div className="relative" data-testid="navbar-file-menu" onMouseLeave={closeMenu}>
+      <div className="relative" data-testid="navbar-file-menu" onMouseLeave={closeMenu} onKeyDown={handleMenuKeyDown}>
         <Button variant="ghost" size="sm" className={menuButtonClass('file')} onClick={() => setActiveMenu(activeMenu === 'file' ? null : 'file')} onMouseEnter={() => setActiveMenu('file')}>
           File
         </Button>
-        {activeMenu === 'file' && <FileDropdown onNewFile={onNewFile} onOpenProject={onOpenProject} onSaveProject={onSaveProject} onSaveProjectAs={onSaveProjectAs} onResetWorkspace={onResetWorkspace} onOpenSettings={onOpenSettings} onClose={closeMenu} />}
+        {activeMenu === 'file' && <FileDropdown onNewFile={onNewFile} onOpenProject={onOpenProject} onSaveProject={onSaveProject} onSaveProjectAs={onSaveProjectAs} onResetWorkspace={onResetWorkspace} autoSaveEnabled={autoSaveEnabled} autoSaveStatus={autoSaveStatus} onAutoSaveChange={onAutoSaveChange} onOpenSettings={onOpenSettings} onClose={closeMenu} />}
       </div>
       <div className="relative" data-testid="navbar-view-menu" onMouseLeave={closeMenu}>
         <Button variant="ghost" size="sm" className={menuButtonClass('view')} onClick={() => setActiveMenu(activeMenu === 'view' ? null : 'view')} onMouseEnter={() => setActiveMenu('view')}>
