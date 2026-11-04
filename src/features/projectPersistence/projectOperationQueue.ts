@@ -1,0 +1,256 @@
+import type {
+  ProjectOperationKind,
+  ProjectOperationQueueDependencies,
+  ProjectOperationEvent,
+  ProjectOperationRequest,
+  ProjectOperationResult,
+} from './projectOperationQueue.types'
+
+export type {
+  ProjectOperationClock,
+  ProjectOperationQueueDependencies,
+  ProjectOperationResult,
+  ProjectOperationScheduler,
+} from './projectOperationQueue.types'
+
+const PRIORITY: Record<ProjectOperationKind, number> = {
+  'close-save': 4,
+  'open-project': 3,
+  'manual-save': 2,
+  'save-as': 2,
+  'recreate-active-file': 2,
+  autosave: 1,
+}
+
+interface QueuedOperation {
+  request: ProjectOperationRequest
+  createdAt: number
+  projectGeneration: number
+  resolve: (result: ProjectOperationResult) => void
+}
+
+/** Serializes project file work and owns all dialogs that select project paths. */
+export class ProjectOperationQueue {
+  private readonly queued: QueuedOperation[] = []
+  private readonly listeners = new Set<(event: ProjectOperationEvent) => void>()
+  private active = false
+  private drainScheduled = false
+
+  constructor(private readonly dependencies: ProjectOperationQueueDependencies) {}
+
+  request(request: ProjectOperationRequest): Promise<ProjectOperationResult> {
+    const projectGeneration = this.dependencies.persistence.getState().projectGeneration
+    const matching = this.findCompatibleRequest(request, projectGeneration)
+    if (matching) {
+      return new Promise((resolve) => {
+        const previousResolve = matching.resolve
+        matching.resolve = (result) => {
+          previousResolve(result)
+          resolve(result)
+        }
+      })
+    }
+
+    this.cancelQueuedAutoSavesWhenNeeded(request.kind)
+    this.replaceQueuedOpenWhenNeeded(request, projectGeneration)
+
+    return new Promise((resolve) => {
+      this.queued.push({
+        request,
+        createdAt: this.dependencies.clock.now(),
+        projectGeneration,
+        resolve,
+      })
+      this.scheduleDrain()
+    })
+  }
+
+  subscribe(listener: (event: ProjectOperationEvent) => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  private findCompatibleRequest(
+    request: ProjectOperationRequest,
+    projectGeneration: number,
+  ): QueuedOperation | undefined {
+    return this.queued.find((queued) => {
+      if (queued.projectGeneration !== projectGeneration || queued.request.kind !== request.kind) return false
+      if (request.kind === 'open-project') return queued.request.sourcePath === request.sourcePath
+      if (request.kind === 'close-save' || request.kind === 'autosave') return true
+      return queued.request.targetPath === request.targetPath
+    })
+  }
+
+  private cancelQueuedAutoSavesWhenNeeded(kind: ProjectOperationKind) {
+    if (kind === 'autosave') return
+    this.cancelQueued((queued) => queued.request.kind === 'autosave')
+  }
+
+  private replaceQueuedOpenWhenNeeded(request: ProjectOperationRequest, projectGeneration: number) {
+    if (request.kind !== 'open-project') return
+    this.cancelQueued((queued) =>
+      queued.request.kind === 'open-project' &&
+      queued.projectGeneration === projectGeneration &&
+      queued.request.sourcePath !== request.sourcePath,
+    )
+  }
+
+  private cancelQueued(predicate: (queued: QueuedOperation) => boolean) {
+    for (let index = this.queued.length - 1; index >= 0; index -= 1) {
+      const queued = this.queued[index]
+      if (!predicate(queued)) continue
+      this.queued.splice(index, 1)
+      queued.resolve({ status: 'cancelled' })
+    }
+  }
+
+  private scheduleDrain() {
+    if (this.active || this.drainScheduled) return
+    this.drainScheduled = true
+    this.dependencies.scheduler.schedule(() => {
+      this.drainScheduled = false
+      void this.drain()
+    })
+  }
+
+  private async drain() {
+    if (this.active) return
+    const next = this.takeNext()
+    if (!next) return
+
+    this.active = true
+    try {
+      const result = await this.execute(next)
+      next.resolve(result)
+      this.listeners.forEach((listener) => listener({ request: next.request, result }))
+    } finally {
+      this.active = false
+      this.scheduleDrain()
+    }
+  }
+
+  private takeNext(): QueuedOperation | undefined {
+    let selectedIndex = -1
+    for (let index = 0; index < this.queued.length; index += 1) {
+      const candidate = this.queued[index]
+      if (selectedIndex === -1 || this.compare(candidate, this.queued[selectedIndex]) < 0) {
+        selectedIndex = index
+      }
+    }
+    return selectedIndex === -1 ? undefined : this.queued.splice(selectedIndex, 1)[0]
+  }
+
+  private compare(left: QueuedOperation, right: QueuedOperation) {
+    const priorityDifference = PRIORITY[right.request.kind] - PRIORITY[left.request.kind]
+    return priorityDifference || left.createdAt - right.createdAt
+  }
+
+  private async execute(operation: QueuedOperation): Promise<ProjectOperationResult> {
+    if (operation.projectGeneration !== this.dependencies.persistence.getState().projectGeneration) {
+      return { status: 'stale-project' }
+    }
+    if (operation.request.kind === 'open-project') return this.importProject(operation)
+    return this.exportProject(operation)
+  }
+
+  private async importProject(operation: QueuedOperation): Promise<ProjectOperationResult> {
+    const sourcePath = operation.request.sourcePath ?? await this.dependencies.dialogs.chooseOpenPath()
+    if (!sourcePath) return { status: 'cancelled' }
+
+    try {
+      const result = await this.dependencies.bridge.importProject(sourcePath)
+      if (operation.projectGeneration !== this.dependencies.persistence.getState().projectGeneration) {
+        return { status: 'stale-project' }
+      }
+      await this.dependencies.persistence.replaceImportedProject(result)
+      return { status: 'imported' }
+    } catch (error) {
+      return { status: 'failed', error: toErrorMessage(error) }
+    }
+  }
+
+  private async exportProject(operation: QueuedOperation): Promise<ProjectOperationResult> {
+    const state = this.dependencies.persistence.getState()
+    const targetPath = await this.resolveTargetPath(operation.request, state)
+    if (!targetPath) return { status: 'cancelled' }
+
+    const readiness = await this.prepareTarget(operation.request.kind, targetPath, state.activePath)
+    if (readiness.status !== 'ready') return readiness
+
+    const latestState = this.dependencies.persistence.getState()
+    if (operation.projectGeneration !== latestState.projectGeneration) return { status: 'stale-project' }
+    if (latestState.exportedRevision !== null && latestState.revision <= latestState.exportedRevision) {
+      return { status: 'superseded' }
+    }
+
+    const snapshot = this.dependencies.persistence.createExportSnapshot()
+    try {
+      const result = await this.dependencies.bridge.exportProject(targetPath, readiness.approvedTargetToken)
+      if (snapshot.projectGeneration !== this.dependencies.persistence.getState().projectGeneration) {
+        return { status: 'stale-project' }
+      }
+      this.dependencies.persistence.reconcileExportResult(snapshot, result)
+      return { status: 'exported' }
+    } catch (error) {
+      return { status: 'failed', error: toErrorMessage(error) }
+    }
+  }
+
+  private async resolveTargetPath(
+    request: ProjectOperationRequest,
+    state: ReturnType<ProjectOperationQueueDependencies['persistence']['getState']>,
+  ): Promise<string | null> {
+    if (request.targetPath) return request.targetPath
+    if (request.kind === 'save-as') return this.dependencies.dialogs.chooseSavePath()
+    if (request.kind === 'manual-save' && !state.activePath) return this.dependencies.dialogs.chooseSavePath()
+    return state.activePath
+  }
+
+  private async prepareTarget(
+    kind: ProjectOperationKind,
+    targetPath: string,
+    activePath: string | null,
+  ): Promise<{ status: 'ready'; approvedTargetToken?: string } | ProjectOperationResult> {
+    const state = this.dependencies.persistence.getState()
+    const usesActivePath = activePath === targetPath
+    if (kind === 'autosave' && (!usesActivePath || state.activePathTrust !== 'trusted')) {
+      return { status: 'blocked-target' }
+    }
+    if ((kind === 'manual-save' || kind === 'close-save') && usesActivePath && state.activePathTrust !== 'trusted') {
+      return { status: 'blocked-target' }
+    }
+    if (kind === 'recreate-active-file' && (!usesActivePath || state.activePathTrust !== 'missing')) {
+      return { status: 'blocked-target' }
+    }
+
+    try {
+      const inspection = await this.dependencies.bridge.inspectTarget(targetPath)
+      if (inspection.status === 'missing') {
+        if (usesActivePath && kind !== 'recreate-active-file') {
+          this.dependencies.persistence.applyActivePathRevalidation({ trust: 'missing', fingerprint: null })
+          return { status: 'blocked-target' }
+        }
+        return { status: 'ready' }
+      }
+      if (inspection.status === 'unsafe') {
+        if (usesActivePath) this.dependencies.persistence.applyActivePathRevalidation({ trust: 'untrusted', fingerprint: null })
+        return { status: 'blocked-target', error: inspection.reason }
+      }
+      if (inspection.status === 'overwrite-unsupported') {
+        return { status: 'blocked-target', error: inspection.reason }
+      }
+      if (await this.dependencies.dialogs.approveOverwrite(inspection)) {
+        return { status: 'ready', approvedTargetToken: inspection.approvalToken }
+      }
+      return { status: 'cancelled' }
+    } catch (error) {
+      if (usesActivePath) this.dependencies.persistence.applyActivePathRevalidation({ trust: 'untrusted', fingerprint: null })
+      return { status: 'blocked-target', error: toErrorMessage(error) }
+    }
+  }
+}
+
+function toErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}

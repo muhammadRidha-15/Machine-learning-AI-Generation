@@ -1,0 +1,211 @@
+import { describe, expect, it, vi } from 'vitest'
+import type {
+  ExportReconciliation,
+  PersistedProjectPayload,
+  ProjectImportResult,
+  ProjectTargetInspection,
+} from '../../stores/pipeline/projectPersistence.types'
+import {
+  ProjectOperationQueue,
+  type ProjectOperationClock,
+  type ProjectOperationQueueDependencies,
+  type ProjectOperationScheduler,
+} from './projectOperationQueue'
+
+class FakeClock implements ProjectOperationClock {
+  nowMs = 0
+
+  now() {
+    return this.nowMs
+  }
+}
+
+class FakeScheduler implements ProjectOperationScheduler {
+  private callbacks: Array<() => void> = []
+
+  schedule(callback: () => void) {
+    this.callbacks.push(callback)
+  }
+
+  flush() {
+    const callbacks = this.callbacks.splice(0)
+    callbacks.forEach((callback) => callback())
+  }
+}
+
+const fingerprint = {
+  fileSize: 1,
+  modifiedAtMs: 1,
+  fileIdentity: null,
+  contentHash: 'a'.repeat(64),
+  objectKind: 'regular-file' as const,
+}
+
+const payload: PersistedProjectPayload = {
+  projectMetadata: { projectId: 'project-1', displayName: 'Queue test' },
+  datasets: [],
+  pipelines: [],
+  scripts: [],
+  executionResults: [],
+  artifacts: [],
+  jupyter: { replayManifest: null, checkpoints: [] },
+}
+
+const exportResult: ExportReconciliation = {
+  status: 'exported',
+  activePath: 'C:/projects/project.mlflow',
+  exportedFingerprint: fingerprint,
+}
+
+const importResult: ProjectImportResult = {
+  sessionId: 'session-2',
+  datasetPath: 'C:/dataset.csv',
+  replay: { status: 'complete', failedStepId: null, message: null },
+  validation: {
+    fileSchemaVersion: 1,
+    activeSchemaVersion: 1,
+    compatibility: 'current',
+    migrationPath: [],
+    requiresResave: false,
+  },
+}
+
+function createDependencies(overrides: Partial<ProjectOperationQueueDependencies> = {}) {
+  const clock = new FakeClock()
+  const scheduler = new FakeScheduler()
+  const state: {
+    projectGeneration: number
+    revision: number
+    exportedRevision: number | null
+    dirty: boolean
+    activePath: string | null
+    activePathTrust: 'none' | 'trusted' | 'untrusted' | 'missing'
+  } = {
+    projectGeneration: 1,
+    revision: 3,
+    exportedRevision: 1,
+    dirty: true,
+    activePath: 'C:/projects/project.mlflow',
+    activePathTrust: 'trusted' as const,
+  }
+  const inspection: ProjectTargetInspection = {
+    status: 'conflict',
+    displayPath: state.activePath!,
+    fingerprint,
+    approvalToken: 'approved-token',
+  }
+  const bridge = {
+    inspectTarget: vi.fn(async () => inspection),
+    exportProject: vi.fn(async () => exportResult),
+    importProject: vi.fn(async () => importResult),
+  }
+  const persistence = {
+    getState: () => state,
+    createExportSnapshot: () => ({
+      projectGeneration: state.projectGeneration,
+      revision: state.revision,
+      schemaVersion: '1',
+      payload,
+      artifactLease: null,
+    }),
+    reconcileExportResult: vi.fn(() => true),
+    applyActivePathRevalidation: vi.fn(),
+    replaceImportedProject: vi.fn(),
+  }
+
+  return {
+    dependencies: {
+      bridge,
+      dialogs: {
+        chooseSavePath: vi.fn(async () => 'C:/projects/project.mlflow'),
+        chooseOpenPath: vi.fn(async () => 'C:/projects/import.mlflow'),
+        approveOverwrite: vi.fn(async () => true),
+      },
+      persistence,
+      clock,
+      scheduler,
+      ...overrides,
+    },
+    bridge,
+    persistence,
+    scheduler,
+    state,
+  }
+}
+
+describe('ProjectOperationQueue', () => {
+  it('uses priority then FIFO, while coalescing compatible manual saves', async () => {
+    const { dependencies, bridge, scheduler } = createDependencies()
+    const queue = new ProjectOperationQueue(dependencies)
+
+    const firstSave = queue.request({ kind: 'manual-save' })
+    const duplicateSave = queue.request({ kind: 'manual-save' })
+    const open = queue.request({ kind: 'open-project', sourcePath: 'C:/projects/import.mlflow' })
+    scheduler.flush()
+    await vi.waitFor(() => expect(bridge.importProject).toHaveBeenCalledOnce())
+
+    await expect(open).resolves.toEqual({ status: 'imported' })
+    scheduler.flush()
+    await expect(firstSave).resolves.toEqual({ status: 'exported' })
+    await expect(duplicateSave).resolves.toEqual({ status: 'exported' })
+    expect(bridge.exportProject).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses the latest snapshot revision and skips a stale project generation', async () => {
+    const { dependencies, bridge, persistence, scheduler, state } = createDependencies()
+    const queue = new ProjectOperationQueue(dependencies)
+    const request = queue.request({ kind: 'manual-save' })
+    state.revision = 4
+    scheduler.flush()
+
+    await expect(request).resolves.toEqual({ status: 'exported' })
+    expect(persistence.reconcileExportResult).toHaveBeenCalledWith(
+      expect.objectContaining({ revision: 4 }),
+      exportResult,
+    )
+
+    const staleRequest = queue.request({ kind: 'manual-save' })
+    state.projectGeneration = 2
+    scheduler.flush()
+    await expect(staleRequest).resolves.toEqual({ status: 'stale-project' })
+    expect(bridge.exportProject).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels queued autosave when a manual save arrives and blocks untrusted active paths', async () => {
+    const { dependencies, bridge, scheduler, state } = createDependencies()
+    const queue = new ProjectOperationQueue(dependencies)
+    const autosave = queue.request({ kind: 'autosave' })
+    const manualSave = queue.request({ kind: 'manual-save' })
+    scheduler.flush()
+
+    await expect(autosave).resolves.toEqual({ status: 'cancelled' })
+    await expect(manualSave).resolves.toEqual({ status: 'exported' })
+
+    state.activePathTrust = 'untrusted'
+    const blocked = queue.request({ kind: 'autosave' })
+    scheduler.flush()
+    await expect(blocked).resolves.toEqual({ status: 'blocked-target' })
+    expect(bridge.exportProject).toHaveBeenCalledTimes(1)
+  })
+
+  it('revalidates before autosave, rejects every non-trusted active path, and supersedes saved revisions', async () => {
+    const { dependencies, bridge, persistence, scheduler, state } = createDependencies()
+    const queue = new ProjectOperationQueue(dependencies)
+
+    for (const trust of ['none', 'untrusted', 'missing'] as const) {
+      state.activePathTrust = trust
+      const result = queue.request({ kind: 'autosave' })
+      scheduler.flush()
+      await expect(result).resolves.toEqual({ status: 'blocked-target' })
+    }
+    expect(bridge.inspectTarget).not.toHaveBeenCalled()
+
+    state.activePathTrust = 'trusted'
+    state.exportedRevision = state.revision
+    const superseded = queue.request({ kind: 'autosave' })
+    scheduler.flush()
+    await expect(superseded).resolves.toEqual({ status: 'superseded' })
+    expect(bridge.inspectTarget).toHaveBeenCalledWith(state.activePath)
+    expect(persistence.reconcileExportResult).not.toHaveBeenCalled()
+  })
+})
