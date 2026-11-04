@@ -35,10 +35,16 @@ pub(crate) fn complete_close_guard(
     let kind = state.close_guard()?.verify(&request_id, &window_label)?;
     match kind {
         CloseGuardKind::WindowClose => {
-            window
+            let destroy_result = window
                 .destroy()
-                .map_err(|error| format!("Unable to close project window: {error}"))?;
-            state.close_guard()?.finish(&request_id, &window_label)?;
+                .map_err(|error| format!("Unable to close project window: {error}"));
+            let mut registry = state.close_guard()?;
+            complete_window_close_attempt(
+                &mut registry,
+                &request_id,
+                &window_label,
+                destroy_result,
+            )?;
         }
         CloseGuardKind::Quit | CloseGuardKind::TrayQuit => {
             let mut registry = state.close_guard()?;
@@ -48,6 +54,16 @@ pub(crate) fn complete_close_guard(
         }
     }
     Ok(())
+}
+
+fn complete_window_close_attempt(
+    registry: &mut crate::workspace::close_guard::CloseGuardRegistry,
+    request_id: &str,
+    window_label: &str,
+    destroy_result: Result<(), String>,
+) -> Result<(), String> {
+    registry.finish(request_id, window_label)?;
+    destroy_result
 }
 
 #[tauri::command]
@@ -76,4 +92,29 @@ pub(crate) fn request_application_close(
         .begin(window.label(), kind);
     app.emit_to(window.label(), "project-close-guard-requested", request)
         .map_err(|error| format!("Unable to request a safe project close: {error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::workspace::close_guard::{CloseGuardKind, CloseGuardRegistry};
+
+    use super::complete_window_close_attempt;
+
+    #[test]
+    fn failed_window_destroy_releases_the_request_for_a_retry() {
+        let mut registry = CloseGuardRegistry::new();
+        let request = registry.begin("main", CloseGuardKind::WindowClose);
+
+        let result = complete_window_close_attempt(
+            &mut registry,
+            &request.request_id,
+            &request.window_label,
+            Err("native destroy failed".to_string()),
+        );
+
+        assert_eq!(result, Err("native destroy failed".to_string()));
+
+        let retry = registry.begin("main", CloseGuardKind::WindowClose);
+        assert_ne!(retry.request_id, request.request_id);
+    }
 }
