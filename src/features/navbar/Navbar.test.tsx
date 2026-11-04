@@ -125,6 +125,26 @@ describe('Navbar Component (TASK-111)', () => {
       expect(screen.queryByRole('button', { name: /File Baru \(New File\)/i })).not.toBeInTheDocument()
     })
 
+    it('triggers project persistence actions and closes the dropdown', () => {
+      const onOpenProject = vi.fn()
+      const onSaveProject = vi.fn()
+      const onSaveProjectAs = vi.fn()
+      render(<Navbar {...defaultProps} {...{ onOpenProject, onSaveProject, onSaveProjectAs }} />)
+
+      fireEvent.click(screen.getByRole('button', { name: /^File$/i }))
+      fireEvent.click(screen.getByRole('button', { name: /Buka Proyek/i }))
+      expect(onOpenProject).toHaveBeenCalledOnce()
+
+      fireEvent.click(screen.getByRole('button', { name: /^File$/i }))
+      fireEvent.click(screen.getByRole('button', { name: /^Simpan Proyek$/i }))
+      expect(onSaveProject).toHaveBeenCalledOnce()
+
+      fireEvent.click(screen.getByRole('button', { name: /^File$/i }))
+      fireEvent.click(screen.getByRole('button', { name: /Simpan Proyek Sebagai/i }))
+      expect(onSaveProjectAs).toHaveBeenCalledOnce()
+      expect(screen.queryByRole('button', { name: /Simpan Proyek Sebagai/i })).not.toBeInTheDocument()
+    })
+
     it('triggers onResetWorkspace callback and closes dropdown', () => {
       render(<Navbar {...defaultProps} />)
 

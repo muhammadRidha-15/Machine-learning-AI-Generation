@@ -21,6 +21,7 @@ import {
 } from './features/workspace'
 import { Navbar } from './features/navbar'
 import { LibraryManagerModal } from './features/library-manager'
+import { useProjectPersistenceRuntime } from './features/projectPersistence'
 import { AI_STATUS_LABELS } from './shared/constants'
 import { appStyles } from './App.styles'
 import { ObjectiveChangeConfirmModal } from './features/pipeline/components/ObjectiveChangeConfirmModal'
@@ -28,6 +29,7 @@ import type { PlannedStep } from './types'
 import './App.css'
 
 export default function App() {
+  const projectPersistence = useProjectPersistenceRuntime()
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const plannedSteps = usePipelineStore((s) => s.plannedSteps)
   const interviewPhase = usePipelineStore((s) => s.interviewPhase)
@@ -144,6 +146,9 @@ export default function App() {
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenLibraryManager={() => setLibraryModalOpen(true)}
             onNewFile={handleNewFile}
+            onOpenProject={() => { void projectPersistence.request({ kind: 'open-project' }) }}
+            onSaveProject={() => { void projectPersistence.request({ kind: 'manual-save' }) }}
+            onSaveProjectAs={() => { void projectPersistence.request({ kind: 'save-as' }) }}
             onResetWorkspace={resetPipeline}
             onToggleLeftPanel={toggleLeftPanel}
             onToggleRightPanel={toggleRightPanel}

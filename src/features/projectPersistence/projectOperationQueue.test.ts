@@ -79,6 +79,7 @@ function createDependencies(overrides: Partial<ProjectOperationQueueDependencies
     exportedRevision: number | null
     dirty: boolean
     activePath: string | null
+    activeFingerprint: typeof fingerprint | null
     activePathTrust: 'none' | 'trusted' | 'untrusted' | 'missing'
   } = {
     projectGeneration: 1,
@@ -86,6 +87,7 @@ function createDependencies(overrides: Partial<ProjectOperationQueueDependencies
     exportedRevision: 1,
     dirty: true,
     activePath: 'C:/projects/project.mlflow',
+    activeFingerprint: fingerprint,
     activePathTrust: 'trusted' as const,
   }
   const inspection: ProjectTargetInspection = {
@@ -207,5 +209,23 @@ describe('ProjectOperationQueue', () => {
     await expect(superseded).resolves.toEqual({ status: 'superseded' })
     expect(bridge.inspectTarget).toHaveBeenCalledWith(state.activePath)
     expect(persistence.reconcileExportResult).not.toHaveBeenCalled()
+  })
+
+  it('blocks an active target when revalidation returns a different fingerprint', async () => {
+    const { dependencies, persistence, scheduler, state } = createDependencies()
+    const queue = new ProjectOperationQueue(dependencies)
+    state.activeFingerprint = { ...fingerprint, contentHash: 'b'.repeat(64) }
+
+    const request = queue.request({ kind: 'manual-save' })
+    scheduler.flush()
+
+    await expect(request).resolves.toEqual({
+      status: 'blocked-target',
+      error: 'active-target-changed',
+    })
+    expect(persistence.applyActivePathRevalidation).toHaveBeenCalledWith({
+      trust: 'untrusted',
+      fingerprint: null,
+    })
   })
 })

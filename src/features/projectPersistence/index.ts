@@ -9,6 +9,9 @@ export type {
 } from './autoSaveController'
 export { createAutoSavePreference } from './autoSavePreference'
 export { ProjectOperationQueue } from './projectOperationQueue'
+export { ProjectPersistenceRuntime } from './projectPersistenceRuntime'
+export type { ProjectPersistenceRuntimeDependencies } from './projectPersistenceRuntime'
+export { useProjectPersistenceRuntime } from './useProjectPersistenceRuntime'
 export type {
   ProjectFileBridge,
   ProjectOperationClock,

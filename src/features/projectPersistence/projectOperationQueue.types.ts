@@ -1,6 +1,8 @@
 import type {
+  ActivePathRevalidation,
   ExportReconciliation,
   ExportSnapshot,
+  FileFingerprint,
   ProjectImportResult,
   ProjectTargetInspection,
 } from '../../stores/pipeline/projectPersistence.types'
@@ -64,6 +66,7 @@ export interface ProjectPersistenceState {
   exportedRevision: number | null
   dirty: boolean
   activePath: string | null
+  activeFingerprint: FileFingerprint | null
   activePathTrust: 'none' | 'trusted' | 'untrusted' | 'missing'
 }
 
@@ -71,11 +74,8 @@ export interface ProjectPersistencePort {
   getState(): ProjectPersistenceState
   createExportSnapshot(): ExportSnapshot
   reconcileExportResult(snapshot: ExportSnapshot, result: ExportReconciliation): boolean
-  applyActivePathRevalidation(result: {
-    trust: 'none' | 'trusted' | 'untrusted' | 'missing'
-    fingerprint: null
-  }): void
-  replaceImportedProject(result: ProjectImportResult): void | Promise<void>
+  applyActivePathRevalidation(result: ActivePathRevalidation): void
+  replaceImportedProject(result: ProjectImportResult, sourcePath: string): void | Promise<void>
 }
 
 export interface ProjectOperationQueueDependencies {

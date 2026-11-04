@@ -38,6 +38,11 @@ class FakeScheduler implements AutoSaveScheduler {
   }
 }
 
+const flushMicrotasks = async () => {
+  await Promise.resolve()
+  await Promise.resolve()
+}
+
 function setup() {
   const clock = new FakeClock()
   const scheduler = new FakeScheduler(clock)
@@ -77,7 +82,8 @@ describe('AutoSaveController', () => {
     expect(queue.request).not.toHaveBeenCalled()
 
     scheduler.advance(1)
-    await vi.waitFor(() => expect(queue.request).toHaveBeenCalledWith({ kind: 'autosave' }))
+    await flushMicrotasks()
+    expect(queue.request).toHaveBeenCalledWith({ kind: 'autosave' })
     expect(preference.enabled).toBe(true)
   })
 
@@ -106,7 +112,8 @@ describe('AutoSaveController', () => {
     await controller.setEnabled(true)
     controller.recordMutation()
     scheduler.advance(750)
-    await vi.waitFor(() => expect(queue.request).toHaveBeenCalledTimes(1))
+    await flushMicrotasks()
+    expect(queue.request).toHaveBeenCalledTimes(1)
 
     expect(controller.runtime.status).toBe('failed')
     controller.recordMutation()

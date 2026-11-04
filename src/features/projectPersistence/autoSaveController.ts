@@ -49,6 +49,7 @@ export interface AutoSaveControllerDependencies {
 export class AutoSaveController {
   private getProjectState: () => AutoSaveProjectState
   private timerId: number | null = null
+  private unsubscribeQueue: (() => void) | null = null
   private _enabled: boolean
   private _runtime: AutoSaveRuntime = {
     status: 'inactive',
@@ -60,12 +61,12 @@ export class AutoSaveController {
   constructor(private readonly dependencies: AutoSaveControllerDependencies) {
     this.getProjectState = dependencies.getProjectState
     this._enabled = dependencies.preference.read()
-    dependencies.queue.subscribe?.((event) => {
+    this.unsubscribeQueue = dependencies.queue.subscribe?.((event) => {
       if (event.result.status === 'exported' && event.request.kind !== 'autosave') {
         this.notifyManualSaveSucceeded()
       }
       if (event.result.status === 'imported') this.notifyProjectReplaced()
-    })
+    }) ?? null
   }
 
   get enabled() {
@@ -78,6 +79,12 @@ export class AutoSaveController {
 
   replaceProjectStateReader(getProjectState: () => AutoSaveProjectState) {
     this.getProjectState = getProjectState
+  }
+
+  dispose() {
+    this.cancelScheduled()
+    this.unsubscribeQueue?.()
+    this.unsubscribeQueue = null
   }
 
   async setEnabled(enabled: boolean): Promise<boolean> {

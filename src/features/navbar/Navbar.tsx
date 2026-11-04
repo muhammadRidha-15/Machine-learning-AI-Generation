@@ -9,6 +9,9 @@ export interface NavbarProps {
   onOpenSettings: () => void
   onOpenLibraryManager?: () => void
   onNewFile?: () => void
+  onOpenProject?: () => void
+  onSaveProject?: () => void
+  onSaveProjectAs?: () => void
   onResetWorkspace?: () => void
   onToggleLeftPanel?: () => void
   onToggleRightPanel?: () => void
@@ -23,6 +26,9 @@ export function Navbar({
   onOpenSettings,
   onOpenLibraryManager,
   onNewFile,
+  onOpenProject,
+  onSaveProject,
+  onSaveProjectAs,
   onResetWorkspace,
   onToggleLeftPanel,
   onToggleRightPanel,
@@ -57,7 +63,7 @@ export function Navbar({
         <Button variant="ghost" size="sm" className={menuButtonClass('file')} onClick={() => setActiveMenu(activeMenu === 'file' ? null : 'file')} onMouseEnter={() => setActiveMenu('file')}>
           File
         </Button>
-        {activeMenu === 'file' && <FileDropdown onNewFile={onNewFile} onResetWorkspace={onResetWorkspace} onOpenSettings={onOpenSettings} onClose={closeMenu} />}
+        {activeMenu === 'file' && <FileDropdown onNewFile={onNewFile} onOpenProject={onOpenProject} onSaveProject={onSaveProject} onSaveProjectAs={onSaveProjectAs} onResetWorkspace={onResetWorkspace} onOpenSettings={onOpenSettings} onClose={closeMenu} />}
       </div>
       <div className="relative" data-testid="navbar-view-menu" onMouseLeave={closeMenu}>
         <Button variant="ghost" size="sm" className={menuButtonClass('view')} onClick={() => setActiveMenu(activeMenu === 'view' ? null : 'view')} onMouseEnter={() => setActiveMenu('view')}>

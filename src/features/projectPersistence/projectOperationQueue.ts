@@ -163,7 +163,7 @@ export class ProjectOperationQueue {
       if (operation.projectGeneration !== this.dependencies.persistence.getState().projectGeneration) {
         return { status: 'stale-project' }
       }
-      await this.dependencies.persistence.replaceImportedProject(result)
+      await this.dependencies.persistence.replaceImportedProject(result, sourcePath)
       return { status: 'imported' }
     } catch (error) {
       return { status: 'failed', error: toErrorMessage(error) }
@@ -203,7 +203,9 @@ export class ProjectOperationQueue {
   ): Promise<string | null> {
     if (request.targetPath) return request.targetPath
     if (request.kind === 'save-as') return this.dependencies.dialogs.chooseSavePath()
-    if (request.kind === 'manual-save' && !state.activePath) return this.dependencies.dialogs.chooseSavePath()
+    if ((request.kind === 'manual-save' || request.kind === 'close-save') && !state.activePath) {
+      return this.dependencies.dialogs.chooseSavePath()
+    }
     return state.activePath
   }
 
@@ -240,6 +242,16 @@ export class ProjectOperationQueue {
       if (inspection.status === 'overwrite-unsupported') {
         return { status: 'blocked-target', error: inspection.reason }
       }
+      if (usesActivePath && !matchesActiveFingerprint(state.activeFingerprint, inspection.fingerprint)) {
+        this.dependencies.persistence.applyActivePathRevalidation({ trust: 'untrusted', fingerprint: null })
+        return { status: 'blocked-target', error: 'active-target-changed' }
+      }
+      if (usesActivePath) {
+        this.dependencies.persistence.applyActivePathRevalidation({
+          trust: 'trusted',
+          fingerprint: inspection.fingerprint,
+        })
+      }
       if (await this.dependencies.dialogs.approveOverwrite(inspection)) {
         return { status: 'ready', approvedTargetToken: inspection.approvalToken }
       }
@@ -253,4 +265,15 @@ export class ProjectOperationQueue {
 
 function toErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+function matchesActiveFingerprint(
+  activeFingerprint: ReturnType<ProjectOperationQueueDependencies['persistence']['getState']>['activeFingerprint'],
+  inspectedFingerprint: NonNullable<ReturnType<ProjectOperationQueueDependencies['persistence']['getState']>['activeFingerprint']>,
+) {
+  return activeFingerprint !== null &&
+    activeFingerprint.fileSize === inspectedFingerprint.fileSize &&
+    activeFingerprint.modifiedAtMs === inspectedFingerprint.modifiedAtMs &&
+    activeFingerprint.fileIdentity === inspectedFingerprint.fileIdentity &&
+    activeFingerprint.contentHash === inspectedFingerprint.contentHash
 }
