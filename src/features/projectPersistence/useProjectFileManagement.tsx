@@ -1,9 +1,10 @@
-import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePipelineStore } from '../../stores/pipeline'
 import { ProjectFileDialogs } from './components/ProjectFileDialogs'
 import { ProjectFileDialogController } from './projectFileDialogController'
 import { ProjectPersistenceRuntime } from './projectPersistenceRuntime'
+import { ProjectCloseGuardController } from './closeGuardController'
+import { tauriCloseGuardAdapter, tauriCloseGuardBackend } from './tauriCloseGuardAdapter'
 
 /** Coordinates file-menu intent, app-close protection, and React-hosted queue dialogs. */
 export function useProjectFileManagement() {
@@ -17,12 +18,19 @@ export function useProjectFileManagement() {
   const dirty = usePipelineStore((state) => state.dirty)
   usePipelineStore((state) => state.revision)
   const [, refreshAutoSave] = useState(0)
-  const closingRef = useRef(false)
-
-  const closeWindow = useCallback(async () => {
-    closingRef.current = true
-    await getCurrentWindow().close()
-  }, [])
+  const closeGuardRef = useRef<ProjectCloseGuardController | null>(null)
+  if (!closeGuardRef.current) {
+    closeGuardRef.current = new ProjectCloseGuardController({
+      adapter: tauriCloseGuardAdapter,
+      backend: tauriCloseGuardBackend,
+      queue: runtime.queue,
+      dialogs: controller,
+      isDirty: () => usePipelineStore.getState().dirty,
+      isAutoSaveEnabled: () => runtime.autoSave.enabled,
+      hasActivePath: () => usePipelineStore.getState().activePath !== null,
+    })
+  }
+  const closeGuard = closeGuardRef.current
 
   const requestOpen = useCallback(async () => {
     if (usePipelineStore.getState().dirty) {
@@ -41,11 +49,11 @@ export function useProjectFileManagement() {
       return opened.status === 'imported'
     }
     if (controller.getSnapshot().dirtyIntent === 'close-project') {
-      await closeWindow()
+      return closeGuard.save()
     }
     refreshAutoSave((value) => value + 1)
     return true
-  }, [closeWindow, controller, runtime])
+  }, [closeGuard, controller, runtime])
 
   const discardDirtyChanges = useCallback(async () => {
     if (controller.getSnapshot().dirtyIntent === 'open-project') {
@@ -53,30 +61,18 @@ export function useProjectFileManagement() {
       return result.status === 'imported'
     }
     if (controller.getSnapshot().dirtyIntent === 'close-project') {
-      await closeWindow()
-      return true
+      return closeGuard.discard()
     }
     return false
-  }, [closeWindow, controller, runtime])
+  }, [closeGuard, controller, runtime])
 
   useEffect(() => {
-    let unlisten: (() => void) | undefined
-    let disposed = false
-    void getCurrentWindow().onCloseRequested((event) => {
-      if (closingRef.current) return
-      if (!runtime.dirty) return
-      event.preventDefault()
-      controller.openDirtyDialog('close-project')
-    }).then((listener) => {
-      if (disposed) listener()
-      else unlisten = listener
-    })
+    closeGuard.attach()
     return () => {
-      disposed = true
-      unlisten?.()
+      closeGuard.dispose()
       runtime.dispose()
     }
-  }, [controller, runtime])
+  }, [closeGuard, runtime])
 
   const requestSave = useCallback(async () => {
     const result = await runtime.request({ kind: 'manual-save' })
@@ -106,6 +102,6 @@ export function useProjectFileManagement() {
     requestSaveAs: () => runtime.request({ kind: 'save-as' }),
     setAutoSaveEnabled,
     retryAutoSave,
-    dialogs: <ProjectFileDialogs controller={controller} onSaveDirty={completeDirtySave} onDiscardDirty={discardDirtyChanges} />,
+    dialogs: <ProjectFileDialogs controller={controller} onSaveDirty={completeDirtySave} onDiscardDirty={discardDirtyChanges} onCancelDirty={() => { void closeGuard.cancel() }} />,
   }
 }

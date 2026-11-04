@@ -6,3 +6,4 @@ pub(crate) mod memory;
 pub(crate) mod token;
 pub(crate) mod model;
 pub(crate) mod packages;
+pub(crate) mod project_close_guard;

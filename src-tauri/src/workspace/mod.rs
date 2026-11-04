@@ -7,6 +7,7 @@ pub(crate) mod project_file_store;
 pub(crate) mod project_import;
 pub(crate) mod project_schema_registry;
 pub(crate) mod session;
+pub(crate) mod close_guard;
 
 #[allow(unused_imports)]
 pub(crate) use pipeline_semantics::{resolve_optimal_step_position_with_context, validate_pipeline_order};

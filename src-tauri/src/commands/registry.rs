@@ -6,6 +6,9 @@ pub(crate) fn generate_handler() -> impl Fn(Invoke) -> bool {
     tauri::generate_handler![
         crate::greet,
         crate::cmd_ping_sidecar,
+        crate::commands::project_close_guard::cmd_begin_close_guard,
+        crate::commands::project_close_guard::complete_close_guard,
+        crate::commands::project_close_guard::cancel_close_guard,
         // Pipeline commands
         crate::commands::pipeline::upload::cmd_upload_csv,
         crate::commands::pipeline::upload::cmd_profile_secondary_csv,

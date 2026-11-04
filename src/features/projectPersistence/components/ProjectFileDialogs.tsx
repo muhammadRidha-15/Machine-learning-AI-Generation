@@ -7,15 +7,20 @@ export interface ProjectFileDialogsProps {
   controller: ProjectFileDialogController
   onSaveDirty?: () => Promise<boolean>
   onDiscardDirty?: () => Promise<boolean>
+  onCancelDirty?: () => void
 }
 
-export function ProjectFileDialogs({ controller, onSaveDirty, onDiscardDirty }: ProjectFileDialogsProps) {
+export function ProjectFileDialogs({ controller, onSaveDirty, onDiscardDirty, onCancelDirty }: ProjectFileDialogsProps) {
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const dirtyActionRef = useRef<HTMLButtonElement | null>(null)
   const targetActionRef = useRef<HTMLButtonElement | null>(null)
 
   const resolveDirty = async (action?: () => Promise<boolean>) => {
     if (!action || await action()) controller.closeDirtyDialog()
+  }
+  const cancelDirty = () => {
+    onCancelDirty?.()
+    controller.closeDirtyDialog()
   }
   const inspection = state.targetInspection
   const supportsOverwrite = inspection?.status === 'conflict'
@@ -24,7 +29,7 @@ export function ProjectFileDialogs({ controller, onSaveDirty, onDiscardDirty }: 
     <>
       <Modal.Root
         isOpen={state.dirtyIntent !== null}
-        onClose={() => controller.closeDirtyDialog()}
+        onClose={cancelDirty}
         role="alertdialog"
         size="sm"
         closeOnBackdropClick={false}
@@ -40,10 +45,11 @@ export function ProjectFileDialogs({ controller, onSaveDirty, onDiscardDirty }: 
           <Modal.Description>
             Simpan perubahan sebelum melanjutkan agar proyek aktif tidak hilang.
           </Modal.Description>
+          {state.closeError && <p role="alert" className="text-sm text-error">{state.closeError}</p>}
         </Modal.Body>
         <Modal.Footer>
           <div className="flex w-full justify-end gap-2">
-            <Button variant="ghost" onClick={() => controller.closeDirtyDialog()}>Batal</Button>
+            <Button variant="ghost" onClick={cancelDirty}>Batal</Button>
             <Button variant="danger" onClick={() => void resolveDirty(onDiscardDirty)}>Jangan Simpan</Button>
             <Button ref={dirtyActionRef} onClick={() => void resolveDirty(onSaveDirty)}>Simpan</Button>
           </div>

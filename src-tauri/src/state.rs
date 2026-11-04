@@ -3,6 +3,7 @@
 use crate::ai::router::Router9;
 use crate::db::Database;
 use crate::sidecar::client::PythonSidecarClient;
+use crate::workspace::close_guard::CloseGuardRegistry;
 use crate::workspace::project_artifact_store::ProjectArtifactStore;
 use crate::workspace::project_file_store::ProjectFileStore;
 use crate::workspace::WorkspaceSession;
@@ -17,6 +18,7 @@ pub struct AppState {
     pub session: WorkspaceSession,
     pub artifact_store: Arc<ProjectArtifactStore>,
     pub project_file_store: Arc<ProjectFileStore>,
+    pub close_guard: Arc<Mutex<CloseGuardRegistry>>,
 }
 
 impl AppState {
@@ -33,6 +35,7 @@ impl AppState {
             session: WorkspaceSession::new(),
             artifact_store: Arc::new(ProjectArtifactStore::new(artifact_root)?),
             project_file_store: Arc::new(ProjectFileStore::new()),
+            close_guard: Arc::new(Mutex::new(CloseGuardRegistry::new())),
         })
     }
 
@@ -46,6 +49,14 @@ impl AppState {
         self.ai_router
             .lock()
             .map_err(|_| "Failed to acquire state lock: mutex poisoned".to_string())
+    }
+
+    pub(crate) fn close_guard(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, CloseGuardRegistry>, String> {
+        self.close_guard
+            .lock()
+            .map_err(|_| "Failed to acquire close guard lock: mutex poisoned".to_string())
     }
 }
 

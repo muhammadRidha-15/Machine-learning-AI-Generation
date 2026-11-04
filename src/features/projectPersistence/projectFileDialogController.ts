@@ -5,12 +5,13 @@ export type TargetResolution = 'overwrite' | 'save-as' | 'reload' | 'cancel'
 
 export interface ProjectFileDialogState {
   dirtyIntent: DirtyProjectIntent | null
+  closeError: string | null
   targetInspection: Exclude<ProjectTargetInspection, { status: 'missing' }> | null
 }
 
 /** Bridges queue decisions to React dialogs without putting UI state in the persistence store. */
 export class ProjectFileDialogController {
-  private state: ProjectFileDialogState = { dirtyIntent: null, targetInspection: null }
+  private state: ProjectFileDialogState = { dirtyIntent: null, closeError: null, targetInspection: null }
   private readonly listeners = new Set<() => void>()
   private targetResolver: ((resolution: TargetResolution) => void) | null = null
 
@@ -26,11 +27,19 @@ export class ProjectFileDialogController {
   }
 
   openDirtyDialog(intent: DirtyProjectIntent) {
-    this.setState({ ...this.state, dirtyIntent: intent })
+    this.setState({
+      ...this.state,
+      dirtyIntent: intent,
+      closeError: this.state.dirtyIntent === intent ? this.state.closeError : null,
+    })
   }
 
   closeDirtyDialog() {
-    this.setState({ ...this.state, dirtyIntent: null })
+    this.setState({ ...this.state, dirtyIntent: null, closeError: null })
+  }
+
+  setCloseError(error: string) {
+    this.setState({ ...this.state, closeError: error })
   }
 
   resolveTarget(resolution: TargetResolution) {
