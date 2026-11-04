@@ -157,14 +157,23 @@ describe('Navbar Component (TASK-111)', () => {
       expect(onAutoSaveChange).toHaveBeenCalledWith(false)
     })
 
-    it('supports arrow navigation and Escape focus restoration in the File menu', () => {
+    it('uses disclosure semantics and restores focus to the File trigger on Escape', () => {
       render(<Navbar {...defaultProps} />)
       const trigger = screen.getByRole('button', { name: /^File$/i })
       fireEvent.click(trigger)
-      fireEvent.keyDown(trigger, { key: 'ArrowDown' })
-      expect(screen.getByRole('button', { name: /File Baru/i })).toHaveFocus()
-      fireEvent.keyDown(screen.getByRole('button', { name: /File Baru/i }), { key: 'Escape' })
-      expect(screen.queryByRole('button', { name: /File Baru/i })).not.toBeInTheDocument()
+
+      expect(trigger).toHaveAttribute('aria-expanded', 'true')
+      expect(trigger).toHaveAttribute('aria-controls', 'file-actions')
+      expect(screen.getByRole('group', { name: /aksi file/i })).toBeInTheDocument()
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+      const firstAction = screen.getByRole('button', { name: /File Baru/i })
+      firstAction.focus()
+      fireEvent.keyDown(firstAction, { key: 'Escape' })
+
+      expect(trigger).toHaveAttribute('aria-expanded', 'false')
+      expect(trigger).not.toHaveAttribute('aria-controls')
+      expect(screen.queryByRole('group', { name: /aksi file/i })).not.toBeInTheDocument()
       expect(trigger).toHaveFocus()
     })
 
