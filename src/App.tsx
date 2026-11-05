@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { usePipelineStore } from './stores/pipeline'
 import { createInitialLoadStep } from './features/pipeline/pipeline.service'
@@ -11,6 +11,7 @@ import { SettingsModal } from './features/settings'
 import { PromptPatchReviewModal } from './features/ai-memory'
 import { useAIStatus, useResizablePanel, useTokenUsage } from './shared/hooks'
 import { TokenBadge } from './shared/components/TokenBadge'
+import { Badge } from './shared/components/ui'
 import {
   ActivityBar, type ActivityBarTab,
   SidebarHeader,
@@ -39,6 +40,9 @@ export default function App() {
   const interpretObjective = usePipelineStore((s) => s.interpretObjective)
   const resetPipeline = usePipelineStore((s) => s.resetPipeline)
   const uploadCSV = usePipelineStore((s) => s.uploadCSV)
+  const activePath = usePipelineStore((s) => s.activePath)
+  const projectDirty = usePipelineStore((s) => s.dirty)
+  const projectGeneration = usePipelineStore((s) => s.projectGeneration)
 
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [libraryModalOpen, setLibraryModalOpen] = useState(false)
@@ -65,6 +69,12 @@ export default function App() {
 
   const displaySteps = plannedSteps.length > 0 ? plannedSteps : (initialLoadStep ? [initialLoadStep] : [])
 
+  const requestInitialProjectSave = useCallback(async () => {
+    const state = usePipelineStore.getState()
+    if (state.activePath || !state.datasetProfile) return
+    await projectPersistence.requestSave()
+  }, [projectPersistence.requestSave])
+
   const handleNewFile = async () => {
     try {
       const selected = await open({
@@ -74,11 +84,18 @@ export default function App() {
       if (selected && typeof selected === 'string') {
         await resetPipeline()
         await uploadCSV(selected)
+        await requestInitialProjectSave()
       }
     } catch (err) {
       console.error('Error selecting file:', err)
     }
   }
+
+  // A restored project should reopen on the view that matches its contents.
+  useEffect(() => {
+    const steps = usePipelineStore.getState().plannedSteps
+    setActiveSidebarTab(steps.length > 0 ? 'pipeline' : 'files')
+  }, [projectGeneration])
 
   // Disable accidental reload via Ctrl+R / F5 / Cmd+R to prevent white screen data loss
   useEffect(() => {
@@ -165,7 +182,16 @@ export default function App() {
 
         {/* Right — status */}
         <div style={appStyles.logo.container}>
-          {/* Token Usage Badge */}
+          {activePath && (
+            <div className="flex items-center gap-2" title={activePath}>
+              <span className="max-w-[200px] truncate text-xs text-text-secondary">
+                {activePath.split(/[/\\]/).pop()}
+              </span>
+              <Badge variant={projectDirty ? 'warning' : 'success'}>
+                {projectDirty ? 'Belum disimpan' : 'Tersimpan'}
+              </Badge>
+            </div>
+          )}
 
           {/* Token Usage Badge */}
           {showTokenBadge && <TokenBadge usage={tokenUsage} onReset={resetUsage} />}
@@ -240,7 +266,10 @@ export default function App() {
                 }}
               >
                 {activeSidebarTab === 'files' && (
-                  <FilesView onSelectPreviewTab={() => handleSelectSidebarTab('preview')} />
+                  <FilesView
+                    onSelectPreviewTab={() => handleSelectSidebarTab('preview')}
+                    onUploadComplete={requestInitialProjectSave}
+                  />
                 )}
 
                 {activeSidebarTab === 'pipeline' && <PipelineOutline />}

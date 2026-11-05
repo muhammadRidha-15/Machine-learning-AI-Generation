@@ -1,6 +1,6 @@
 import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
-import type { ChatMessage, DatasetProfile, PlannedStep, Session, Step, StepStatus, StepType } from '../../types'
+import type { ChatMessage, DatasetProfile, ObjectiveSpec, PlannedStep, Session, Step, StepStatus, StepType } from '../../types'
 import type { PipelineStore, SessionSlice } from './types'
 
 interface RestoredChatMessage {
@@ -19,6 +19,7 @@ interface SessionRestorePayload {
   dataset_path: string | null
   algorithm: string | null
   dataset_profile: DatasetProfile | null
+  objective?: ObjectiveSpec | null
   planned_steps: PlannedStep[]
   chat_history?: RestoredChatMessage[]
 }
@@ -54,7 +55,13 @@ export const createSessionSlice: StateCreator<
     set({ isLoading: true, error: null })
     try {
       const restored = await tauriInvoke<SessionRestorePayload>('cmd_load_session', { sessionId })
-      const initialTarget = restored.dataset_profile?.target_candidates?.[0] ?? null
+      const objective = restored.objective ?? null
+      // Clustering projects persist an empty target column, which must fall back
+      // to the dataset's first candidate instead of restoring as "".
+      const initialTarget =
+        objective?.target_column || restored.dataset_profile?.target_candidates?.[0] || null
+      const hasRestoredPipeline = restored.planned_steps.length > 0
+      const interviewDone = Boolean(objective) || hasRestoredPipeline
       const withStatus: PlannedStep[] = restored.planned_steps.map((s) => ({
         ...s,
         status: (s.generated_script ? 'success' : 'pending') as StepStatus,
@@ -90,6 +97,10 @@ export const createSessionSlice: StateCreator<
           final_accuracy: null,
         },
         algorithm: restored.algorithm,
+        objective: objective?.objective_text ?? '',
+        objectiveSpec: objective,
+        isInterviewDone: interviewDone,
+        interviewPhase: interviewDone ? 'done' : 'interview',
         plannedSteps: withStatus,
         steps,
         chatHistory: restoredChat,

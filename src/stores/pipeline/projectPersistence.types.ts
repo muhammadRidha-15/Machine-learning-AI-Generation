@@ -113,6 +113,7 @@ export interface ConflictingProjectTarget {
   approvalToken: string;
 }
 
+/** Legacy response from older backends; current backend reports `conflict`. */
 export interface UnsupportedProjectTarget {
   status: "overwrite-unsupported";
   displayPath: string;

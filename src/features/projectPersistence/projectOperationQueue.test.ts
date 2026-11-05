@@ -211,7 +211,58 @@ describe('ProjectOperationQueue', () => {
     expect(persistence.reconcileExportResult).not.toHaveBeenCalled()
   })
 
-  it('blocks an active target when revalidation returns a different fingerprint', async () => {
+  it('reuses the matching target approval token without prompting on manual save', async () => {
+    const { dependencies, bridge, scheduler } = createDependencies()
+    const queue = new ProjectOperationQueue(dependencies)
+
+    const request = queue.request({ kind: 'manual-save' })
+    scheduler.flush()
+
+    await expect(request).resolves.toEqual({ status: 'exported' })
+    expect(bridge.exportProject).toHaveBeenCalledWith(
+      'C:/projects/project.mlflow',
+      'approved-token',
+    )
+    expect(dependencies.dialogs.approveOverwrite).not.toHaveBeenCalled()
+  })
+
+  it('reuses the matching target approval token without prompting on autosave', async () => {
+    const { dependencies, bridge, scheduler } = createDependencies()
+    const queue = new ProjectOperationQueue(dependencies)
+
+    const request = queue.request({ kind: 'autosave' })
+    scheduler.flush()
+
+    await expect(request).resolves.toEqual({ status: 'exported' })
+    expect(bridge.exportProject).toHaveBeenCalledWith(
+      'C:/projects/project.mlflow',
+      'approved-token',
+    )
+    expect(dependencies.dialogs.approveOverwrite).not.toHaveBeenCalled()
+  })
+
+  it('never prompts during autosave when the target fingerprint changed externally', async () => {
+    const { dependencies, persistence, scheduler, state } = createDependencies()
+    const resolveTargetInspection = vi.fn(async () => 'overwrite' as const)
+    dependencies.dialogs.resolveTargetInspection = resolveTargetInspection
+    const queue = new ProjectOperationQueue(dependencies)
+    state.activeFingerprint = { ...fingerprint, contentHash: 'b'.repeat(64) }
+
+    const request = queue.request({ kind: 'autosave' })
+    scheduler.flush()
+
+    await expect(request).resolves.toEqual({
+      status: 'blocked-target',
+      error: 'active-target-changed',
+    })
+    expect(resolveTargetInspection).not.toHaveBeenCalled()
+    expect(persistence.applyActivePathRevalidation).toHaveBeenCalledWith({
+      trust: 'untrusted',
+      fingerprint: null,
+    })
+  })
+
+  it('blocks a manual save when the target no longer matches the stored fingerprint', async () => {
     const { dependencies, persistence, scheduler, state } = createDependencies()
     const queue = new ProjectOperationQueue(dependencies)
     state.activeFingerprint = { ...fingerprint, contentHash: 'b'.repeat(64) }

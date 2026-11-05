@@ -2,7 +2,11 @@ import { useRef } from 'react'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { UploadDropzone } from './upload/UploadDropzone'
 
-export function CSVUploader() {
+interface CSVUploaderProps {
+  onUploadComplete?: () => void | Promise<void>
+}
+
+export function CSVUploader({ onUploadComplete }: CSVUploaderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const isProcessingRef = useRef(false)
 
@@ -22,6 +26,13 @@ export function CSVUploader() {
         addSecondaryFile(path)
       } else {
         await uploadCSV(path)
+        if (usePipelineStore.getState().datasetProfile) {
+          try {
+            await onUploadComplete?.()
+          } catch (error) {
+            console.error('Error requesting initial project save:', error)
+          }
+        }
       }
     } finally {
       isProcessingRef.current = false

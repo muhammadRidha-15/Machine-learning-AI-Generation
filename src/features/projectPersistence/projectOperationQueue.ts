@@ -237,29 +237,44 @@ export class ProjectOperationQueue {
       }
       if (inspection.status === 'unsafe') {
         if (usesActivePath) this.dependencies.persistence.applyActivePathRevalidation({ trust: 'untrusted', fingerprint: null })
-        return this.resolveBlockedTarget(inspection)
+        return this.blockOrResolveTarget(kind, inspection)
       }
+      // Legacy backends still answer with this instead of `conflict`.
       if (inspection.status === 'overwrite-unsupported') {
-        return this.resolveBlockedTarget(inspection)
+        return this.blockOrResolveTarget(kind, inspection)
       }
-      if (usesActivePath && !matchesActiveFingerprint(state.activeFingerprint, inspection.fingerprint)) {
-        this.dependencies.persistence.applyActivePathRevalidation({ trust: 'untrusted', fingerprint: null })
-        if (!this.dependencies.dialogs.resolveTargetInspection) {
-          return { status: 'blocked-target', error: 'active-target-changed' }
-        }
-        return this.resolveBlockedTarget(inspection)
-      }
-      if (usesActivePath) {
+      if (usesActivePath && matchesActiveFingerprint(state.activeFingerprint, inspection.fingerprint)) {
+        // The on-disk file is exactly the one this project last wrote, so the
+        // backend approval token can be used without asking the user again.
         this.dependencies.persistence.applyActivePathRevalidation({
           trust: 'trusted',
           fingerprint: inspection.fingerprint,
         })
+        return { status: 'ready', approvedTargetToken: inspection.approvalToken }
+      }
+      if (!usesActivePath) {
+        return this.blockOrResolveTarget(kind, inspection)
+      }
+      this.dependencies.persistence.applyActivePathRevalidation({ trust: 'untrusted', fingerprint: null })
+      if (kind === 'autosave' || !this.dependencies.dialogs.resolveTargetInspection) {
+        return { status: 'blocked-target', error: 'active-target-changed' }
       }
       return this.resolveBlockedTarget(inspection)
     } catch (error) {
       if (usesActivePath) this.dependencies.persistence.applyActivePathRevalidation({ trust: 'untrusted', fingerprint: null })
       return { status: 'blocked-target', error: toErrorMessage(error) }
     }
+  }
+
+  /** Autosave never interrupts the user; every other operation may resolve through the dialog. */
+  private blockOrResolveTarget(
+    kind: ProjectOperationKind,
+    inspection: Exclude<Awaited<ReturnType<ProjectOperationQueueDependencies['bridge']['inspectTarget']>>, { status: 'missing' }>,
+  ): Promise<{ status: 'ready'; approvedTargetToken?: string } | ProjectOperationResult> {
+    if (kind === 'autosave') {
+      return Promise.resolve({ status: 'blocked-target', error: 'target-requires-approval' })
+    }
+    return this.resolveBlockedTarget(inspection)
   }
 
   private async resolveBlockedTarget(

@@ -7,9 +7,10 @@ import { LABEL_STYLE } from '../../../shared/constants'
 
 interface FilesViewProps {
   onSelectPreviewTab?: () => void
+  onUploadComplete?: () => void | Promise<void>
 }
 
-export function FilesView({ onSelectPreviewTab }: FilesViewProps) {
+export function FilesView({ onSelectPreviewTab, onUploadComplete }: FilesViewProps) {
   const csvPath = usePipelineStore((s) => s.csvPath)
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const secondaryFiles = usePipelineStore((s) => s.secondaryFiles)
@@ -44,7 +45,7 @@ export function FilesView({ onSelectPreviewTab }: FilesViewProps) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         <section>
           <h2 style={LABEL_STYLE}>Upload Dataset CSV</h2>
-          <CSVUploader />
+          <CSVUploader onUploadComplete={onUploadComplete} />
         </section>
       </div>
     )

@@ -3,7 +3,9 @@
 use tauri::State;
 use serde::{Deserialize, Serialize};
 use crate::state::AppState;
-use crate::models::{ChatMessagePayload, ColumnAdvisorResult, DatasetProfile, PlannedStep, SessionInfo};
+use crate::models::{
+    ChatMessagePayload, ColumnAdvisorResult, DatasetProfile, ObjectiveSpec, PlannedStep, SessionInfo,
+};
 
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -13,6 +15,7 @@ pub struct SessionRestorePayload {
     pub dataset_path: Option<String>,
     pub algorithm: Option<String>,
     pub dataset_profile: Option<DatasetProfile>,
+    pub objective: Option<ObjectiveSpec>,
     pub planned_steps: Vec<PlannedStep>,
     pub chat_history: Vec<ChatMessagePayload>,
 }
@@ -64,12 +67,15 @@ pub async fn cmd_load_session(
         _ => None,
     };
 
+    let objective = state.session.get_objective_spec().ok().flatten();
+
     Ok(SessionRestorePayload {
         session_id,
         dataset_name,
         dataset_path,
         algorithm,
         dataset_profile,
+        objective,
         planned_steps,
         chat_history,
     })
