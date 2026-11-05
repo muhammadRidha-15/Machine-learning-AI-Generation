@@ -7,11 +7,17 @@ export interface ProjectFileDialogState {
   dirtyIntent: DirtyProjectIntent | null
   closeError: string | null
   targetInspection: Exclude<ProjectTargetInspection, { status: 'missing' }> | null
+  openError: string | null
 }
 
 /** Bridges queue decisions to React dialogs without putting UI state in the persistence store. */
 export class ProjectFileDialogController {
-  private state: ProjectFileDialogState = { dirtyIntent: null, closeError: null, targetInspection: null }
+  private state: ProjectFileDialogState = {
+    dirtyIntent: null,
+    closeError: null,
+    targetInspection: null,
+    openError: null,
+  }
   private readonly listeners = new Set<() => void>()
   private targetResolver: ((resolution: TargetResolution) => void) | null = null
 
@@ -40,6 +46,10 @@ export class ProjectFileDialogController {
 
   setCloseError(error: string) {
     this.setState({ ...this.state, closeError: error })
+  }
+
+  setOpenError(error: string | null) {
+    this.setState({ ...this.state, openError: error })
   }
 
   resolveTarget(resolution: TargetResolution) {

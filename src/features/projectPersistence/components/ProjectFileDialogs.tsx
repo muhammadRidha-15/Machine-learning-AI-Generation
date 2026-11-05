@@ -88,6 +88,36 @@ export function ProjectFileDialogs({ controller, onSaveDirty, onDiscardDirty, on
           </div>
         </Modal.Footer>
       </Modal.Root>
+
+      <Modal.Root
+        isOpen={state.openError !== null}
+        onClose={() => controller.setOpenError(null)}
+        role="alertdialog"
+        size="sm"
+        closeOnBackdropClick={true}
+      >
+        <Modal.Header>
+          <div className="flex items-center gap-2">
+            <LuTriangleAlert aria-hidden="true" className="text-error" size={20} />
+            <Modal.Title>Gagal Membuka Proyek</Modal.Title>
+          </div>
+        </Modal.Header>
+        <Modal.Body className="space-y-3">
+          <Modal.Description>
+            File proyek tidak dapat dimuat ke workspace.
+          </Modal.Description>
+          {state.openError && (
+            <p role="alert" className="text-sm text-error bg-error/10 p-2.5 rounded border border-error/20 break-words">
+              {state.openError}
+            </p>
+          )}
+        </Modal.Body>
+        <Modal.Footer>
+          <div className="flex w-full justify-end">
+            <Button onClick={() => controller.setOpenError(null)}>Tutup</Button>
+          </div>
+        </Modal.Footer>
+      </Modal.Root>
     </>
   )
 }

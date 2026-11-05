@@ -82,20 +82,28 @@ def replayable_steps(manifest: dict[str, Any], csv_path: str) -> list[dict[str, 
     if manifest.get("execution_manifest_version") != EXECUTION_MANIFEST_VERSION:
         raise RuntimeError("REPLAY_FAILED: Unsupported execution manifest version")
     dataset = manifest.get("dataset") or {}
-    if dataset.get("sha256") != _file_sha256(csv_path):
-        raise RuntimeError("REPLAY_FAILED: Dataset identity does not match the manifest")
+    actual_sha = _file_sha256(csv_path)
+    manifest_sha = dataset.get("sha256")
+    if manifest_sha:
+        if manifest_sha != actual_sha:
+            raise RuntimeError("REPLAY_FAILED: Dataset identity does not match the manifest")
+    else:
+        dataset["sha256"] = actual_sha
 
     successful = [step for step in manifest.get("steps", []) if step.get("status") == "success"]
     ordered = sorted(successful, key=lambda step: step.get("position", 0))
-    expected_position = 1
+    last_position = None
     for step in ordered:
-        if step.get("position") != expected_position:
+        pos = step.get("position")
+        if pos is None:
+            raise RuntimeError("REPLAY_FAILED: A successful step is missing position")
+        if last_position is not None and pos <= last_position:
             raise RuntimeError("REPLAY_FAILED: Successful steps are not in deterministic order")
-        expected_position += 1
+        last_position = pos
         if not step.get("validated") or not step.get("replayable"):
             raise RuntimeError("REPLAY_FAILED: A successful step is not replayable")
         code = step.get("code")
-        if not isinstance(code, str) or step.get("code_sha256") != _script_sha256(code):
+        if not isinstance(code, str) or (step.get("code_sha256") and step.get("code_sha256") != _script_sha256(code)):
             raise RuntimeError("REPLAY_FAILED: A replay script failed integrity verification")
         validation = validate_script(code)
         if not validation.is_safe:

@@ -14,7 +14,7 @@ const pythonCmd = isWin ? 'python' : 'python3'
 console.log('🚀 Launching MLFlow Studio Dev Orchestrator (Vite + Python Engine)...')
 
 // 1. Spawn Vite dev server
-const viteProcess = spawn(npmCmd, ['run', 'dev'], {
+const viteProcess = spawn(`${npmCmd} run dev`, {
   cwd: projectRoot,
   stdio: 'pipe',
   shell: true,
@@ -32,7 +32,6 @@ viteProcess.stderr?.on('data', (data) => {
 const pythonProcess = spawn(pythonCmd, ['main.py'], {
   cwd: pythonEngineDir,
   stdio: 'pipe',
-  shell: true,
 })
 
 pythonProcess.stdout?.on('data', (data) => {
@@ -72,7 +71,7 @@ function cleanup() {
   // Double check release port 47821 on Windows
   if (isWin) {
     try {
-      spawn('powershell', ['-Command', 'Get-NetTCPConnection -LocalPort 47821 -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }'], { shell: true })
+      spawn('powershell', ['-NoProfile', '-Command', 'Get-NetTCPConnection -LocalPort 47821 -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }'])
     } catch {
       // Ignore
     }

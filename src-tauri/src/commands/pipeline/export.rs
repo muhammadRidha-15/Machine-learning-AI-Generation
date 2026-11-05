@@ -418,28 +418,32 @@ fn build_persisted_replay_manifest(
     dataset_path: &str,
     steps: &[crate::models::ProjectStep],
 ) -> serde_json::Value {
-    let replay_steps =
-        steps
-            .iter()
-            .filter_map(|step| {
-                (step.status == "success" && step.user_decision.as_deref() == Some("approved"))
-                    .then(|| {
-                        step.generated_script.as_ref().map(|code| serde_json::json!({
+    let dataset_sha256 = std::fs::read(dataset_path)
+        .map(|bytes| format!("{:x}", sha2::Sha256::digest(&bytes)))
+        .unwrap_or_default();
+    let replay_steps = steps
+        .iter()
+        .filter_map(|step| {
+            (step.status == "success" && step.user_decision.as_deref() == Some("approved"))
+                .then(|| step.generated_script.as_ref().map(|code| (step, code)))
+                .flatten()
+        })
+        .enumerate()
+        .map(|(idx, (step, code))| {
+            serde_json::json!({
                 "step_id": step.id,
-                "position": step.step_order,
+                "position": idx + 1,
                 "status": "success",
                 "validated": true,
                 "replayable": true,
                 "code": code,
                 "code_sha256": format!("{:x}", sha2::Sha256::digest(code.as_bytes())),
-            }))
-                    })
-                    .flatten()
             })
-            .collect::<Vec<_>>();
+        })
+        .collect::<Vec<_>>();
     serde_json::json!({
         "execution_manifest_version": 1,
-        "dataset": { "source_path_hint": dataset_path.replace('\\', "/"), "sha256": "" },
+        "dataset": { "source_path_hint": dataset_path.replace('\\', "/"), "sha256": dataset_sha256 },
         "objective": {},
         "steps": replay_steps,
         "artifacts": [],
@@ -577,12 +581,12 @@ mod tests {
         write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).expect("write response");
     }
 
-    fn start_sidecar(replay: Value) -> (String, thread::JoinHandle<Vec<String>>) {
+    fn start_sidecar_with_capacity(replay: Value, capacity: usize) -> (String, thread::JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind test sidecar");
         let address = listener.local_addr().expect("read test sidecar address");
         let server = thread::spawn(move || {
             let mut requests = Vec::new();
-            for _ in 0..4 {
+            for _ in 0..capacity {
                 let (mut stream, _) = listener.accept().expect("accept test sidecar request");
                 let request = read_request(&mut stream);
                 if request.starts_with("POST /session/create ") {
@@ -600,6 +604,10 @@ mod tests {
             requests
         });
         (format!("http://{address}"), server)
+    }
+
+    fn start_sidecar(replay: Value) -> (String, thread::JoinHandle<Vec<String>>) {
+        start_sidecar_with_capacity(replay, 4)
     }
 
     fn test_state(sidecar_url: &str) -> AppState {
@@ -745,6 +753,38 @@ mod tests {
         assert!(!replay_request.contains("pending-step"));
         assert!(!replay_request.contains("must not replay"));
 
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[tokio::test]
+    async fn import_project_reimport_survives_existing_step_ids() {
+        let directory = temporary_dir("reimport");
+        let archive_path = write_archive(&directory);
+        let (sidecar_url, server) =
+            start_sidecar_with_capacity(json!({ "success": true, "completed_steps": [{ "position": 1 }] }), 8);
+        let state = test_state(&sidecar_url);
+
+        let result1 = import_project_from_archive(
+            archive_path.to_str().expect("archive path is UTF-8"),
+            &directory.join("app-data-1"),
+            &state,
+            |_| Ok(()),
+        )
+        .await
+        .expect("first import succeeds");
+        assert_eq!(result1.replay.status, "success");
+
+        let result2 = import_project_from_archive(
+            archive_path.to_str().expect("archive path is UTF-8"),
+            &directory.join("app-data-2"),
+            &state,
+            |_| Ok(()),
+        )
+        .await
+        .expect("second import succeeds without unique constraint collision");
+        assert_eq!(result2.replay.status, "success");
+
+        let _requests = server.join().expect("test sidecar thread");
         let _ = std::fs::remove_dir_all(directory);
     }
 

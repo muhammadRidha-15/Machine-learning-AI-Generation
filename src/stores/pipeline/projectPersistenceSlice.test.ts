@@ -33,6 +33,46 @@ describe('ProjectPersistenceSlice', () => {
     })
   })
 
+  it('starts a new project in a clean state', () => {
+    usePipelineStore.getState().beginNewProject()
+
+    expect(usePipelineStore.getState()).toMatchObject({
+      revision: 0,
+      exportedRevision: null,
+      requiresResave: false,
+      dirty: false,
+    })
+  })
+
+  it('does not treat an empty unsaved project as dirty', () => {
+    usePipelineStore.getState().replaceActiveProject({
+      payload: payload(),
+      schemaVersion: '1',
+      exportedRevision: null,
+      revision: 0,
+      activePath: null,
+      activeFingerprint: null,
+      activePathTrust: 'none',
+    })
+
+    expect(usePipelineStore.getState().dirty).toBe(false)
+
+    usePipelineStore.getState().setRequiresResave(true)
+    expect(usePipelineStore.getState().dirty).toBe(true)
+  })
+
+  it('marks a new project dirty after its first persisted mutation', () => {
+    usePipelineStore.getState().beginNewProject()
+    usePipelineStore.getState().recordPersistedMutation()
+
+    expect(usePipelineStore.getState()).toMatchObject({
+      revision: 1,
+      exportedRevision: null,
+      requiresResave: false,
+      dirty: true,
+    })
+  })
+
   it('derives dirty from revision, exported revision, and requiresResave', () => {
     const store = usePipelineStore.getState()
     expect(store.dirty).toBe(false)

@@ -251,13 +251,22 @@ pub(crate) fn read_project_archive_with_budget(
             "Integritas dataset proyek gagal diverifikasi.",
         ));
     }
-    let replay_manifest = hydrate_replay_scripts(
+    let mut replay_manifest = hydrate_replay_scripts(
         &mut archive,
         &validated,
         &manifest.execution_manifest,
         budget,
     )
     .map_err(archive_error)?;
+    if replay_manifest.get("dataset").is_some() {
+        replay_manifest["dataset"]["sha256"] =
+            serde_json::Value::String(manifest.dataset.sha256.clone());
+    } else {
+        replay_manifest["dataset"] = serde_json::json!({
+            "source_path_hint": manifest.dataset.source_path_hint,
+            "sha256": manifest.dataset.sha256,
+        });
+    }
     Ok(RestoredProject {
         manifest,
         dataset,
@@ -307,7 +316,7 @@ fn package_replay_scripts(
         let path = format!("pipeline/scripts/{:04}-{}.py", step.step_order, step.id);
         let mut persisted = entry.clone();
         persisted["step_id"] = serde_json::Value::String(step.id.clone());
-        persisted["position"] = serde_json::json!(step.step_order);
+        persisted["position"] = serde_json::json!(selected.len() + 1);
         persisted["status"] = serde_json::Value::String("success".to_string());
         persisted["script_version"] = serde_json::json!(1);
         persisted["script_path"] = serde_json::Value::String(path.clone());
@@ -336,19 +345,22 @@ fn hydrate_replay_scripts(
     for step in steps {
         let path = step
             .get("script_path")
-            .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| "Step replay tidak memiliki path script".to_string())?;
-        let script = read_entry(archive, validated, path, budget)?;
-        let code =
-            String::from_utf8(script).map_err(|_| "Script proyek bukan UTF-8 valid".to_string())?;
-        let hash = step
-            .get("script_sha256")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_default();
-        if hash_bytes(code.as_bytes()) != hash {
-            return Err(format!("Integritas script replay gagal: {path}"));
+            .and_then(serde_json::Value::as_str);
+        if let Some(path) = path {
+            let script = read_entry(archive, validated, path, budget)?;
+            let code =
+                String::from_utf8(script).map_err(|_| "Script proyek bukan UTF-8 valid".to_string())?;
+            let hash = step
+                .get("script_sha256")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default();
+            if hash_bytes(code.as_bytes()) != hash {
+                return Err(format!("Integritas script replay gagal: {path}"));
+            }
+            step["code"] = serde_json::Value::String(code);
+        } else if step.get("code").and_then(serde_json::Value::as_str).is_none() {
+            return Err("Step replay tidak memiliki path script".to_string());
         }
-        step["code"] = serde_json::Value::String(code);
     }
     Ok(manifest)
 }

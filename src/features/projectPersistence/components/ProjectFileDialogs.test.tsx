@@ -67,4 +67,16 @@ describe('ProjectFileDialogs', () => {
     expect(onSave).toHaveBeenCalledOnce()
     expect(screen.getByRole('alertdialog', { name: /perubahan belum disimpan/i })).toBeInTheDocument()
   })
+
+  it('displays the open error dialog and closes it when dismissed', async () => {
+    const controller = new ProjectFileDialogController()
+    render(<ProjectFileDialogs controller={controller} />)
+    act(() => controller.setOpenError('Format proyek tidak didukung'))
+
+    expect(await screen.findByRole('alertdialog', { name: /gagal membuka proyek/i })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Format proyek tidak didukung')
+
+    fireEvent.click(screen.getByRole('button', { name: /tutup/i }))
+    expect(screen.queryByRole('alertdialog', { name: /gagal membuka proyek/i })).not.toBeInTheDocument()
+  })
 })

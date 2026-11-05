@@ -24,8 +24,12 @@ const calculateDirty = (
   revision: number,
   exportedRevision: number | null,
   requiresResave: boolean,
-) =>
-  exportedRevision === null || exportedRevision !== revision || requiresResave;
+) => {
+  // A project that has never been exported is only dirty once something has
+  // actually been persisted; an untouched empty workspace must stay clean.
+  if (exportedRevision === null) return revision > 0 || requiresResave;
+  return exportedRevision !== revision || requiresResave;
+};
 
 const cloneArtifact = (artifact: ArtifactDescriptor): ArtifactDescriptor => ({
   ...artifact,
@@ -87,7 +91,7 @@ const createInitialProjectState = () => ({
   revision: 0,
   exportedRevision: null,
   requiresResave: false,
-  dirty: true,
+  dirty: false,
   activePath: null,
   activeFingerprint: null,
   activePathTrust: "none" as ActivePathTrust,

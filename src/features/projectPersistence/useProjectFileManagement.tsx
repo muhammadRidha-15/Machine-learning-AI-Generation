@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { usePipelineStore } from '../../stores/pipeline'
+import { usePipelineStore, type PipelineStore } from '../../stores/pipeline'
 import { ProjectFileDialogs } from './components/ProjectFileDialogs'
 import { ProjectFileDialogController } from './projectFileDialogController'
 import { ProjectPersistenceRuntime } from './projectPersistenceRuntime'
 import { ProjectCloseGuardController } from './closeGuardController'
 import { tauriCloseGuardAdapter, tauriCloseGuardBackend } from './tauriCloseGuardAdapter'
+
+/** True when the workspace holds a dataset, pipeline, or active session worth protecting. */
+const hasProjectContent = (state: PipelineStore) =>
+  Boolean(
+    state.csvPath ||
+      state.datasetProfile ||
+      state.currentSession ||
+      state.plannedSteps.length > 0,
+  )
 
 /** Coordinates file-menu intent, app-close protection, and React-hosted queue dialogs. */
 export function useProjectFileManagement() {
@@ -32,39 +41,59 @@ export function useProjectFileManagement() {
   }
   const closeGuard = closeGuardRef.current
 
+  const handleOpenResult = useCallback(
+    (result: { status: string; error?: string }) => {
+      if (result.status === 'failed') {
+        controller.setOpenError(result.error ?? 'Gagal membuka file proyek.')
+      }
+    },
+    [controller],
+  )
+
   const requestOpen = useCallback(async () => {
-    if (usePipelineStore.getState().dirty) {
+    const state = usePipelineStore.getState()
+    const hasUnsavedWork = state.dirty && (hasProjectContent(state) || state.revision > 0)
+    if (hasUnsavedWork) {
       controller.openDirtyDialog('open-project')
       return
     }
-    await runtime.request({ kind: 'open-project' })
+    const result = await runtime.request({ kind: 'open-project' })
+    handleOpenResult(result)
     refreshAutoSave((value) => value + 1)
-  }, [controller, runtime])
+  }, [controller, handleOpenResult, runtime])
 
   const completeDirtySave = useCallback(async () => {
+    const intent = controller.getSnapshot().dirtyIntent
     const result = await runtime.request({ kind: 'manual-save' })
     if (result.status !== 'exported' && result.status !== 'superseded') return false
-    if (controller.getSnapshot().dirtyIntent === 'open-project') {
-      const opened = await runtime.request({ kind: 'open-project' })
-      return opened.status === 'imported'
+    if (intent === 'open-project') {
+      // The changes are saved, so the dialog must not stay stuck if the user
+      // cancels the native picker or the import itself fails.
+      const openResult = await runtime.request({ kind: 'open-project' })
+      handleOpenResult(openResult)
+      return true
     }
-    if (controller.getSnapshot().dirtyIntent === 'close-project') {
+    if (intent === 'close-project') {
       return closeGuard.save()
     }
     refreshAutoSave((value) => value + 1)
     return true
-  }, [closeGuard, controller, runtime])
+  }, [closeGuard, controller, handleOpenResult, runtime])
 
   const discardDirtyChanges = useCallback(async () => {
-    if (controller.getSnapshot().dirtyIntent === 'open-project') {
-      const result = await runtime.request({ kind: 'open-project' })
-      return result.status === 'imported'
+    const intent = controller.getSnapshot().dirtyIntent
+    if (intent === 'open-project') {
+      // The user already chose to discard; always resolve the dialog so a
+      // cancelled native picker or failed import cannot strand the modal.
+      const openResult = await runtime.request({ kind: 'open-project' })
+      handleOpenResult(openResult)
+      return true
     }
-    if (controller.getSnapshot().dirtyIntent === 'close-project') {
+    if (intent === 'close-project') {
       return closeGuard.discard()
     }
     return false
-  }, [closeGuard, controller, runtime])
+  }, [closeGuard, controller, handleOpenResult, runtime])
 
   useEffect(() => {
     closeGuard.attach()
@@ -78,11 +107,14 @@ export function useProjectFileManagement() {
     const result = await runtime.request({ kind: 'manual-save' })
     if (result.error === 'reload-requested') {
       const sourcePath = result.targetPath
-      if (sourcePath) await runtime.request({ kind: 'open-project', sourcePath })
+      if (sourcePath) {
+        const openResult = await runtime.request({ kind: 'open-project', sourcePath })
+        handleOpenResult(openResult)
+      }
     }
     refreshAutoSave((value) => value + 1)
     return result
-  }, [runtime])
+  }, [handleOpenResult, runtime])
 
   const setAutoSaveEnabled = useCallback(async (enabled: boolean) => {
     await runtime.autoSave.setEnabled(enabled)

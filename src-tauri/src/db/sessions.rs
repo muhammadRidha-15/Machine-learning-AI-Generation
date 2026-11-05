@@ -45,10 +45,19 @@ impl Database {
     ) -> Result<()> {
         let transaction = self.conn.transaction()?;
         transaction.execute(
-            "INSERT INTO sessions (id, dataset_name, status, dataset_path, problem_type, algorithm) VALUES (?1, ?2, 'active', ?3, ?4, ?5)",
+            "INSERT OR REPLACE INTO sessions (id, dataset_name, status, dataset_path, problem_type, algorithm) VALUES (?1, ?2, 'active', ?3, ?4, ?5)",
             params![session_id, dataset_name, dataset_path, problem_type, algorithm],
         )?;
         for step in steps {
+            // ponytail: purge prior collisions on step/parameter primary keys before insert
+            transaction.execute(
+                "DELETE FROM step_parameters WHERE step_id = ?1",
+                params![step.id],
+            )?;
+            transaction.execute(
+                "DELETE FROM pipeline_steps WHERE id = ?1",
+                params![step.id],
+            )?;
             transaction.execute(
                 "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status, generated_script, user_decision)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",

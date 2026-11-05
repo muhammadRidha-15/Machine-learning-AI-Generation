@@ -134,7 +134,7 @@ describe('exportProject', () => {
     expect(usePipelineStore.getState()).toMatchObject({
       activePath: null,
       exportedRevision: null,
-      dirty: true,
+      dirty: false,
     })
   })
 

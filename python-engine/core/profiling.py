@@ -5,6 +5,7 @@ Single source of truth for DataFrame profiling, target detection, and problem ty
 All callers (routers, kernel, session_manager) use this module instead of duplicating profiling logic.
 """
 
+import warnings
 import pandas as pd
 import numpy as np
 from typing import Optional
@@ -165,9 +166,11 @@ def analyze_columns(df: pd.DataFrame, target_column: Optional[str] = None) -> li
         is_datetime = pd.api.types.is_datetime64_any_dtype(col_data)
         if not is_datetime and col_data.dtype == object and len(non_null_data) > 0:
             try:
-                pd.to_datetime(non_null_data.head(10), errors='raise')
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", UserWarning)
+                    pd.to_datetime(non_null_data.head(10), errors='raise')
                 is_datetime = True
-            except:
+            except Exception:
                 pass
         
         # Assign dtype
