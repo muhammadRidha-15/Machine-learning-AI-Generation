@@ -102,6 +102,7 @@ pub(crate) fn write_project_archive(
     let project_bytes = canonical_json_bytes(&project_json).map_err(|error| error.to_string())?;
 
     scripts.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+    scripts.dedup_by(|left, right| left.0 == right.0);
     let file = File::create(destination)
         .map_err(|error| format!("Tidak dapat membuat proyek: {error}"))?;
     let mut archive = ZipWriter::new(file);
@@ -283,7 +284,7 @@ fn package_replay_scripts(
     mut execution_manifest: serde_json::Value,
     steps: &[ProjectStep],
 ) -> Result<(serde_json::Value, Vec<(String, String)>), String> {
-    let approved_scripts: Vec<&ProjectStep> = steps
+    let mut approved_scripts: Vec<&ProjectStep> = steps
         .iter()
         .filter(|step| {
             step.status == "success"
@@ -295,6 +296,7 @@ fn package_replay_scripts(
                     .is_some_and(|script| !script.trim().is_empty())
         })
         .collect();
+    approved_scripts.sort_by_key(|step| step.step_order);
     let Some(entries) = execution_manifest
         .get_mut("steps")
         .and_then(serde_json::Value::as_array_mut)
@@ -303,18 +305,28 @@ fn package_replay_scripts(
     };
     let mut scripts = Vec::new();
     let mut selected = Vec::new();
-    for entry in entries.iter() {
-        let Some(code) = entry.get("code").and_then(serde_json::Value::as_str) else {
+    for step in approved_scripts {
+        let Some(code) = step.generated_script.as_deref() else {
             continue;
         };
-        let Some(step) = approved_scripts
+        let entry = entries
             .iter()
-            .find(|step| step.generated_script.as_deref() == Some(code))
-        else {
-            continue;
-        };
+            .rfind(|entry| {
+                entry.get("step_id").and_then(serde_json::Value::as_str) == Some(step.id.as_str())
+            })
+            .or_else(|| {
+                entries.iter().rfind(|entry| {
+                    entry.get("code").and_then(serde_json::Value::as_str) == Some(code)
+                })
+            });
         let path = format!("pipeline/scripts/{:04}-{}.py", step.step_order, step.id);
-        let mut persisted = entry.clone();
+        let mut persisted = entry.cloned().unwrap_or_else(|| {
+            serde_json::json!({
+                "validated": true,
+                "replayable": true,
+                "result_summary": { "execution_time_ms": 0 }
+            })
+        });
         persisted["step_id"] = serde_json::Value::String(step.id.clone());
         persisted["position"] = serde_json::json!(selected.len() + 1);
         persisted["status"] = serde_json::Value::String("success".to_string());
@@ -484,6 +496,64 @@ mod tests {
             .expect("serialize manifest")
             .contains("kernel.json"));
 
+        let _ = std::fs::remove_file(dataset_path);
+        let _ = std::fs::remove_file(archive_path);
+    }
+
+    #[test]
+    fn archive_packaging_handles_duplicate_execution_entries_safely() {
+        let dataset_path = temporary_path("duplicate-dataset").with_extension("csv");
+        std::fs::write(&dataset_path, "feature,target\n1,0\n").expect("write dataset");
+        let archive_path = temporary_path("duplicate-executions");
+        let first = approved_step();
+        let mut second = approved_step();
+        second.id = "step-2".to_string();
+        second.step_order = 3;
+        let mut third = approved_step();
+        third.id = "step-3".to_string();
+        third.step_order = 5;
+        third.generated_script = Some("df = df.dropna()".to_string());
+        write_project_archive(&archive_path, ProjectArchiveInput {
+            dataset_path: &dataset_path, dataset_name: "dataset.csv", source_path_hint: "dataset.csv",
+            algorithm: None, objective: None, steps: vec![third, second, first],
+            execution_manifest: serde_json::json!({
+                "execution_manifest_version": 1, "dataset": {}, "artifacts": [],
+                "steps": [
+                    { "step_id": "step-1", "code": "df = df.fillna(0)", "result_summary": { "execution_time_ms": 1 } },
+                    { "step_id": "step-1", "code": "df = df.fillna(0)", "result_summary": { "execution_time_ms": 2 } }
+                ]
+            }),
+            artifact_lease: None,
+        }).expect("write archive with repeated executions");
+
+        let restored = read_project_archive(&archive_path).expect("read archive");
+        let steps = restored.replay_manifest["steps"]
+            .as_array()
+            .expect("replay steps");
+        assert_eq!(steps.len(), 3);
+        for (index, step) in steps.iter().enumerate() {
+            assert_eq!(step["position"], index + 1);
+            assert_eq!(step["step_id"], format!("step-{}", index + 1));
+        }
+        assert_eq!(steps[0]["result_summary"]["execution_time_ms"], 2);
+        assert_eq!(steps[2]["validated"], true);
+        assert_eq!(steps[2]["replayable"], true);
+        assert_eq!(steps[2]["result_summary"]["execution_time_ms"], 0);
+        let archive =
+            ZipArchive::new(File::open(&archive_path).expect("open archive")).expect("read zip");
+        let names: Vec<_> = archive
+            .file_names()
+            .filter(|name| name.starts_with("pipeline/scripts/"))
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "pipeline/scripts/0001-step-1.py",
+                "pipeline/scripts/0003-step-2.py",
+                "pipeline/scripts/0005-step-3.py"
+            ]
+        );
+        drop(archive);
         let _ = std::fs::remove_file(dataset_path);
         let _ = std::fs::remove_file(archive_path);
     }
