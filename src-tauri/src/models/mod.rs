@@ -6,6 +6,7 @@ pub mod memory;
 pub mod packages;
 pub mod pipeline;
 pub mod project;
+pub mod project_persistence;
 pub mod token;
 
 pub use chat::{ChatMessagePayload, ChatResult, StepContext};
@@ -24,5 +25,11 @@ pub use project::{
     EngineCompatibility, ProjectArtifact, ProjectDataset, ProjectImportResult, ProjectManifest,
     ProjectReplayState, ProjectSchemaCompatibility, ProjectSchemaValidation, ProjectSession,
     ProjectStep, ProjectValidationFailure, EXECUTION_MANIFEST_VERSION, PROJECT_SCHEMA_VERSION,
+};
+pub(crate) use project_persistence::{
+    schema_contract, validate_schema_contract, DiscardPreparedArchiveArgs, DiscardPreparedArchiveDto,
+    PrepareProjectArchiveArgs, PreparedArchiveDto, ProjectBaselineDto, PublicationOutcomeDto,
+    PublishProjectArchiveArgs, ReconcileUncertainPublicationArgs, SchemaContractDto,
+    TargetInspectionDto,
 };
 pub use token::TokenUsage;

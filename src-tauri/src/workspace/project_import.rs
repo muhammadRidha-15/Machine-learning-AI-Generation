@@ -196,6 +196,12 @@ struct CommittedImport {
     session_id: String,
 }
 
+struct ImportedWorkspaceBootstrap {
+    python_session_id: String,
+    profile: DatasetProfile,
+    replay: ProjectReplayState,
+}
+
 pub(crate) async fn import_project_from_archive<F>(
     source_path: &str,
     app_data_dir: &Path,
@@ -230,80 +236,42 @@ where
         .project_file_store
         .bind_import_source(Path::new(source_path))?;
     let temporary = TemporaryImportState::stage(&source, app_data_dir, state, supervisor)?;
+    let bootstrap = match bootstrap_staged_import(&temporary, state, &report_progress).await {
+        Ok(bootstrap) => bootstrap,
+        Err(error) => return Err(temporary.rollback(state, error)),
+    };
     let committed = temporary.promote(&source, state, supervisor)?;
-    restore_python_session(committed, state, report_progress).await
+    activate_promoted_workspace(committed, bootstrap, state)
 }
 
-async fn restore_python_session<F>(
-    committed: CommittedImport,
+async fn bootstrap_staged_import<F>(
+    temporary: &TemporaryImportState,
     state: &AppState,
-    report_progress: F,
-) -> Result<ProjectImportResult, String>
+    report_progress: &F,
+) -> Result<ImportedWorkspaceBootstrap, String>
 where
     F: Fn(serde_json::Value) -> Result<(), String>,
 {
-    let CommittedImport {
-        restored,
-        dataset_path,
-        session_id,
-    } = committed;
-    let session = SessionInfo {
-        id: session_id.clone(),
-        dataset_name: restored.manifest.session.dataset_name.clone(),
-    };
     report_progress(serde_json::json!({ "stage": "kernel", "status": "running" }))?;
-    let target_column = restored
+    let target_column = temporary
+        .restored
         .manifest
         .objective
         .as_ref()
         .map(|objective| objective.target_column.as_str());
-    let (python_session_id, profile) = match state
+    let (python_session_id, raw_profile) = state
         .python_client
-        .create_session(&dataset_path, target_column)
+        .create_session(&temporary.dataset_path.to_string_lossy(), target_column)
         .await
-    {
-        Ok((python_session_id, raw_profile)) => {
-            let profile: DatasetProfile = serde_json::from_value(raw_profile)
-                .map_err(|error| format!("Profil proyek tidak valid: {error}"))?;
-            (Some(python_session_id), Some(profile))
-        }
-        Err(error) => {
-            activate_restored_workspace(
-                state,
-                &dataset_path,
-                None,
-                None,
-                session,
-                restored.manifest.objective.clone(),
-            )?;
-            return Ok(ProjectImportResult {
-                session_id,
-                dataset_path,
-                replay: ProjectReplayState {
-                    status: "recovery_required".to_string(),
-                    failed_step_id: None,
-                    message: Some(format!(
-                        "Project data restored, but the new kernel could not start: {error}"
-                    )),
-                },
-                validation: restored.schema_validation,
-            });
-        }
-    };
-    activate_restored_workspace(
-        state,
-        &dataset_path,
-        python_session_id.clone(),
-        profile,
-        session,
-        restored.manifest.objective.clone(),
-    )?;
+        .map_err(|error| format!("Bootstrap kernel proyek gagal: {error}"))?;
+    let profile: DatasetProfile = serde_json::from_value(raw_profile)
+        .map_err(|error| format!("Profil proyek tidak valid: {error}"))?;
     report_progress(serde_json::json!({ "stage": "replaying", "status": "running" }))?;
     let replay = match state
         .python_client
         .replay_session_manifest(
-            python_session_id.as_deref().unwrap_or_default(),
-            &restored.replay_manifest,
+            &python_session_id,
+            &temporary.restored.replay_manifest,
         )
         .await
     {
@@ -314,30 +282,51 @@ where
                 message: None,
             }
         }
-        Ok(report) => ProjectReplayState {
-            status: "recovery_required".to_string(),
-            failed_step_id: report
-                .get("failed_step_id")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned),
-            message: report
+        Ok(report) => return Err(format!(
+            "Replay proyek gagal: {}",
+            report
                 .get("error")
                 .and_then(serde_json::Value::as_str)
-                .map(str::to_owned),
-        },
-        Err(error) => ProjectReplayState {
-            status: "recovery_required".to_string(),
-            failed_step_id: None,
-            message: Some(error.to_string()),
-        },
+                .unwrap_or("status replay tidak valid")
+        )),
+        Err(error) => return Err(format!("Replay proyek gagal: {error}")),
     };
     report_progress(
         serde_json::json!({ "stage": "replayed", "status": replay.status, "failed_step_id": replay.failed_step_id }),
     )?;
+    Ok(ImportedWorkspaceBootstrap {
+        python_session_id,
+        profile,
+        replay,
+    })
+}
+
+fn activate_promoted_workspace(
+    committed: CommittedImport,
+    bootstrap: ImportedWorkspaceBootstrap,
+    state: &AppState,
+) -> Result<ProjectImportResult, String> {
+    let CommittedImport {
+        restored,
+        dataset_path,
+        session_id,
+    } = committed;
+    let session = SessionInfo {
+        id: session_id.clone(),
+        dataset_name: restored.manifest.session.dataset_name.clone(),
+    };
+    activate_restored_workspace(
+        state,
+        &dataset_path,
+        Some(bootstrap.python_session_id),
+        Some(bootstrap.profile),
+        session,
+        restored.manifest.objective.clone(),
+    )?;
     Ok(ProjectImportResult {
         session_id,
         dataset_path,
-        replay,
+        replay: bootstrap.replay,
         validation: restored.schema_validation,
     })
 }

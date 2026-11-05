@@ -2,7 +2,12 @@
 
 use std::path::Path;
 
-use crate::models::{ProjectImportResult, PROJECT_SCHEMA_VERSION};
+use crate::models::{
+    schema_contract, validate_schema_contract, DiscardPreparedArchiveArgs, DiscardPreparedArchiveDto,
+    PrepareProjectArchiveArgs, PreparedArchiveDto, ProjectImportResult, PublicationOutcomeDto,
+    PublishProjectArchiveArgs, ReconcileUncertainPublicationArgs, SchemaContractDto,
+    TargetInspectionDto, PROJECT_SCHEMA_VERSION,
+};
 use crate::state::AppState;
 use crate::workspace::project_archive::{
     read_project_archive, write_project_archive, ProjectArchiveInput,
@@ -21,6 +26,107 @@ pub(crate) struct ExportProjectResult {
     active_path: String,
     exported_fingerprint: Option<ProjectFileFingerprint>,
     schema_version: String,
+}
+
+#[tauri::command]
+pub async fn reconcile_project_schema(
+    _state: State<'_, AppState>,
+) -> Result<SchemaContractDto, String> {
+    Ok(schema_contract())
+}
+
+#[tauri::command]
+pub async fn inspect_project_target(
+    target_path: String,
+    state: State<'_, AppState>,
+) -> Result<TargetInspectionDto, String> {
+    state
+        .project_file_store
+        .inspect_persistence_target(&target_path, 0)
+}
+
+#[tauri::command]
+pub async fn prepare_project_archive(
+    request: PrepareProjectArchiveArgs,
+    state: State<'_, AppState>,
+) -> Result<PreparedArchiveDto, String> {
+    validate_schema_contract(&request.schema)?;
+    let session = state
+        .session
+        .get_current_session()?
+        .ok_or_else(|| "Tidak ada proyek aktif untuk diekspor".to_string())?;
+    let dataset_path = state.session.require_csv_path()?;
+    let objective = state.session.get_objective_spec()?;
+    let (algorithm, steps) = {
+        let db = state.db()?;
+        let details = db
+            .get_session_details(&session.id)
+            .map_err(|error| error.to_string())?;
+        let steps: Vec<crate::models::ProjectStep> = db
+            .get_project_steps(&session.id)
+            .map_err(|error| error.to_string())?;
+        (details.and_then(|detail| detail.2), steps)
+    };
+    let execution_manifest = capture_replay_manifest(&state, &dataset_path, &steps).await;
+    let artifact_lease = state.artifact_store.lease_for_project(&session.id)?;
+    state.project_file_store.prepare_archive(
+        &request.operation_id,
+        &request.target_path,
+        request.project_revision,
+        request.schema.clone(),
+        request.source_baseline,
+        |staging_path| {
+            write_project_archive(
+                staging_path,
+                ProjectArchiveInput {
+                    dataset_path: Path::new(&dataset_path),
+                    dataset_name: &session.dataset_name,
+                    source_path_hint: &dataset_path,
+                    algorithm,
+                    objective,
+                    steps,
+                    execution_manifest,
+                    artifact_lease: artifact_lease.as_ref(),
+                },
+            )
+        },
+        |staging_path| {
+            read_project_archive(staging_path)
+                .map(|_| ())
+                .map_err(project_import_failure)
+        },
+    )
+}
+
+#[tauri::command]
+pub async fn publish_project_archive(
+    request: PublishProjectArchiveArgs,
+    state: State<'_, AppState>,
+) -> Result<PublicationOutcomeDto, String> {
+    validate_schema_contract(&request.schema)?;
+    state.project_file_store.publish_prepared(&request)
+}
+
+#[tauri::command]
+pub async fn discard_prepared_archive(
+    request: DiscardPreparedArchiveArgs,
+    state: State<'_, AppState>,
+) -> Result<DiscardPreparedArchiveDto, String> {
+    state.project_file_store.discard_prepared(&request)
+}
+
+#[tauri::command]
+pub async fn reconcile_uncertain_publication(
+    request: ReconcileUncertainPublicationArgs,
+    state: State<'_, AppState>,
+) -> Result<PublicationOutcomeDto, String> {
+    validate_schema_contract(&request.expected_schema)?;
+    state.project_file_store.reconcile_publication(
+        &request.operation_id,
+        &request.target_path,
+        &request.expected_archive_fingerprint,
+        request.expected_project_revision,
+    )
 }
 
 #[tauri::command]
@@ -220,14 +326,7 @@ pub async fn cmd_export_project(
             .map_err(|error| error.to_string())?;
         (algorithm, steps)
     };
-    let execution_manifest = match state.session.get_python_session_id()? {
-        Some(session_id) => state
-            .python_client
-            .get_session_replay_manifest(&session_id)
-            .await
-            .unwrap_or_else(|_| build_persisted_replay_manifest(&dataset_path, &steps)),
-        None => build_persisted_replay_manifest(&dataset_path, &steps),
-    };
+    let execution_manifest = capture_replay_manifest(&state, &dataset_path, &steps).await;
     let artifact_lease = state.artifact_store.lease_for_project(&session.id)?;
     let published = state.project_file_store.publish_new(
         &destination_path,
@@ -345,6 +444,21 @@ fn build_persisted_replay_manifest(
         "steps": replay_steps,
         "artifacts": [],
     })
+}
+
+async fn capture_replay_manifest(
+    state: &AppState,
+    dataset_path: &str,
+    steps: &[crate::models::ProjectStep],
+) -> serde_json::Value {
+    match state.session.get_python_session_id() {
+        Ok(Some(session_id)) => state
+            .python_client
+            .get_session_replay_manifest(&session_id)
+            .await
+            .unwrap_or_else(|_| build_persisted_replay_manifest(dataset_path, steps)),
+        _ => build_persisted_replay_manifest(dataset_path, steps),
+    }
 }
 
 #[cfg(test)]
@@ -635,102 +749,73 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn import_project_keeps_restored_workspace_available_when_replay_requires_recovery() {
+    async fn import_replay_bootstrap_failure_keeps_the_previous_workspace_active() {
         let directory = temporary_dir("recovery");
         let archive_path = write_archive(&directory);
-        let (sidecar_url, server) = start_sidecar(
+        let (sidecar_url, _server) = start_sidecar(
             json!({ "success": false, "failed_step_id": "approved-step", "error": "replay failed after restoring the dataset" }),
         );
         let state = test_state(&sidecar_url);
+        seed_old_workspace(&state);
 
-        let result = import_project_from_archive(
+        let error = import_project_from_archive(
             archive_path.to_str().expect("archive path is UTF-8"),
             &directory.join("app-data"),
             &state,
             |_| Ok(()),
         )
         .await
-        .expect("import project with replay recovery");
-        let requests = server.join().expect("test sidecar thread");
-
-        assert_eq!(result.replay.status, "recovery_required");
-        assert_eq!(
-            result.replay.failed_step_id.as_deref(),
-            Some("approved-step")
-        );
-        assert_eq!(
-            result.replay.message.as_deref(),
-            Some("replay failed after restoring the dataset")
-        );
+        .expect_err("replay bootstrap must fail before promotion");
+        assert!(error.contains("Replay proyek gagal"));
         assert_eq!(
             state
                 .session
                 .get_current_session()
                 .expect("read workspace session")
-                .expect("workspace session restored")
+                .expect("previous workspace remains")
                 .id,
-            result.session_id
+            "old-session"
         );
         assert_eq!(
             state
                 .session
                 .get_python_session_id()
                 .expect("read Python session"),
-            Some("fresh-python-session".to_string())
+            Some("old-python".to_string())
         );
-        assert!(Path::new(&result.dataset_path).is_file());
-        assert_eq!(
-            state
-                .db()
-                .expect("read test database")
-                .get_project_steps(&result.session_id)
-                .expect("read restored pipeline")
-                .len(),
-            3
-        );
-        assert!(requests
-            .iter()
-            .any(|request| request.starts_with("POST /session/fresh-python-session/replay ")));
 
         let _ = std::fs::remove_dir_all(directory);
     }
 
     #[tokio::test]
-    async fn import_kernel_failure_replaces_workspace_only_after_project_promotion() {
+    async fn import_kernel_bootstrap_failure_keeps_the_previous_workspace_active() {
         let directory = temporary_dir("kernel-recovery");
         let archive_path = write_archive(&directory);
         let state = test_state("http://127.0.0.1:9");
         seed_old_workspace(&state);
 
-        let result = import_project_from_archive(
+        let error = import_project_from_archive(
             archive_path.to_str().expect("archive path is UTF-8"),
             &directory.join("app-data"),
             &state,
             |_| Ok(()),
         )
         .await
-        .expect("import retains a recoverable workspace");
-
-        assert_eq!(result.replay.status, "recovery_required");
+        .expect_err("kernel bootstrap must fail before promotion");
+        assert!(error.contains("Bootstrap kernel proyek gagal"));
         assert_eq!(
             state
                 .session
                 .get_current_session()
-                .expect("read restored workspace")
-                .expect("restored workspace")
+                .expect("read previous workspace")
+                .expect("previous workspace")
                 .id,
-            result.session_id
+            "old-session"
         );
         assert_eq!(
             state.session.get_python_session_id().expect("read kernel"),
-            None
+            Some("old-python".to_string())
         );
-        assert!(state
-            .session
-            .get_dataset_profile()
-            .expect("read profile")
-            .is_none());
-        assert!(Path::new(&result.dataset_path).is_file());
         let _ = std::fs::remove_dir_all(directory);
     }
 

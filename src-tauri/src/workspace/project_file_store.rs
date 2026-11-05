@@ -7,20 +7,25 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use crate::models::{
+    DiscardPreparedArchiveArgs, DiscardPreparedArchiveDto, PreparedArchiveDto, ProjectBaselineDto,
+    PublicationOutcomeDto, PublishProjectArchiveArgs, SchemaContractDto, TargetInspectionDto,
+};
+
 const TOKEN_TTL: Duration = Duration::from_secs(60);
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ProjectFileFingerprint {
     pub file_size: u64,
     pub modified_at_ms: u128,
     pub file_identity: Option<String>,
     pub content_hash: String,
-    pub object_kind: &'static str,
+    pub object_kind: String,
 }
 
 #[derive(Debug, Clone)]
@@ -58,6 +63,16 @@ pub(crate) struct PublishedProject {
     pub fingerprint: Option<ProjectFileFingerprint>,
 }
 
+#[derive(Debug, Clone)]
+struct PreparedProjectArchive {
+    operation_id: String,
+    target_path: PathBuf,
+    staging_path: PathBuf,
+    project_revision: u64,
+    schema: SchemaContractDto,
+    archive_fingerprint: String,
+}
+
 /// A source archive whose identity and complete content fingerprint were
 /// captured before import work begins.
 #[derive(Debug, Clone)]
@@ -75,6 +90,8 @@ impl BoundProjectSource {
 /// Owns target inspection and publishing so archive writers never write to a final path.
 pub(crate) struct ProjectFileStore {
     approvals: Mutex<HashMap<String, ApprovedTarget>>,
+    prepared_archives: Mutex<HashMap<String, PreparedProjectArchive>>,
+    publication_outcomes: Mutex<HashMap<String, PublicationOutcomeDto>>,
 }
 
 impl Default for ProjectFileStore {
@@ -87,6 +104,8 @@ impl ProjectFileStore {
     pub(crate) fn new() -> Self {
         Self {
             approvals: Mutex::new(HashMap::new()),
+            prepared_archives: Mutex::new(HashMap::new()),
+            publication_outcomes: Mutex::new(HashMap::new()),
         }
     }
 
@@ -116,6 +135,276 @@ impl ProjectFileStore {
             display_path,
             reason: "overwrite-unsupported",
         })
+    }
+
+    pub(crate) fn inspect_persistence_target(
+        &self,
+        requested_path: &str,
+        project_revision: u64,
+    ) -> Result<TargetInspectionDto, String> {
+        let target = normalize_target(requested_path)?;
+        let inspected_at = unix_timestamp_ms().to_string();
+        if !target.exists() {
+            return Ok(TargetInspectionDto {
+                target_path: target.display().to_string(),
+                target_exists: false,
+                target_kind: "missing".to_string(),
+                native_overwrite_capability: "unsupported".to_string(),
+                create_only_capability: "supported".to_string(),
+                baseline: None,
+                inspected_at,
+            });
+        }
+        let fingerprint = fingerprint_path(&target)?;
+        Ok(TargetInspectionDto {
+            target_path: target.display().to_string(),
+            target_exists: true,
+            target_kind: "regular-file".to_string(),
+            native_overwrite_capability: "unsupported".to_string(),
+            create_only_capability: "supported".to_string(),
+            baseline: Some(ProjectBaselineDto {
+                target_path: target.display().to_string(),
+                fingerprint,
+                observed_at_revision: project_revision,
+            }),
+            inspected_at,
+        })
+    }
+
+    pub(crate) fn prepare_archive<F, V>(
+        &self,
+        operation_id: &str,
+        requested_path: &str,
+        project_revision: u64,
+        schema: SchemaContractDto,
+        source_baseline: Option<ProjectBaselineDto>,
+        write_archive: F,
+        validate_archive: V,
+    ) -> Result<PreparedArchiveDto, String>
+    where
+        F: FnOnce(&Path) -> Result<(), String>,
+        V: FnOnce(&Path) -> Result<(), String>,
+    {
+        if operation_id.trim().is_empty() {
+            return Err("operation-id-required".to_string());
+        }
+        let target = normalize_target(requested_path)?;
+        if target.exists() {
+            return Err("overwrite-unsupported".to_string());
+        }
+        let parent = target
+            .parent()
+            .ok_or_else(|| "Target project tidak memiliki parent directory.".to_string())?;
+        let parent = fs::canonicalize(parent)
+            .map_err(|error| format!("Tidak dapat membuka direktori target project: {error}"))?;
+        let file_name = target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| "Nama target project tidak valid.".to_string())?;
+        let target_path = parent.join(file_name);
+        let prepared_archive_id = Uuid::new_v4().to_string();
+        let staging_path = parent.join(format!(".{file_name}.{prepared_archive_id}.mlflow.staging"));
+
+        let result = (|| {
+            write_archive(&staging_path)?;
+            sync_and_close(&staging_path)?;
+            validate_archive(&staging_path)?;
+            let archive_fingerprint = fingerprint_path(&staging_path)?.content_hash;
+            let prepared = PreparedProjectArchive {
+                operation_id: operation_id.to_string(),
+                target_path: target_path.clone(),
+                staging_path: staging_path.clone(),
+                project_revision,
+                schema: schema.clone(),
+                archive_fingerprint: archive_fingerprint.clone(),
+            };
+            self.prepared_archives
+                .lock()
+                .map_err(|_| "Prepared archive lock rusak.".to_string())?
+                .insert(prepared_archive_id.clone(), prepared);
+            Ok(PreparedArchiveDto {
+                operation_id: operation_id.to_string(),
+                prepared_archive_id,
+                staging_path: staging_path.display().to_string(),
+                target_path: target_path.display().to_string(),
+                project_revision,
+                schema,
+                source_baseline,
+                archive_fingerprint,
+                staging_handle_state: "closed".to_string(),
+                baseline_handle_state: "closed".to_string(),
+                prepared_at: unix_timestamp_ms().to_string(),
+            })
+        })();
+        if result.is_err() && staging_path.exists() {
+            let _ = fs::remove_file(&staging_path);
+        }
+        result
+    }
+
+    pub(crate) fn publish_prepared(
+        &self,
+        request: &PublishProjectArchiveArgs,
+    ) -> Result<PublicationOutcomeDto, String> {
+        let prepared = self.prepared_for_operation(
+            &request.prepared_archive_id,
+            &request.operation_id,
+        )?;
+        if canonical_target_path(&request.target_path)? != prepared.target_path {
+            return Err("prepared-target-mismatch".to_string());
+        }
+        if request.schema != prepared.schema {
+            return Err("registry-failed: Kontrak schema proyek berubah sebelum publikasi.".to_string());
+        }
+        let prepared = self.take_prepared(&request.prepared_archive_id, &request.operation_id)?;
+        let outcome = if prepared.target_path.exists() {
+            PublicationOutcomeDto::Conflict {
+                reason: "target-appeared".to_string(),
+            }
+        } else {
+            match publish_no_clobber(&prepared.staging_path, &prepared.target_path) {
+                Ok(()) => match fingerprint_path(&prepared.target_path) {
+                    Ok(fingerprint) if fingerprint.content_hash == prepared.archive_fingerprint => {
+                        PublicationOutcomeDto::VerifiedSuccess {
+                            baseline: ProjectBaselineDto {
+                                target_path: prepared.target_path.display().to_string(),
+                                fingerprint,
+                                observed_at_revision: prepared.project_revision,
+                            },
+                        }
+                    }
+                    Ok(_) => PublicationOutcomeDto::PublicationUnverified { os_code: None },
+                    Err(_) => PublicationOutcomeDto::PublicationUnverified { os_code: None },
+                },
+                Err(error) if error == "target-exists" => PublicationOutcomeDto::Conflict {
+                    reason: "target-appeared".to_string(),
+                },
+                Err(error) if error.to_ascii_lowercase().contains("permission") => {
+                    PublicationOutcomeDto::PermissionDenied { os_code: None }
+                }
+                Err(_) => PublicationOutcomeDto::PublicationUnverified { os_code: None },
+            }
+        };
+        if prepared.staging_path.exists() {
+            let _ = fs::remove_file(&prepared.staging_path);
+        }
+        self.record_outcome(&prepared.operation_id, outcome.clone())?;
+        Ok(outcome)
+    }
+
+    pub(crate) fn discard_prepared(
+        &self,
+        request: &DiscardPreparedArchiveArgs,
+    ) -> Result<DiscardPreparedArchiveDto, String> {
+        let mut prepared_archives = self
+            .prepared_archives
+            .lock()
+            .map_err(|_| "Prepared archive lock rusak.".to_string())?;
+        let prepared = prepared_archives.get(&request.prepared_archive_id).cloned();
+        let status = match prepared {
+            Some(prepared) => {
+                if prepared.operation_id != request.operation_id {
+                    return Err("prepared-operation-mismatch".to_string());
+                }
+                prepared_archives.remove(&request.prepared_archive_id);
+                drop(prepared_archives);
+                if prepared.staging_path.exists() {
+                    fs::remove_file(&prepared.staging_path)
+                        .map_err(|error| format!("Tidak dapat menghapus archive staged: {error}"))?;
+                    "discarded"
+                } else {
+                    "already-absent"
+                }
+            }
+            None => "already-absent",
+        };
+        Ok(DiscardPreparedArchiveDto {
+            operation_id: request.operation_id.clone(),
+            prepared_archive_id: request.prepared_archive_id.clone(),
+            status: status.to_string(),
+        })
+    }
+
+    pub(crate) fn reconcile_publication(
+        &self,
+        operation_id: &str,
+        target_path: &str,
+        expected_archive_fingerprint: &str,
+        project_revision: u64,
+    ) -> Result<PublicationOutcomeDto, String> {
+        if let Some(outcome) = self
+            .publication_outcomes
+            .lock()
+            .map_err(|_| "Publication outcome lock rusak.".to_string())?
+            .get(operation_id)
+            .cloned()
+        {
+            return Ok(outcome);
+        }
+        let target = normalize_target(target_path)?;
+        let outcome = match fingerprint_path(&target) {
+            Ok(fingerprint) if fingerprint.content_hash == expected_archive_fingerprint => {
+                PublicationOutcomeDto::VerifiedSuccess {
+                    baseline: ProjectBaselineDto {
+                        target_path: target.display().to_string(),
+                        fingerprint,
+                        observed_at_revision: project_revision,
+                    },
+                }
+            }
+            Ok(_) => PublicationOutcomeDto::Conflict {
+                reason: "content-changed".to_string(),
+            },
+            Err(_) => PublicationOutcomeDto::PublicationUnverified { os_code: None },
+        };
+        self.record_outcome(operation_id, outcome.clone())?;
+        Ok(outcome)
+    }
+
+    fn take_prepared(
+        &self,
+        prepared_archive_id: &str,
+        operation_id: &str,
+    ) -> Result<PreparedProjectArchive, String> {
+        let mut prepared_archives = self
+            .prepared_archives
+            .lock()
+            .map_err(|_| "Prepared archive lock rusak.".to_string())?;
+        let prepared = prepared_archives
+            .get(prepared_archive_id)
+            .ok_or_else(|| "prepared-archive-not-found".to_string())?;
+        if prepared.operation_id != operation_id {
+            return Err("prepared-operation-mismatch".to_string());
+        }
+        prepared_archives
+            .remove(prepared_archive_id)
+            .ok_or_else(|| "prepared-archive-not-found".to_string())
+    }
+
+    fn prepared_for_operation(
+        &self,
+        prepared_archive_id: &str,
+        operation_id: &str,
+    ) -> Result<PreparedProjectArchive, String> {
+        let prepared_archives = self
+            .prepared_archives
+            .lock()
+            .map_err(|_| "Prepared archive lock rusak.".to_string())?;
+        let prepared = prepared_archives
+            .get(prepared_archive_id)
+            .ok_or_else(|| "prepared-archive-not-found".to_string())?;
+        if prepared.operation_id != operation_id {
+            return Err("prepared-operation-mismatch".to_string());
+        }
+        Ok(prepared.clone())
+    }
+
+    fn record_outcome(&self, operation_id: &str, outcome: PublicationOutcomeDto) -> Result<(), String> {
+        self.publication_outcomes
+            .lock()
+            .map_err(|_| "Publication outcome lock rusak.".to_string())?
+            .insert(operation_id.to_string(), outcome);
+        Ok(())
     }
 
     /// Rejects links and non-files, then records the exact source identity.
@@ -278,6 +567,25 @@ fn normalize_target(requested_path: &str) -> Result<PathBuf, String> {
     Ok(target)
 }
 
+fn canonical_target_path(requested_path: &str) -> Result<PathBuf, String> {
+    let target = normalize_target(requested_path)?;
+    let parent = target
+        .parent()
+        .ok_or_else(|| "Target project tidak memiliki parent directory.".to_string())?;
+    let parent = fs::canonicalize(parent)
+        .map_err(|error| format!("Tidak dapat membuka direktori target project: {error}"))?;
+    let file_name = target
+        .file_name()
+        .ok_or_else(|| "Nama target project tidak valid.".to_string())?;
+    Ok(parent.join(file_name))
+}
+
+fn unix_timestamp_ms() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_millis())
+}
+
 fn inspect_existing_target(target: &Path) -> Result<InspectedTarget, String> {
     let metadata = fs::symlink_metadata(target)
         .map_err(|error| format!("Tidak dapat membaca target project: {error}"))?;
@@ -323,7 +631,7 @@ fn fingerprint_path(path: &Path) -> Result<ProjectFileFingerprint, String> {
         modified_at_ms,
         file_identity: None,
         content_hash: format!("{:x}", hasher.finalize()),
-        object_kind: "regular-file",
+        object_kind: "regular-file".to_string(),
     })
 }
 
@@ -454,6 +762,73 @@ mod tests {
                 .file_name()
                 .to_string_lossy()
                 .contains(".tmp")));
+        let _ = fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn prepared_archive_publishes_once_and_records_a_verified_baseline() {
+        let directory = directory("prepared-publish");
+        let target = directory.join("new.mlflow");
+        let store = ProjectFileStore::new();
+        let prepared = store
+            .prepare_archive(
+                "operation-1",
+                target.to_str().expect("path"),
+                7,
+                crate::models::schema_contract(),
+                None,
+                |staging| fs::write(staging, b"archive").map_err(|error| error.to_string()),
+                |_| Ok(()),
+            )
+            .expect("prepare archive");
+
+        let outcome = store
+            .publish_prepared(&PublishProjectArchiveArgs {
+                operation_id: "operation-1".to_string(),
+                prepared_archive_id: prepared.prepared_archive_id,
+                target_path: target.to_string_lossy().to_string(),
+                schema: crate::models::schema_contract(),
+            })
+            .expect("publish archive");
+
+        assert!(matches!(outcome, PublicationOutcomeDto::VerifiedSuccess { .. }));
+        assert_eq!(fs::read(&target).expect("read target"), b"archive");
+        let _ = fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn discard_rejects_a_different_operation_without_removing_staging() {
+        let directory = directory("prepared-discard");
+        let target = directory.join("new.mlflow");
+        let store = ProjectFileStore::new();
+        let prepared = store
+            .prepare_archive(
+                "operation-1",
+                target.to_str().expect("path"),
+                1,
+                crate::models::schema_contract(),
+                None,
+                |staging| fs::write(staging, b"archive").map_err(|error| error.to_string()),
+                |_| Ok(()),
+            )
+            .expect("prepare archive");
+
+        assert_eq!(
+            store
+                .discard_prepared(&DiscardPreparedArchiveArgs {
+                    operation_id: "operation-2".to_string(),
+                    prepared_archive_id: prepared.prepared_archive_id.clone(),
+                })
+                .expect_err("mismatched operation"),
+            "prepared-operation-mismatch"
+        );
+        assert!(Path::new(&prepared.staging_path).is_file());
+        store
+            .discard_prepared(&DiscardPreparedArchiveArgs {
+                operation_id: "operation-1".to_string(),
+                prepared_archive_id: prepared.prepared_archive_id,
+            })
+            .expect("discard matching archive");
         let _ = fs::remove_dir_all(directory);
     }
 }
