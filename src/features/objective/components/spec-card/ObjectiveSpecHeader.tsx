@@ -1,4 +1,5 @@
 import { LuCircleCheck, LuTarget, LuBrain, LuGitBranch } from 'react-icons/lu'
+import { Card, Badge } from '../../../../shared/components/ui'
 import type { ObjectiveSpec } from '../../interview.types'
 
 interface ObjectiveSpecHeaderProps {
@@ -17,9 +18,7 @@ export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecH
             Spesifikasi Proyek Machine Learning
           </h3>
         </div>
-        <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-primary-subtle text-primary-text border border-primary/30">
-          Siap Direview
-        </span>
+        <Badge variant="primary" size="md">Siap Direview</Badge>
       </div>
 
       {/* 60/40 Split Grid */}
@@ -59,7 +58,7 @@ export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecH
         <div className="lg:col-span-5 flex flex-col justify-between gap-2.5">
 
           {/* Tile 1: Tipe Masalah ML */}
-          <div className="p-3 rounded-lg bg-surface border border-border flex items-center justify-between flex-1">
+          <Card className="p-3 flex items-center gap-2.5 flex-1">
             <div className="flex items-center gap-2.5">
               <div className="w-7 h-7 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                 <LuGitBranch className="w-4 h-4" />
@@ -73,10 +72,10 @@ export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecH
                 </span>
               </div>
             </div>
-          </div>
+          </Card>
 
           {/* Tile 2: Kolom Target */}
-          <div className="p-3 rounded-lg bg-surface border border-border flex items-center justify-between flex-1">
+          <Card className="p-3 flex items-center gap-2.5 flex-1">
             <div className="flex items-center gap-2.5">
               <div className="w-7 h-7 rounded-md bg-sienna/10 text-sienna dark:text-sienna-light flex items-center justify-center shrink-0">
                 <LuTarget className="w-4 h-4" />
@@ -90,10 +89,10 @@ export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecH
                 </span>
               </div>
             </div>
-          </div>
+          </Card>
 
           {/* Tile 3: Algoritma */}
-          <div className="p-3 rounded-lg bg-surface border border-border flex items-center justify-between flex-1">
+          <Card className="p-3 flex items-center gap-2.5 flex-1">
             <div className="flex items-center gap-2.5">
               <div className="w-7 h-7 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
                 <LuBrain className="w-4 h-4" />
@@ -107,7 +106,7 @@ export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecH
                 </span>
               </div>
             </div>
-          </div>
+          </Card>
 
         </div>
       </div>
