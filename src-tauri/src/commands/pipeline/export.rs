@@ -489,9 +489,10 @@ mod tests {
     }
 
     fn test_state(sidecar_url: &str) -> AppState {
-        let mut state =
-            AppState::new(Database::open(Path::new(":memory:")).expect("open test database"))
-                .expect("create test state");
+        let mut state = AppState::test_state(
+            Database::open(Path::new(":memory:")).expect("open test database"),
+        )
+        .expect("create test state");
         state.python_client = Arc::new(PythonSidecarClient::new(sidecar_url));
         state
     }

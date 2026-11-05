@@ -136,7 +136,7 @@ pub fn run() {
                 loop {
                     interval.tick().await;
                     if let Some(s) = checkpoint_handle.try_state::<AppState>() {
-                        if let Ok(db) = s.db.lock() {
+                        if let Ok(db) = s.db() {
                             let _ = db.conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);");
                         }
                     }

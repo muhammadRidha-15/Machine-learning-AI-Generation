@@ -22,12 +22,16 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(db: Database) -> Result<Self, String> {
+    #[cfg(test)]
+    pub(crate) fn test_state(db: Database) -> Result<Self, String> {
         let root = std::env::temp_dir().join(format!("mlflow-artifacts-{}", uuid::Uuid::new_v4()));
         Self::new_with_artifact_root(db, root)
     }
 
-    pub fn new_with_artifact_root(db: Database, artifact_root: PathBuf) -> Result<Self, String> {
+    pub(crate) fn new_with_artifact_root(
+        db: Database,
+        artifact_root: PathBuf,
+    ) -> Result<Self, String> {
         Ok(AppState {
             db: Arc::new(Mutex::new(db)),
             python_client: Arc::new(PythonSidecarClient::new("http://127.0.0.1:47821")),
@@ -71,7 +75,7 @@ mod tests {
 
     #[test]
     fn test_app_state_lock_acquisition_and_scoping() {
-        let state = AppState::new(open_test_db()).expect("create state");
+        let state = AppState::test_state(open_test_db()).expect("create state");
 
         // Test normal acquisition and auto-drop
         {
@@ -91,7 +95,7 @@ mod tests {
 
     #[test]
     fn test_app_state_mutex_poison_recovery_graceful_error() {
-        let state = AppState::new(open_test_db()).expect("create state");
+        let state = AppState::test_state(open_test_db()).expect("create state");
 
         // Intentionally poison db mutex in a separate thread
         let db_arc = state.db.clone();
@@ -108,5 +112,13 @@ mod tests {
             result.err().unwrap(),
             "Failed to acquire state lock: mutex poisoned"
         );
+    }
+
+    #[test]
+    fn bootstrap_uses_the_fallible_database_accessor() {
+        let bootstrap = include_str!("lib.rs");
+
+        assert!(bootstrap.contains("s.db()"));
+        assert!(!bootstrap.contains("s.db.lock()"));
     }
 }
