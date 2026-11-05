@@ -1,5 +1,5 @@
 import { useRef, useSyncExternalStore } from 'react'
-import { LuFileWarning, LuTriangleAlert } from 'react-icons/lu'
+import { LuFileWarning, LuInfo, LuTriangleAlert } from 'react-icons/lu'
 import { Badge, Button, Input, Modal } from '../../../shared/components/ui'
 import { ProjectFileDialogController } from '../projectFileDialogController'
 
@@ -115,6 +115,59 @@ export function ProjectFileDialogs({ controller, onSaveDirty, onDiscardDirty, on
         <Modal.Footer>
           <div className="flex w-full justify-end">
             <Button onClick={() => controller.setOpenError(null)}>Tutup</Button>
+          </div>
+        </Modal.Footer>
+      </Modal.Root>
+
+      <Modal.Root
+        isOpen={state.saveError !== null}
+        onClose={() => controller.setSaveError(null)}
+        role="alertdialog"
+        size="sm"
+        closeOnBackdropClick={true}
+      >
+        <Modal.Header>
+          <div className="flex items-center gap-2">
+            <LuTriangleAlert aria-hidden="true" className="text-error" size={20} />
+            <Modal.Title>Gagal Menyimpan Proyek</Modal.Title>
+          </div>
+        </Modal.Header>
+        <Modal.Body className="space-y-3">
+          <Modal.Description>
+            Proyek tidak dapat disimpan.
+          </Modal.Description>
+          {state.saveError && (
+            <p role="alert" className="text-sm text-error bg-error/10 p-2.5 rounded border border-error/20 break-words">
+              {state.saveError}
+            </p>
+          )}
+        </Modal.Body>
+        <Modal.Footer>
+          <div className="flex w-full justify-end">
+            <Button onClick={() => controller.setSaveError(null)}>Tutup</Button>
+          </div>
+        </Modal.Footer>
+      </Modal.Root>
+
+      <Modal.Root
+        isOpen={state.saveInfo !== null}
+        onClose={() => controller.setSaveInfo(null)}
+        role="dialog"
+        size="sm"
+        closeOnBackdropClick={true}
+      >
+        <Modal.Header>
+          <div className="flex items-center gap-2">
+            <LuInfo aria-hidden="true" className="text-primary" size={20} />
+            <Modal.Title>Simpan Proyek</Modal.Title>
+          </div>
+        </Modal.Header>
+        <Modal.Body>
+          <Modal.Description>{state.saveInfo}</Modal.Description>
+        </Modal.Body>
+        <Modal.Footer>
+          <div className="flex w-full justify-end">
+            <Button onClick={() => controller.setSaveInfo(null)}>OK</Button>
           </div>
         </Modal.Footer>
       </Modal.Root>

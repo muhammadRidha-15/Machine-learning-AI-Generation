@@ -107,6 +107,10 @@ export default function App() {
       ) {
         e.preventDefault()
       }
+      if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault()
+        void projectPersistence.requestSave()
+      }
     }
     const handleContextMenu = (e: MouseEvent) => {
       // ponytail: suppress Chromium/WebView2 context menu globally. Add custom context menu when feature requested.
@@ -118,7 +122,7 @@ export default function App() {
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('contextmenu', handleContextMenu)
     }
-  }, [])
+  }, [projectPersistence.requestSave])
 
   // Custom hooks
   const { status: aiStatus, reconnect: handleReconnect, refresh: initConnectionStatus } = useAIStatus()

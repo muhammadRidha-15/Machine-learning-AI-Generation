@@ -104,6 +104,11 @@ export function useProjectFileManagement() {
   }, [closeGuard, runtime])
 
   const requestSave = useCallback(async () => {
+    const state = usePipelineStore.getState()
+    if (!state.datasetProfile && !state.csvPath && !state.currentSession && state.plannedSteps.length === 0) {
+      controller.setSaveInfo('Belum ada proyek aktif untuk disimpan. Upload dataset terlebih dahulu.')
+      return { status: 'superseded' as const }
+    }
     const result = await runtime.request({ kind: 'manual-save' })
     if (result.error === 'reload-requested') {
       const sourcePath = result.targetPath
@@ -111,10 +116,27 @@ export function useProjectFileManagement() {
         const openResult = await runtime.request({ kind: 'open-project', sourcePath })
         handleOpenResult(openResult)
       }
+    } else if (result.status === 'failed') {
+      controller.setSaveError(result.error ?? 'Terjadi kesalahan saat menyimpan proyek.')
+    } else if (result.status === 'blocked-target') {
+      controller.setSaveError(result.error ?? 'File tujuan tidak dapat ditulis. Gunakan "Simpan Proyek Sebagai..." untuk memilih lokasi lain.')
+    } else if (result.status === 'superseded') {
+      controller.setSaveInfo('Proyek sudah dalam kondisi tersimpan terbaru, tidak ada perubahan untuk disimpan.')
     }
     refreshAutoSave((value) => value + 1)
     return result
-  }, [handleOpenResult, runtime])
+  }, [controller, handleOpenResult, runtime])
+
+  const requestSaveAs = useCallback(async () => {
+    const result = await runtime.request({ kind: 'save-as' })
+    if (result.status === 'failed') {
+      controller.setSaveError(result.error ?? 'Terjadi kesalahan saat menyimpan proyek.')
+    } else if (result.status === 'blocked-target') {
+      controller.setSaveError(result.error ?? 'File tujuan tidak dapat ditulis.')
+    }
+    refreshAutoSave((value) => value + 1)
+    return result
+  }, [controller, runtime])
 
   const setAutoSaveEnabled = useCallback(async (enabled: boolean) => {
     await runtime.autoSave.setEnabled(enabled)
@@ -131,7 +153,7 @@ export function useProjectFileManagement() {
     autoSave: { enabled: runtime.autoSave.enabled, runtime: runtime.autoSave.runtime },
     requestOpen,
     requestSave,
-    requestSaveAs: () => runtime.request({ kind: 'save-as' }),
+    requestSaveAs,
     setAutoSaveEnabled,
     retryAutoSave,
     dialogs: <ProjectFileDialogs controller={controller} onSaveDirty={completeDirtySave} onDiscardDirty={discardDirtyChanges} onCancelDirty={() => { void closeGuard.cancel() }} />,
