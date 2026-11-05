@@ -98,6 +98,7 @@ export default function App() {
   }, [projectGeneration])
 
   // Disable accidental reload via Ctrl+R / F5 / Cmd+R to prevent white screen data loss
+  // and suppress default browser context menu on right click
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
@@ -107,8 +108,16 @@ export default function App() {
         e.preventDefault()
       }
     }
+    const handleContextMenu = (e: MouseEvent) => {
+      // ponytail: suppress Chromium/WebView2 context menu globally. Add custom context menu when feature requested.
+      e.preventDefault()
+    }
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    window.addEventListener('contextmenu', handleContextMenu)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('contextmenu', handleContextMenu)
+    }
   }, [])
 
   // Custom hooks
@@ -397,12 +406,6 @@ export default function App() {
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         onSaved={initConnectionStatus}
-        autoSave={{
-          enabled: projectPersistence.autoSave.enabled,
-          runtime: projectPersistence.autoSave.runtime,
-          onEnabledChange: (enabled) => { void projectPersistence.setAutoSaveEnabled(enabled) },
-          onRetry: () => { void projectPersistence.retryAutoSave() },
-        }}
       />
 
       {projectPersistence.dialogs}

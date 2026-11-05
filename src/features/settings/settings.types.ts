@@ -1,7 +1,7 @@
 // filepath: src/features/settings/settings.types.ts
 
 export type ProviderId = '9router' | 'gemini' | 'claude' | 'openai'
-export type TabId = 'provider' | 'memory' | 'library' | 'autosave'
+export type TabId = 'provider' | 'memory' | 'library'
 
 export interface TabHeaderInfo {
   title: string
@@ -20,10 +20,6 @@ export const TAB_HEADERS: Record<TabId, TabHeaderInfo> = {
   library: {
     title: 'Library',
     description: 'Manajemen pustaka lokal, dependensi paket, dan template script.',
-  },
-  autosave: {
-    title: 'Simpan Otomatis',
-    description: 'Atur penyimpanan proyek otomatis dan lihat status sesi saat ini.',
   },
 }
 

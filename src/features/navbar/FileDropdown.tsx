@@ -1,7 +1,6 @@
 import { IoMdSettings } from 'react-icons/io'
-import { LuFilePenLine, LuFilePlus, LuFolderOpen, LuRotateCcw, LuSave } from 'react-icons/lu'
+import { LuCheck, LuFilePenLine, LuFilePlus, LuFolderOpen, LuRotateCcw, LuSave } from 'react-icons/lu'
 import { Button } from '../../shared/components/ui/Button'
-import { Badge } from '../../shared/components/ui/Badge'
 import { menuItemBase, fireAndClose } from './navbar.utils'
 
 export interface FileDropdownProps {
@@ -15,6 +14,14 @@ export interface FileDropdownProps {
   onAutoSaveChange?: (enabled: boolean) => void
   onOpenSettings: () => void
   onClose: () => void
+}
+
+function CheckMark({ visible }: { visible?: boolean }) {
+  return (
+    <span className="ml-auto flex w-3.5 shrink-0 justify-end">
+      {visible && <LuCheck size={14} className="text-primary" />}
+    </span>
+  )
 }
 
 export function FileDropdown({ onNewFile, onOpenProject, onSaveProject, onSaveProjectAs, onResetWorkspace, autoSaveEnabled = false, autoSaveStatus = 'Tidak aktif', onAutoSaveChange, onOpenSettings, onClose }: FileDropdownProps) {
@@ -53,20 +60,19 @@ export function FileDropdown({ onNewFile, onOpenProject, onSaveProject, onSavePr
       )}
 
       {onAutoSaveChange && (
-        <div className="mx-2 my-1 flex items-center justify-between gap-3 border-y border-border py-2">
-          <span className="text-xs text-text-secondary">Simpan otomatis</span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            role="switch"
-            aria-label="Aktifkan Simpan Otomatis"
-            aria-checked={autoSaveEnabled}
-            onClick={() => onAutoSaveChange(!autoSaveEnabled)}
-          >
-            <Badge variant={autoSaveEnabled ? 'success' : 'neutral'}>{autoSaveStatus}</Badge>
-          </Button>
-        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          className={menuItemBase}
+          title={autoSaveStatus ? `Status: ${autoSaveStatus}` : undefined}
+          onClick={() => fire(() => onAutoSaveChange(!autoSaveEnabled))}
+        >
+          <div className="flex items-center gap-2">
+            <LuSave size={15} className="text-text-secondary" />
+            <span>Simpan Otomatis</span>
+          </div>
+          <CheckMark visible={autoSaveEnabled} />
+        </Button>
       )}
 
       {onResetWorkspace && (
