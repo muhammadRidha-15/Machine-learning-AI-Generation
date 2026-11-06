@@ -1,6 +1,7 @@
 mod ai;
 mod commands;
 mod db;
+mod diagnostics;
 mod models;
 mod security;
 mod sidecar;
