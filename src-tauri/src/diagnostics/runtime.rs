@@ -101,3 +101,37 @@ pub(crate) fn record_failure(
     };
     let _ = sender.try_send(&record);
 }
+
+pub(crate) fn record_frontend_event(event: &super::models::DiagnosticsUiEvent) {
+    let (Some(sender), Some(instance)) = (SENDER.get(), INSTANCE.get()) else {
+        return;
+    };
+    let record = DiagnosticRecord {
+        schema_version: 1,
+        timestamp: timestamp(),
+        level: match event.outcome {
+            Outcome::Failed => LogLevel::Error,
+            _ => LogLevel::Info,
+        },
+        component: Component::FrontendUi,
+        event: Event::Operation,
+        event_id: event.event_id.clone(),
+        operation: event.operation,
+        stage: Stage::Execution,
+        outcome: event.outcome,
+        role: Role::Occurrence,
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        process_instance_id: instance.to_string(),
+        error_code: event.error_code,
+        cause_category: event.cause_category,
+        source_location: None,
+        request_id: Some(event.request_id.clone()),
+        execution_id: event.execution_id.clone(),
+        step_id: None,
+        project_session_id: None,
+        python_session_id: None,
+        cause_event_id: None,
+        duration_ms: None,
+    };
+    let _ = sender.try_send(&record);
+}

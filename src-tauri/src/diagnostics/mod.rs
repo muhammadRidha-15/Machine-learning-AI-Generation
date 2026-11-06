@@ -10,4 +10,4 @@ pub(crate) mod writer;
 pub(crate) mod provider_classifier;
 
 pub(crate) mod runtime;
-pub(crate) use runtime::{bootstrap, record_failure};
+pub(crate) use runtime::{bootstrap, record_failure, record_frontend_event};

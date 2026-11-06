@@ -1,7 +1,6 @@
 // filepath: src-tauri/src/commands/diagnostics.rs
 //! Restricted desktop actions for local diagnostics.
 use std::path::Path;
-use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
 
 #[tauri::command]
@@ -38,7 +37,7 @@ pub(crate) fn cmd_log_frontend_event(
     }
     rate.1 += 1;
     drop(rate);
-    crate::diagnostics::ui_event::emit_diagnostics_ui(window.app_handle(), &event);
+    crate::diagnostics::record_frontend_event(&event);
     Ok(())
 }
 

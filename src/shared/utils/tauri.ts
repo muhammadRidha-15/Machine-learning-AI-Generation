@@ -14,6 +14,11 @@ class DefaultTauriAdapter implements BackendBridgeAdapter {
 }
 
 let activeAdapter: BackendBridgeAdapter = new DefaultTauriAdapter();
+let failureObserver: ((requestId?: string) => void) | undefined;
+
+export function setIpcFailureObserver(observer?: (requestId?: string) => void) {
+  failureObserver = observer;
+}
 
 export const BackendBridge = {
   /**
@@ -43,5 +48,15 @@ export const BackendBridge = {
  * Standardizes all Tauri IPC interactions across the app.
  */
 export async function tauriInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  return BackendBridge.invoke<T>(command, args);
+  let requestId: string | undefined;
+  try { requestId = command === 'cmd_run_step' ? crypto.randomUUID() : undefined; } catch { /* Preserve command behavior. */ }
+  const invokeArgs = requestId ? { ...args, diagnosticsContext: { request_id: requestId } } : args;
+  try {
+    return await BackendBridge.invoke<T>(command, invokeArgs);
+  } catch (error) {
+    if (command !== 'cmd_log_frontend_event') {
+      try { failureObserver?.(requestId); } catch { /* Diagnostics must not affect IPC. */ }
+    }
+    throw error;
+  }
 }

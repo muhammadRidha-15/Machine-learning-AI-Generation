@@ -605,6 +605,22 @@ pub async fn cmd_run_step(
         Ok(raw) => raw,
         Err(e) => {
             crate::diagnostics::record_failure(crate::diagnostics::models::Operation::StepExecution, crate::diagnostics::models::Stage::Transport, Some(context.request_id), Some(context.execution_id));
+            let terminal_event = crate::diagnostics::models::DiagnosticsUiEvent {
+                schema_version: 1,
+                event_id: uuid::Uuid::new_v4().to_string(),
+                request_id: context.request_id.to_string(),
+                execution_id: Some(context.execution_id.to_string()),
+                origin_window_id: "main".to_string(),
+                operation: crate::diagnostics::models::Operation::StepExecution,
+                phase: crate::diagnostics::models::UiPhase::Terminal,
+                outcome: crate::diagnostics::models::Outcome::Failed,
+                error_code: Some(crate::diagnostics::models::ErrorCode::Unknown),
+                provider: None,
+                incident_key: None,
+                fallback_used: None,
+                cause_category: Some(crate::diagnostics::models::CauseCategory::Unknown),
+            };
+            crate::diagnostics::ui_event::emit_diagnostics_ui(&app, &terminal_event);
             let db = state.db()?;
             if let Err(db_err) = db.update_step_status(&step_id, "failed") {
                 eprintln!("[execution] Warning: Failed to update step status to failed: {}", db_err);
@@ -647,6 +663,39 @@ pub async fn cmd_run_step(
         explanation,
         step_params,
     );
+
+    let terminal_event = crate::diagnostics::models::DiagnosticsUiEvent {
+        schema_version: 1,
+        event_id: uuid::Uuid::new_v4().to_string(),
+        request_id: context.request_id.to_string(),
+        execution_id: Some(context.execution_id.to_string()),
+        origin_window_id: "main".to_string(),
+        operation: crate::diagnostics::models::Operation::StepExecution,
+        phase: crate::diagnostics::models::UiPhase::Terminal,
+        outcome: if success {
+            crate::diagnostics::models::Outcome::Success
+        } else {
+            crate::diagnostics::models::Outcome::Failed
+        },
+        error_code: if success {
+            None
+        } else if result.error_code.as_deref() == Some("EXECUTION_TIMEOUT") {
+            Some(crate::diagnostics::models::ErrorCode::Timeout)
+        } else {
+            Some(crate::diagnostics::models::ErrorCode::Unknown)
+        },
+        provider: None,
+        incident_key: None,
+        fallback_used: None,
+        cause_category: if success {
+            None
+        } else if result.error_code.as_deref() == Some("EXECUTION_TIMEOUT") {
+            Some(crate::diagnostics::models::CauseCategory::Timeout)
+        } else {
+            Some(crate::diagnostics::models::CauseCategory::Unknown)
+        },
+    };
+    crate::diagnostics::ui_event::emit_diagnostics_ui(&app, &terminal_event);
 
     record_step_outcomes_and_memory(
         &app,
