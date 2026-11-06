@@ -55,7 +55,6 @@ export function PromptPatchReviewModal() {
       onClose={() => setPatchModalOpen(false)}
       size="xl"
       containerClassName="z-[60]"
-      backdropClassName="z-[60]"
       className="max-w-3xl"
     >
       {/* Header */}

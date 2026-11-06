@@ -28,8 +28,7 @@ export function DiscardChangesModal({
       closeOnEscape={true}
       initialFocusRef={continueButtonRef}
       restoreFocus={false}
-      className="max-w-md border-border bg-surface shadow-2xl z-[60]"
-      backdropClassName="z-[60]"
+      className="max-w-md border-border bg-surface shadow-2xl"
       containerClassName="z-[60]"
     >
       <Modal.Header className="shrink-0 bg-surface">

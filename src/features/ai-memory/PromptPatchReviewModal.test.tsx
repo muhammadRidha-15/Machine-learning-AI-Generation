@@ -70,6 +70,10 @@ describe('PromptPatchReviewModal', () => {
     const portalContainer = dialog.parentElement
     expect(portalContainer?.className).toContain('z-[60]')
 
+    // Backdrop overlay must not have z-[60] so it stays behind dialog (z-10) without blurring dialog content
+    const backdrop = portalContainer?.querySelector('[aria-hidden="true"]')
+    expect(backdrop?.className).not.toContain('z-[60]')
+
     // Content headers & metadata
     expect(screen.getByText('Review Optimasi System Prompt (Human-in-the-Loop)')).toBeInTheDocument()
     expect(screen.getByText('ai-reference/prompts/run-step-scaling.system.md')).toBeInTheDocument()
