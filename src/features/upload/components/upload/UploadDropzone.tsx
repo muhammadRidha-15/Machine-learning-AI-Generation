@@ -8,7 +8,7 @@ interface UploadDropzoneProps {
   loadingMessage?: string | null
   error: string | null
   fileInputRef: React.RefObject<HTMLInputElement | null>
-  onSelectPath: (path: string) => void
+  onSelectPath: (path: string) => void | Promise<void>
   onClearError: () => void
 }
 
