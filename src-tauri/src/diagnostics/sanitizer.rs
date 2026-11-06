@@ -4,6 +4,7 @@
 //! source paths must never be forwarded to the log sink.
 
 /// A stable classification independent of provider-specific error messages.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ProviderErrorCode {
     Authentication,
@@ -14,6 +15,7 @@ pub(crate) enum ProviderErrorCode {
     Unknown,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ProviderError {
     pub code: ProviderErrorCode,
@@ -21,6 +23,7 @@ pub(crate) struct ProviderError {
 }
 
 /// Classify using only a valid numeric HTTP status, never provider text.
+#[allow(dead_code)]
 pub(crate) fn normalize_provider_error(status: Option<u16>) -> ProviderError {
     let http_status = status.filter(|value| (100..=599).contains(value));
     let code = match http_status {
@@ -36,6 +39,7 @@ pub(crate) fn normalize_provider_error(status: Option<u16>) -> ProviderError {
 
 /// Only symbols explicitly listed here are eligible for source locations.
 /// Unknown input is discarded, including paths and raw stack traces.
+#[allow(dead_code)]
 pub(crate) fn source_location(symbol: &str) -> Option<&'static str> {
     match symbol {
         "commands::pipeline::execution::cmd_run_step" => {

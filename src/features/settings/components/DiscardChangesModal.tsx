@@ -30,6 +30,7 @@ export function DiscardChangesModal({
       restoreFocus={false}
       className="max-w-md border-border bg-surface shadow-2xl z-[60]"
       backdropClassName="z-[60]"
+      containerClassName="z-[60]"
     >
       <Modal.Header className="shrink-0 bg-surface">
         <div className="flex items-center gap-2">

@@ -113,7 +113,12 @@ class DiagnosticWriter:
             rotate = exists and active.stat().st_size + len(data) > MAX_FILE_BYTES
             _reserve(self.directory, len(data), int(not exists or rotate))
             if rotate:
-                active.rename(self.directory / (self.name + "." + str(time.time_ns()) + ".log"))
+                ts = time.time_ns()
+                target = self.directory / (self.name + "." + str(ts) + ".log")
+                while target.exists():
+                    ts += 1
+                    target = self.directory / (self.name + "." + str(ts) + ".log")
+                active.rename(target)
                 archives = sorted(self.directory.glob(self.name + ".*.log"), key=lambda path: int(path.name.split(".")[-2]))
                 for old in archives[:-MAX_ARCHIVES]:
                     old.unlink()

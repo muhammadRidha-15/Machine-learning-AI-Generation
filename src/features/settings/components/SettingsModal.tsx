@@ -13,6 +13,7 @@ import { DiscardChangesModal } from './DiscardChangesModal'
 import { PROVIDERS } from '../providers.config'
 import { TabId, TAB_HEADERS, SettingsPanelHandle } from '../settings.types'
 import { providerApi } from '../services/providerApi'
+import { usePipelineStore } from '../../../stores/pipeline'
 
 interface SettingsModalProps {
   isOpen: boolean
@@ -224,6 +225,11 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
     }
   }
 
+  const pipelineStore = usePipelineStore()
+  const isPatchModalOpen = Boolean(pipelineStore?.isPatchModalOpen)
+  const pendingPatches = pipelineStore?.pendingPatches ?? []
+  const isPatchReviewActive = isPatchModalOpen && pendingPatches.length > 0
+
   if (!isOpen) return null
 
   const activeMeta = PROVIDERS.find((p) => p.id === activeProviderId) || PROVIDERS[0]
@@ -236,7 +242,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
         closeOnBackdropClick={!isSaving}
         closeOnEscape={!isSaving}
         initialFocusRef={activeTabButtonRef}
-        paused={showDiscardConfirm}
+        paused={showDiscardConfirm || isPatchReviewActive}
         size="full"
         titleId="settings-modal-title"
         className="max-w-[1000px] h-[85vh] max-h-[calc(100vh-2rem)]"

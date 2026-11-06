@@ -74,7 +74,7 @@ impl QueueSender {
         if self
             .shared
             .bytes
-            .fetch_update(Ordering::AcqRel, Ordering::Relaxed, |used| {
+            .try_update(Ordering::AcqRel, Ordering::Relaxed, |used| {
                 used.checked_add(len).filter(|next| *next <= MAX_BYTES)
             })
             .is_err()
@@ -99,6 +99,7 @@ impl QueueSender {
         self.shared.drop_record(level);
     }
 
+    #[cfg(test)]
     pub(crate) fn drop_counts(&self) -> [u64; 4] {
         self.shared.drop_counts()
     }
@@ -120,11 +121,12 @@ impl Shared {
             LogLevel::Warn => 2,
             LogLevel::Error => 3,
         };
-        let _ = self.drops[index].fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+        let _ = self.drops[index].try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
             Some(count.saturating_add(1))
         });
     }
 
+    #[cfg(test)]
     fn drop_counts(&self) -> [u64; 4] {
         std::array::from_fn(|index| self.drops[index].load(Ordering::Relaxed))
     }

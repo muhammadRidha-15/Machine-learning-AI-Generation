@@ -68,6 +68,7 @@ export interface ModalProps {
   closeOnEscape?: boolean
   className?: string
   backdropClassName?: string
+  containerClassName?: string
   ariaLabel?: string
   descriptionId?: string
   /** Override the auto-generated titleId for aria-labelledby. */
@@ -95,6 +96,7 @@ export function ModalRoot({
   closeOnEscape = true,
   className = '',
   backdropClassName = '',
+  containerClassName = '',
   ariaLabel,
   descriptionId: initialDescriptionId,
   titleId: customTitleId,
@@ -144,9 +146,13 @@ export function ModalRoot({
     }
   }
 
+  const hasCustomZIndex = containerClassName && /\bz(?:-\[\w+\]|-\d+)\b/.test(containerClassName)
+  const containerZIndexClass = hasCustomZIndex ? '' : 'z-50'
+  const finalContainerClassName = `fixed inset-0 ${containerZIndexClass} flex items-center justify-center p-4 ${containerClassName}`.trim().replace(/\s+/g, ' ')
+
   return createPortal(
     <ModalContext.Provider value={{ onClose, titleId, descriptionId, setDescriptionId }}>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className={finalContainerClassName}>
         {/* Backdrop overlay */}
         <div
           aria-hidden="true"
