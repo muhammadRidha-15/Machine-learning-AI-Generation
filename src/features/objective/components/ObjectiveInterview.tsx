@@ -15,7 +15,7 @@ import { usePipelineStore } from '../../../stores/pipeline'
 import { sendInterviewMessage, finalizeObjectiveSpec } from '../interview.service'
 import type { InterviewChatMessage, ObjectiveSpec } from '../interview.types'
 import { ObjectiveSpecCard } from './ObjectiveSpecCard'
-import { renderMarkdown } from '../../../shared/utils/markdown'
+import { renderMarkdownToHtml } from '../../../shared/utils/markdown'
 
 const STARTER_PROMPTS = [
   {
@@ -80,7 +80,7 @@ export function ObjectiveInterview() {
 
   useEffect(() => {
     scrollToBottom()
-  }, [history, isLoading, currentSpec])
+  }, [history, isLoading, isComplete, currentSpec, quickReply])
 
   const handleSendMessage = async (messageText: string) => {
     if (!messageText.trim() || isLoading) return
@@ -237,7 +237,7 @@ export function ObjectiveInterview() {
       </div>
 
       {/* Messages List Area */}
-      <div style={{
+      <div className="min-h-0" style={{
         flex: 1,
         overflowY: 'auto',
         padding: '16px',
@@ -345,6 +345,7 @@ export function ObjectiveInterview() {
           return (
             <div
               key={index}
+              className="shrink-0 min-w-0"
               style={{
                 alignSelf: isUser ? 'flex-end' : 'flex-start',
                 maxWidth: '85%',
@@ -354,31 +355,20 @@ export function ObjectiveInterview() {
               }}
             >
               {!isUser && (
-                <div style={{
-                  width: '28px',
-                  height: '28px',
-                  borderRadius: 'var(--radius-sm)',
-                  backgroundColor: 'var(--color-primary-subtle)',
-                  color: 'var(--color-primary-text)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                  marginTop: '2px',
-                }}>
+                <div className="mt-1 flex h-7 w-7 shrink-0 self-start items-center justify-center rounded-sm bg-primary-subtle text-primary-text">
                   <LuBot style={{ width: '16px', height: '16px' }} />
                 </div>
               )}
 
-              <div style={{
-                padding: '12px 16px',
-                borderRadius: isUser ? '12px 12px 2px 12px' : '2px 12px 12px 12px',
-                backgroundColor: isUser ? 'var(--color-primary)' : 'var(--color-ground)',
-                color: isUser ? '#FFFFFF' : 'var(--color-text-primary)',
-                border: isUser ? 'none' : '1px solid var(--color-border)',
-                fontSize: '14px',
-                lineHeight: '1.6',
-              }} dangerouslySetInnerHTML={{ __html: renderMarkdown(msg.content) }} />
+              {isUser ? (
+                <div className="min-w-0 rounded-[12px_12px_2px_12px] bg-primary px-4 py-3 text-[13px] leading-[1.6] whitespace-pre-wrap text-white break-words">
+                  {msg.content}
+                </div>
+              ) : (
+                <div className="min-w-0 rounded-[2px_12px_12px_12px] border border-border bg-ground px-4 py-3 text-text-primary">
+                  <div className="chat-md-body" dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(msg.content) }} />
+                </div>
+              )}
 
               {isUser && (
                 <div style={{
@@ -433,14 +423,16 @@ export function ObjectiveInterview() {
 
         {/* Spec Card Summary (Rendered when interview is complete) */}
         {isComplete && currentSpec && (
-          <ObjectiveSpecCard
-            spec={currentSpec}
-            onEdit={() => setIsComplete(false)}
-            onConfirm={handleConfirm}
-            isConfirmLoading={isPlanningPreview || isPipelineLoading}
-            isPlanningPreview={isPlanningPreview}
-            confirmText="Setuju & Jalankan Pipeline"
-          />
+          <div className="shrink-0 min-w-0">
+            <ObjectiveSpecCard
+              spec={currentSpec}
+              onEdit={() => setIsComplete(false)}
+              onConfirm={handleConfirm}
+              isConfirmLoading={isPlanningPreview || isPipelineLoading}
+              isPlanningPreview={isPlanningPreview}
+              confirmText="Setuju & Jalankan Pipeline"
+            />
+          </div>
         )}
 
         <div ref={messagesEndRef} />
