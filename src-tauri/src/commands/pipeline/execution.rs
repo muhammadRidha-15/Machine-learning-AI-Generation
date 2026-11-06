@@ -604,6 +604,7 @@ pub async fn cmd_run_step(
     let mut exec_raw = match exec_res {
         Ok(raw) => raw,
         Err(e) => {
+            crate::diagnostics::record_failure(crate::diagnostics::models::Operation::StepExecution, crate::diagnostics::models::Stage::Transport, Some(context.request_id), Some(context.execution_id));
             let db = state.db()?;
             if let Err(db_err) = db.update_step_status(&step_id, "failed") {
                 eprintln!("[execution] Warning: Failed to update step status to failed: {}", db_err);
@@ -633,6 +634,9 @@ pub async fn cmd_run_step(
     let success = exec_raw["success"].as_bool()
         .unwrap_or_else(|| exec_raw["status"].as_str() == Some("success") || exec_raw.get("metrics").is_some());
 
+    if !success {
+        crate::diagnostics::record_failure(crate::diagnostics::models::Operation::StepExecution, crate::diagnostics::models::Stage::Execution, Some(context.request_id), Some(context.execution_id));
+    }
     process_execution_metrics(&state, &mut exec_raw, &step_type, success);
 
     let result = map_sidecar_execution_result(
