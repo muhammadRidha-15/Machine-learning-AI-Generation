@@ -1,10 +1,10 @@
 // filepath: src/commands/pipeline/interview.rs
 
-use crate::ai::parser::extract_json;
 use crate::ai::prompt_engine::{render_prompt, render_step_prompt};
 use crate::ai::router::TaskType;
-use crate::models::{InterviewChatMessage, InterviewResponse};
+use crate::models::{InterviewChatMessage, InterviewResponse, ObjectiveSpec};
 use crate::state::AppState;
+use regex::Regex;
 use tauri::State;
 
 #[tauri::command]
@@ -44,7 +44,99 @@ pub async fn cmd_interview_chat(
         ai_response.completion_tokens,
     );
 
-    let result: InterviewResponse = extract_json(&ai_response.content)?;
+    let (reply, meta) = parse_markdown_and_meta(&ai_response.content);
+    Ok(InterviewResponse {
+        reply,
+        is_complete: meta.is_complete,
+        suggested_quick_reply: meta.suggested_quick_reply,
+        spec: meta.spec,
+    })
+}
 
-    Ok(result)
+#[derive(Debug, Default, serde::Deserialize)]
+struct SpecMeta {
+    is_complete: bool,
+    suggested_quick_reply: Option<String>,
+    spec: Option<ObjectiveSpec>,
+}
+
+fn parse_markdown_and_meta(raw: &str) -> (String, SpecMeta) {
+    if let Ok(regex) = Regex::new(r"(?s)```json:spec\s*(\{.*?\})\s*```\s*$") {
+        if let Some(captures) = regex.captures(raw) {
+            if let (Some(block), Some(json)) = (captures.get(0), captures.get(1)) {
+                if let Ok(meta) = serde_json::from_str::<SpecMeta>(json.as_str()) {
+                    return (raw[..block.start()].trim().to_string(), meta);
+                }
+            }
+        }
+    }
+
+    if let Ok(legacy) = serde_json::from_str::<InterviewResponse>(raw) {
+        return (
+            legacy.reply,
+            SpecMeta {
+                is_complete: legacy.is_complete,
+                suggested_quick_reply: legacy.suggested_quick_reply,
+                spec: legacy.spec,
+            },
+        );
+    }
+
+    (raw.trim().to_string(), SpecMeta::default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_markdown_and_meta;
+
+    #[test]
+    fn parses_delimited_metadata_with_nested_spec() {
+        let raw = r#"### Analisis
+Dataset memiliki 100 baris.
+
+```json:spec
+{"is_complete":true,"suggested_quick_reply":null,"spec":{"objective_text":"Prediksi","problem_type":"binary_classification","target_column":"quality","target_label_transform":{"transform_type":"binary_threshold","column":"quality","threshold":7,"operator":">=","label_true":"good","label_false":"bad"},"training_mode":"single","multi_model_candidates":[],"algorithm":"Random Forest","notes":null}}
+```
+"#;
+        let (reply, meta) = parse_markdown_and_meta(raw);
+        assert_eq!(reply, "### Analisis\nDataset memiliki 100 baris.");
+        assert!(meta.is_complete);
+        let spec = meta.spec.expect("valid nested spec");
+        assert_eq!(spec.target_column, "quality");
+        assert_eq!(
+            spec.target_label_transform.expect("transform").threshold,
+            Some(7.0)
+        );
+    }
+
+    #[test]
+    fn parses_legacy_json_response() {
+        let raw = r#"{"reply":"Selesai","is_complete":true,"suggested_quick_reply":"Setuju","spec":{"objective_text":"Prediksi","problem_type":"regression","target_column":"quality"}}"#;
+        let (reply, meta) = parse_markdown_and_meta(raw);
+        assert_eq!(reply, "Selesai");
+        assert!(meta.is_complete);
+        assert_eq!(meta.suggested_quick_reply.as_deref(), Some("Setuju"));
+        assert_eq!(meta.spec.expect("legacy spec").target_column, "quality");
+    }
+
+    #[test]
+    fn preserves_plain_markdown() {
+        let (reply, meta) = parse_markdown_and_meta("  ### Analisis\nTeks biasa.  ");
+        assert_eq!(reply, "### Analisis\nTeks biasa.");
+        assert!(!meta.is_complete);
+        assert!(meta.spec.is_none());
+        assert!(meta.suggested_quick_reply.is_none());
+    }
+
+    #[test]
+    fn preserves_invalid_metadata_and_nonterminal_blocks() {
+        for raw in [
+            "Teks\n```json:spec\n{invalid}\n```",
+            "```json:spec\n{\"is_complete\":true}\n```\nTeks",
+        ] {
+            let (reply, meta) = parse_markdown_and_meta(raw);
+            assert_eq!(reply, raw);
+            assert!(!meta.is_complete);
+        }
+    }
 }

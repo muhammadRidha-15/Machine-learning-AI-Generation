@@ -13,4 +13,4 @@ RIWAYAT PERCAKAPAN INTERVIEW:
 PESAN PENGGUNA TERBARU:
 {{message}}
 
-Instruksi: Analisis riwayat percakapan dan pesan terbaru pengguna, kemudian berikan balasan edukatif sesuai alur interview. Kembalikan HANYA JSON objek valid sesuai format interview.system.md.
+Instruksi: Analisis riwayat percakapan dan pesan terbaru pengguna, kemudian berikan balasan edukatif sesuai alur interview. Tulis analisis dalam Markdown dan akhiri dengan blok metadata `json:spec` sesuai interview.system.md.
