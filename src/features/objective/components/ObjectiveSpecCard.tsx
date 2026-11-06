@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { LuArrowRight, LuLoaderCircle, LuZap, LuLayers, LuX } from 'react-icons/lu'
 import { IoBulbSharp } from 'react-icons/io5'
+import { Badge } from '../../../shared/components/ui'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { getAlgorithmsByCategory } from '../../../types/algorithms'
 import type { ObjectiveSpec } from '../interview.types'
@@ -220,29 +221,17 @@ export function ObjectiveSpecCard({
               display: 'flex',
               flexDirection: 'column',
               gap: '4px',
-              position: 'relative',
               transition: 'all 0.15s ease',
             }}
           >
-            <span
-              style={{
-                position: 'absolute',
-                top: '-7px',
-                right: '8px',
-                fontSize: '10px',
-                fontWeight: 700,
-                color: '#ffffff',
-                backgroundColor: 'var(--color-primary)',
-                padding: '2px 8px',
-                borderRadius: 'var(--radius-full)',
-                textTransform: 'uppercase',
-              }}
-            >
-              Recommended
-            </span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <LuLayers size={14} color={trainingMode === 'multi' ? 'var(--color-primary)' : 'var(--color-text-secondary)'} />
-              <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)' }}>Multi-Model</span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <LuLayers size={14} color={trainingMode === 'multi' ? 'var(--color-primary)' : 'var(--color-text-secondary)'} />
+                <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)' }}>Multi-Model</span>
+              </div>
+              <Badge variant="primary" size="sm" className="text-[10px] px-1.5 py-0 font-medium shrink-0">
+                Recommended
+              </Badge>
             </div>
             <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: 1.3 }}>
               Evaluasi empiris kandidat via 5-Fold CV.
