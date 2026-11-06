@@ -23,6 +23,26 @@ describe('renderMarkdownToHtml', () => {
     expect(html).not.toContain('href="javascript:')
   })
 
+  it.each([
+    ['image', '<img src=x onerror="alert(1)">', 'img'],
+    ['SVG', '<svg onload="alert(1)">', 'svg'],
+  ])('escapes a raw %s with an event handler', (_name, input, selector) => {
+    const html = renderMarkdownToHtml(input)
+    expect(html).toContain(input.replace('<', '&lt;').replace('>', '&gt;').replace(/"/g, '&quot;'))
+    const container = document.createElement('div')
+    container.innerHTML = html
+    expect(container.querySelector(selector)).toBeNull()
+    expect(container.textContent).toContain(input)
+  })
+
+  it('does not render a data URI as a link', () => {
+    const input = '[evil](data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==)'
+    const container = document.createElement('div')
+    container.innerHTML = renderMarkdownToHtml(input)
+    expect(container.querySelector('a')).toBeNull()
+    expect(container.textContent).toContain(input)
+  })
+
   it('linkifies URLs, converts line breaks, and leaves quotes unchanged', () => {
     const html = renderMarkdownToHtml('"Hello"\nhttps://example.com')
     expect(html).toContain('&quot;Hello&quot;<br>')
