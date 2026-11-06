@@ -215,3 +215,140 @@ body {
 .animate-spin {
   animation: spin 1s linear infinite;
 }
+
+/* ─── Chat Markdown Typography Engine (Sokudo-Grade) ─── */
+.chat-md-body {
+  font-family: var(--font-sans, "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  font-size: 13px;
+  line-height: 1.625;
+  color: var(--color-text-primary);
+  word-break: break-word;
+}
+
+/* Headings: proporsional di dalam bubble chat (tidak terlalu raksasa) */
+.chat-md-body h1,
+.chat-md-body h2,
+.chat-md-body h3,
+.chat-md-body h4 {
+  font-weight: 600;
+  color: var(--color-text-primary);
+  margin-top: 0.875rem;
+  margin-bottom: 0.375rem;
+  line-height: 1.4;
+}
+
+.chat-md-body h1:first-child,
+.chat-md-body h2:first-child,
+.chat-md-body h3:first-child,
+.chat-md-body h4:first-child {
+  margin-top: 0;
+}
+
+.chat-md-body h1 { font-size: 1.15rem; }
+.chat-md-body h2 { font-size: 1.05rem; }
+.chat-md-body h3 { font-size: 0.95rem; }
+.chat-md-body h4 { font-size: 0.875rem; }
+
+/* Paragraf & Text Flow */
+.chat-md-body p {
+  margin-top: 0.375rem;
+  margin-bottom: 0.375rem;
+}
+
+.chat-md-body p:first-child { margin-top: 0; }
+.chat-md-body p:last-child { margin-bottom: 0; }
+
+.chat-md-body strong {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.chat-md-body em {
+  font-style: italic;
+  color: var(--color-text-secondary);
+}
+
+/* List Spacing: Rapat & Presisi */
+.chat-md-body ol,
+.chat-md-body ul {
+  padding-left: 1.25rem;
+  margin-top: 0.375rem;
+  margin-bottom: 0.375rem;
+}
+
+.chat-md-body ol { list-style-type: decimal; }
+.chat-md-body ul { list-style-type: disc; }
+
+.chat-md-body li {
+  margin-top: 0.25rem;
+  margin-bottom: 0.25rem;
+  line-height: 1.55;
+}
+
+.chat-md-body li > ol,
+.chat-md-body li > ul {
+  margin-top: 0.125rem;
+  margin-bottom: 0.125rem;
+}
+
+/* Badge Pill Inline Code: `target_column` */
+.chat-md-body :not(pre) > code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 1.5px 6px;
+  border-radius: var(--radius-xs, 4px);
+  background-color: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+/* Code Block Multi-Baris: ```python */
+.chat-md-body pre {
+  margin-top: 0.625rem;
+  margin-bottom: 0.625rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-md, 8px);
+  background-color: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  overflow-x: auto;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.chat-md-body pre code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  background-color: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+  white-space: pre;
+}
+
+/* Horizontal Rule Divider */
+.chat-md-body hr {
+  margin: 0.875rem 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+/* Links */
+.chat-md-body a {
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.chat-md-body a:hover {
+  color: var(--color-primary-hover);
+}
+
+/* Blockquote */
+.chat-md-body blockquote {
+  margin: 0.5rem 0;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--color-primary);
+  color: var(--color-text-secondary);
+}
