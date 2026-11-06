@@ -84,3 +84,86 @@ def test_session_routes_keep_schema_isolation_rollback_reset_and_cleanup(client,
     finally:
         client.delete(f"/session/{first_id}")
         client.delete(f"/session/{second_id}")
+
+
+def test_large_dataframe_profile_uses_internal_transport_and_keeps_output_bounded(client, sample_csv):
+    transport_probe = pd.DataFrame({
+        "scaled_value": pd.Series(range(24000), dtype="float64"),
+        "category": [None if i == 1 else f"category-{i:05d}-" + "x" * 96 for i in range(24000)],
+        "target": [i % 2 for i in range(24000)],
+        "split_set": ["train" if i % 5 else "test" for i in range(24000)],
+    })
+    old_transport_payload = transport_probe.to_json(orient="split")
+    assert old_transport_payload is not None
+    assert len(old_transport_payload.encode("utf-8")) > 2_000_000
+
+    created = client.post("/session/create", json={"csv_path": sample_csv})
+    assert created.status_code == 200
+    session_id = created.json()["session_id"]
+    try:
+        scaled = client.post(
+            f"/session/{session_id}/execute",
+            json={
+                "code": (
+                    "df = pd.DataFrame({"
+                    "'scaled_value': np.linspace(-3.5, 3.5, 24000), "
+                    "'category': [None if i == 1 else f'category-{i:05d}-' + 'x' * 96 for i in range(24000)], "
+                    "'target': [i % 2 for i in range(24000)], "
+                    "'split_set': ['train' if i % 5 else 'test' for i in range(24000)]"
+                    "})\n"
+                    "print('u' * 1050000)"
+                )
+            },
+        )
+
+        assert scaled.status_code == 200
+        result = scaled.json()
+        assert result["success"] is True
+        assert result["execution_output"]["diagnostics"]["truncated"] is True
+        assert len(result["stdout"].encode("utf-8")) <= 1_000_000
+
+        next_step = client.post(
+            f"/session/{session_id}/execute",
+            json={"code": "df['next_step'] = df['scaled_value'] * 2\nprint('next-step-ok')"},
+        )
+        assert next_step.status_code == 200
+        assert next_step.json()["success"] is True
+        assert "next-step-ok" in next_step.json()["stdout"]
+
+        profile = next_step.json()["new_profile"]
+        assert profile["shape"] == [24000, 5]
+        assert profile["dtypes"]["scaled_value"] == "float64"
+        assert profile["unique_counts"]["category"] == 23999
+        assert profile["missing_values"]["category"] == 1
+        assert profile["target_candidates"] == ["target", "category"]
+        assert profile["sample"][0]["split_set"] == "test"
+    finally:
+        client.delete(f"/session/{session_id}")
+
+
+def test_profile_failure_is_diagnostic_and_restores_dataframe(client, sample_csv):
+    created = client.post("/session/create", json={"csv_path": sample_csv})
+    assert created.status_code == 200
+    session_id = created.json()["session_id"]
+    try:
+        failed = client.post(
+            f"/session/{session_id}/execute",
+            json={"code": "df['feature'] = [[1], [2], [3]]"},
+        )
+        assert failed.status_code == 200
+        failure = failed.json()
+        assert failure["success"] is False
+        assert failure["error_code"] == "EXECUTION_FAILED"
+        assert "PROFILE_FAILED" in failure["stderr"]
+        assert "TypeError" in failure["stderr"]
+        assert failure["rollback"]["df_restored"] is True
+
+        recovered = client.post(
+            f"/session/{session_id}/execute",
+            json={"code": "df['after_rollback'] = df['feature'] * 2"},
+        )
+        assert recovered.status_code == 200
+        assert recovered.json()["success"] is True
+        assert recovered.json()["new_profile"]["dtypes"]["feature"] == "int64"
+    finally:
+        client.delete(f"/session/{session_id}")

@@ -10,6 +10,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.jupyter_runtime import check_jupyter_runtime
+from core.jupyter_message_collector import JupyterMessageCollector
 from core.session_manager import SessionManager
 
 
@@ -17,6 +18,40 @@ pytestmark = pytest.mark.skipif(
     not check_jupyter_runtime().ready,
     reason="Jupyter runtime dependencies are unavailable",
 )
+
+
+def test_user_expression_reply_stays_outside_bounded_display_output():
+    request_id = "metadata-request"
+    internal_json = '{"shape": [24000, 4]}'
+
+    class FakeClient:
+        def get_iopub_msg(self, timeout):
+            return {
+                "parent_header": {"msg_id": request_id},
+                "msg_type": "status",
+                "content": {"execution_state": "idle"},
+            }
+
+        def get_shell_msg(self, timeout):
+            return {
+                "parent_header": {"msg_id": request_id},
+                "content": {
+                    "status": "ok",
+                    "user_expressions": {
+                        "__mlflow_internal_value": {
+                            "status": "ok",
+                            "data": {"text/plain": repr(internal_json)},
+                        }
+                    },
+                },
+            }
+
+    output, reply = JupyterMessageCollector(FakeClient()).collect(request_id, timeout=1)
+
+    assert output["stdout"] == ""
+    assert output["stderr"] == ""
+    assert "__mlflow_internal_value" not in str(output)
+    assert reply["user_expressions"]["__mlflow_internal_value"]["data"]["text/plain"] == repr(internal_json)
 
 
 @pytest.fixture

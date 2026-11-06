@@ -6,8 +6,7 @@ and its connection material private to one live session.
 
 from __future__ import annotations
 
-import base64
-from io import StringIO
+import ast
 import json
 import shutil
 import tempfile
@@ -27,14 +26,13 @@ from .execution_policy import ExecutionPolicy
 from .jupyter_observability import log_kernel_event
 from .jupyter_runtime import get_runtime_env
 from .jupyter_message_collector import JupyterMessageCollector
-from .profiling import build_profile
 from .replay_manifest import ExecutionManifest, replayable_steps
 
 
 class JupyterKernelAdapter:
     """Own one ``ipykernel`` child process for a stateful session."""
 
-    _RESULT_PREFIX = "__MLFLOW_RESULT__:"
+    _MAX_INTERNAL_RESULT_BYTES = 8 * 1024 * 1024
     _IN_MEMORY_CHECKPOINT_LIMIT_BYTES = 64 * 1024 * 1024
     _REGISTERED_ARTIFACTS = (
         "model", "X_train", "X_test", "y_train", "y_test", "feature_cols",
@@ -86,7 +84,14 @@ class JupyterKernelAdapter:
             if connection_ip not in {"127.0.0.1", "::1", "localhost"}:
                 raise RuntimeError("KERNEL_START_FAILED: Kernel did not bind to local runtime")
             self._run_trusted(
-                "import pandas as pd\nimport numpy as np\n"
+                f"import sys as __mlflow_sys\n__mlflow_sys.path.insert(0, {str(Path(__file__).resolve().parents[1])!r})\n"
+                "from core.profiling import build_profile as __mlflow_build_profile\n"
+                "import json\nimport pandas as pd\nimport numpy as np\n"
+                "def __mlflow_internal_json(value):\n"
+                "    payload = json.dumps(value, default=str, allow_nan=False)\n"
+                f"    if len(payload.encode('utf-8')) > {self._MAX_INTERNAL_RESULT_BYTES}:\n"
+                "        raise ValueError('PROFILE_TOO_LARGE: Internal result exceeded the configured limit')\n"
+                "    return payload\n"
                 f"df = pd.read_csv({self.csv_path!r})\n"
                 f"target_column = {self.target_column!r}\n"
                 "target_col = target_column\nfeature_cols = list(df.columns)\n"
@@ -120,9 +125,17 @@ class JupyterKernelAdapter:
         ):
             self._active_execution_started.set()
 
-    def _run_trusted(self, code: str, timeout: int = 30) -> tuple[str, str, list[str], dict[str, Any], dict[str, Any]]:
+    def _run_trusted(
+        self,
+        code: str,
+        timeout: int = 30,
+        user_expressions: Optional[dict[str, str]] = None,
+    ) -> tuple[str, str, list[str], dict[str, Any], dict[str, Any]]:
         self._ensure_live()
-        message_id = self._client.execute(code, allow_stdin=False, stop_on_error=True)
+        execute_options: dict[str, Any] = {"allow_stdin": False, "stop_on_error": True}
+        if user_expressions is not None:
+            execute_options["user_expressions"] = user_expressions
+        message_id = self._client.execute(code, **execute_options)
         return self._drain_execution(message_id, timeout)
 
     def _wait_for_idle(self, grace_seconds: int) -> bool:
@@ -156,19 +169,31 @@ class JupyterKernelAdapter:
             return "failed"
 
     def _read_json(self, expression: str) -> Any:
-        code = (
-            "import base64, json\n"
-            f"_mlflow_value = ({expression})\n"
-            "print('" + self._RESULT_PREFIX + "' + base64.b64encode("
-            "json.dumps(_mlflow_value, default=str).encode('utf-8')).decode('ascii'))"
+        json_expression = f"__mlflow_internal_json(({expression}))"
+        _, stderr, _, reply, _ = self._run_trusted(
+            "",
+            user_expressions={"__mlflow_internal_value": json_expression},
         )
-        stdout, stderr, _, reply, _ = self._run_trusted(code)
         if reply.get("status") != "ok" or stderr:
-            raise RuntimeError(stderr or "KERNEL_UNAVAILABLE: Unable to read kernel state")
-        for line in stdout.splitlines():
-            if line.startswith(self._RESULT_PREFIX):
-                return json.loads(base64.b64decode(line[len(self._RESULT_PREFIX):]).decode("utf-8"))
-        raise RuntimeError("KERNEL_UNAVAILABLE: Kernel did not return state")
+            raise RuntimeError("KERNEL_UNAVAILABLE: Unable to read kernel state")
+
+        result = reply.get("user_expressions", {}).get("__mlflow_internal_value")
+        if not isinstance(result, dict) or result.get("status") != "ok":
+            exception_name = result.get("ename", "InternalExpressionError") if isinstance(result, dict) else "MissingExpressionResult"
+            exception_message = result.get("evalue", "Kernel did not return the internal result") if isinstance(result, dict) else "Kernel did not return the internal result"
+            raise RuntimeError(f"KERNEL_METADATA_FAILED: {exception_name}: {exception_message}")
+
+        try:
+            encoded_result = ast.literal_eval(result["data"]["text/plain"])
+            if not isinstance(encoded_result, str):
+                raise ValueError("Internal expression did not return JSON text")
+            if len(encoded_result.encode("utf-8")) > self._MAX_INTERNAL_RESULT_BYTES:
+                raise RuntimeError("KERNEL_METADATA_TOO_LARGE: Internal result exceeded the 8 MiB limit")
+            return json.loads(encoded_result)
+        except RuntimeError:
+            raise
+        except Exception as error:
+            raise RuntimeError("KERNEL_METADATA_FAILED: Internal result could not be decoded") from error
 
     def _checkpoint_code(self, strategy: str, snapshot_path: Optional[Path]) -> str:
         snapshot = repr(snapshot_path.as_posix()) if snapshot_path else "None"
@@ -389,10 +414,14 @@ class JupyterKernelAdapter:
 
     def get_metadata(self) -> Optional[dict[str, Any]]:
         try:
-            payload = self._read_json("df.to_json(orient='split')")
-            return build_profile(pd.read_json(StringIO(payload), orient="split"))
-        except Exception:
-            return None
+            return self._read_json("__mlflow_build_profile(df)")
+        except Exception as error:
+            log_kernel_event("profile_failed", self.session_id, outcome=type(error).__name__)
+            if isinstance(error, RuntimeError) and str(error).startswith("KERNEL_METADATA_TOO_LARGE"):
+                raise RuntimeError(f"PROFILE_TOO_LARGE: {error}") from error
+            if isinstance(error, RuntimeError) and "PROFILE_TOO_LARGE:" in str(error):
+                raise RuntimeError(f"PROFILE_TOO_LARGE: {error}") from error
+            raise RuntimeError(f"PROFILE_FAILED: DataFrame profiling failed ({type(error).__name__}): {error}") from error
 
     def get_preview(self, limit: int = 10, offset: int = 0, df_name: str = "df") -> Optional[dict[str, Any]]:
         if df_name != "df":

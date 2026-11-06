@@ -62,11 +62,11 @@ def test_timeout_restores_dataframe_checkpoint(manager, sample_csv, monkeypatch)
     original_run = adapter._run_trusted
     timed_out_code = "df['partial_timeout'] = 1"
 
-    def timeout_after_mutation(code, timeout=30):
+    def timeout_after_mutation(code, timeout=30, user_expressions=None):
         if code == timed_out_code:
-            original_run(code, timeout)
+            original_run(code, timeout, user_expressions=user_expressions)
             raise TimeoutError("simulated execution deadline")
-        return original_run(code, timeout)
+        return original_run(code, timeout, user_expressions=user_expressions)
 
     monkeypatch.setattr(adapter, "_run_trusted", timeout_after_mutation)
     result = manager.execute_step(session_id, timed_out_code)
