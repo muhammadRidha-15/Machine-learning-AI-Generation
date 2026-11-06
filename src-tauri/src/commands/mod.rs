@@ -1,4 +1,5 @@
 pub(crate) mod registry;
+pub(crate) mod diagnostics;
 pub(crate) mod pipeline;
 pub(crate) mod chat;
 pub(crate) mod settings;

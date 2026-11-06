@@ -157,14 +157,7 @@ pub(crate) struct DiagnosticWriter {
 
 impl DiagnosticWriter {
     pub(crate) fn start(instance: Uuid) -> io::Result<Self> {
-        let home = if cfg!(windows) {
-            std::env::var_os("USERPROFILE")
-        } else {
-            std::env::var_os("HOME")
-        }
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "home directory unavailable"))?;
-        Self::start_in(PathBuf::from(home).join(".mlflow").join("logs"), instance)
+        Self::start_in(log_directory()?, instance)
     }
 
     fn start_in(dir: PathBuf, instance: Uuid) -> io::Result<Self> {
@@ -190,6 +183,17 @@ impl DiagnosticWriter {
         self.sender.shared.stopping.store(true, Ordering::SeqCst);
         self.finished.recv_timeout(timeout).is_ok()
     }
+}
+
+pub(crate) fn log_directory() -> io::Result<PathBuf> {
+    let home = if cfg!(windows) {
+        std::env::var_os("USERPROFILE")
+    } else {
+        std::env::var_os("HOME")
+    }
+    .filter(|value| !value.is_empty())
+    .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "home directory unavailable"))?;
+    Ok(PathBuf::from(home).join(".mlflow").join("logs"))
 }
 
 fn run_worker(dir: &Path, instance: Uuid, receiver: QueueReceiver) {

@@ -199,6 +199,50 @@ pub(crate) enum SourceLocation {
     Unknown,
 }
 
+/// Metadata sent to the UI; the wire shape follows `src/shared/types/diagnostics.ts`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DiagnosticsUiEvent {
+    pub schema_version: u8,
+    pub event_id: String,
+    pub request_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub execution_id: Option<String>,
+    pub origin_window_id: String,
+    pub operation: Operation,
+    pub phase: UiPhase,
+    pub outcome: Outcome,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<ErrorCode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider: Option<UiProvider>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub incident_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fallback_used: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cause_category: Option<CauseCategory>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum UiPhase {
+    Attempt,
+    Terminal,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub(crate) enum UiProvider {
+    #[serde(rename = "openai")]
+    OpenAi,
+    #[serde(rename = "claude")]
+    Claude,
+    #[serde(rename = "gemini")]
+    Gemini,
+    #[serde(rename = "9router")]
+    NineRouter,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct DiagnosticRecord {
@@ -398,6 +442,23 @@ fn valid_timestamp(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ui_event_wire_shape_matches_typescript_contract() {
+        let json = serde_json::json!({
+            "schema_version": 1,
+            "event_id": "e",
+            "request_id": "r",
+            "origin_window_id": "main",
+            "operation": "chat",
+            "phase": "terminal",
+            "outcome": "success",
+            "provider": "9router",
+            "fallback_used": true
+        });
+        let event: DiagnosticsUiEvent = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(event).unwrap(), json);
+    }
 
     #[test]
     fn timestamp_requires_real_utc_date_and_ascii_digits() {
