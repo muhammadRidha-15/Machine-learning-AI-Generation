@@ -29,10 +29,7 @@ export function ChatMessageItem({ message }: ChatMessageItemProps) {
         border: isUser ? 'none' : '1px solid var(--color-border)',
         fontSize: '14px',
         lineHeight: '1.55',
-        whiteSpace: 'pre-wrap',
-      }}>
-        {renderMarkdown(message.content)}
-      </div>
+      }} dangerouslySetInnerHTML={{ __html: renderMarkdown(message.content) }} />
     </div>
   )
 }

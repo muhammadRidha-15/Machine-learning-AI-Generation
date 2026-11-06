@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+﻿import { useState, useEffect, useRef } from 'react'
 import {
   LuBot,
   LuUser,
@@ -378,10 +378,7 @@ export function ObjectiveInterview() {
                 border: isUser ? 'none' : '1px solid var(--color-border)',
                 fontSize: '14px',
                 lineHeight: '1.6',
-                whiteSpace: 'pre-wrap',
-              }}>
-                {renderMarkdown(msg.content)}
-              </div>
+              }} dangerouslySetInnerHTML={{ __html: renderMarkdown(msg.content) }} />
 
               {isUser && (
                 <div style={{
