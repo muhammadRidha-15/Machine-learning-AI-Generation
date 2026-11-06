@@ -33,6 +33,7 @@ async fn cmd_ping_sidecar(state: tauri::State<'_, AppState>) -> Result<String, S
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let diagnostic_writer = diagnostics::bootstrap();
     let app = tauri::Builder::default()
         .setup(|app| {
             let db_path = app
@@ -168,6 +169,9 @@ pub fn run() {
             }
         }
     });
+    if let Some(writer) = diagnostic_writer {
+        let _ = writer.shutdown(std::time::Duration::from_millis(500));
+    }
 }
 
 fn setup_project_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {

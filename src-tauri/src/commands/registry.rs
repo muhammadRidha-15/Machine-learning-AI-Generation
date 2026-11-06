@@ -7,6 +7,7 @@ pub(crate) fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::greet,
         crate::cmd_ping_sidecar,
         crate::commands::diagnostics::cmd_open_log_directory,
+        crate::commands::diagnostics::cmd_log_frontend_event,
         crate::commands::project_close_guard::cmd_begin_close_guard,
         crate::commands::project_close_guard::complete_close_guard,
         crate::commands::project_close_guard::cancel_close_guard,
