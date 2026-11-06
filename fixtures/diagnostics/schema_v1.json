@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mlflow-studio.local/diagnostics/schema_v1.json",
+  "title": "Diagnostic record v1",
+  "description": "A JSONL record must additionally be at most 4096 UTF-8 bytes including its newline. Only catalogued values and UUIDs are accepted; free text is prohibited.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "level": {
+      "type": "string",
+      "enum": [
+        "DEBUG",
+        "INFO",
+        "WARN",
+        "ERROR"
+      ]
+    },
+    "component": {
+      "type": "string",
+      "enum": [
+        "rust_backend",
+        "python_engine",
+        "frontend_ui"
+      ]
+    },
+    "event": {
+      "type": "string",
+      "enum": [
+        "operation",
+        "provider_attempt",
+        "dropped_records",
+        "logger_degraded"
+      ]
+    },
+    "operation": {
+      "type": "string",
+      "enum": [
+        "startup",
+        "shutdown",
+        "sidecar",
+        "upload",
+        "profiling",
+        "objective",
+        "planning",
+        "chat",
+        "recommendation",
+        "step_execution",
+        "session",
+        "training",
+        "evaluation",
+        "visualization",
+        "export",
+        "project_save",
+        "project_open",
+        "package",
+        "settings",
+        "memory",
+        "background_job",
+        "frontend",
+        "logger",
+        "unknown"
+      ]
+    },
+    "stage": {
+      "type": "string",
+      "enum": [
+        "start",
+        "validation",
+        "ast_validation",
+        "execution",
+        "transport",
+        "provider",
+        "parse",
+        "persistence",
+        "publish",
+        "shutdown",
+        "terminal",
+        "unknown"
+      ]
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "success",
+        "failed",
+        "cancelled",
+        "blocked"
+      ]
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "occurrence",
+        "propagation",
+        "attempt",
+        "terminal"
+      ]
+    },
+    "error_code": {
+      "type": "string",
+      "enum": [
+        "unknown",
+        "timeout",
+        "ast_rejected",
+        "authentication",
+        "forbidden",
+        "rate_limited",
+        "provider_server_error",
+        "provider_http_error",
+        "io_error",
+        "quota_exceeded",
+        "invalid_record"
+      ]
+    },
+    "cause_category": {
+      "type": "string",
+      "enum": [
+        "unknown",
+        "timeout",
+        "validation",
+        "authentication",
+        "network",
+        "provider",
+        "io",
+        "quota",
+        "internal"
+      ]
+    },
+    "source_location": {
+      "type": "string",
+      "enum": [
+        "commands::pipeline::execution::cmd_run_step",
+        "ai::providers::router::ProviderRouter::route",
+        "unknown"
+      ]
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$"
+    },
+    "app_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "maxLength": 32
+    },
+    "duration_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "process_instance_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "execution_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "step_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "project_session_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "python_session_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "cause_event_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    }
+  },
+  "required": [
+    "schema_version",
+    "timestamp",
+    "level",
+    "component",
+    "event",
+    "event_id",
+    "operation",
+    "stage",
+    "outcome",
+    "role",
+    "app_version",
+    "process_instance_id"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "failed"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "then": {
+        "required": [
+          "error_code",
+          "cause_category",
+          "source_location"
+        ]
+      }
+    }
+  ]
+}
