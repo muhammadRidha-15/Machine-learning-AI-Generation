@@ -53,6 +53,17 @@ describe('ObjectiveInterview', () => {
     expect(scroll).toHaveBeenCalled()
   })
 
+  it('sends text with Enter without sending during IME composition', async () => {
+    vi.mocked(sendInterviewMessage).mockResolvedValue({ reply: 'Siap', is_complete: false })
+    render(<ObjectiveInterview />)
+    const input = screen.getByPlaceholderText(/Ketik jawaban/)
+    fireEvent.change(input, { target: { value: 'Halo' } })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    expect(sendInterviewMessage).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(sendInterviewMessage).toHaveBeenCalledWith('Halo', []))
+  })
+
   it('places the completed spec after an unshrunk response and scrolls to the end', async () => {
     vi.mocked(sendInterviewMessage).mockResolvedValue({
       reply: '### Hasil akhir', is_complete: true,

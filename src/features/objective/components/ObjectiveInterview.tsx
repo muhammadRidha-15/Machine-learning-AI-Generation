@@ -15,6 +15,7 @@ import { usePipelineStore } from '../../../stores/pipeline'
 import { sendInterviewMessage, finalizeObjectiveSpec } from '../interview.service'
 import type { InterviewChatMessage, ObjectiveSpec } from '../interview.types'
 import { ObjectiveSpecCard } from './ObjectiveSpecCard'
+import { Button, Card, Input } from '../../../shared/components/ui'
 import { renderMarkdownToHtml } from '../../../shared/utils/markdown'
 
 const STARTER_PROMPTS = [
@@ -157,182 +158,73 @@ export function ObjectiveInterview() {
   }
 
   return (
-    <div style={{
-      display: 'flex',
-      flexDirection: 'column',
-      height: 'calc(100vh - 8rem)',
-      backgroundColor: 'var(--color-surface)',
-      border: '1px solid var(--color-border)',
-      borderRadius: 'var(--radius-lg)',
-      overflow: 'hidden',
-      fontFamily: 'inherit',
-    }}>
+    <Card className="flex flex-col h-[calc(100vh-8rem)] overflow-hidden">
       {/* Header */}
-      <div style={{
-        padding: '12px 16px',
-        borderBottom: '1px solid var(--color-border)',
-        backgroundColor: 'var(--color-ground)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <div style={{
-            width: '32px',
-            height: '32px',
-            borderRadius: 'var(--radius-md)',
-            backgroundColor: 'var(--color-primary-subtle)',
-            color: 'var(--color-primary)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}>
-            <LuBrain style={{ width: '18px', height: '18px' }} />
+      <div className="flex items-center justify-between border-b border-border bg-ground px-4 py-3">
+        <div className="flex items-center gap-2">
+          <div className="flex size-8 items-center justify-center rounded-md bg-primary-subtle text-primary">
+            <LuBrain className="size-[18px]" />
           </div>
           <div>
-            <h2 style={{
-              fontSize: '14px',
-              fontWeight: 600,
-              color: 'var(--color-text-primary)',
-              margin: 0,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-            }}>
+            <h2 className="m-0 flex items-center gap-2 text-sm font-semibold text-text-primary">
               AI ML Mentor & Consultant
             </h2>
-            <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>
+            <p className="mt-0.5 mb-0 text-xs text-text-secondary">
               Konsultasi edukatif berbasis dataset untuk menentukan alur Machine Learning Anda.
             </p>
           </div>
         </div>
 
         {history.length > 0 && (
-          <button
+          <Button
             onClick={() => {
               setHistory([])
               setIsComplete(false)
               setCurrentSpec(null)
               setQuickReply(null)
             }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
-              fontSize: '12px',
-              color: 'var(--color-text-secondary)',
-              backgroundColor: 'var(--color-surface-raised)',
-              border: '1px solid var(--color-border)',
-              borderRadius: 'var(--radius-md)',
-              cursor: 'pointer',
-              transition: 'background-color 150ms ease-out',
-            }}
+            className="!gap-1.5 !rounded-md !border !border-border !bg-surface-raised !px-3 !py-1.5 !text-xs !font-normal !text-text-secondary"
             title="Mulai Ulang Percakapan"
           >
-            <LuRotateCcw style={{ width: '14px', height: '14px' }} />
+            <LuRotateCcw className="size-3.5" />
             Reset Chat
-          </button>
+          </Button>
         )}
       </div>
 
       {/* Messages List Area */}
-      <div className="min-h-0" style={{
-        flex: 1,
-        overflowY: 'auto',
-        padding: '16px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '14px',
-      }}>
+      <div className="min-h-0 flex flex-1 flex-col gap-3.5 overflow-y-auto p-4">
         {/* Initial Starter Prompt Chips (Rendered when chat history is empty) */}
         {history.length === 0 && !isLoading && (
-          <div style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '16px',
-            margin: 'auto 0',
-            padding: '16px',
-          }}>
-            <div style={{
-              textAlign: 'center',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '6px',
-            }}>
-              <div style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: 'var(--radius-md)',
-                backgroundColor: 'var(--color-primary-subtle)',
-                color: 'var(--color-primary)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginBottom: '4px',
-              }}>
-                <LuBrain style={{ width: '22px', height: '22px' }} />
+          <div className="my-auto flex flex-col gap-4 p-4">
+            <div className="flex flex-col items-center gap-1.5 text-center">
+              <div className="mb-1 flex size-10 items-center justify-center rounded-md bg-primary-subtle text-primary">
+                <LuBrain className="size-[22px]" />
               </div>
-              <h3 style={{
-                fontSize: '16px',
-                fontWeight: 600,
-                color: 'var(--color-text-primary)',
-                margin: 0,
-              }}>
+              <h3 className="m-0 text-base font-semibold text-text-primary">
                 Mulai dari mana kita hari ini?
               </h3>
-              <p style={{
-                fontSize: '12px',
-                color: 'var(--color-text-secondary)',
-                margin: 0,
-                maxWidth: '480px',
-                lineHeight: 1.5,
-              }}>
+              <p className="m-0 max-w-[480px] text-xs leading-[1.5] text-text-secondary">
                 {datasetProfile
                   ? `Dataset Anda (${datasetProfile.shape[0]} baris, ${datasetProfile.shape[1]} kolom) siap dianalisis. Pilih salah satu pertanyaan template di bawah atau ketik tujuan Anda di kolom input.`
                   : 'Pilih salah satu pertanyaan template di bawah atau ketik tujuan Anda di kolom input.'}
               </p>
             </div>
 
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-              gap: '8px',
-              marginTop: '8px',
-            }}>
+            <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-2">
               {STARTER_PROMPTS.map((item, idx) => {
                 const IconComponent = item.icon
                 return (
-                  <button
+                  <Button
                     key={idx}
                     onClick={() => handleSendMessage(item.prompt)}
-                    className="bg-ground border border-border hover:bg-primary-subtle hover:border-primary transition-colors duration-150 cursor-pointer"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: '10px',
-                      padding: '12px 16px',
-                      borderRadius: 'var(--radius-md)',
-                      textAlign: 'left',
-                    }}
+                    className="!flex !items-start !justify-start !gap-2.5 !rounded-md !border !border-border !bg-ground !px-4 !py-3 !text-left hover:!border-primary hover:!bg-primary-subtle"
                   >
-                    <IconComponent style={{
-                      width: '16px',
-                      height: '16px',
-                      color: 'var(--color-primary)',
-                      flexShrink: 0,
-                      marginTop: '2px',
-                    }} />
-                    <span style={{
-                      fontSize: '12px',
-                      fontWeight: 500,
-                      color: 'var(--color-text-primary)',
-                      lineHeight: '1.4',
-                    }}>
+                    <IconComponent className="mt-0.5 size-4 shrink-0 text-primary" />
+                    <span className="text-xs font-medium leading-[1.4] text-text-primary">
                       {item.label}
                     </span>
-                  </button>
+                  </Button>
                 )
               })}
             </div>
@@ -345,18 +237,11 @@ export function ObjectiveInterview() {
           return (
             <div
               key={index}
-              className="shrink-0 min-w-0"
-              style={{
-                alignSelf: isUser ? 'flex-end' : 'flex-start',
-                maxWidth: '85%',
-                display: 'flex',
-                gap: '8px',
-                alignItems: 'flex-start',
-              }}
+              className={`shrink-0 min-w-0 max-w-[85%] flex gap-2 items-start ${isUser ? 'self-end' : 'self-start'}`}
             >
               {!isUser && (
                 <div className="mt-1 flex h-7 w-7 shrink-0 self-start items-center justify-center rounded-sm bg-primary-subtle text-primary-text">
-                  <LuBot style={{ width: '16px', height: '16px' }} />
+                  <LuBot className="size-4" />
                 </div>
               )}
 
@@ -371,19 +256,8 @@ export function ObjectiveInterview() {
               )}
 
               {isUser && (
-                <div style={{
-                  width: '28px',
-                  height: '28px',
-                  borderRadius: 'var(--radius-sm)',
-                  backgroundColor: 'var(--color-surface-raised)',
-                  color: 'var(--color-text-secondary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                  marginTop: '2px',
-                }}>
-                  <LuUser style={{ width: '16px', height: '16px' }} />
+                <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-sm bg-surface-raised text-text-secondary">
+                  <LuUser className="size-4" />
                 </div>
               )}
             </div>
@@ -391,31 +265,12 @@ export function ObjectiveInterview() {
         })}
 
         {isLoading && (
-          <div style={{ alignSelf: 'flex-start', display: 'flex', gap: '8px', alignItems: 'center' }}>
-            <div style={{
-              width: '28px',
-              height: '28px',
-              borderRadius: 'var(--radius-sm)',
-              backgroundColor: 'var(--color-primary-subtle)',
-              color: 'var(--color-primary-text)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}>
-              <LuBot style={{ width: '16px', height: '16px' }} />
+          <div className="flex items-center gap-2 self-start">
+            <div className="flex size-7 items-center justify-center rounded-sm bg-primary-subtle text-primary-text">
+              <LuBot className="size-4" />
             </div>
-            <div style={{
-              padding: '12px 16px',
-              borderRadius: '2px 12px 12px 12px',
-              backgroundColor: 'var(--color-ground)',
-              border: '1px solid var(--color-border)',
-              color: 'var(--color-text-secondary)',
-              fontSize: '12px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-            }}>
-              <LuLoaderCircle style={{ width: '14px', height: '14px', animation: 'spin 1s linear infinite' }} />
+            <div className="flex items-center gap-2 rounded-[2px_12px_12px_12px] border border-border bg-ground px-4 py-3 text-xs text-text-secondary">
+              <LuLoaderCircle className="size-3.5 animate-spin" />
               AI sedang menganalisis dataset...
             </div>
           </div>
@@ -439,105 +294,55 @@ export function ObjectiveInterview() {
       </div>
 
       {/* Dual Input Control Panel */}
-      <div style={{
-        padding: '12px 16px',
-        borderTop: '1px solid var(--color-border)',
-        backgroundColor: 'var(--color-surface)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '8px',
-      }}>
+      <div className="flex flex-col gap-2 border-t border-border bg-surface px-4 py-3">
         {/* Quick Reply Button ("Lanjutkan (Setuju Rekomendasi AI)") */}
         {quickReply && !isLoading && !isComplete && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <LuSparkles style={{ width: '12px', height: '12px', color: 'var(--color-primary)' }} />
+          <div className="flex items-center gap-2">
+            <span className="flex items-center gap-1 text-xs text-text-tertiary">
+              <LuSparkles className="size-3 text-primary" />
               Saran Balasan:
             </span>
-            <button
+            <Button
               onClick={() => handleSendMessage(quickReply)}
-              style={{
-                padding: '6px 12px',
-                fontSize: '12px',
-                fontWeight: 500,
-                color: 'var(--color-primary-text)',
-                backgroundColor: 'var(--color-primary-subtle)',
-                border: '1px solid var(--color-primary)',
-                borderRadius: 'var(--radius-md)',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                transition: 'background-color 150ms ease-out',
-              }}
+              className="!gap-1.5 !rounded-md !border !border-primary !bg-primary-subtle !px-3 !py-1.5 !text-xs !text-primary-text"
             >
               Lanjutkan: &ldquo;{quickReply}&rdquo;
-              <LuArrowRight style={{ width: '12px', height: '12px' }} />
-            </button>
+              <LuArrowRight className="size-3" />
+            </Button>
           </div>
         )}
 
         {/* Text Input Area */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            handleSendMessage(inputText)
-          }}
-          style={{
-            display: 'flex',
-            gap: '8px',
-            alignItems: 'center',
-            backgroundColor: 'var(--color-ground)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 'var(--radius-md)',
-            padding: '6px 8px 6px 12px',
-          }}
+        <div
+          className="flex items-center gap-2 rounded-md border border-border bg-ground py-1.5 pr-2 pl-3"
         >
-          <input
+          <Input
             type="text"
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleSendMessage(inputText)
+            }}
             disabled={isLoading}
             placeholder="Ketik jawaban atau pertanyaan Anda di sini..."
-            style={{
-              flex: 1,
-              fontSize: '14px',
-              backgroundColor: 'transparent',
-              color: 'var(--color-text-primary)',
-              fontFamily: 'inherit',
-              outline: 'none',
-              border: 'none',
-              lineHeight: '1.5',
-            }}
+            className="!min-w-0 !w-auto !flex-1 !border-0 !bg-transparent !p-0 !text-sm !leading-[1.5] focus:!ring-0 disabled:!opacity-100"
           />
 
-          <button
-            type="submit"
+          <Button
+            type="button"
+            onClick={() => handleSendMessage(inputText)}
             disabled={isLoading || !inputText.trim()}
-            style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: 'var(--radius-md)',
-              border: 'none',
-              backgroundColor: inputText.trim() && !isLoading ? 'var(--color-primary)' : 'var(--color-border)',
-              color: inputText.trim() && !isLoading ? 'white' : 'var(--color-text-tertiary)',
-              cursor: inputText.trim() && !isLoading ? 'pointer' : 'not-allowed',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              transition: 'background-color 150ms ease-out',
-            }}
+            className="!size-8 !shrink-0 !rounded-md !border-0 !p-0 disabled:!bg-border disabled:!text-text-tertiary disabled:!opacity-100"
             title="Kirim Pesan"
           >
             {isLoading ? (
-              <LuLoaderCircle style={{ width: '14px', height: '14px', animation: 'spin 1s linear infinite' }} />
+              <LuLoaderCircle className="size-3.5 animate-spin" />
             ) : (
-              <LuSend style={{ width: '14px', height: '14px' }} />
+              <LuSend className="size-3.5" />
             )}
-          </button>
-        </form>
+          </Button>
+        </div>
       </div>
-    </div>
+    </Card>
   )
 }
