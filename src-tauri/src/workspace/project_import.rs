@@ -235,13 +235,34 @@ where
     let source = state
         .project_file_store
         .bind_import_source(Path::new(source_path))?;
+    let old_python_session_id = state.session.get_python_session_id()?;
     let temporary = TemporaryImportState::stage(&source, app_data_dir, state, supervisor)?;
     let bootstrap = match bootstrap_staged_import(&temporary, state, &report_progress).await {
         Ok(bootstrap) => bootstrap,
         Err(error) => return Err(temporary.rollback(state, error)),
     };
-    let committed = temporary.promote(&source, state, supervisor)?;
-    activate_promoted_workspace(committed, bootstrap, state)
+    let new_python_session_id = bootstrap.python_session_id.clone();
+    let committed = match temporary.promote(&source, state, supervisor) {
+        Ok(committed) => committed,
+        Err(error) => {
+            if let Err(cleanup) = state.python_client.end_session(&new_python_session_id).await {
+                eprintln!("[import] Failed to clean up staged kernel: {cleanup}");
+            }
+            return Err(error);
+        }
+    };
+    let result = activate_promoted_workspace(committed, bootstrap, state);
+    let cleanup_id = if result.is_ok() {
+        old_python_session_id.filter(|id| id != &new_python_session_id)
+    } else {
+        Some(new_python_session_id)
+    };
+    if let Some(id) = cleanup_id {
+        if let Err(cleanup) = state.python_client.end_session(&id).await {
+            eprintln!("[import] Failed to clean up kernel: {cleanup}");
+        }
+    }
+    result
 }
 
 async fn bootstrap_staged_import<F>(
@@ -264,6 +285,25 @@ where
         .create_session(&temporary.dataset_path.to_string_lossy(), target_column)
         .await
         .map_err(|error| format!("Bootstrap kernel proyek gagal: {error}"))?;
+    let result = finish_bootstrap(temporary, state, report_progress, &python_session_id, raw_profile).await;
+    if result.is_err() {
+        if let Err(cleanup) = state.python_client.end_session(&python_session_id).await {
+            eprintln!("[import] Failed to clean up staged kernel: {cleanup}");
+        }
+    }
+    result
+}
+
+async fn finish_bootstrap<F>(
+    temporary: &TemporaryImportState,
+    state: &AppState,
+    report_progress: &F,
+    python_session_id: &str,
+    raw_profile: serde_json::Value,
+) -> Result<ImportedWorkspaceBootstrap, String>
+where
+    F: Fn(serde_json::Value) -> Result<(), String>,
+{
     let profile: DatasetProfile = serde_json::from_value(raw_profile)
         .map_err(|error| format!("Profil proyek tidak valid: {error}"))?;
     report_progress(serde_json::json!({ "stage": "replaying", "status": "running" }))?;
@@ -295,7 +335,7 @@ where
         serde_json::json!({ "stage": "replayed", "status": replay.status, "failed_step_id": replay.failed_step_id }),
     )?;
     Ok(ImportedWorkspaceBootstrap {
-        python_session_id,
+        python_session_id: python_session_id.to_string(),
         profile,
         replay,
     })

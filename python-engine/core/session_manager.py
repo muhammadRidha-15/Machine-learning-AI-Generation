@@ -49,6 +49,12 @@ class SessionManager:
         return adapter, lock
 
     def create_session(self, csv_path: str, target_column: Optional[str] = None) -> Tuple[str, Optional[dict]]:
+        # Reclaim only expired idle sessions; an unlocked session can still be
+        # the active workspace and must survive a failed project import.
+        with self._lock:
+            at_capacity = len(self.sessions) >= self.max_live_sessions
+        if at_capacity:
+            self.cleanup_idle_sessions()
         with self._lock:
             if len(self.sessions) >= self.max_live_sessions:
                 raise RuntimeError("RESOURCE_LIMIT_EXCEEDED: Maximum live sessions reached")

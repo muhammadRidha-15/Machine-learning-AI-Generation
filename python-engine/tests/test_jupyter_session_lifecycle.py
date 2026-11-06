@@ -108,6 +108,27 @@ def test_idle_cleanup_skips_session_with_active_operation(manager, sample_csv):
     assert session_id not in manager.sessions
 
 
+def test_capacity_reclaims_expired_idle_kernel(manager, sample_csv):
+    manager.max_live_sessions = 1
+    old_id, _ = manager.create_session(sample_csv)
+    old = manager.sessions[old_id]
+    old.last_activity = datetime.now() - timedelta(hours=1)
+
+    new_id, _ = manager.create_session(sample_csv)
+
+    assert old_id not in manager.sessions
+    assert new_id in manager.sessions
+    assert old.health()["status"] == "dead"
+
+
+def test_capacity_preserves_recent_session(manager, sample_csv):
+    manager.max_live_sessions = 1
+    old_id, _ = manager.create_session(sample_csv)
+    with pytest.raises(RuntimeError, match="RESOURCE_LIMIT_EXCEEDED"):
+        manager.create_session(sample_csv)
+    assert old_id in manager.sessions
+
+
 def test_kernel_crash_becomes_structured_unavailable_state(manager, sample_csv):
     session_id, _ = manager.create_session(sample_csv)
     adapter = manager.sessions[session_id]

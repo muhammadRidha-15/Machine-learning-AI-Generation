@@ -76,7 +76,8 @@ export class ProjectOperationQueue {
   ): QueuedOperation | undefined {
     return this.queued.find((queued) => {
       if (queued.projectGeneration !== projectGeneration || queued.request.kind !== request.kind) return false
-      if (request.kind === 'open-project') return queued.request.sourcePath === request.sourcePath
+      if (request.kind === 'open-project') return queued.request.sourcePath === request.sourcePath &&
+        queued.request.discardConfirmed === request.discardConfirmed && queued.request.forceReload === request.forceReload
       if (request.kind === 'close-save' || request.kind === 'autosave') return true
       return queued.request.targetPath === request.targetPath
     })
@@ -155,10 +156,23 @@ export class ProjectOperationQueue {
   }
 
   private async importProject(operation: QueuedOperation): Promise<ProjectOperationResult> {
-    const sourcePath = operation.request.sourcePath ?? await this.dependencies.dialogs.chooseOpenPath()
-    if (!sourcePath) return { status: 'cancelled' }
-
     try {
+      const sourcePath = operation.request.sourcePath ?? await this.dependencies.dialogs.chooseOpenPath()
+      if (!sourcePath) return { status: 'cancelled' }
+
+      const state = this.dependencies.persistence.getState()
+      if (sourcePath === state.activePath) {
+        if (!state.dirty && !operation.request.forceReload) return { status: 'superseded' }
+        if (state.dirty && !operation.request.discardConfirmed) {
+          const revision = state.revision
+          if (!await this.dependencies.dialogs.confirmReload?.()) return { status: 'cancelled' }
+          const latest = this.dependencies.persistence.getState()
+          if (latest.projectGeneration !== operation.projectGeneration || latest.revision !== revision) {
+            return { status: 'stale-project' }
+          }
+        }
+      }
+
       const result = await this.dependencies.bridge.importProject(sourcePath)
       if (operation.projectGeneration !== this.dependencies.persistence.getState().projectGeneration) {
         return { status: 'stale-project' }

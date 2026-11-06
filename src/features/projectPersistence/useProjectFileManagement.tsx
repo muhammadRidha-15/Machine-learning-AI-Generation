@@ -45,6 +45,8 @@ export function useProjectFileManagement() {
     (result: { status: string; error?: string }) => {
       if (result.status === 'failed') {
         controller.setOpenError(result.error ?? 'Gagal membuka file proyek.')
+      } else if (result.status === 'superseded') {
+        controller.setSaveInfo('Proyek ini sudah terbuka di workspace.')
       }
     },
     [controller],
@@ -85,7 +87,7 @@ export function useProjectFileManagement() {
     if (intent === 'open-project') {
       // The user already chose to discard; always resolve the dialog so a
       // cancelled native picker or failed import cannot strand the modal.
-      const openResult = await runtime.request({ kind: 'open-project' })
+      const openResult = await runtime.request({ kind: 'open-project', discardConfirmed: true })
       handleOpenResult(openResult)
       return true
     }
@@ -113,7 +115,7 @@ export function useProjectFileManagement() {
     if (result.error === 'reload-requested') {
       const sourcePath = result.targetPath
       if (sourcePath) {
-        const openResult = await runtime.request({ kind: 'open-project', sourcePath })
+        const openResult = await runtime.request({ kind: 'open-project', sourcePath, forceReload: true })
         handleOpenResult(openResult)
       }
     } else if (result.status === 'failed') {

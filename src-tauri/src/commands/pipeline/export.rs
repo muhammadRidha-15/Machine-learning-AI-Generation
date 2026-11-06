@@ -673,8 +673,9 @@ mod tests {
         let directory = temporary_dir("success");
         let archive_path = write_archive(&directory);
         let (sidecar_url, server) =
-            start_sidecar(json!({ "success": true, "completed_steps": [{ "position": 1 }] }));
+            start_sidecar_with_capacity(json!({ "success": true, "completed_steps": [{ "position": 1 }] }), 5);
         let state = test_state(&sidecar_url);
+        seed_old_workspace(&state);
 
         let result = import_project_from_archive(
             archive_path.to_str().expect("archive path is UTF-8"),
@@ -686,6 +687,7 @@ mod tests {
         .expect("import project");
         let requests = server.join().expect("test sidecar thread");
 
+        assert!(requests.iter().any(|request| request.starts_with("DELETE /session/old-python ")));
         assert_eq!(result.replay.status, "success");
         assert!(!result.validation.requires_resave);
         assert_eq!(

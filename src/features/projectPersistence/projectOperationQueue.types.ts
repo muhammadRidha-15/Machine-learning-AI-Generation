@@ -39,6 +39,8 @@ export interface ProjectOperationRequest {
   kind: ProjectOperationKind
   targetPath?: string
   sourcePath?: string
+  discardConfirmed?: boolean
+  forceReload?: boolean
 }
 
 export interface ProjectOperationClock {
@@ -52,6 +54,7 @@ export interface ProjectOperationScheduler {
 export interface ProjectOperationDialogs {
   chooseSavePath(): Promise<string | null>
   chooseOpenPath(): Promise<string | null>
+  confirmReload?(): Promise<boolean>
   approveOverwrite?(inspection: Extract<ProjectTargetInspection, { status: 'conflict' }>): Promise<boolean>
   resolveTargetInspection?(inspection: Exclude<ProjectTargetInspection, { status: 'missing' }>): Promise<'overwrite' | 'save-as' | 'reload' | 'cancel'>
 }

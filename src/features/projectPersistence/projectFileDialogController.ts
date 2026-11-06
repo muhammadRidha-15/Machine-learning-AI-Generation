@@ -53,7 +53,9 @@ export class ProjectFileDialogController {
   }
 
   setOpenError(error: string | null) {
-    this.setState({ ...this.state, openError: error })
+    this.setState({ ...this.state, openError: error?.includes('RESOURCE_LIMIT_EXCEEDED')
+      ? 'Kapasitas sesi kernel penuh. Harap restart aplikasi atau tutup sesi sebelumnya.'
+      : error })
   }
 
   setSaveError(error: string | null) {

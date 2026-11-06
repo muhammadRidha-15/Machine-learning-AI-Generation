@@ -141,6 +141,7 @@ function createProjectOperationDialogs(overrides: Partial<ProjectOperationDialog
       multiple: false,
       filters: [{ name: 'MLFlow Project', extensions: ['mlflow'] }],
     }),
+    confirmReload: () => ask('Muat ulang proyek dan buang perubahan yang belum disimpan?', { kind: 'warning', title: 'Muat ulang proyek' }),
     approveOverwrite: (inspection) => ask(
       `Ganti file proyek yang sudah ada?\n${inspection.displayPath}`,
       { kind: 'warning', title: 'Ganti proyek' },

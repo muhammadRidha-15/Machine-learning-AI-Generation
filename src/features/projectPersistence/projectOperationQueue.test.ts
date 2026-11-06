@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { ProjectFileDialogController } from './projectFileDialogController'
 import type {
   ExportReconciliation,
   PersistedProjectPayload,
@@ -136,6 +137,32 @@ function createDependencies(overrides: Partial<ProjectOperationQueueDependencies
 }
 
 describe('ProjectOperationQueue', () => {
+
+  it('does not reimport the clean active project', async () => {
+    const { dependencies, bridge, scheduler, state } = createDependencies()
+    state.dirty = false
+    const queue = new ProjectOperationQueue(dependencies)
+    const result = queue.request({ kind: 'open-project', sourcePath: state.activePath! })
+    scheduler.flush()
+    await expect(result).resolves.toMatchObject({ status: 'superseded' })
+    expect(bridge.importProject).not.toHaveBeenCalled()
+  })
+
+  it('requires confirmation before reloading a dirty active project', async () => {
+    const { dependencies, bridge, scheduler, state } = createDependencies()
+    const confirmReload = vi.fn(async () => false)
+    const queue = new ProjectOperationQueue({ ...dependencies, dialogs: { ...dependencies.dialogs, confirmReload } })
+    const rejected = queue.request({ kind: 'open-project', sourcePath: state.activePath! })
+    scheduler.flush()
+    await expect(rejected).resolves.toEqual({ status: 'cancelled' })
+    expect(bridge.importProject).not.toHaveBeenCalled()
+    confirmReload.mockResolvedValueOnce(true)
+    const accepted = queue.request({ kind: 'open-project', sourcePath: state.activePath! })
+    scheduler.flush()
+    await expect(accepted).resolves.toEqual({ status: 'imported' })
+    expect(bridge.importProject).toHaveBeenCalledOnce()
+  })
+
   it('uses priority then FIFO, while coalescing compatible manual saves', async () => {
     const { dependencies, bridge, scheduler } = createDependencies()
     const queue = new ProjectOperationQueue(dependencies)
@@ -278,5 +305,14 @@ describe('ProjectOperationQueue', () => {
       trust: 'untrusted',
       fingerprint: null,
     })
+  })
+})
+
+
+describe('ProjectFileDialogController', () => {
+  it('shows a user-friendly kernel capacity error', () => {
+    const controller = new ProjectFileDialogController()
+    controller.setOpenError('Bootstrap gagal: RESOURCE_LIMIT_EXCEEDED')
+    expect(controller.getSnapshot().openError).toBe('Kapasitas sesi kernel penuh. Harap restart aplikasi atau tutup sesi sebelumnya.')
   })
 })
