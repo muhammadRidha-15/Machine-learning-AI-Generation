@@ -1,5 +1,6 @@
 import type { ChatMessage } from '../../../../types'
-import { renderMarkdown } from '../../../../shared/utils/markdown'
+import { Card } from '../../../../shared/components/ui'
+import { renderMarkdownToHtml } from '../../../../shared/utils/markdown'
 
 interface ChatMessageItemProps {
   message: ChatMessage
@@ -9,27 +10,17 @@ export function ChatMessageItem({ message }: ChatMessageItemProps) {
   const isUser = message.role === 'user'
 
   return (
-    <div
-      key={message.id}
-      style={{
-        alignSelf: isUser ? 'flex-end' : 'flex-start',
-        maxWidth: '88%',
-      }}
-    >
-      {!isUser && (
-        <div style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', marginBottom: '4px', paddingLeft: '2px' }}>
-          AI Assistant
-        </div>
+    <div className={`max-w-[88%] min-w-0 ${isUser ? 'self-end' : 'self-start'}`}>
+      {!isUser && <div className="mb-1 pl-0.5 text-xs text-text-tertiary">AI Assistant</div>}
+      {isUser ? (
+        <Card className="!rounded-[12px_12px_2px_12px] !border-0 !bg-primary px-3.5 py-2 text-[13px] leading-[1.55] text-white whitespace-pre-wrap break-words">
+          {message.content}
+        </Card>
+      ) : (
+        <Card className="!rounded-[2px_12px_12px_12px] !bg-ground px-3.5 py-2.5 text-text-primary">
+          <div className="chat-md-body" dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(message.content) }} />
+        </Card>
       )}
-      <div style={{
-        padding: '8px 12px',
-        borderRadius: isUser ? '12px 12px 2px 12px' : '2px 12px 12px 12px',
-        backgroundColor: isUser ? 'var(--color-primary)' : 'var(--color-ground)',
-        color: isUser ? 'white' : 'var(--color-text-primary)',
-        border: isUser ? 'none' : '1px solid var(--color-border)',
-        fontSize: '14px',
-        lineHeight: '1.55',
-      }} dangerouslySetInnerHTML={{ __html: renderMarkdown(message.content) }} />
     </div>
   )
 }

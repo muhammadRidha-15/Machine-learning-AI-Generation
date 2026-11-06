@@ -67,19 +67,16 @@ export function ChatPanel() {
     const newCount = chatHistory.length
     const prevCount = msgCountRef.current
 
-    if (newCount > prevCount) {
-      if (isAtBottomRef.current) {
-        // User di bawah → auto-scroll
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-        setUnreadCount(0)
-      } else {
-        // User scroll ke atas → tambah badge counter
-        // Hitung pesan baru yang belum dilihat (hanya dari AI)
-        const newMessages = chatHistory.slice(prevCount)
-        const newAiMessages = newMessages.filter(m => m.role === 'assistant').length
-        if (newAiMessages > 0) {
-          setUnreadCount(c => c + newAiMessages)
-        }
+    if (isAtBottomRef.current) {
+      // User di bawah → auto-scroll
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+      setUnreadCount(0)
+    } else if (newCount > prevCount) {
+      // Hitung pesan baru yang belum dilihat (hanya dari AI)
+      const newMessages = chatHistory.slice(prevCount)
+      const newAiMessages = newMessages.filter(m => m.role === 'assistant').length
+      if (newAiMessages > 0) {
+        setUnreadCount(c => c + newAiMessages)
       }
     }
     msgCountRef.current = newCount
