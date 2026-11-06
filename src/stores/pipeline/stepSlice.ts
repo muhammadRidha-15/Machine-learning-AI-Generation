@@ -14,6 +14,8 @@ export const createStepSlice: StateCreator<
   plannedSteps: [],
   activeStepId: null,
   isLoading: false,
+  loadingMessage: null,
+  setLoading: (isLoading, message) => set({ isLoading, loadingMessage: isLoading ? message ?? null : null }),
   error: null,
   regeneratingStepIds: [],
   customStepReview: null,

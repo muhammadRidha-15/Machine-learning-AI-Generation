@@ -103,6 +103,7 @@ function createDependencies(overrides: Partial<ProjectOperationQueueDependencies
     importProject: vi.fn(async () => importResult),
   }
   const persistence = {
+    setLoading: vi.fn(),
     getState: () => state,
     createExportSnapshot: () => ({
       projectGeneration: state.projectGeneration,
@@ -137,6 +138,35 @@ function createDependencies(overrides: Partial<ProjectOperationQueueDependencies
 }
 
 describe('ProjectOperationQueue', () => {
+
+  it('shows loading before import and clears it after completion', async () => {
+    const { dependencies, bridge, persistence, scheduler } = createDependencies()
+    let finishImport!: (result: ProjectImportResult) => void
+    bridge.importProject.mockImplementationOnce(() => new Promise((resolve) => { finishImport = resolve }))
+    const result = new ProjectOperationQueue(dependencies).request({ kind: 'open-project' })
+    scheduler.flush()
+    await vi.waitFor(() => expect(bridge.importProject).toHaveBeenCalledOnce())
+    expect(persistence.setLoading).toHaveBeenCalledWith(true, 'Membuka & memulihkan proyek...')
+    expect(persistence.setLoading).not.toHaveBeenCalledWith(false)
+    finishImport(importResult)
+    await expect(result).resolves.toEqual({ status: 'imported' })
+    expect(persistence.setLoading).toHaveBeenLastCalledWith(false)
+  })
+
+  it('clears loading after a failed import or cancelled picker', async () => {
+    const { dependencies, bridge, persistence, scheduler } = createDependencies()
+    bridge.importProject.mockRejectedValueOnce(new Error('invalid project'))
+    const queue = new ProjectOperationQueue(dependencies)
+    const failed = queue.request({ kind: 'open-project', sourcePath: 'bad.mlflow' })
+    scheduler.flush()
+    await expect(failed).resolves.toEqual({ status: 'failed', error: 'invalid project' })
+    expect(persistence.setLoading).toHaveBeenLastCalledWith(false)
+    vi.spyOn(dependencies.dialogs, 'chooseOpenPath').mockResolvedValueOnce(null)
+    const cancelled = queue.request({ kind: 'open-project' })
+    scheduler.flush()
+    await expect(cancelled).resolves.toEqual({ status: 'cancelled' })
+    expect(persistence.setLoading).toHaveBeenLastCalledWith(false)
+  })
 
   it('does not reimport the clean active project', async () => {
     const { dependencies, bridge, scheduler, state } = createDependencies()

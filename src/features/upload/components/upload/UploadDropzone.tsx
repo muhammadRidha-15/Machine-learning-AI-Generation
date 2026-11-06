@@ -5,6 +5,7 @@ import { LuUpload, LuFileSpreadsheet, LuLoaderCircle, LuCircleAlert } from 'reac
 
 interface UploadDropzoneProps {
   isLoading: boolean
+  loadingMessage?: string | null
   error: string | null
   fileInputRef: React.RefObject<HTMLInputElement | null>
   onSelectPath: (path: string) => void
@@ -13,6 +14,7 @@ interface UploadDropzoneProps {
 
 export function UploadDropzone({
   isLoading,
+  loadingMessage,
   error,
   fileInputRef,
   onSelectPath,
@@ -20,9 +22,12 @@ export function UploadDropzone({
 }: UploadDropzoneProps) {
   const [dragging, setDragging] = useState(false)
   const onSelectPathRef = useRef(onSelectPath)
+  const dropzoneRef = useRef<HTMLDivElement>(null)
+  const isLoadingRef = useRef(isLoading)
 
   useEffect(() => {
     onSelectPathRef.current = onSelectPath
+    isLoadingRef.current = isLoading
   })
 
   // Native Tauri drag & drop listener untuk mendeteksi file drop dengan absolute path OS
@@ -33,16 +38,24 @@ export function UploadDropzone({
       try {
         const appWindow = getCurrentWindow()
         const unlisten = await appWindow.onDragDropEvent((event) => {
+          const containsPosition = (position: { x: number; y: number }) => {
+            const bounds = dropzoneRef.current?.getBoundingClientRect()
+            if (!bounds) return false
+            const x = position.x / window.devicePixelRatio
+            const y = position.y / window.devicePixelRatio
+            return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom
+          }
           if (event.payload.type === 'over') {
-            setDragging(true)
+            setDragging(!isLoadingRef.current && containsPosition(event.payload.position))
           } else if (event.payload.type === 'leave') {
             setDragging(false)
           } else if (event.payload.type === 'drop') {
             setDragging(false)
+            if (isLoadingRef.current || !containsPosition(event.payload.position)) return
             const paths = event.payload.paths
             if (paths && paths.length > 0) {
-              const csvPaths = paths.filter((p) => p.toLowerCase().endsWith('.csv'))
-              csvPaths.forEach((fp) => {
+              const supportedPaths = paths.filter((p) => /\.(csv|mlflow)$/i.test(p))
+              supportedPaths.forEach((fp) => {
                 onSelectPathRef.current(fp)
               })
             }
@@ -66,6 +79,7 @@ export function UploadDropzone({
   }
 
   async function handleBrowse() {
+    if (isLoading) return
     try {
       const selected = await open({
         filters: [{ name: 'CSV', extensions: ['csv'] }],
@@ -127,6 +141,7 @@ export function UploadDropzone({
 
       {/* Drop zone */}
       <div
+        ref={dropzoneRef}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
@@ -150,7 +165,7 @@ export function UploadDropzone({
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
             <LuLoaderCircle size={32} className="animate-spin" style={{ color: 'var(--color-primary)' }} />
             <span style={{ fontSize: '14px', fontWeight: 500, color: 'var(--color-text-primary)' }}>
-              Memproses & Profiling CSV...
+              {loadingMessage || 'Memproses & Profiling CSV...'}
             </span>
           </div>
         ) : (
@@ -177,7 +192,7 @@ export function UploadDropzone({
                 Klik untuk buka file CSV
               </span>
               <span style={{ fontSize: '14px', color: 'var(--color-text-secondary)', display: 'block', marginTop: '2px' }}>
-                atau seret & lepaskan file CSV ke sini
+                atau seret & lepaskan file CSV atau .mlflow ke sini
               </span>
             </div>
             <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)' }}>

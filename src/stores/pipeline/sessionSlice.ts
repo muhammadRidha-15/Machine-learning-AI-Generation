@@ -111,7 +111,7 @@ export const createSessionSlice: StateCreator<
     } catch (e) {
       set({ error: String(e) })
     } finally {
-      set({ isLoading: false })
+      if (!get().loadingMessage) set({ isLoading: false })
     }
   },
 

@@ -18,6 +18,7 @@ const hasProjectContent = (state: PipelineStore) =>
 /** Coordinates file-menu intent, app-close protection, and React-hosted queue dialogs. */
 export function useProjectFileManagement() {
   const controllerRef = useRef<ProjectFileDialogController | null>(null)
+  const pendingOpenPath = useRef<string | undefined>(undefined)
   if (!controllerRef.current) controllerRef.current = new ProjectFileDialogController()
   const runtimeRef = useRef<ProjectPersistenceRuntime | null>(null)
   if (!runtimeRef.current) runtimeRef.current = new ProjectPersistenceRuntime({ dialogs: controllerRef.current.dialogs })
@@ -52,14 +53,15 @@ export function useProjectFileManagement() {
     [controller],
   )
 
-  const requestOpen = useCallback(async () => {
+  const requestOpen = useCallback(async (sourcePath?: string) => {
     const state = usePipelineStore.getState()
     const hasUnsavedWork = state.dirty && (hasProjectContent(state) || state.revision > 0)
     if (hasUnsavedWork) {
+      pendingOpenPath.current = sourcePath
       controller.openDirtyDialog('open-project')
       return
     }
-    const result = await runtime.request({ kind: 'open-project' })
+    const result = await runtime.request({ kind: 'open-project', sourcePath })
     handleOpenResult(result)
     refreshAutoSave((value) => value + 1)
   }, [controller, handleOpenResult, runtime])
@@ -71,7 +73,9 @@ export function useProjectFileManagement() {
     if (intent === 'open-project') {
       // The changes are saved, so the dialog must not stay stuck if the user
       // cancels the native picker or the import itself fails.
-      const openResult = await runtime.request({ kind: 'open-project' })
+      const sourcePath = pendingOpenPath.current
+      pendingOpenPath.current = undefined
+      const openResult = await runtime.request({ kind: 'open-project', sourcePath })
       handleOpenResult(openResult)
       return true
     }
@@ -87,7 +91,9 @@ export function useProjectFileManagement() {
     if (intent === 'open-project') {
       // The user already chose to discard; always resolve the dialog so a
       // cancelled native picker or failed import cannot strand the modal.
-      const openResult = await runtime.request({ kind: 'open-project', discardConfirmed: true })
+      const sourcePath = pendingOpenPath.current
+      pendingOpenPath.current = undefined
+      const openResult = await runtime.request({ kind: 'open-project', sourcePath, discardConfirmed: true })
       handleOpenResult(openResult)
       return true
     }
@@ -158,6 +164,6 @@ export function useProjectFileManagement() {
     requestSaveAs,
     setAutoSaveEnabled,
     retryAutoSave,
-    dialogs: <ProjectFileDialogs controller={controller} onSaveDirty={completeDirtySave} onDiscardDirty={discardDirtyChanges} onCancelDirty={() => { void closeGuard.cancel() }} />,
+    dialogs: <ProjectFileDialogs controller={controller} onSaveDirty={completeDirtySave} onDiscardDirty={discardDirtyChanges} onCancelDirty={() => { pendingOpenPath.current = undefined; void closeGuard.cancel() }} />,
   }
 }

@@ -159,6 +159,7 @@ export class ProjectOperationQueue {
     try {
       const sourcePath = operation.request.sourcePath ?? await this.dependencies.dialogs.chooseOpenPath()
       if (!sourcePath) return { status: 'cancelled' }
+      this.dependencies.persistence.setLoading?.(true, 'Membuka & memulihkan proyek...')
 
       const state = this.dependencies.persistence.getState()
       if (sourcePath === state.activePath) {
@@ -181,6 +182,8 @@ export class ProjectOperationQueue {
       return { status: 'imported' }
     } catch (error) {
       return { status: 'failed', error: toErrorMessage(error) }
+    } finally {
+      this.dependencies.persistence.setLoading?.(false)
     }
   }
 

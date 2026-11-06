@@ -111,6 +111,8 @@ export interface StepSlice {
   plannedSteps: PlannedStep[]
   activeStepId: string | null
   isLoading: boolean
+  loadingMessage: string | null
+  setLoading: (isLoading: boolean, message?: string | null) => void
   error: string | null
   regeneratingStepIds: string[]
   customStepReview: { stepId: string; stepName: string; result: CustomStepAnalysisResult } | null

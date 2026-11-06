@@ -4,19 +4,24 @@ import { UploadDropzone } from './upload/UploadDropzone'
 
 interface CSVUploaderProps {
   onUploadComplete?: () => void | Promise<void>
+  onOpenProject?: (path: string) => void | Promise<void>
 }
 
-export function CSVUploader({ onUploadComplete }: CSVUploaderProps) {
+export function CSVUploader({ onUploadComplete, onOpenProject }: CSVUploaderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const isProcessingRef = useRef(false)
 
-  const { uploadCSV, addSecondaryFile, datasetProfile, csvPath, isLoading, error, clearError } = usePipelineStore()
+  const { uploadCSV, addSecondaryFile, datasetProfile, csvPath, isLoading, loadingMessage, error, clearError } = usePipelineStore()
 
   const handleSelectedPath = async (path: string) => {
     if (isProcessingRef.current) return
     isProcessingRef.current = true
 
     try {
+      if (path.toLowerCase().endsWith('.mlflow')) {
+        await onOpenProject?.(path)
+        return
+      }
       if (datasetProfile) {
         if (path === csvPath) {
           // Dataset yang sama disembunyikan/diabaikan
@@ -43,6 +48,7 @@ export function CSVUploader({ onUploadComplete }: CSVUploaderProps) {
     <div className="w-full max-w-2xl mx-auto">
       <UploadDropzone
         isLoading={isLoading}
+        loadingMessage={loadingMessage}
         error={error}
         fileInputRef={fileInputRef}
         onSelectPath={handleSelectedPath}

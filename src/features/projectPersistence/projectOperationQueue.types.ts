@@ -76,6 +76,7 @@ export interface ProjectPersistenceState {
 }
 
 export interface ProjectPersistencePort {
+  setLoading?(isLoading: boolean, message?: string | null): void
   getState(): ProjectPersistenceState
   createExportSnapshot(): ExportSnapshot
   reconcileExportResult(snapshot: ExportSnapshot, result: ExportReconciliation): boolean

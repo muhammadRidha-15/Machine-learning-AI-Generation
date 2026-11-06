@@ -43,6 +43,7 @@ export class ProjectPersistenceRuntime {
     const bridge = dependencies.bridge ?? createProjectFileBridge()
     let autoSave: AutoSaveController
     const persistence = {
+      setLoading: (isLoading: boolean, message?: string | null) => store.getState().setLoading(isLoading, message),
       getState: () => selectPersistenceState(store.getState()),
       createExportSnapshot: () => store.getState().createExportSnapshot(),
       reconcileExportResult: store.getState().reconcileExportResult,

@@ -284,6 +284,7 @@ export default function App() {
                   <FilesView
                     onSelectPreviewTab={() => handleSelectSidebarTab('preview')}
                     onUploadComplete={requestInitialProjectSave}
+                    onOpenProject={projectPersistence.requestOpen}
                   />
                 )}
 
