@@ -4,6 +4,22 @@ use std::time::Duration;
 
 use crate::models::ColumnAdvisorResult;
 
+/// Correlation IDs for a single execution attempt.
+#[derive(Clone)]
+pub(crate) struct SidecarContext {
+    pub(crate) request_id: uuid::Uuid,
+    pub(crate) execution_id: uuid::Uuid,
+}
+
+fn with_context(builder: reqwest::RequestBuilder, context: Option<&SidecarContext>) -> reqwest::RequestBuilder {
+    match context {
+        Some(context) => builder
+            .header("X-Request-Id", context.request_id.to_string())
+            .header("X-Execution-Id", context.execution_id.to_string()),
+        None => builder,
+    }
+}
+
 pub struct PythonSidecarClient {
     base_url: String,
     client: Client,
@@ -180,11 +196,10 @@ impl PythonSidecarClient {
         script: &str,
         csv_path: &str,
         step_type: &str,
+        context: Option<&SidecarContext>,
     ) -> anyhow::Result<Value> {
         let url = format!("{}/execute/step", self.base_url);
-        let resp = self
-            .client
-            .post(&url)
+        let resp = with_context(self.client.post(&url), context)
             .json(&serde_json::json!({
                 "script": script,
                 "csv_path": csv_path,
@@ -262,13 +277,11 @@ impl PythonSidecarClient {
     }
 
     /// Execute code in persistent kernel session
-    pub(crate) async fn execute_in_session(&self, session_id: &str, code: &str) -> anyhow::Result<Value> {
+    pub(crate) async fn execute_in_session(&self, session_id: &str, code: &str, context: Option<&SidecarContext>) -> anyhow::Result<Value> {
         self.ensure_alive().await?;
 
         let url = format!("{}/session/{}/execute", self.base_url, session_id);
-        let resp = self
-            .client
-            .post(&url)
+        let resp = with_context(self.client.post(&url), context)
             .json(&serde_json::json!({ "code": code }))
             .send()
             .await?;
@@ -534,5 +547,22 @@ impl PythonSidecarClient {
             .map_err(|e| format!("Failed to parse uninstall response: {}", e))?;
 
         Ok(body)
+    }
+}
+
+#[cfg(test)]
+mod correlation_tests {
+    use super::*;
+
+    #[test]
+    fn context_headers_are_optional_and_identify_the_attempt() {
+        let client = Client::new();
+        let context = SidecarContext { request_id: uuid::Uuid::new_v4(), execution_id: uuid::Uuid::new_v4() };
+        let request = with_context(client.get("http://localhost"), Some(&context)).build().unwrap();
+        assert_eq!(request.headers()["X-Request-Id"], context.request_id.to_string());
+        assert_eq!(request.headers()["X-Execution-Id"], context.execution_id.to_string());
+        let request = with_context(client.get("http://localhost"), None).build().unwrap();
+        assert!(!request.headers().contains_key("X-Request-Id"));
+        assert!(!request.headers().contains_key("X-Execution-Id"));
     }
 }

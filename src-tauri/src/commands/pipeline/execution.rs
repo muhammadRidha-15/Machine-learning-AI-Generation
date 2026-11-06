@@ -297,6 +297,7 @@ async fn execute_step_script(
     step_type: &str,
     script: &str,
     csv_path: &str,
+    context: &crate::sidecar::client::SidecarContext,
 ) -> Result<serde_json::Value, String> {
     let session_id_opt = state.session.get_python_session_id()?;
 
@@ -330,7 +331,11 @@ async fn execute_step_script(
                 };
 
                 if !load_code.is_empty() {
-                    if let Err(load_err) = state.python_client.execute_in_session(sid, &load_code).await {
+                    let load_context = crate::sidecar::client::SidecarContext {
+                        request_id: context.request_id,
+                        execution_id: uuid::Uuid::new_v4(),
+                    };
+                    if let Err(load_err) = state.python_client.execute_in_session(sid, &load_code, Some(&load_context)).await {
                         eprintln!("[execution] Warning: Failed to execute load_data step: {}", load_err);
                     }
                     if let Some(lid) = load_id {
@@ -343,9 +348,9 @@ async fn execute_step_script(
             }
         }
 
-        state.python_client.execute_in_session(sid, script).await.map_err(|e| e.to_string())
+        state.python_client.execute_in_session(sid, script, Some(context)).await.map_err(|e| e.to_string())
     } else {
-        state.python_client.execute_step(script, csv_path, step_type).await.map_err(|e| e.to_string())
+        state.python_client.execute_step(script, csv_path, step_type, Some(context)).await.map_err(|e| e.to_string())
     }
 }
 
@@ -540,13 +545,31 @@ async fn record_step_outcomes_and_memory(
     }
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StepDiagnosticsContext {
+    request_id: String,
+}
+
 #[tauri::command]
 pub async fn cmd_run_step(
     step_id: String,
     step_type: String,
     app: AppHandle,
     state: State<'_, AppState>,
+    diagnostics_context: Option<StepDiagnosticsContext>,
 ) -> Result<StepResult, String> {
+    let request_id = match diagnostics_context {
+        Some(context) => uuid::Uuid::parse_str(&context.request_id)
+            .ok()
+            .filter(|id| id.get_version_num() == 4 && id.hyphenated().to_string() == context.request_id)
+            .ok_or_else(|| "invalid_diagnostics_context".to_string())?,
+        None => uuid::Uuid::new_v4(),
+    };
+    let context = crate::sidecar::client::SidecarContext {
+        request_id,
+        execution_id: uuid::Uuid::new_v4(),
+    };
     {
         let db = state.db()?;
         db.update_step_status(&step_id, "running")
@@ -577,7 +600,7 @@ pub async fn cmd_run_step(
         "parameters": step_params
     })).map_err(|e| e.to_string())?;
 
-    let exec_res = execute_step_script(&state, &step_type, &script, &csv_path).await;
+    let exec_res = execute_step_script(&state, &step_type, &script, &csv_path, &context).await;
     let mut exec_raw = match exec_res {
         Ok(raw) => raw,
         Err(e) => {
