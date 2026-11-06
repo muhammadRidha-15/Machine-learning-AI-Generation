@@ -1,7 +1,8 @@
 // filepath: src/features/settings/settings.types.ts
 
 export type ProviderId = '9router' | 'gemini' | 'claude' | 'openai'
-export type TabId = 'provider' | 'memory' | 'library'
+export type TabId = 'provider' | 'memory' | 'library' | 'system'
+export type SettingsTab = TabId
 
 export interface TabHeaderInfo {
   title: string
@@ -20,6 +21,10 @@ export const TAB_HEADERS: Record<TabId, TabHeaderInfo> = {
   library: {
     title: 'Library',
     description: 'Manajemen pustaka lokal, dependensi paket, dan template script.',
+  },
+  system: {
+    title: 'Sistem',
+    description: 'Diagnostik aplikasi, log sistem, dan inspeksi runtime lokal.',
   },
 }
 

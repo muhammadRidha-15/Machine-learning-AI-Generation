@@ -154,6 +154,11 @@ describe('SettingsModal', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
     expect(staticTitle!.textContent).toContain('Pengaturan')
     expect(screen.getByText('Manajemen pustaka lokal, dependensi paket, dan template script.')).toBeInTheDocument()
+
+    // Switch to Sistem tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Sistem' }))
+    expect(staticTitle!.textContent).toContain('Pengaturan')
+    expect(screen.getByText('Diagnostik aplikasi, log sistem, dan inspeksi runtime lokal.')).toBeInTheDocument()
   })
 
   it('specifies role="tabpanel", tabIndex={0}, id, and matching aria-labelledby on tabpanel containers', () => {
@@ -161,6 +166,7 @@ describe('SettingsModal', () => {
     const providerPanel = document.getElementById('tabpanel-provider')
     const memoryPanel = document.getElementById('tabpanel-memory')
     const libraryPanel = document.getElementById('tabpanel-library')
+    const systemPanel = document.getElementById('tabpanel-system')
     const autoSavePanel = document.getElementById('tabpanel-autosave')
 
     expect(providerPanel).toBeInTheDocument()
@@ -178,6 +184,11 @@ describe('SettingsModal', () => {
     expect(libraryPanel).toHaveAttribute('tabIndex', '0')
     expect(libraryPanel).toHaveAttribute('aria-labelledby', 'tab-library')
 
+    expect(systemPanel).toBeInTheDocument()
+    expect(systemPanel).toHaveAttribute('role', 'tabpanel')
+    expect(systemPanel).toHaveAttribute('tabIndex', '0')
+    expect(systemPanel).toHaveAttribute('aria-labelledby', 'tab-system')
+
     expect(autoSavePanel).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Simpan Otomatis' })).not.toBeInTheDocument()
   })
@@ -187,6 +198,7 @@ describe('SettingsModal', () => {
     const providerPanel = document.getElementById('tabpanel-provider')!
     const memoryPanel = document.getElementById('tabpanel-memory')!
     const libraryPanel = document.getElementById('tabpanel-library')!
+    const systemPanel = document.getElementById('tabpanel-system')!
 
     // Provider active
     expect(providerPanel).not.toHaveAttribute('hidden')
@@ -195,6 +207,8 @@ describe('SettingsModal', () => {
     expect(memoryPanel.style.display).toBe('none')
     expect(libraryPanel).toHaveAttribute('hidden')
     expect(libraryPanel.style.display).toBe('none')
+    expect(systemPanel).toHaveAttribute('hidden')
+    expect(systemPanel.style.display).toBe('none')
 
     // Switch to Memory
     fireEvent.click(screen.getByRole('tab', { name: 'Memory' }))
@@ -205,16 +219,36 @@ describe('SettingsModal', () => {
     expect(memoryPanel.style.display).not.toBe('none')
     expect(libraryPanel).toHaveAttribute('hidden')
     expect(libraryPanel.style.display).toBe('none')
+    expect(systemPanel).toHaveAttribute('hidden')
+    expect(systemPanel.style.display).toBe('none')
 
     // Switch to Library
     fireEvent.click(screen.getByRole('tab', { name: 'Library' }))
     expect(providerPanel).toBeInTheDocument()
     expect(memoryPanel).toBeInTheDocument()
     expect(libraryPanel).toBeInTheDocument()
+    expect(systemPanel).toBeInTheDocument()
     expect(providerPanel).toHaveAttribute('hidden')
     expect(memoryPanel).toHaveAttribute('hidden')
     expect(libraryPanel).not.toHaveAttribute('hidden')
     expect(libraryPanel.style.display).not.toBe('none')
+    expect(systemPanel).toHaveAttribute('hidden')
+    expect(systemPanel.style.display).toBe('none')
+
+    // Switch to Sistem
+    fireEvent.click(screen.getByRole('tab', { name: 'Sistem' }))
+    expect(providerPanel).toBeInTheDocument()
+    expect(memoryPanel).toBeInTheDocument()
+    expect(libraryPanel).toBeInTheDocument()
+    expect(systemPanel).toBeInTheDocument()
+    expect(providerPanel).toHaveAttribute('hidden')
+    expect(providerPanel.style.display).toBe('none')
+    expect(memoryPanel).toHaveAttribute('hidden')
+    expect(memoryPanel.style.display).toBe('none')
+    expect(libraryPanel).toHaveAttribute('hidden')
+    expect(libraryPanel.style.display).toBe('none')
+    expect(systemPanel).not.toHaveAttribute('hidden')
+    expect(systemPanel.style.display).not.toBe('none')
   })
 
   it('persists uncommitted form inputs within tabpanels across tab transitions', () => {
@@ -235,5 +269,15 @@ describe('SettingsModal', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Provider' }))
     expect(input).toBeInTheDocument()
     expect(input.value).toBe('sk-uncommitted-key-123')
+  })
+
+  it('does not mark form dirty or enable save button when switching to Sistem tab', () => {
+    render(<SettingsModal {...defaultProps} />)
+    const saveBtn = screen.getByRole('button', { name: 'Simpan' })
+    expect(saveBtn).toBeDisabled()
+
+    // Switch to Sistem tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Sistem' }))
+    expect(saveBtn).toBeDisabled()
   })
 })

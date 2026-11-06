@@ -7,6 +7,7 @@ import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
 import { MemorySettingsSection } from './memory/MemorySettingsSection'
 import { ProviderTabPanel } from './provider/ProviderTabPanel'
 import { LibrarySettingsSection } from './library/LibrarySettingsSection'
+import { SystemSettingsSection } from './SystemSettingsSection'
 import { SettingsFooter } from './SettingsFooter'
 import { DiscardChangesModal } from './DiscardChangesModal'
 import { PROVIDERS } from '../providers.config'
@@ -23,9 +24,10 @@ const SETTINGS_TABS: Array<{ id: TabId; label: string }> = [
   { id: 'provider', label: 'Provider' },
   { id: 'memory', label: 'Memory' },
   { id: 'library', label: 'Library' },
+  { id: 'system', label: 'Sistem' },
 ]
 
-const TAB_ORDER: TabId[] = ['provider', 'memory', 'library']
+const TAB_ORDER: TabId[] = ['provider', 'memory', 'library', 'system']
 
 export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<TabId>('provider')
@@ -38,6 +40,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
     provider: false,
     memory: false,
     library: false,
+    system: false,
   })
 
   const panelRefs = useRef<Map<TabId, SettingsPanelHandle>>(new Map())
@@ -126,6 +129,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
       provider: false,
       memory: false,
       library: false,
+      system: false,
     })
     setErrorMessage(null)
     onClose()
@@ -368,6 +372,24 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
               <LibrarySettingsSection
                 ref={registerPanel('library')}
                 onDirtyChange={(isDirty) => handleDirtyChange('library', isDirty)}
+              />
+            </div>
+
+            {/* System tabpanel */}
+            <div
+              role="tabpanel"
+              tabIndex={0}
+              id="tabpanel-system"
+              aria-labelledby="tab-system"
+              hidden={activeTab !== 'system'}
+              style={activeTab !== 'system' ? { display: 'none' } : undefined}
+              className={`overflow-y-auto flex-1 min-h-0 flex flex-col gap-5 ${
+                activeTab !== 'system' ? 'hidden' : ''
+              }`}
+            >
+              <SystemSettingsSection
+                ref={registerPanel('system')}
+                onDirtyChange={(isDirty) => handleDirtyChange('system', isDirty)}
               />
             </div>
           </div>
