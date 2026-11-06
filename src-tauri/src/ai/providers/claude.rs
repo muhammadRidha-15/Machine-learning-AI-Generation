@@ -88,13 +88,17 @@ impl ClaudeClient {
             .header("content-type", "application/json")
             .json(&body_json)
             .send()
-            .await?;
+            .await
+            .map_err(|error| {
+                let classification = crate::diagnostics::provider_classifier::transport(&error);
+                anyhow::Error::new(classification).context(error.to_string())
+            })?;
 
         let status = response.status();
         let raw = response.text().await.unwrap_or_default();
 
         if !status.is_success() {
-            return Err(anyhow::anyhow!("Claude error ({}): {}", status, raw));
+            return Err(anyhow::Error::new(crate::diagnostics::provider_classifier::http(status.as_u16(), &raw)).context(format!("Claude error ({}): {}", status, raw)));
         }
 
         let body: serde_json::Value = serde_json::from_str(&raw)

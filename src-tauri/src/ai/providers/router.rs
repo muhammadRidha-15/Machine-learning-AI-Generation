@@ -59,7 +59,7 @@ impl Router9 {
                             });
                         }
                         Err(e) => {
-                            eprintln!("[Router9] Active provider 'claude' failed: {}. Falling back...", e);
+                            eprintln!("[Router9] Active provider 'claude' failed: [details omitted]. Falling back...");
                             last_error = Some(e);
                         }
                     }
@@ -79,7 +79,7 @@ impl Router9 {
                             });
                         }
                         Err(e) => {
-                            eprintln!("[Router9] Active provider 'openai' failed: {}. Falling back...", e);
+                            eprintln!("[Router9] Active provider 'openai' failed: [details omitted]. Falling back...");
                             last_error = Some(e);
                         }
                     }
@@ -99,7 +99,7 @@ impl Router9 {
                             });
                         }
                         Err(e) => {
-                            eprintln!("[Router9] Active provider 'gemini' failed: {}. Falling back...", e);
+                            eprintln!("[Router9] Active provider 'gemini' failed: [details omitted]. Falling back...");
                             last_error = Some(e);
                         }
                     }
@@ -119,7 +119,7 @@ impl Router9 {
                             });
                         }
                         Err(e) => {
-                            eprintln!("[Router9] Active provider '9router' failed: {}. Falling back...", e);
+                            eprintln!("[Router9] Active provider '9router' failed: [details omitted]. Falling back...");
                             last_error = Some(e);
                         }
                     }
@@ -142,7 +142,7 @@ impl Router9 {
                         });
                     }
                     Err(e) => {
-                        eprintln!("[Router9] Fallback '9router' failed: {}", e);
+                        eprintln!("[Router9] Fallback '9router' failed: [details omitted]");
                         last_error = Some(e);
                     }
                 }
@@ -163,7 +163,7 @@ impl Router9 {
                         });
                     }
                     Err(e) => {
-                        eprintln!("[Router9] Fallback 'gemini' failed: {}", e);
+                        eprintln!("[Router9] Fallback 'gemini' failed: [details omitted]");
                         last_error = Some(e);
                     }
                 }
@@ -184,7 +184,7 @@ impl Router9 {
                         });
                     }
                     Err(e) => {
-                        eprintln!("[Router9] Fallback 'claude' failed: {}", e);
+                        eprintln!("[Router9] Fallback 'claude' failed: [details omitted]");
                         last_error = Some(e);
                     }
                 }
@@ -205,7 +205,7 @@ impl Router9 {
                         });
                     }
                     Err(e) => {
-                        eprintln!("[Router9] Fallback 'openai' failed: {}", e);
+                        eprintln!("[Router9] Fallback 'openai' failed: [details omitted]");
                         last_error = Some(e);
                     }
                 }

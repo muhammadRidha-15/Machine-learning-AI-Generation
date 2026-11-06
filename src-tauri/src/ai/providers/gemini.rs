@@ -95,12 +95,16 @@ impl GeminiClient {
                 }
             }))
             .send()
-            .await?;
+            .await
+            .map_err(|error| {
+                let classification = crate::diagnostics::provider_classifier::transport(&error);
+                anyhow::Error::new(classification).context(error.to_string())
+            })?;
 
         if !response.status().is_success() {
             let status = response.status();
             let body = response.text().await.unwrap_or_default();
-            return Err(anyhow::anyhow!("Gemini error ({}): {}", status, body));
+            return Err(anyhow::Error::new(crate::diagnostics::provider_classifier::http(status.as_u16(), &body)).context(format!("Gemini error ({}): {}", status, body)));
         }
 
         let body: serde_json::Value = response.json().await?;
