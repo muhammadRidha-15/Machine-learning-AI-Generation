@@ -12,10 +12,12 @@ vi.mock('../../../../shared/utils/tauri', () => ({
 }))
 
 import { ProviderTabPanel } from './ProviderTabPanel'
+import { clearModelsCache } from '../../hooks/useProviderSettings'
 
 describe('ProviderTabPanel (TASK-068 / TASK-069)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    clearModelsCache()
   })
 
   afterEach(() => {
@@ -320,6 +322,7 @@ describe('ProviderTabPanel (TASK-068 / TASK-069)', () => {
 describe('ProviderTabPanel SettingsPanelHandle & onDirtyChange (TASK-071 / TASK-072)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    clearModelsCache()
   })
 
   afterEach(() => {
@@ -524,5 +527,122 @@ describe('ProviderTabPanel SettingsPanelHandle & onDirtyChange (TASK-071 / TASK-
 
     // onDirtyChange(false) fired
     expect(onDirtyChange).toHaveBeenLastCalledWith(false)
+  })
+})
+
+describe('ProviderTabPanel Model Caching & Auto-Fetch Persistence', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    clearModelsCache()
+  })
+
+  afterEach(() => {
+    cleanup()
+  })
+
+  it('automatically fetches dynamic models on mount when active provider has non-empty apiKey and models not cached', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('9router')
+      if (cmd === 'cmd_get_provider_config') {
+        const provider = args?.provider as string
+        return Promise.resolve({
+          apiKey: provider === '9router' ? 'valid-auto-fetch-key' : '',
+          model: '',
+        })
+      }
+      if (cmd === 'cmd_fetch_provider_models') {
+        return Promise.resolve(['model-auto-1', 'model-auto-2'])
+      }
+      return Promise.resolve(null)
+    })
+
+    render(<ProviderTabPanel />)
+
+    await waitFor(() => {
+      expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_fetch_provider_models', {
+        provider: '9router',
+        apiKey: 'valid-auto-fetch-key',
+      })
+    })
+
+    const modelSelect = (await screen.findByLabelText(/Pilih Model/i)) as HTMLSelectElement
+    await waitFor(() => {
+      expect(modelSelect).not.toBeDisabled()
+      const optionTexts = Array.from(modelSelect.options).map((opt) => opt.text)
+      expect(optionTexts).toContain('model-auto-1')
+      expect(optionTexts).toContain('model-auto-2')
+    })
+  })
+
+  it('persists fetched models across unmount and remount without re-fetching from backend', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('9router')
+      if (cmd === 'cmd_get_provider_config') {
+        return Promise.resolve({
+          apiKey: 'cached-test-key',
+          model: 'model-auto-1',
+        })
+      }
+      if (cmd === 'cmd_fetch_provider_models') {
+        return Promise.resolve(['model-auto-1', 'model-auto-2'])
+      }
+      return Promise.resolve(null)
+    })
+
+    // Mount 1: fetches models
+    const { unmount } = render(<ProviderTabPanel />)
+
+    await waitFor(() => {
+      expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_fetch_provider_models', {
+        provider: '9router',
+        apiKey: 'cached-test-key',
+      })
+    })
+
+    const modelSelect = (await screen.findByLabelText(/Pilih Model/i)) as HTMLSelectElement
+    await waitFor(() => {
+      expect(modelSelect).not.toBeDisabled()
+    })
+
+    // Unmount (simulates closing Settings modal)
+    unmount()
+    mockTauriInvoke.mockClear()
+
+    // Mount 2: reopening Settings modal
+    render(<ProviderTabPanel />)
+
+    // Models should immediately be available from cache without triggering cmd_fetch_provider_models again
+    const remountedSelect = (await screen.findByLabelText(/Pilih Model/i)) as HTMLSelectElement
+    await waitFor(() => {
+      expect(remountedSelect).not.toBeDisabled()
+      const optionTexts = Array.from(remountedSelect.options).map((opt) => opt.text)
+      expect(optionTexts).toContain('model-auto-1')
+      expect(optionTexts).toContain('model-auto-2')
+    })
+
+    expect(mockTauriInvoke).not.toHaveBeenCalledWith('cmd_fetch_provider_models', expect.anything())
+  })
+
+  it('displays configured model in dropdown when modelsMap is empty', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('9router')
+      if (cmd === 'cmd_get_provider_config') {
+        return Promise.resolve({
+          apiKey: '',
+          model: 'preconfigured-model-xyz',
+        })
+      }
+      return Promise.resolve(null)
+    })
+
+    render(<ProviderTabPanel />)
+
+    const modelSelect = (await screen.findByLabelText(/Pilih Model/i)) as HTMLSelectElement
+    await waitFor(() => {
+      expect(modelSelect).not.toBeDisabled()
+      const optionTexts = Array.from(modelSelect.options).map((opt) => opt.text)
+      expect(optionTexts).toContain('preconfigured-model-xyz')
+      expect(modelSelect.value).toBe('preconfigured-model-xyz')
+    })
   })
 })

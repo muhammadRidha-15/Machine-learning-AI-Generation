@@ -12,6 +12,52 @@ import {
 
 const DEFAULT_PROVIDER_ID: ProviderId = '9router'
 
+const CACHE_STORAGE_KEY = 'mlflow-studio:provider-models-cache'
+let memoryModelsCache: Partial<Record<ProviderId, string[]>> = {}
+
+export function loadCachedModels(): Partial<Record<ProviderId, string[]>> {
+  if (Object.keys(memoryModelsCache).length > 0) {
+    return memoryModelsCache
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(CACHE_STORAGE_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed && typeof parsed === 'object') {
+          memoryModelsCache = parsed
+          return memoryModelsCache
+        }
+      }
+    } catch {
+      // Ignore storage read error
+    }
+  }
+  return memoryModelsCache
+}
+
+export function saveCachedModels(map: Partial<Record<ProviderId, string[]>>): void {
+  memoryModelsCache = map
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(map))
+    } catch {
+      // Ignore storage write error
+    }
+  }
+}
+
+export function clearModelsCache(): void {
+  memoryModelsCache = {}
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(CACHE_STORAGE_KEY)
+    } catch {
+      // Ignore
+    }
+  }
+}
+
 export function isDraftDifferent(draft?: ProviderDraft, baseline?: ProviderDraft): boolean {
   if (!draft || !baseline) return false
   return (
@@ -46,7 +92,7 @@ export function useProviderSettings(
   )
   const [baselineMap, setBaselineMap] = useState<ProviderBaselineMap>(createEmptyDrafts)
   const [draftMap, setDraftMap] = useState<ProviderDraftMap>(createEmptyDrafts)
-  const [modelsMap, setModelsMap] = useState<Partial<Record<ProviderId, string[]>>>({})
+  const [modelsMap, setModelsMap] = useState<Partial<Record<ProviderId, string[]>>>(loadCachedModels)
   const [mountLoading, setMountLoading] = useState(true)
   const [mountError, setMountError] = useState<string | null>(null)
   const [modelFetchLoading, setModelFetchLoading] = useState(false)
@@ -73,6 +119,70 @@ export function useProviderSettings(
       onDirtyChangeRef.current?.(isDirty)
     }
   }, [isDirty, mountLoading])
+
+  // 1. fetchModelsForProvider defined first so loadInitialData can depend on it
+  const fetchModelsForProvider = useCallback(
+    async (providerId: ProviderId, apiKey: string) => {
+      // Validate predicate: strictly non-empty trimmed key
+      if (!apiKey || apiKey.trim().length === 0) {
+        return
+      }
+
+      setModelFetchLoading(true)
+      setModelFetchError(null)
+
+      try {
+        const modelList = await providerApi.fetchProviderModels(providerId, apiKey.trim())
+
+        if (Array.isArray(modelList) && modelList.length > 0) {
+          setModelsMap((prev) => {
+            const next = { ...prev, [providerId]: modelList }
+            saveCachedModels(next)
+            return next
+          })
+          // If no model selected, default to first fetched model in draft (and baseline if empty to avoid unwanted dirty)
+          setBaselineMap((prev) => {
+            const current = prev[providerId]
+            if (current && !current.model) {
+              return {
+                ...prev,
+                [providerId]: { ...current, model: modelList[0] },
+              }
+            }
+            return prev
+          })
+          setDraftMap((prev) => {
+            const current = prev[providerId]
+            if (!current?.model) {
+              return {
+                ...prev,
+                [providerId]: { ...current, model: modelList[0] },
+              }
+            }
+            return prev
+          })
+        } else {
+          // API returned empty list — keep empty, no fallback
+          setModelsMap((prev) => {
+            const next = { ...prev, [providerId]: [] }
+            saveCachedModels(next)
+            return next
+          })
+        }
+      } catch {
+        // Fetch failed — keep empty, no fallback to static defaults
+        setModelsMap((prev) => {
+          const next = { ...prev, [providerId]: [] }
+          saveCachedModels(next)
+          return next
+        })
+        setModelFetchError('Gagal mengambil model dari API. Pastikan API key valid dan coba lagi.')
+      } finally {
+        setModelFetchLoading(false)
+      }
+    },
+    []
+  )
 
   const loadInitialData = useCallback(async () => {
     setMountLoading(true)
@@ -121,57 +231,26 @@ export function useProviderSettings(
       setBaselineMap(baselines)
       setDraftMap(drafts)
       setMountError(null)
+
+      // Auto-fetch dynamic models on initial load for active provider if apiKey is present and models not cached
+      const activeDraft = drafts[currentActive]
+      if (activeDraft && activeDraft.apiKey.trim().length > 0) {
+        const cached = loadCachedModels()
+        if (!cached[currentActive] || cached[currentActive]!.length === 0) {
+          fetchModelsForProvider(currentActive, activeDraft.apiKey)
+        }
+      }
     } catch {
       setMountError('Gagal memuat konfigurasi provider. Silakan coba lagi.')
     } finally {
       setMountLoading(false)
     }
-  }, [])
+  }, [fetchModelsForProvider])
 
   useEffect(() => {
     loadInitialData()
   }, [loadInitialData])
 
-  const fetchModelsForProvider = useCallback(
-    async (providerId: ProviderId, apiKey: string) => {
-      // Validate predicate: strictly non-empty trimmed key
-      if (!apiKey || apiKey.trim().length === 0) {
-        return
-      }
-
-      setModelFetchLoading(true)
-      setModelFetchError(null)
-
-      try {
-        const modelList = await providerApi.fetchProviderModels(providerId, apiKey.trim())
-
-        if (Array.isArray(modelList) && modelList.length > 0) {
-          setModelsMap((prev) => ({ ...prev, [providerId]: modelList }))
-          // If no model selected, default to first fetched model
-          setDraftMap((prev) => {
-            const current = prev[providerId]
-            if (!current?.model) {
-              return {
-                ...prev,
-                [providerId]: { ...current, model: modelList[0] },
-              }
-            }
-            return prev
-          })
-        } else {
-          // API returned empty list — keep empty, no fallback
-          setModelsMap((prev) => ({ ...prev, [providerId]: [] }))
-        }
-      } catch {
-        // Fetch failed — keep empty, no fallback to static defaults
-        setModelsMap((prev) => ({ ...prev, [providerId]: [] }))
-        setModelFetchError('Gagal mengambil model dari API. Pastikan API key valid dan coba lagi.')
-      } finally {
-        setModelFetchLoading(false)
-      }
-    },
-    []
-  )
 
   const selectProvider = useCallback(
     (id: ProviderId) => {
@@ -180,13 +259,16 @@ export function useProviderSettings(
       setStatus('idle')
       setActionError('')
 
-      // Lazy fetch dynamic models on selection change if apiKey satisfies predicate
+      // Lazy fetch dynamic models on selection change if apiKey satisfies predicate and not yet cached
       const draft = draftMap[id]
-      if (draft && draft.apiKey.trim().length > 0 && !modelsMap[id]) {
-        fetchModelsForProvider(id, draft.apiKey)
+      if (draft && draft.apiKey.trim().length > 0) {
+        const cached = loadCachedModels()
+        if (!cached[id] || cached[id]!.length === 0) {
+          fetchModelsForProvider(id, draft.apiKey)
+        }
       }
     },
-    [draftMap, modelsMap, fetchModelsForProvider]
+    [draftMap, fetchModelsForProvider]
   )
 
   const updateDraft = useCallback((id: ProviderId, partial: Partial<ProviderDraft>) => {
@@ -215,7 +297,19 @@ export function useProviderSettings(
     model: '',
     baseUrl: selectedMeta.endpoint,
   }
-  const selectedModels = modelsMap[selectedProviderId] || []
+  const selectedModels = useMemo(() => {
+    const list = modelsMap[selectedProviderId]
+    if (list && list.length > 0) {
+      if (selectedDraft.model && !list.includes(selectedDraft.model)) {
+        return [selectedDraft.model, ...list]
+      }
+      return list
+    }
+    if (selectedDraft.model && selectedDraft.model.trim().length > 0) {
+      return [selectedDraft.model]
+    }
+    return []
+  }, [modelsMap, selectedProviderId, selectedDraft.model])
 
   const saveAndActivate = useCallback(
     async (id: ProviderId) => {
