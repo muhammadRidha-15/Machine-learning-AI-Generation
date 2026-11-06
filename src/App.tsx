@@ -26,6 +26,7 @@ import { useProjectFileManagement } from './features/projectPersistence'
 import { AI_STATUS_LABELS } from './shared/constants'
 import { appStyles } from './App.styles'
 import { ObjectiveChangeConfirmModal } from './features/pipeline/components/ObjectiveChangeConfirmModal'
+import { ToastContainer } from './features/notifications'
 import type { PlannedStep } from './types'
 import './App.css'
 
@@ -430,6 +431,8 @@ export default function App() {
         onConfirmReset={handleConfirmResetObjective}
         newObjective={pendingNewObjective || ''}
       />
+
+      <ToastContainer />
     </div>
   )
 }

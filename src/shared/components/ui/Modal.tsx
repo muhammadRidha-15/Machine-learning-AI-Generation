@@ -9,6 +9,40 @@ export type { UseFocusTrapOptions } from '../../hooks/useFocusTrap'
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | 'full'
 
+const activeModalStack: HTMLElement[] = []
+const modalStackListeners = new Set<() => void>()
+
+export function registerActiveModal(element: HTMLElement): () => void {
+  activeModalStack.push(element)
+  modalStackListeners.forEach((fn) => fn())
+  return () => {
+    const idx = activeModalStack.lastIndexOf(element)
+    if (idx !== -1) {
+      activeModalStack.splice(idx, 1)
+      modalStackListeners.forEach((fn) => fn())
+    }
+  }
+}
+
+export function getActiveModalDialog(): HTMLElement | null {
+  return activeModalStack.length > 0 ? activeModalStack[activeModalStack.length - 1] : null
+}
+
+export function useActiveModalDialog(): HTMLElement | null {
+  const [activeElement, setActiveElement] = useState<HTMLElement | null>(getActiveModalDialog)
+
+  useEffect(() => {
+    const update = () => setActiveElement(getActiveModalDialog())
+    modalStackListeners.add(update)
+    update()
+    return () => {
+      modalStackListeners.delete(update)
+    }
+  }, [])
+
+  return activeElement
+}
+
 interface ModalContextValue {
   onClose: () => void
   titleId: string
@@ -94,6 +128,12 @@ export function ModalRoot({
     return () => {
       document.body.style.overflow = originalOverflow
     }
+  }, [isOpen])
+
+  // Active dialog registration for nested stacked toasts and focus isolation
+  useEffect(() => {
+    if (!isOpen || !dialogRef.current) return
+    return registerActiveModal(dialogRef.current)
   }, [isOpen])
 
   if (!isOpen || typeof document === 'undefined') return null
