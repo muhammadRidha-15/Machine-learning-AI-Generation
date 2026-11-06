@@ -301,11 +301,13 @@ export const PipelineOrchestrator = {
         return
       }
 
-      for (let i = stepIndex + 1; i < plannedSteps.length; i++) {
+      for (let i = stepIndex + 1; i < get().plannedSteps.length; i++) {
         if (signal.aborted) break
-        const nextStep = plannedSteps[i]
-        if (!nextStep.execution_result) continue
-        if (nextStep.user_decision === 'skipped') continue
+        const nextStep = get().plannedSteps[i]
+        if (!nextStep) break
+        const hasGenerated = Boolean(nextStep.generated_script?.trim()) || Boolean(nextStep.execution_result)
+        if (!hasGenerated) continue
+        if (nextStep.user_decision === 'skipped' || nextStep.status === 'skipped') continue
 
         const nextResult = await runStep(nextStep.id, nextStep.step_type)
         if (signal.aborted) break

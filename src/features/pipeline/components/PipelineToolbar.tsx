@@ -38,11 +38,11 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
   }
 
   const handleRerunAll = async () => {
-    if (displaySteps.length === 0 || isExecuting) return
-    const firstStep = displaySteps[0]
+    if (displaySteps.length === 0 || !hasCode || isExecuting) return
+    const firstGeneratedStep = displaySteps.find((s) => Boolean(s.generated_script?.trim())) || displaySteps[0]
     setIsRerunningAll(true)
     try {
-      await rerunStepAndCascade(firstStep.id)
+      await rerunStepAndCascade(firstGeneratedStep.id)
     } catch (e) {
       console.error('Failed to rerun all pipeline steps:', e)
     } finally {
@@ -149,9 +149,9 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
               height: '28px',
               borderRadius: 'var(--radius-sm)',
               border: 'none',
-              color: isExecuting
+              color: isExecuting || displaySteps.length === 0
                 ? 'var(--color-text-tertiary)'
-                : 'var(--color-text-secondary)',
+                : 'var(--color-primary)',
               cursor: isExecuting || displaySteps.length === 0 ? 'not-allowed' : 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -175,7 +175,7 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
         <div style={{ position: 'relative' }}>
           <button
             onClick={handleRerunAll}
-            disabled={isExecuting || displaySteps.length === 0}
+            disabled={isExecuting || displaySteps.length === 0 || !hasCode}
             onMouseEnter={() => setActiveTooltip('run')}
             onMouseLeave={() => setActiveTooltip(null)}
             className="bg-transparent transition-colors duration-150 enabled:hover:bg-surface-raised"
@@ -184,15 +184,15 @@ export function PipelineToolbar({ displaySteps, onOpenFullEdit }: PipelineToolba
               height: '28px',
               borderRadius: 'var(--radius-sm)',
               border: 'none',
-              color: isExecuting
+              color: isExecuting || !hasCode
                 ? 'var(--color-text-tertiary)'
                 : 'var(--color-text-secondary)',
-              cursor: isExecuting || displaySteps.length === 0 ? 'not-allowed' : 'pointer',
+              cursor: isExecuting || displaySteps.length === 0 || !hasCode ? 'not-allowed' : 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               transition: 'all 150ms ease-out',
-              opacity: isExecuting || displaySteps.length === 0 ? 0.4 : 1,
+              opacity: isExecuting || displaySteps.length === 0 || !hasCode ? 0.4 : 1,
             }}
           >
             {isRerunningAll ? (

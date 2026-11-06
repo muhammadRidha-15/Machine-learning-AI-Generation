@@ -1,0 +1,77 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { PipelineOrchestrator } from './pipeline.service'
+import type { PlannedStep, StepResult } from '../../types'
+import type { PipelineStore } from '../../stores/pipeline/types'
+
+const successResult: StepResult = {
+  success: true,
+  stdout: '',
+  stderr: '',
+  output_csv_path: null,
+  new_profile: null,
+  execution_time_ms: 0,
+  generated_script: '',
+  provider_used: 'system',
+}
+
+function makeStep(id: string, overrides: Partial<PlannedStep> = {}): PlannedStep {
+  return {
+    id,
+    step_type: 'scaling',
+    step_name: id,
+    step_order: 0,
+    reason: 'Test step',
+    status: 'success',
+    ...overrides,
+  }
+}
+
+describe('PipelineOrchestrator.rerunStepAndCascade', () => {
+  beforeEach(() => {
+    PipelineOrchestrator._abortController = null
+  })
+
+  it('runs downstream generated steps without execution results and skips steps with no code', async () => {
+    const plannedSteps = [
+      makeStep('start'),
+      makeStep('generated-no-result', { generated_script: 'df = df.copy()' }),
+      makeStep('result-only', {
+        execution_result: { ...successResult, generated_script: 'df = df.copy()' },
+      }),
+      makeStep('empty'),
+      makeStep('user-skipped', { generated_script: 'df = df.copy()', user_decision: 'skipped' }),
+      makeStep('status-skipped', { generated_script: 'df = df.copy()', status: 'skipped' }),
+    ]
+    const runStep = vi.fn().mockResolvedValue(successResult)
+    const get = () => ({ plannedSteps, runStep }) as unknown as PipelineStore
+    const set = vi.fn()
+
+    await PipelineOrchestrator.rerunStepAndCascade('start', get, set)
+
+    expect(runStep.mock.calls.map(([id]) => id)).toEqual([
+      'start',
+      'generated-no-result',
+      'result-only',
+    ])
+  })
+
+  it('uses the latest planned steps after the starting step completes', async () => {
+    const state: { plannedSteps: PlannedStep[] } = {
+      plannedSteps: [makeStep('start'), makeStep('pending')],
+    }
+    const runStep = vi.fn(async (id: string) => {
+      if (id === 'start') {
+        state.plannedSteps = [
+          state.plannedSteps[0],
+          makeStep('generated-after-refresh', { generated_script: 'df = df.copy()' }),
+        ]
+      }
+      return successResult
+    })
+    const get = () => ({ ...state, runStep }) as unknown as PipelineStore
+
+    await PipelineOrchestrator.rerunStepAndCascade('start', get, vi.fn())
+
+    expect(runStep.mock.calls.map(([id]) => id)).toEqual(['start', 'generated-after-refresh'])
+  })
+})
