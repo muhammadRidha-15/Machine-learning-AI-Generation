@@ -4,6 +4,8 @@ import time
 import os
 import uuid
 
+from core.diagnostics_context import emit
+
 
 class ExecutionResult:
     def __init__(self, success: bool, stdout: str = "", stderr: str = "",
@@ -56,6 +58,8 @@ print("__EXEC_SUCCESS__")
         duration_ms = int((time.time() - start) * 1000)
         success = "__EXEC_SUCCESS__" in result.stdout
 
+        if not success:
+            emit("step_execution", "execution", "failed")
         return ExecutionResult(
             success=success,
             stdout=result.stdout.replace("__EXEC_SUCCESS__", "").strip(),
@@ -65,12 +69,14 @@ print("__EXEC_SUCCESS__")
         )
 
     except subprocess.TimeoutExpired:
+        emit("step_execution", "execution", "failed", error_code="timeout", cause_category="timeout")
         return ExecutionResult(
             success=False,
             stderr=f"Execution timeout ({timeout}s)",
             duration_ms=timeout * 1000,
         )
     except Exception as e:
+        emit("step_execution", "execution", "failed")
         duration_ms = int((time.time() - start) * 1000)
         return ExecutionResult(
             success=False,

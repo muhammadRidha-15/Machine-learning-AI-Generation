@@ -10,6 +10,7 @@ from typing import Callable, Dict, Optional, Tuple
 from .jupyter_kernel_adapter import JupyterKernelAdapter
 from .execution_policy import ExecutionPolicy
 from .jupyter_observability import log_kernel_event
+from .diagnostics_context import emit
 from .stateful_execution import StatefulExecutionAdapter
 from utils.validator import validate_script
 
@@ -61,6 +62,7 @@ class SessionManager:
         adapter, lock = self._session(session_id)
         validation = validate_script(code)
         if not validation.is_safe:
+            emit("step_execution", "ast_validation", "failed", error_code="ast_rejected", cause_category="validation", python_session_id=session_id)
             return {
                 "success": False,
                 "stdout": "",

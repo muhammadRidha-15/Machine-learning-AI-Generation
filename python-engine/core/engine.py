@@ -8,6 +8,7 @@ from typing import Any, Dict, Optional, Tuple
 from core.session_manager import session_manager, SessionManager
 from utils.executor import run_in_sandbox
 from utils.validator import validate_script
+from .diagnostics_context import emit
 from core.profiling import profile_from_csv
 
 
@@ -70,6 +71,7 @@ class ExecutionEngine:
         """
         validation = validate_script(script)
         if not validation.is_safe:
+            emit("step_execution", "ast_validation", "failed", error_code="ast_rejected", cause_category="validation")
             return {
                 "success": False,
                 "stdout": "",
