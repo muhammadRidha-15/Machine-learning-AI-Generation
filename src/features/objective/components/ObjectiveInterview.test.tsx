@@ -25,11 +25,34 @@ vi.mock('../../../stores/pipeline', () => {
 
 describe('ObjectiveInterview', () => {
   const scroll = vi.fn()
+  const scrollIntoView = vi.fn()
   beforeEach(() => {
     vi.clearAllMocks()
-    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scroll })
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView })
   })
   afterEach(cleanup)
+
+  it('scrolls long replies inside the message list without moving ancestor panels', async () => {
+    vi.mocked(sendInterviewMessage).mockResolvedValue({
+      reply: 'Jawaban panjang\n\n'.repeat(100),
+      is_complete: false,
+      suggested_quick_reply: 'Lanjutkan',
+    })
+    const { container } = render(<ObjectiveInterview />)
+    const messages = container.querySelector('.overflow-y-auto')!
+    Object.defineProperty(messages, 'scrollHeight', { configurable: true, value: 2400 })
+    scroll.mockClear()
+    scrollIntoView.mockClear()
+
+    fireEvent.click(screen.getByText('Saya ingin memprediksi sesuatu dari data ini'))
+    await screen.findByText(/Lanjutkan:/)
+
+    expect(scroll).toHaveBeenLastCalledWith({ top: 2400, behavior: 'smooth' })
+    expect(scroll.mock.contexts.every((target) => target === messages)).toBe(true)
+    expect(scrollIntoView).not.toHaveBeenCalled()
+    expect(screen.getByPlaceholderText(/Ketik jawaban/)).toBeEnabled()
+  })
 
   it('renders assistant markdown while preserving user text and quick reply', async () => {
     vi.mocked(sendInterviewMessage).mockResolvedValue({

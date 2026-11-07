@@ -325,7 +325,8 @@ export default function App() {
 
           <div style={{
             flex: 1,
-            overflowY: 'auto',
+            minHeight: 0,
+            overflowY: isInterviewing && !isFullEditMode ? 'hidden' : 'auto',
             padding: '20px 20px',
             display: 'flex',
             flexDirection: 'column',

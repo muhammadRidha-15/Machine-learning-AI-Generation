@@ -60,7 +60,7 @@ export function ObjectiveInterview() {
   const [isComplete, setIsComplete] = useState(false)
   const [currentSpec, setCurrentSpec] = useState<ObjectiveSpec | null>(null)
 
-  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
 
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const setObjective = usePipelineStore((s) => s.setObjective)
@@ -77,7 +77,8 @@ export function ObjectiveInterview() {
   const confirmPreviewPlan = usePipelineStore((s) => s.confirmPreviewPlan)
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    const container = scrollContainerRef.current
+    container?.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
   }
 
   useEffect(() => {
@@ -159,9 +160,9 @@ export function ObjectiveInterview() {
   }
 
   return (
-    <Card className="flex flex-col h-[calc(100vh-8rem)] overflow-hidden">
+    <Card className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-border bg-ground px-4 py-3">
+      <div className="flex shrink-0 items-center justify-between border-b border-border bg-ground px-4 py-3">
         <div className="flex items-center gap-2">
           <div className="flex size-8 items-center justify-center rounded-md bg-primary-subtle text-primary">
             <LuBrain className="size-[18px]" />
@@ -194,7 +195,7 @@ export function ObjectiveInterview() {
       </div>
 
       {/* Messages List Area */}
-      <div className="min-h-0 flex flex-1 flex-col gap-3.5 overflow-y-auto p-4">
+      <div ref={scrollContainerRef} className="min-h-0 flex flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain p-4">
         {/* Initial Starter Prompt Chips (Rendered when chat history is empty) */}
         {history.length === 0 && !isLoading && (
           <div className="my-auto flex flex-col gap-4 p-4">
@@ -297,11 +298,10 @@ export function ObjectiveInterview() {
           </div>
         )}
 
-        <div ref={messagesEndRef} />
       </div>
 
       {/* Dual Input Control Panel */}
-      <div className="flex flex-col gap-2 border-t border-border bg-surface px-4 py-3">
+      <div className="flex shrink-0 flex-col gap-2 border-t border-border bg-surface px-4 py-3">
         {/* Quick Reply Button ("Lanjutkan (Setuju Rekomendasi AI)") */}
         {quickReply && !isLoading && !isComplete && (
           <div className="flex items-center gap-2">

@@ -12,7 +12,6 @@ export function ChatPanel() {
   const [showScrollBtn, setShowScrollBtn] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
 
-  const messagesEndRef = useRef<HTMLDivElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   // true = user sudah di bawah (atau belum scroll sama sekali)
   const isAtBottomRef = useRef(true)
@@ -47,6 +46,11 @@ export function ChatPanel() {
   }
 
   // ── Scroll logic ───────────────────────────────────────────
+  const scrollMessagesToBottom = useCallback(() => {
+    const container = scrollContainerRef.current
+    container?.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
+  }, [])
+
   const checkAtBottom = useCallback(() => {
     const el = scrollContainerRef.current
     if (!el) return true
@@ -69,7 +73,7 @@ export function ChatPanel() {
 
     if (isAtBottomRef.current) {
       // User di bawah → auto-scroll
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+      scrollMessagesToBottom()
       setUnreadCount(0)
     } else if (newCount > prevCount) {
       // Hitung pesan baru yang belum dilihat (hanya dari AI)
@@ -80,17 +84,17 @@ export function ChatPanel() {
       }
     }
     msgCountRef.current = newCount
-  }, [chatHistory])
+  }, [chatHistory, scrollMessagesToBottom])
 
   // Saat sending selesai juga scroll kalau di bawah
   useEffect(() => {
     if (!sending && isAtBottomRef.current) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+      scrollMessagesToBottom()
     }
-  }, [sending])
+  }, [sending, scrollMessagesToBottom])
 
   function scrollToBottom() {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    scrollMessagesToBottom()
     setShowScrollBtn(false)
     setUnreadCount(0)
     isAtBottomRef.current = true
@@ -104,7 +108,7 @@ export function ChatPanel() {
     isAtBottomRef.current = true
     setShowScrollBtn(false)
     setUnreadCount(0)
-    setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 50)
+    setTimeout(scrollMessagesToBottom, 50)
     try {
       await sendChat(msg)
     } finally {
@@ -160,6 +164,7 @@ export function ChatPanel() {
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
+        className="min-h-0 overscroll-contain"
         style={{
           flex: 1,
           overflowY: 'auto',
@@ -207,7 +212,6 @@ export function ChatPanel() {
 
         {sending && <ChatTypingIndicator />}
 
-        <div ref={messagesEndRef} />
       </div>
 
       {/* Scroll-to-bottom button — di luar scroll container agar tidak ikut scroll */}
