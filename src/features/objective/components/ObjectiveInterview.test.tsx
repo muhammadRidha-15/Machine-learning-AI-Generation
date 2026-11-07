@@ -53,6 +53,31 @@ describe('ObjectiveInterview', () => {
     expect(scroll).toHaveBeenCalled()
   })
 
+  it('uses the shared copy controls for assistant code and user messages', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    vi.mocked(sendInterviewMessage).mockResolvedValue({
+      reply: 'Gunakan kode ini:\n\n```python\n  print("雪")\n```',
+      is_complete: false,
+    })
+    render(<ObjectiveInterview />)
+    fireEvent.change(screen.getByPlaceholderText(/Ketik jawaban/), { target: { value: '**literal**' } })
+    fireEvent.click(screen.getByTitle('Kirim Pesan'))
+
+    const codeButton = await screen.findByRole('button', { name: 'Salin blok kode 1' })
+    fireEvent.click(codeButton)
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('  print("雪")\n'))
+    expect(await screen.findByRole('button', { name: 'Salin blok kode 1 berhasil disalin' })).toBeInTheDocument()
+
+    const messageButtons = screen.getAllByRole('button', { name: 'Salin pesan' })
+    expect(messageButtons).toHaveLength(2)
+    expect(messageButtons[0].parentElement).toHaveClass('items-end')
+    expect(messageButtons[1].parentElement).toHaveClass('items-start')
+  })
+
   it('sends text with Enter without sending during IME composition', async () => {
     vi.mocked(sendInterviewMessage).mockResolvedValue({ reply: 'Siap', is_complete: false })
     render(<ObjectiveInterview />)

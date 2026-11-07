@@ -16,7 +16,8 @@ import { sendInterviewMessage, finalizeObjectiveSpec } from '../interview.servic
 import type { InterviewChatMessage, ObjectiveSpec } from '../interview.types'
 import { ObjectiveSpecCard } from './ObjectiveSpecCard'
 import { Button, Card, Input } from '../../../shared/components/ui'
-import { renderMarkdownToHtml } from '../../../shared/utils/markdown'
+import { ChatCopyButton } from '../../../shared/components/chat/ChatCopyButton'
+import { CopyableMarkdown } from '../../../shared/components/chat/CopyableMarkdown'
 
 const STARTER_PROMPTS = [
   {
@@ -246,12 +247,18 @@ export function ObjectiveInterview() {
               )}
 
               {isUser ? (
-                <div className="min-w-0 rounded-[12px_12px_2px_12px] bg-primary px-4 py-3 text-[13px] leading-[1.6] whitespace-pre-wrap text-white break-words">
-                  {msg.content}
+                <div className="flex min-w-0 flex-col items-end gap-0.5">
+                  <div className="min-w-0 rounded-[12px_12px_2px_12px] bg-primary px-4 py-3 text-[13px] leading-[1.6] whitespace-pre-wrap text-white break-words">
+                    {msg.content}
+                  </div>
+                  <ChatCopyButton text={msg.content} label="Salin pesan" />
                 </div>
               ) : (
-                <div className="min-w-0 rounded-[2px_12px_12px_12px] border border-border bg-ground px-4 py-3 text-text-primary">
-                  <div className="chat-md-body" dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(msg.content) }} />
+                <div className="flex min-w-0 flex-col items-start gap-0.5">
+                  <div className="min-w-0 rounded-[2px_12px_12px_12px] border border-border bg-ground px-4 py-3 text-text-primary">
+                    <CopyableMarkdown content={msg.content} />
+                  </div>
+                  <ChatCopyButton text={msg.content} label="Salin pesan" />
                 </div>
               )}
 
