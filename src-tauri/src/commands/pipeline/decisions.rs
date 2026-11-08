@@ -27,7 +27,7 @@ pub async fn cmd_approve_step(
 
                 let excluded = matches!(
                     step.step_type.as_str(),
-                    "load_data" | "training" | "evaluation" | "download_model"
+                    "load_data" | "training" | "evaluation"
                 );
 
                 if !excluded {

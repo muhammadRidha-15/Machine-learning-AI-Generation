@@ -37,6 +37,6 @@ Analisis profil dataset di atas dan hasilkan JSON array berisi daftar `step_type
 - `step_name` (string): Nama deskriptif step dalam Bahasa Indonesia
 - `reason` (string): Alasan umum kenapa step ini perlu (JANGAN sebutkan kolom spesifik atau teknik detail)
 
-WAJIB sertakan step: `split_data`, `train_test_data`, `training` (atau `model_comparison` jika mode multi), `evaluation`, `download_model`.
+WAJIB sertakan step: `split_data`, `train_test_data`, `training` (atau `model_comparison` jika mode multi), `evaluation`.
 
 Output HANYA JSON array, tanpa teks tambahan.

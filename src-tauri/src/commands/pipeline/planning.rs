@@ -335,6 +335,10 @@ fn build_step_b_prompts(
     Ok((system_prompt, user_prompt))
 }
 
+fn is_supported_pipeline_step(step_type: &str) -> bool {
+    !step_type.trim().eq_ignore_ascii_case("download_model")
+}
+
 fn ensure_required_pipeline_steps(
     planned_steps: &mut Vec<PlannedStep>,
     profile: &DatasetProfile,
@@ -519,25 +523,6 @@ fn ensure_required_pipeline_steps(
             let order = (planned_steps.len() + 1) as i32;
             planned_steps.push(make_plot_step(def, order));
         }
-    }
-
-    // Step Terakhir: Unduh Model ML
-    if !planned_steps.iter().any(|s| s.step_type == "download_model") {
-        let order = (planned_steps.len() + 1) as i32;
-        planned_steps.push(PlannedStep {
-            id: Uuid::new_v4().to_string(),
-            step_type: "download_model".to_string(),
-            step_name: "Unduh Model Terlatih".to_string(),
-            step_order: order,
-            reason: "Menyimpan model Machine Learning (.joblib) beserta transformer ke komputer lokal pengguna.".to_string(),
-            user_decision: None,
-            recommended_technique: Some("Joblib Serialization".to_string()),
-            technique_reason: Some("Menyimpan model scikit-learn, encoder, dan feature names untuk deployment atau inferensi.".to_string()),
-            generated_script: None,
-            parameters: None,
-            memory_used: None,
-            columns_affected: None,
-        });
     }
 
     if !planned_steps.iter().any(|s| s.step_type == "load_data") {
@@ -728,7 +713,8 @@ pub async fn cmd_plan_pipeline(
         .map_err(|e| format!("Step A AI error: {}", e))?;
     state.session.track_usage_and_emit(&app, ai_response_a.prompt_tokens, ai_response_a.completion_tokens);
 
-    let step_list_raw: Vec<RawPlannedStep> = extract_json(&ai_response_a.content)?;
+    let mut step_list_raw: Vec<RawPlannedStep> = extract_json(&ai_response_a.content)?;
+    step_list_raw.retain(|step| is_supported_pipeline_step(&step.step_type));
 
     emit_planning_progress(
         &app,
@@ -830,6 +816,10 @@ pub async fn cmd_plan_pipeline(
 
     // Procedural Library Snippets
     inject_validated_library_steps(&state.db, &mut planned_steps, &profile);
+    planned_steps.retain(|step| is_supported_pipeline_step(&step.step_type));
+    for (idx, step) in planned_steps.iter_mut().enumerate() {
+        step.step_order = idx as i32;
+    }
 
     emit_planning_progress(
         &app,
@@ -891,4 +881,26 @@ pub async fn cmd_plan_pipeline(
     }
 
     Ok(planned_steps)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn planning_keeps_training_and_evaluation_without_model_download() {
+        let profile = DatasetProfile {
+            shape: vec![10, 2], columns: vec![], dtypes: serde_json::json!({}),
+            missing_values: serde_json::json!({}), missing_ratio: serde_json::json!({}),
+            numeric_cols: vec![], categorical_cols: vec![], unique_counts: serde_json::json!({}),
+            sample: serde_json::json!([]), problem_type: Some("classification".into()),
+            target_candidates: vec![], secondary_profiles: None,
+        };
+        let mut steps = Vec::new();
+        ensure_required_pipeline_steps(&mut steps, &profile, false, "random_forest", String::new(), "single", &[]);
+        assert!(steps.iter().any(|step| step.step_type == "training"));
+        assert!(steps.iter().any(|step| step.step_type == "evaluation"));
+        assert!(steps.iter().all(|step| is_supported_pipeline_step(&step.step_type)));
+        assert!(!is_supported_pipeline_step(" DOWNLOAD_MODEL "));
+    }
 }

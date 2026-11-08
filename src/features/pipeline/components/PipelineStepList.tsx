@@ -8,11 +8,6 @@ interface PipelineStepListProps {
 
 export function isStepLocked(steps: PlannedStep[], index: number): boolean {
   if (index === 0) return false
-  const current = steps[index]
-  if (current.step_type === 'download_model') {
-    const allPrevFinished = steps.slice(0, index).every((s) => s.status === 'success' || s.execution_result?.success === true)
-    return !allPrevFinished
-  }
   const prev = steps[index - 1]
   const isPrevSuccess = prev.status === 'success' || prev.execution_result?.success === true
   return !isPrevSuccess

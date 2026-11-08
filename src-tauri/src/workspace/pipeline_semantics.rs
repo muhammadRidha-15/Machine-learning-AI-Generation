@@ -22,7 +22,6 @@
 //! - **9: CustomProcessing** -> Langkah kustom pengguna, inspeksi data, cetak (`custom`, `print df`)
 //! - **10: ModelTraining** -> Pelatihan algoritma (`model_training`, `training`)
 //! - **11: ModelEvaluation** -> Evaluasi dan visualisasi hasil (`evaluation`, `model_evaluation`, `plot_*`)
-//! - **12: ModelExport** -> Ekspor & Unduh Model ML (`download_model`)
 
 use crate::models::PlannedStep;
 
@@ -54,8 +53,6 @@ pub(crate) enum StepCategoryRank {
     ModelTraining = 10,
     /// Rank 11: Evaluasi & Metrik Model (`evaluation`, `model_evaluation`, `plot_*`)
     ModelEvaluation = 11,
-    /// Rank 12: Ekspor & Unduh Model ML (`download_model`)
-    ModelExport = 12,
 }
 
 impl StepCategoryRank {
@@ -74,7 +71,6 @@ impl StepCategoryRank {
             "model_training" | "training" | "model_comparison" => Self::ModelTraining,
             "evaluation" | "model_evaluation" => Self::ModelEvaluation,
             s if s.starts_with("plot_") => Self::ModelEvaluation,
-            "download_model" => Self::ModelExport,
             _ => Self::CustomProcessing,
         }
     }

@@ -30,18 +30,11 @@ export function StepActionBar({
   onResetSession,
 }: StepActionBarProps) {
   const isLoadData = stepType === 'load_data'
-  const isDownloadModel = stepType === 'download_model'
   const actionDisabled = !canRunStep || running || isLoading
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-5 py-3">
-      {isDownloadModel && !fullEditMode && (
-        <Button onClick={onDownloadDataset} leftIcon={<LuDownload size={15} />}>
-          Unduh Model Terlatih (.joblib)
-        </Button>
-      )}
-
-      {!fullEditMode && !isDownloadModel && (
+      {!fullEditMode && (
         <div className="flex flex-wrap items-center gap-2">
           {result?.success && (
             <Button variant="outline" size="sm" onClick={onDownloadDataset} leftIcon={<LuDownload size={14} />}>
@@ -66,7 +59,7 @@ export function StepActionBar({
         </div>
       )}
 
-      {!fullEditMode && !isLoadData && !isDownloadModel && (
+      {!fullEditMode && !isLoadData && (
         <Button
           variant="outline"
           onClick={onRunStep}

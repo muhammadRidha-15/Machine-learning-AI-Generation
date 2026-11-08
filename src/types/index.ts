@@ -78,7 +78,6 @@ export type StepType =
   | 'plot_residuals'
   | 'plot_prediction_vs_actual'
   | 'plot_feature_importance'
-  | 'download_model'
   | 'custom'
 
 export type StepStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped'

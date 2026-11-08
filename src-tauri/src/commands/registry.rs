@@ -87,7 +87,6 @@ pub(crate) fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::token::cmd_reset_token_usage,
         // Model training commands
         crate::commands::model::train_model,
-        crate::commands::model::cmd_export_trained_model,
         // Package manager commands
         crate::commands::packages::cmd_list_installed_packages,
         crate::commands::packages::cmd_check_package_status,

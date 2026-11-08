@@ -479,7 +479,7 @@ async fn record_step_outcomes_and_memory(
     } else {
         let excluded = matches!(
             step_type,
-            "load_data" | "training" | "evaluation" | "download_model"
+            "load_data" | "training" | "evaluation"
         );
 
         if !excluded && !script.trim().is_empty() {

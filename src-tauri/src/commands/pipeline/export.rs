@@ -230,7 +230,7 @@ pub async fn cmd_finalize_session(
             .filter(|s| {
                 let is_excluded = matches!(
                     s.step_type.as_str(),
-                    "load_data" | "training" | "evaluation" | "download_model"
+                    "load_data" | "training" | "evaluation"
                 );
                 !is_excluded
                     && (s.user_decision.as_deref() == Some("approved")

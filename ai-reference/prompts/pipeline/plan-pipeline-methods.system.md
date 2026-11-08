@@ -122,14 +122,6 @@ Kamu adalah **Method Alignment Specialist**. Tugasmu mengambil daftar `step_type
     "recommended_technique": "regression metrics & diagnostic plots",
     "technique_reason": "Evaluasi holistik dengan grafik visual dan metrik presisi.",
     "columns_affected": []
-  },
-  {
-    "step_type": "download_model",
-    "step_name": "Unduh Model Terlatih",
-    "reason": "Simpan model terpilih (best_model) ke file .joblib untuk deployment.",
-    "recommended_technique": "Joblib Serialization",
-    "technique_reason": "Menyimpan model scikit-learn, encoder, dan feature names untuk deployment atau inferensi.",
-    "columns_affected": []
   }
 ]
 ```

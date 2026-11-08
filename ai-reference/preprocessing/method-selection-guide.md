@@ -156,7 +156,6 @@ Pipeline HARUS menyertakan step-step berikut (selain preprocessing opsional):
 4. **`train_test_data`** - Ekstraksi X_train, X_test, y_train, y_test
 5. **`training`** - Pelatihan model (atau `model_comparison` jika mode multi-model)
 6. **`evaluation`** - Hitung metrik dan plot
-7. **`download_model`** - Simpan model terlatih (.joblib)
 
 Urutan logis preprocessing (opsional):
 - **Feature Engineering** → SEBELUM `split_data` (misal: datetime parts, binarization)
