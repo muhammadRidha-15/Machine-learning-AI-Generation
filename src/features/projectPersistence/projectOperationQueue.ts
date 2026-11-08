@@ -77,7 +77,7 @@ export class ProjectOperationQueue {
     return this.queued.find((queued) => {
       if (queued.projectGeneration !== projectGeneration || queued.request.kind !== request.kind) return false
       if (request.kind === 'open-project') return queued.request.sourcePath === request.sourcePath &&
-        queued.request.discardConfirmed === request.discardConfirmed && queued.request.forceReload === request.forceReload
+        queued.request.discardConfirmed === request.discardConfirmed
       if (request.kind === 'close-save' || request.kind === 'autosave') return true
       return queued.request.targetPath === request.targetPath
     })
@@ -163,7 +163,7 @@ export class ProjectOperationQueue {
 
       const state = this.dependencies.persistence.getState()
       if (sourcePath === state.activePath) {
-        if (!state.dirty && !operation.request.forceReload) return { status: 'superseded' }
+        if (!state.dirty) return { status: 'superseded' }
         if (state.dirty && !operation.request.discardConfirmed) {
           const revision = state.revision
           if (!await this.dependencies.dialogs.confirmReload?.()) return { status: 'cancelled' }
@@ -307,9 +307,6 @@ export class ProjectOperationQueue {
       const saveAsPath = await this.dependencies.dialogs.chooseSavePath()
       if (!saveAsPath) return { status: 'cancelled' }
       return this.prepareTarget('save-as', saveAsPath, null)
-    }
-    if (resolution === 'reload') {
-      return { status: 'blocked-target', error: 'reload-requested', targetPath: inspection.displayPath ?? undefined }
     }
     if (resolution === 'overwrite' && inspection.status === 'conflict') {
       return { status: 'ready', approvedTargetToken: inspection.approvalToken }

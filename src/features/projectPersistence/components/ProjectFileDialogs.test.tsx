@@ -26,9 +26,13 @@ describe('ProjectFileDialogs', () => {
     await act(async () => {
       result = controller.dialogs.resolveTargetInspection(supportedConflict)
     })
-    expect(await screen.findByRole('alertdialog', { name: /konflik file proyek/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /overwrite anyway/i })).toBeInTheDocument()
-    expect(screen.getByDisplayValue('C:/work/project.mlflow')).toBeInTheDocument()
+    expect(await screen.findByRole('alertdialog', { name: /file proyek sudah ada/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /ganti file/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /simpan sebagai/i })).toHaveFocus()
+    expect(screen.queryByRole('button', { name: /reload from disk/i })).not.toBeInTheDocument()
+    expect(screen.getByText('project.mlflow')).toBeInTheDocument()
+    expect(screen.getByText('C:/work/')).toBeInTheDocument()
+    expect(screen.getByText('Mengganti file akan menimpa isinya.')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /^batal$/i }))
     await expect(result!).resolves.toBe('cancel')
@@ -48,10 +52,10 @@ describe('ProjectFileDialogs', () => {
       })
     })
 
-    expect(await screen.findByRole('button', { name: /simpan proyek sebagai/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /reload from disk/i })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /overwrite anyway/i })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /simpan proyek sebagai/i }))
+    expect(await screen.findByRole('button', { name: /simpan sebagai/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /reload from disk/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /ganti file/i })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /simpan sebagai/i }))
     await expect(result!).resolves.toBe('save-as')
   })
 

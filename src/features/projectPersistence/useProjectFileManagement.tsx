@@ -118,13 +118,7 @@ export function useProjectFileManagement() {
       return { status: 'superseded' as const }
     }
     const result = await runtime.request({ kind: 'manual-save' })
-    if (result.error === 'reload-requested') {
-      const sourcePath = result.targetPath
-      if (sourcePath) {
-        const openResult = await runtime.request({ kind: 'open-project', sourcePath, forceReload: true })
-        handleOpenResult(openResult)
-      }
-    } else if (result.status === 'failed') {
+    if (result.status === 'failed') {
       controller.setSaveError(result.error ?? 'Terjadi kesalahan saat menyimpan proyek.')
     } else if (result.status === 'blocked-target') {
       controller.setSaveError(result.error ?? 'File tujuan tidak dapat ditulis. Gunakan "Simpan Proyek Sebagai..." untuk memilih lokasi lain.')
@@ -133,7 +127,7 @@ export function useProjectFileManagement() {
     }
     refreshAutoSave((value) => value + 1)
     return result
-  }, [controller, handleOpenResult, runtime])
+  }, [controller, runtime])
 
   const requestSaveAs = useCallback(async () => {
     const result = await runtime.request({ kind: 'save-as' })

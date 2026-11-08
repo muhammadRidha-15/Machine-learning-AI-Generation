@@ -1,7 +1,7 @@
 import type { ProjectTargetInspection } from '../../stores/pipeline/projectPersistence.types'
 
 export type DirtyProjectIntent = 'open-project' | 'close-project'
-export type TargetResolution = 'overwrite' | 'save-as' | 'reload' | 'cancel'
+export type TargetResolution = 'overwrite' | 'save-as' | 'cancel'
 
 export interface ProjectFileDialogState {
   dirtyIntent: DirtyProjectIntent | null

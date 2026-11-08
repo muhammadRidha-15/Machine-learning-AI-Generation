@@ -27,7 +27,6 @@ export type ProjectOperationStatus =
 export interface ProjectOperationResult {
   status: ProjectOperationStatus
   error?: string
-  targetPath?: string
 }
 
 export interface ProjectOperationEvent {
@@ -40,7 +39,6 @@ export interface ProjectOperationRequest {
   targetPath?: string
   sourcePath?: string
   discardConfirmed?: boolean
-  forceReload?: boolean
 }
 
 export interface ProjectOperationClock {
@@ -56,7 +54,7 @@ export interface ProjectOperationDialogs {
   chooseOpenPath(): Promise<string | null>
   confirmReload?(): Promise<boolean>
   approveOverwrite?(inspection: Extract<ProjectTargetInspection, { status: 'conflict' }>): Promise<boolean>
-  resolveTargetInspection?(inspection: Exclude<ProjectTargetInspection, { status: 'missing' }>): Promise<'overwrite' | 'save-as' | 'reload' | 'cancel'>
+  resolveTargetInspection?(inspection: Exclude<ProjectTargetInspection, { status: 'missing' }>): Promise<'overwrite' | 'save-as' | 'cancel'>
 }
 
 export interface ProjectFileBridge {
