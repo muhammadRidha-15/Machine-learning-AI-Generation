@@ -10,15 +10,22 @@ vi.mock('../interview.service', () => ({
   finalizeObjectiveSpec: vi.fn().mockResolvedValue(undefined),
 }))
 vi.mock('./ObjectiveSpecCard', () => ({
-  ObjectiveSpecCard: () => <div>Spec card</div>,
+  ObjectiveSpecCard: ({ onEdit, onConfirm }: { onEdit: () => void, onConfirm: () => void }) => (
+    <div>Spec card<button onClick={onEdit}>Ubah / Tanya Lagi</button><button onClick={onConfirm}>Konfirmasi</button></div>
+  ),
 }))
+const mockSetChatHistory = vi.hoisted(() => vi.fn())
+const mockBuildPreviewPlan = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+const mockConfirmPreviewPlan = vi.hoisted(() => vi.fn())
+
 vi.mock('../../../stores/pipeline', () => {
   const state = {
+    setChatHistory: mockSetChatHistory,
     datasetProfile: null, previewPlan: [], isLoading: false, isPlanningPreview: false,
     setObjective: vi.fn(), setTargetColumn: vi.fn(), setObjectiveSpec: vi.fn(),
     setSelectedAlgorithm: vi.fn(), setTrainingMode: vi.fn(), setMultiModelCandidates: vi.fn(),
     fetchDatasetAlgorithms: vi.fn().mockResolvedValue(undefined),
-    buildPreviewPlan: vi.fn(), confirmPreviewPlan: vi.fn(),
+    buildPreviewPlan: mockBuildPreviewPlan, confirmPreviewPlan: mockConfirmPreviewPlan,
   }
   return { usePipelineStore: (selector: (value: typeof state) => unknown) => selector(state) }
 })
@@ -112,19 +119,42 @@ describe('ObjectiveInterview', () => {
     await waitFor(() => expect(sendInterviewMessage).toHaveBeenCalledWith('Halo', []))
   })
 
-  it('places the completed spec after an unshrunk response and scrolls to the end', async () => {
-    vi.mocked(sendInterviewMessage).mockResolvedValue({
-      reply: '### Hasil akhir', is_complete: true,
-      spec: { objective_text: 'Prediksi', problem_type: 'regression', target_column: 'nilai' },
-    })
-    const { container } = render(<ObjectiveInterview />)
-    fireEvent.click(screen.getByText('Saya ingin memprediksi sesuatu dari data ini'))
-    const heading = await screen.findByRole('heading', { name: 'Hasil akhir' })
-    const card = await screen.findByText('Spec card')
-    expect(heading.closest('.shrink-0')).toBeInTheDocument()
-    expect(card.parentElement).toHaveClass('shrink-0')
-    expect(heading.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    await waitFor(() => expect(scroll).toHaveBeenCalled())
-    expect(container.querySelector('.chat-md-body')).toBeInTheDocument()
+  it('transfers all interview messages, shows only the spec, and restores interview on edit', async () => {
+    vi.mocked(sendInterviewMessage)
+      .mockResolvedValueOnce({ reply: 'Pertanyaan lanjutan', is_complete: false })
+      .mockResolvedValueOnce({
+        reply: 'Hasil akhir', is_complete: true,
+        spec: { objective_text: 'Prediksi', problem_type: 'regression', target_column: 'nilai' },
+      })
+    render(<ObjectiveInterview />)
+    const input = screen.getByPlaceholderText(/Ketik jawaban/)
+    fireEvent.change(input, { target: { value: 'Pesan pertama' } })
+    fireEvent.click(screen.getByTitle('Kirim Pesan'))
+    await screen.findByText('Pertanyaan lanjutan')
+    fireEvent.change(input, { target: { value: 'Pesan kedua' } })
+    fireEvent.click(screen.getByTitle('Kirim Pesan'))
+    await screen.findByText('Spec card')
+
+    const transferred = mockSetChatHistory.mock.calls[0][0]
+    expect(transferred.map(({ role, content }: { role: string, content: string }) => ({ role, content }))).toEqual([
+      { role: 'user', content: 'Pesan pertama' },
+      { role: 'assistant', content: 'Pertanyaan lanjutan' },
+      { role: 'user', content: 'Pesan kedua' },
+      { role: 'assistant', content: 'Hasil akhir' },
+    ])
+    expect(new Set(transferred.map((message: { id: string }) => message.id)).size).toBe(4)
+    expect(transferred.every((message: { timestamp: Date }) => message.timestamp instanceof Date)).toBe(true)
+    expect(screen.queryByText('Hasil akhir')).not.toBeInTheDocument()
+    expect(screen.queryByText('Pesan pertama')).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText(/Ketik jawaban/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('Konfirmasi'))
+    await waitFor(() => expect(mockConfirmPreviewPlan).toHaveBeenCalledOnce())
+    expect(mockBuildPreviewPlan).toHaveBeenCalledOnce()
+
+    fireEvent.click(screen.getByText('Ubah / Tanya Lagi'))
+    expect(screen.getByText('Hasil akhir')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText(/Ketik jawaban/)).toBeInTheDocument()
+    expect(screen.queryByText('Spec card')).not.toBeInTheDocument()
   })
 })

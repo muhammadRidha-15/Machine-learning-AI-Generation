@@ -65,6 +65,7 @@ export function ObjectiveInterview() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const setObjective = usePipelineStore((s) => s.setObjective)
   const setTargetColumn = usePipelineStore((s) => s.setTargetColumn)
+  const setChatHistory = usePipelineStore((s) => s.setChatHistory)
   const setObjectiveSpec = usePipelineStore((s) => s.setObjectiveSpec)
   const setSelectedAlgorithm = usePipelineStore((s) => s.setSelectedAlgorithm)
   const setTrainingMode = usePipelineStore((s) => s.setTrainingMode)
@@ -107,11 +108,17 @@ export function ObjectiveInterview() {
         content: response.reply,
       }
 
-      setHistory([...updatedHistory, assistantMessage])
+      const completedHistory = [...updatedHistory, assistantMessage]
+      setHistory(completedHistory)
       if (response.suggested_quick_reply) {
         setQuickReply(response.suggested_quick_reply)
       }
       if (response.is_complete && response.spec) {
+        setChatHistory(completedHistory.map((message) => ({
+          ...message,
+          id: crypto.randomUUID(),
+          timestamp: new Date(),
+        })))
         setIsComplete(true)
         setCurrentSpec(response.spec)
         setObjectiveSpec(response.spec)
@@ -234,7 +241,7 @@ export function ObjectiveInterview() {
         )}
 
         {/* Render Chat Messages */}
-        {history.map((msg, index) => {
+        {!(isComplete && currentSpec) && history.map((msg, index) => {
           const isUser = msg.role === 'user'
           return (
             <div
@@ -301,7 +308,7 @@ export function ObjectiveInterview() {
       </div>
 
       {/* Dual Input Control Panel */}
-      <div className="flex shrink-0 flex-col gap-2 border-t border-border bg-surface px-4 py-3">
+      {!(isComplete && currentSpec) && <div className="flex shrink-0 flex-col gap-2 border-t border-border bg-surface px-4 py-3">
         {/* Quick Reply Button ("Lanjutkan (Setuju Rekomendasi AI)") */}
         {quickReply && !isLoading && !isComplete && (
           <div className="flex items-center gap-2">
@@ -349,7 +356,7 @@ export function ObjectiveInterview() {
             )}
           </Button>
         </div>
-      </div>
+      </div>}
     </Card>
   )
 }

@@ -163,6 +163,7 @@ export function useResizablePanel() {
     rightW: effectiveRight,
     showLeft,
     showRight,
+    setShowRight,
     isDragging: dragging.current !== null,
     containerRef,
     onDividerMouseDown,

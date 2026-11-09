@@ -52,6 +52,25 @@ describe('ChatSlice Store (TASK-144)', () => {
     expect((state as any).applyProposalScript).toBeUndefined()
   })
 
+  it('uses transferred interview history as context for the next chat', async () => {
+    const history: ChatMessage[] = [
+      { id: '1', role: 'user', content: 'Tujuan saya', timestamp: new Date() },
+      { id: '2', role: 'assistant', content: 'Saran interview', timestamp: new Date() },
+    ]
+    usePipelineStore.getState().setChatHistory(history)
+    mockTauriInvoke.mockResolvedValue({ message: 'Jawaban lanjutan' })
+    await usePipelineStore.getState().sendChat('Pertanyaan lanjutan')
+    expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_send_chat', expect.objectContaining({
+      recentHistory: [
+        { role: 'user', content: 'Tujuan saya' },
+        { role: 'assistant', content: 'Saran interview' },
+      ],
+    }))
+    expect(usePipelineStore.getState().chatHistory.map((message) => message.content)).toEqual([
+      'Tujuan saya', 'Saran interview', 'Pertanyaan lanjutan', 'Jawaban lanjutan',
+    ])
+  })
+
   it('surfaces Tauri error strings directly in error state', async () => {
     mockTauriInvoke.mockRejectedValue('Tauri error: AI provider rate limit reached')
 

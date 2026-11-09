@@ -147,6 +147,7 @@ export interface StepSlice {
 export interface ChatSlice {
   chatHistory: ChatMessage[]
   isSendingChat: boolean
+  setChatHistory: (history: ChatMessage[]) => void
   sendChat: (message: string) => Promise<void>
 }
 

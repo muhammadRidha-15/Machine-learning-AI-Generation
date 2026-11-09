@@ -133,6 +133,7 @@ export default function App() {
     rightW,
     showLeft,
     showRight,
+    setShowRight,
     isDragging,
     containerRef,
     onDividerMouseDown,
@@ -140,6 +141,10 @@ export default function App() {
     toggleLeftPanel,
     toggleRightPanel,
   } = useResizablePanel()
+  useEffect(() => {
+    if (objectiveSpec) setShowRight(true)
+  }, [objectiveSpec, setShowRight])
+
   const { tokenUsage, resetUsage } = useTokenUsage()
 
   const handleSelectSidebarTab = (tab: ActivityBarTab) => {
@@ -393,7 +398,7 @@ export default function App() {
         </div>
 
         {/* ── RIGHT PANEL — AI Chat ── */}
-        {showRight && !isInterviewing && (
+        {showRight && (!isInterviewing || Boolean(objectiveSpec)) && (
           <>
             {/* ── DIVIDER RIGHT ── */}
             <div

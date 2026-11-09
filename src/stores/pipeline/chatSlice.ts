@@ -11,6 +11,7 @@ export const createChatSlice: StateCreator<
 > = (set, get) => ({
   chatHistory: [],
   isSendingChat: false,
+  setChatHistory: (chatHistory) => set({ chatHistory }),
 
   sendChat: async (message) => {
     const { plannedSteps, targetColumns, goalMode, chatHistory } = get()
