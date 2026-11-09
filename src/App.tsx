@@ -323,10 +323,9 @@ export default function App() {
             />
           )}
 
-          <div style={{
+          <div className={isInterviewing && !isFullEditMode ? 'h-full overflow-hidden' : 'overflow-y-auto'} style={{
             flex: 1,
             minHeight: 0,
-            overflowY: isInterviewing && !isFullEditMode ? 'hidden' : 'auto',
             padding: '20px 20px',
             display: 'flex',
             flexDirection: 'column',
