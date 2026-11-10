@@ -83,49 +83,6 @@ print("\n=== RESULTS_JSON ===")
 print(json.dumps(results, default=str))
 ```
 
-### Hyperparameter Tuning
-
-```python
-import warnings
-warnings.filterwarnings('ignore')
-import pandas as pd
-import numpy as np
-from sklearn.model_selection import train_test_split, GridSearchCV
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.metrics import mean_squared_error, r2_score
-import json
-
-X = df.drop(columns=[target_col])
-y = df[target_col]
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
-
-param_grid = {
-    'n_estimators': [100, 200, 300],
-    'max_depth': [10, 15, 20, None],
-    'min_samples_split': [2, 5, 10],
-    'max_features': ['sqrt', 'log2', 1.0]
-}
-
-grid = GridSearchCV(RandomForestRegressor(n_jobs=-1, random_state=42), param_grid, cv=5, scoring='r2', n_jobs=-1)
-grid.fit(X_train, y_train)
-
-print(f"Best params: {grid.best_params_}")
-print(f"Best CV R2: {grid.best_score_:.4f}")
-
-y_pred = grid.predict(X_test)
-print(f"Test R2: {r2_score(y_test, y_pred):.4f}")
-print(f"Test RMSE: {np.sqrt(mean_squared_error(y_test, y_pred)):.4f}")
-
-results = {
-    "algorithm": "Random Forest Regressor (Tuned)",
-    "best_params": {k: str(v) for k, v in grid.best_params_.items()},
-    "best_cv_r2": round(grid.best_score_, 4),
-    "test_r2": round(r2_score(y_test, y_pred), 4)
-}
-print("\n=== RESULTS_JSON ===")
-print(json.dumps(results, default=str))
-```
-
 ## Evaluation Metrics
 - **R2 Score**: Primary metric.
 - **RMSE / MAE**: Error in target units.

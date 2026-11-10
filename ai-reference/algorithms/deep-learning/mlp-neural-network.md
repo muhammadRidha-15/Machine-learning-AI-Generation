@@ -165,66 +165,6 @@ print("\n=== RESULTS_JSON ===")
 print(json.dumps(results, default=str))
 ```
 
-### Hyperparameter Tuning (Classifier)
-
-```python
-import warnings
-warnings.filterwarnings('ignore')
-import pandas as pd
-import numpy as np
-from sklearn.model_selection import train_test_split, GridSearchCV
-from sklearn.neural_network import MLPClassifier
-from sklearn.metrics import classification_report, accuracy_score
-import json
-
-X = df.drop(columns=[target_col])
-y = df[target_col]
-
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=42, stratify=y
-)
-
-param_grid = {
-    'hidden_layer_sizes': [(50,), (100,), (100, 50), (100, 50, 25)],
-    'alpha': [0.0001, 0.001, 0.01],
-    'learning_rate_init': [0.001, 0.01]
-}
-
-grid = GridSearchCV(
-    MLPClassifier(
-        activation='relu',
-        solver='adam',
-        max_iter=500,
-        early_stopping=True,
-        random_state=42
-    ),
-    param_grid,
-    cv=3,
-    scoring='accuracy',
-    n_jobs=-1
-)
-grid.fit(X_train, y_train)
-
-print(f"Best params: {grid.best_params_}")
-print(f"Best CV score: {grid.best_score_:.4f}")
-
-y_pred = grid.predict(X_test)
-accuracy = accuracy_score(y_test, y_pred)
-print(f"Test Accuracy: {accuracy:.4f}")
-print("\nClassification Report:")
-print(classification_report(y_test, y_pred))
-
-results = {
-    "algorithm": "MLP Classifier (Tuned)",
-    "best_params": {k: str(v) for k, v in grid.best_params_.items()},
-    "best_cv_score": round(grid.best_score_, 4),
-    "test_accuracy": round(accuracy, 4),
-    "report": classification_report(y_test, y_pred, output_dict=True)
-}
-print("\n=== RESULTS_JSON ===")
-print(json.dumps(results, default=str))
-```
-
 ## Evaluation Metrics
 
 ### Classification

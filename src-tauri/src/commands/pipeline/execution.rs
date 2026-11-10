@@ -207,7 +207,7 @@ async fn prepare_step_code(
 
         let compact_spec = generate_compact_candidate_spec(&candidates, profile.problem_type.as_deref());
         (compact_spec.clone(), compact_spec, Some(candidates))
-    } else if step_type == "training" || step_type == "hyperparameter_tuning" {
+    } else if step_type == "training" {
         let algo_name = {
             let db = state.db()?;
             if let Some(session) = state.session.get_current_session()? {
