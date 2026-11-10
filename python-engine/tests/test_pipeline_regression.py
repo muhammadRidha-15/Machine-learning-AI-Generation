@@ -4,7 +4,6 @@ Test Suite: Regression Pipeline End-to-End Verification (Student Performance Dat
 Verifies harmonization of TICK-901 to TICK-908 fixes:
 - Zero data leakage (student_id, final_grade excluded)
 - Empirical CV model comparison
-- Balanced hyperparameter tuning
 - Readable post-OHE feature importance
 - Standalone reproducible script execution
 """
@@ -96,7 +95,6 @@ def test_zero_data_leakage(student_dataset_path):
         problem_type="regression",
         algorithm="Ridge",
         test_size=0.2,
-        tuning_mode="quick",
     )
     
     assert result["success"] is True
@@ -138,7 +136,6 @@ def test_multi_model_empirical_cv_comparison(student_dataset_path):
         candidate_algorithms=candidates,
         test_size=0.2,
         cv_folds=3,
-        tuning_mode="quick",
     )
     
     assert result["success"] is True
@@ -167,49 +164,6 @@ def test_multi_model_empirical_cv_comparison(student_dataset_path):
     assert best_entry["algorithm"] == best_algo
 
 
-def test_hyperparameter_tuning_balanced_mode(student_dataset_path):
-    """
-    Test Case 3: Hyperparameter Tuning (Balanced Mode)
-    
-    Verifies:
-    - tuning_mode="balanced" triggers RandomizedSearchCV
-    - best_hyperparameters returned
-    - R² on test set is valid
-    """
-    from core.trainer import train_model
-    
-    result = train_model(
-        csv_path=student_dataset_path,
-        target_column="final_exam_score",
-        problem_type="regression",
-        algorithm="Ridge",
-        test_size=0.2,
-        tuning_mode="balanced",
-        cv_folds=3,
-    )
-    
-    assert result["success"] is True
-    assert "best_hyperparameters" in result
-    assert "tuning_mode" in result
-    assert result["tuning_mode"] == "balanced"
-    
-    # Verify hyperparameters were tuned (non-empty dict when search space exists)
-    best_params = result["best_hyperparameters"]
-    assert isinstance(best_params, dict)
-    # Ridge has search space, so best_params should be populated
-    # (alpha tuning expected)
-    
-    # Verify metrics are valid
-    metrics = result["metrics"]
-    assert "r2" in metrics
-    assert "mae" in metrics
-    assert "mse" in metrics
-    assert "rmse" in metrics
-    
-    r2 = metrics["r2"]
-    assert -1.0 <= r2 <= 1.0, f"R² out of valid range: {r2}"
-
-
 def test_readable_post_ohe_feature_importance(student_dataset_path):
     """
     Test Case 4: Readable Post-OHE Feature Importance
@@ -227,7 +181,6 @@ def test_readable_post_ohe_feature_importance(student_dataset_path):
         problem_type="regression",
         algorithm="Random Forest Regressor",
         test_size=0.2,
-        tuning_mode="quick",
     )
     
     assert result["success"] is True
@@ -270,7 +223,6 @@ def test_standalone_script_execution_subprocess(student_dataset_path):
         problem_type="regression",
         algorithm="Ridge",
         test_size=0.2,
-        tuning_mode="quick",
     )
     
     assert result["success"] is True

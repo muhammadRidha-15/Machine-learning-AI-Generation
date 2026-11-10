@@ -16,5 +16,4 @@ class TrainRequest(BaseModel):
     hyperparameters: Optional[Dict[str, Any]] = None
     random_state: Optional[int] = 42
     cv_folds: Optional[int] = 5
-    tuning_mode: Optional[str] = "balanced"
     task_id: Optional[str] = None

@@ -15,7 +15,6 @@ pub async fn train_model(
     random_state: Option<u64>,
     cv_folds: Option<u64>,
     candidates: Option<Vec<String>>,
-    tuning_mode: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let effective_path = csv_path.or_else(|| state.session.get_csv_path().ok().flatten());
 
@@ -31,7 +30,6 @@ pub async fn train_model(
             random_state,
             cv_folds,
             candidates,
-            tuning_mode.as_deref(),
         )
         .await?;
 

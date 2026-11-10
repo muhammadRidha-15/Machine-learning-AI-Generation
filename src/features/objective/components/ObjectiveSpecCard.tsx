@@ -8,7 +8,6 @@ import type { ObjectiveSpec } from '../interview.types'
 import {
   ObjectiveSpecHeader,
   AlgorithmSelectionGrid,
-  TrainingStrategySection,
   PipelinePlanPreview,
 } from './spec-card'
 
@@ -43,8 +42,6 @@ export function ObjectiveSpecCard({
   const setTrainingMode = usePipelineStore((s) => s.setTrainingMode)
   const multiModelCandidates = usePipelineStore((s) => s.multiModelCandidates)
   const setMultiModelCandidates = usePipelineStore((s) => s.setMultiModelCandidates)
-  const tuningMode = usePipelineStore((s) => s.tuningMode)
-  const setTuningMode = usePipelineStore((s) => s.setTuningMode)
 
   const isPlanningPreview = usePipelineStore((s) => s.isPlanningPreview)
   const previewPlan = usePipelineStore((s) => s.previewPlan)
@@ -349,10 +346,6 @@ export function ObjectiveSpecCard({
       />
 
       {/* ── 4. Hyperparameter Tuning ── */}
-      <TrainingStrategySection
-        tuningMode={tuningMode}
-        setTuningMode={setTuningMode}
-      />
 
       {/* ── 5. Vertical Pipeline Plan Preview ── */}
       {showActions && (

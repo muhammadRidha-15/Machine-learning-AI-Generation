@@ -415,7 +415,6 @@ impl PythonSidecarClient {
         random_state: Option<u64>,
         cv_folds: Option<u64>,
         candidates: Option<Vec<String>>,
-        tuning_mode: Option<&str>,
     ) -> Result<Value, String> {
         self.ensure_alive()
             .await
@@ -428,7 +427,6 @@ impl PythonSidecarClient {
             "task_type": task_type,
             "algorithm": algorithm,
             "candidates": candidates,
-            "tuning_mode": tuning_mode.unwrap_or("balanced"),
             "hyperparameters": hyperparameters.unwrap_or_else(|| serde_json::json!({})),
             "train_ratio": train_ratio.unwrap_or(0.8),
             "random_state": random_state.unwrap_or(42),

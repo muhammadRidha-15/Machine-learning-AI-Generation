@@ -12,7 +12,6 @@ from sklearn.preprocessing import LabelEncoder
 
 from core.profiling import read_csv_robust
 from core.algorithm_registry import get_model_class, create_model
-from core.trainer_tuning import train_with_tuning
 from core.trainer_diagnostics import (
     generate_quality_warnings,
     extract_feature_importances,
@@ -34,11 +33,10 @@ def compare_and_train_models(
     candidate_algorithms: Optional[List[str]] = None,
     test_size: float = 0.2,
     cv_folds: int = 5,
-    tuning_mode: str = "balanced",
     hyperparams: Optional[Dict[str, Any]] = None,
     task_id: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Evaluate candidate models via CV on train set, fit best on full train set with tuning, evaluate on test set."""
+    """Evaluate candidate models via CV on train set, fit best on full train set and evaluate on test set."""
     # ponytail: Lazy import avoids circular dependency with core.trainer facade. Upgrade path: extract preprocessing to dedicated module if reused elsewhere.
     from core.trainer import _build_preprocessor
 
@@ -137,10 +135,7 @@ def compare_and_train_models(
         raise ValueError(f"Seluruh kandidat algoritma gagal dievaluasi cross-validation: {[r.get('error_message') for r in comparison_results]}")
 
     start_time = time.time()
-    best_pipeline, best_params, _ = train_with_tuning(
-        pipeline=best_pipeline, algorithm_name=best_algo, X_train=X_train, y_train=y_train,
-        tuning_mode=tuning_mode, cv_folds=effective_cv_folds, scoring=scoring,
-    )
+    best_pipeline.fit(X_train, y_train)
     preds = best_pipeline.predict(X_test)
     duration_ms = int((time.time() - start_time) * 1000)
 
@@ -173,18 +168,16 @@ def compare_and_train_models(
         "pipeline": best_pipeline, "model": best_pipeline, "raw_model": raw_model,
         "label_encoder": label_encoder, "feature_names": feature_names, "importances": imp_values,
         "target_column": target_column, "problem_type": problem_type, "algorithm": best_algo,
-        "metrics": metrics, "model_comparison": comparison_results, "best_hyperparameters": best_params,
-        "tuning_mode": tuning_mode,
+        "metrics": metrics, "model_comparison": comparison_results,
     }
     joblib.dump(artifact, model_path)
 
     return {
         "success": True, "status": "success",
-        "stdout": f"Perbandingan {len(candidates)} model selesai. Model terbaik: {best_algo} (CV {scoring}: {round(best_score, 4)}, Tuning: {tuning_mode}).",
+        "stdout": f"Perbandingan {len(candidates)} model selesai. Model terbaik: {best_algo} (CV {scoring}: {round(best_score, 4)}).",
         "stderr": "", "execution_time_ms": duration_ms, "model_id": model_id, "model_path": model_path,
         "metrics": metrics, "feature_names": imp_names if imp_names else feature_names,
         "importances": imp_values, "target_column": target_column, "problem_type": problem_type,
         "algorithm": best_algo, "best_algorithm": best_algo, "model_comparison": comparison_results,
-        "best_hyperparameters": best_params, "tuning_mode": tuning_mode,
         "cm": cm, "confusion_matrix": cm, "roc_auc": roc_auc, "warnings": quality_warnings, "export_script": export_script,
     }

@@ -270,69 +270,18 @@ def test_compare_and_train_models_all_candidates_fail(sample_classification_csv)
         )
 
 
-def test_hyperparameter_tuning_single_model_balanced(sample_classification_csv):
+def test_training_applies_explicit_hyperparameters(sample_classification_csv):
     res = train_model(
         csv_path=sample_classification_csv,
         target_column="target",
         problem_type="classification",
         algorithm="RandomForestClassifier",
-        test_size=0.2,
-        cv_folds=3,
-        tuning_mode="balanced",
+        hyperparams={"n_estimators": 7},
     )
-    assert res["success"] is True
-    assert res["tuning_mode"] == "balanced"
-    assert isinstance(res["best_hyperparameters"], dict)
-    assert len(res["best_hyperparameters"]) > 0
-    assert os.path.exists(res["model_path"])
     artifact = joblib.load(res["model_path"])
-    assert "best_hyperparameters" in artifact
-    assert artifact["tuning_mode"] == "balanced"
-
-
-def test_hyperparameter_tuning_single_model_quick(sample_classification_csv):
-    res = train_model(
-        csv_path=sample_classification_csv,
-        target_column="target",
-        problem_type="classification",
-        algorithm="RandomForestClassifier",
-        test_size=0.2,
-        tuning_mode="quick",
-    )
-    assert res["success"] is True
-    assert res["tuning_mode"] == "quick"
-    assert res["best_hyperparameters"] == {}
-
-
-def test_hyperparameter_tuning_multi_model_thorough(sample_regression_csv):
-    res = compare_and_train_models(
-        csv_path=sample_regression_csv,
-        target_column="target",
-        problem_type="regression",
-        candidate_algorithms=["Ridge", "Random Forest Regressor"],
-        test_size=0.2,
-        cv_folds=3,
-        tuning_mode="thorough",
-    )
-    assert res["success"] is True
-    assert res["tuning_mode"] == "thorough"
-    assert isinstance(res["best_hyperparameters"], dict)
-    artifact = joblib.load(res["model_path"])
-    assert "best_hyperparameters" in artifact
-    assert artifact["tuning_mode"] == "thorough"
-
-
-def test_hyperparameter_tuning_unsupported_model_fallback(sample_regression_csv):
-    res = train_model(
-        csv_path=sample_regression_csv,
-        target_column="target",
-        problem_type="regression",
-        algorithm="LinearRegression",
-        test_size=0.2,
-        tuning_mode="balanced",
-    )
-    assert res["success"] is True
-    assert res["best_hyperparameters"] == {}
+    assert artifact["raw_model"].n_estimators == 7
+    assert "tuning_mode" not in res
+    assert "best_hyperparameters" not in res
 
 
 def test_feature_importance_tree_model(sample_classification_csv):
@@ -342,7 +291,6 @@ def test_feature_importance_tree_model(sample_classification_csv):
         problem_type="classification",
         algorithm="RandomForestClassifier",
         test_size=0.2,
-        tuning_mode="quick",
     )
     assert res["success"] is True
     assert "importances" in res
@@ -361,7 +309,6 @@ def test_feature_importance_linear_model(sample_classification_csv):
         problem_type="classification",
         algorithm="LogisticRegression",
         test_size=0.2,
-        tuning_mode="quick",
     )
     assert res["success"] is True
     assert "importances" in res
@@ -378,7 +325,6 @@ def test_feature_importance_knn_permutation(sample_classification_csv):
         problem_type="classification",
         algorithm="KNeighborsClassifier",
         test_size=0.2,
-        tuning_mode="quick",
     )
     assert res["success"] is True
     assert "importances" in res
@@ -395,7 +341,6 @@ def test_feature_importance_multi_model_comparison(sample_regression_csv):
         candidate_algorithms=["Ridge", "Random Forest Regressor"],
         test_size=0.2,
         cv_folds=3,
-        tuning_mode="quick",
     )
     assert res["success"] is True
     assert "importances" in res
@@ -411,7 +356,6 @@ def test_feature_names_ohe_clean(sample_classification_csv):
         problem_type="classification",
         algorithm="RandomForestClassifier",
         test_size=0.2,
-        tuning_mode="quick",
     )
     assert res["success"] is True
     for name in res["feature_names"]:
@@ -488,7 +432,6 @@ def test_quality_warnings_in_train_model_response(sample_classification_csv):
         problem_type="classification",
         algorithm="RandomForestClassifier",
         test_size=0.2,
-        tuning_mode="quick",
     )
     assert "warnings" in res
     assert isinstance(res["warnings"], list)
@@ -502,7 +445,6 @@ def test_quality_warnings_in_compare_response(sample_regression_csv):
         candidate_algorithms=["Ridge", "Random Forest Regressor"],
         test_size=0.2,
         cv_folds=3,
-        tuning_mode="quick",
     )
     assert "warnings" in res
     assert isinstance(res["warnings"], list)
@@ -527,7 +469,6 @@ def test_export_script_in_train_model_response(sample_classification_csv):
         problem_type="classification",
         algorithm="RandomForestClassifier",
         test_size=0.2,
-        tuning_mode="quick",
     )
     assert "export_script" in res
     assert isinstance(res["export_script"], str)
@@ -547,7 +488,6 @@ def test_export_script_in_compare_response(sample_regression_csv):
         candidate_algorithms=["Ridge", "Random Forest Regressor"],
         test_size=0.2,
         cv_folds=3,
-        tuning_mode="quick",
     )
     assert "export_script" in res
     assert isinstance(res["export_script"], str)
@@ -583,7 +523,6 @@ def test_export_script_actual_subprocess_run(sample_classification_csv):
         problem_type="classification",
         algorithm="LogisticRegression",
         test_size=0.2,
-        tuning_mode="quick",
     )
     script_content = res["export_script"]
     assert script_content is not None

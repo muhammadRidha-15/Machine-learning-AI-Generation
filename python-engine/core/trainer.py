@@ -23,7 +23,6 @@ from core.trainer_diagnostics import (
     generate_quality_warnings, extract_feature_importances, get_clean_feature_names,
     compute_evaluation_metrics, compute_unsupervised_metrics,
 )
-from core.trainer_tuning import train_with_tuning
 from core.trainer_cv import compare_and_train_models, DEFAULT_CANDIDATES
 
 UNSUPERVISED_PROBLEM_TYPES = {
@@ -131,7 +130,6 @@ def train_model(
     algorithm: str = "Random Forest",
     test_size: float = 0.2,
     cv_folds: int = 5,
-    tuning_mode: str = "balanced",
     hyperparams: Optional[Dict[str, Any]] = None,
     task_id: Optional[str] = None,
 ) -> Dict[str, Any]:
@@ -192,12 +190,8 @@ def train_model(
     model = create_model(model_cls, hyperparams)
     pipeline = Pipeline(steps=[("preprocessor", preprocessor), ("model", model)])
 
-    scoring = "f1_weighted" if (is_classif and len(np.unique(y_train)) > 2) else ("accuracy" if is_classif else "r2")
     start_time = time.time()
-    pipeline, best_params, cv_score = train_with_tuning(
-        pipeline=pipeline, algorithm_name=algorithm, X_train=X_train, y_train=y_train,
-        tuning_mode=tuning_mode, cv_folds=cv_folds, scoring=scoring,
-    )
+    pipeline.fit(X_train, y_train)
     preds = pipeline.predict(X_test)
     duration_ms = int((time.time() - start_time) * 1000)
 
@@ -205,11 +199,9 @@ def train_model(
     imp_names, imp_values = extract_feature_importances(pipeline, feature_names, X_test, y_test)
     metrics, cm, roc_auc = compute_evaluation_metrics(
         pipeline=pipeline, X_test=X_test, y_test=y_test, preds=preds, is_classification=is_classif,
-        cv_score=cv_score if cv_score > 0.0 else None, cv_metric=scoring if cv_score > 0.0 else None,
     )
     warnings = generate_quality_warnings(
         problem_type=problem_type, X=X, y=y, y_test=y_test, metrics=metrics,
-        cv_score=cv_score if cv_score > 0.0 else None,
     )
     export_script = generate_standalone_pipeline_code(
         pipeline=pipeline, target_column=target_column, problem_type=problem_type,
@@ -221,16 +213,15 @@ def train_model(
         "pipeline": pipeline, "model": pipeline, "raw_model": raw_model, "label_encoder": label_encoder,
         "feature_names": feature_names, "importances": imp_values, "target_column": target_column,
         "problem_type": problem_type, "algorithm": algorithm, "metrics": metrics,
-        "best_hyperparameters": best_params, "tuning_mode": tuning_mode,
     }, task_id)
 
     return {
         "success": True, "status": "success",
-        "stdout": f"Model {algorithm} ({problem_type}) berhasil dilatih pada target '{target_column}' (Tuning: {tuning_mode}).",
+        "stdout": f"Model {algorithm} ({problem_type}) berhasil dilatih pada target '{target_column}'.",
         "stderr": "", "execution_time_ms": duration_ms, "model_id": model_id, "model_path": model_path,
         "metrics": metrics, "feature_names": imp_names if imp_names else feature_names,
         "importances": imp_values, "target_column": target_column, "problem_type": problem_type,
-        "algorithm": algorithm, "best_hyperparameters": best_params, "tuning_mode": tuning_mode,
+        "algorithm": algorithm,
         "cm": cm, "confusion_matrix": cm, "roc_auc": roc_auc, "warnings": warnings, "export_script": export_script,
     }
 
@@ -238,7 +229,7 @@ def train_model(
 __all__ = [
     "UNSUPERVISED_PROBLEM_TYPES", "SCALE_SENSITIVE_MODELS", "DEFAULT_CANDIDATES",
     "is_scale_sensitive", "is_unsupervised_task", "_build_preprocessor",
-    "train_model", "compare_and_train_models", "train_with_tuning",
+    "train_model", "compare_and_train_models",
     "generate_quality_warnings", "extract_feature_importances", "get_clean_feature_names",
     "generate_standalone_pipeline_code",
 ]

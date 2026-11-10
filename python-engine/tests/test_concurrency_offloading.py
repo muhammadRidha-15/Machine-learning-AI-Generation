@@ -37,7 +37,6 @@ def test_trainer_endpoint_single_model(sample_csv):
         "target_column": "target",
         "problem_type": "classification",
         "algorithm": "Logistic Regression",
-        "tuning_mode": "quick",
         "cv_folds": 2,
     }
     resp = client.post("/trainer/train", json=payload)
@@ -56,7 +55,6 @@ def test_trainer_endpoint_candidate_comparison(sample_csv):
         "target_column": "target",
         "problem_type": "classification",
         "candidate_algorithms": ["Logistic Regression", "Random Forest Classifier"],
-        "tuning_mode": "quick",
         "cv_folds": 2,
     }
     resp = client.post("/trainer/train", json=payload)
@@ -163,7 +161,6 @@ async def test_concurrent_health_check_during_training(sample_csv):
             "target_column": "target",
             "problem_type": "classification",
             "algorithm": "Random Forest Classifier",
-            "tuning_mode": "quick",
             "cv_folds": 3,
         }
         train_task = asyncio.create_task(ac.post("/trainer/train", json=train_payload))

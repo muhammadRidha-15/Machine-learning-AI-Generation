@@ -13,7 +13,6 @@ export const createAlgorithmSlice: StateCreator<
   planMode: 'not_selected',
   trainingMode: 'multi',
   multiModelCandidates: [],
-  tuningMode: 'balanced',
   algorithmRecommendation: null,
   datasetAlgorithmCandidates: [],
   algorithmValidationResult: null,
@@ -93,10 +92,6 @@ export const createAlgorithmSlice: StateCreator<
       }
       set({ previewPlan: updated })
     }
-  },
-  setTuningMode: (mode) => {
-    set({ tuningMode: mode })
-    get().recordPersistedMutation()
   },
   setSelectedAlgorithm: (algo) => {
     set({ algorithm: algo })

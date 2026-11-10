@@ -85,7 +85,6 @@ export interface AlgorithmSlice {
   planMode: PlanMode
   trainingMode: 'single' | 'multi'
   multiModelCandidates: string[]
-  tuningMode: 'quick' | 'balanced' | 'thorough'
   algorithmRecommendation: RecommendedAlgorithm | null
   datasetAlgorithmCandidates: DatasetAlgorithmCandidate[]
   algorithmValidationResult: string | null
@@ -96,7 +95,6 @@ export interface AlgorithmSlice {
   setPlanMode: (mode: PlanMode) => void
   setTrainingMode: (mode: 'single' | 'multi') => void
   setMultiModelCandidates: (candidates: string[]) => void
-  setTuningMode: (mode: 'quick' | 'balanced' | 'thorough') => void
   setSelectedAlgorithm: (algo: string | null) => void
   recommendAlgorithm: () => Promise<string | null>
   fetchDatasetAlgorithms: () => Promise<void>
