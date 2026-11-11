@@ -96,7 +96,12 @@ impl Database {
 
         if let Some(api_key) = key {
             let key = api_key.trim();
-            if !key.is_empty() {
+            if key.is_empty() {
+                self.conn.execute(
+                    "UPDATE ai_config SET api_key = NULL, api_key_hint = NULL WHERE provider = ?1",
+                    params![provider],
+                )?;
+            } else {
                 let hint = if key.len() >= 4 {
                     key[key.len() - 4..].to_string()
                 } else {
@@ -273,6 +278,21 @@ mod tests {
     }
 
     #[test]
+    fn clearing_provider_removes_key_hint_and_url_but_none_preserves_them() {
+        let db = Database::open(Path::new(":memory:")).expect("db open");
+        db.save_provider_config("gemini", Some("secret-key"), None, Some("https://example.com"))
+            .expect("save");
+        db.save_provider_config("gemini", None, None, None).expect("preserve");
+        assert_eq!(db.get_provider_config("gemini").expect("config").api_key.as_deref(), Some("secret-key"));
+        db.save_provider_config("gemini", Some(""), None, Some("")).expect("clear");
+        let raw: (Option<String>, Option<String>, Option<String>) = db.conn.query_row(
+            "SELECT api_key, api_key_hint, base_url FROM ai_config WHERE provider = 'gemini'",
+            [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        ).expect("query");
+        assert_eq!(raw, (None, None, None));
+    }
+
+    #[test]
     fn test_save_and_get_provider_base_url() {
         let db = Database::open(Path::new(":memory:")).expect("db open");
         let url = "https://gateway.example/v1";
@@ -286,6 +306,8 @@ mod tests {
         let all = db.get_all_configs().expect("get all configs");
         let config = all.iter().find(|config| config.provider == "9router").unwrap();
         assert_eq!(config.base_url.as_deref(), Some(url));
+        db.save_provider_config("9router", None, None, Some("")).expect("reset URL");
+        assert_eq!(db.get_provider_config("9router").expect("config").base_url.as_deref(), Some("http://localhost:20128/v1"));
     }
 
     #[test]

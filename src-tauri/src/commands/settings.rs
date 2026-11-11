@@ -86,7 +86,7 @@ pub async fn cmd_set_provider_config(
         let db = state.db()?;
         db.save_provider_config(
             &provider,
-            if key_str.is_empty() { None } else { Some(key_str) },
+            api_key.as_deref().map(str::trim),
             if model_str.is_empty() { None } else { Some(model_str) },
             base_url.as_deref(),
         ).map_err(|e| format!("Gagal menyimpan konfigurasi {}: {}", provider, e))?;
@@ -97,7 +97,15 @@ pub async fn cmd_set_provider_config(
     // Update in-memory router inside explicit block so MutexGuard is dropped before any .await
     {
         let mut router = state.ai_router()?;
+        let clear_key = api_key.as_deref().is_some_and(|key| key.trim().is_empty());
         match provider.as_str() {
+            _ if clear_key => match provider.as_str() {
+                "9router" => router.nine_router = None,
+                "gemini" => router.gemini = None,
+                "claude" => router.claude = None,
+                "openai" => router.openai = None,
+                _ => {}
+            },
             "9router" => {
                 if !key_str.is_empty() {
                     let mut client = NineRouterClient::new(key_str.to_string());

@@ -67,6 +67,24 @@ export function isDraftDifferent(draft?: ProviderDraft, baseline?: ProviderDraft
   )
 }
 
+export function providerDraftError(id: ProviderId, draft: ProviderDraft): string | null {
+  const key = draft.apiKey.trim()
+  const url = draft.baseUrl?.trim() ?? ''
+  const defaultRouterUrl = id === '9router' && url === PROVIDERS.find((provider) => provider.id === '9router')?.endpoint
+  if ((!key && url && !defaultRouterUrl) || (key && !url && id !== '9router')) {
+    return 'Jika mengisi Base URL, API Key juga wajib diisi (dan sebaliknya)'
+  }
+  if (url) {
+    try {
+      const parsed = new URL(url)
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error()
+    } catch {
+      return 'Base URL tidak valid'
+    }
+  }
+  return null
+}
+
 function createEmptyDrafts(): ProviderDraftMap {
   const drafts = {} as ProviderDraftMap
   for (const p of PROVIDERS) {
@@ -221,7 +239,7 @@ export function useProviderSettings(
         if (rawBaseUrl !== undefined && rawBaseUrl !== null) {
           baseUrl = rawBaseUrl
         } else {
-          baseUrl = p.endpoint
+          baseUrl = key || p.id === '9router' ? p.endpoint : ''
         }
 
         baselines[p.id] = { apiKey: key, model, baseUrl }
@@ -314,8 +332,10 @@ export function useProviderSettings(
   const saveAndActivate = useCallback(
     async (id: ProviderId) => {
       const draft = draftMap[id]
-      if (!draft || (!draft.apiKey.trim() && !baselineMap[id]?.apiKey)) {
-        setActionError('API Key tidak boleh kosong')
+      if (!draft) return
+      const validationError = providerDraftError(id, draft)
+      if (validationError) {
+        setActionError(validationError)
         return
       }
 
@@ -328,10 +348,21 @@ export function useProviderSettings(
           draft.baseUrl !== undefined ? draft.baseUrl.trim() : undefined
         await providerApi.saveProviderConfig(
           id,
-          draft.apiKey.trim() || undefined,
+          draft.apiKey.trim(),
           finalModel,
           baseUrlToSave
         )
+
+        if (!draft.apiKey.trim()) {
+          if (id === activeProviderId && id !== DEFAULT_PROVIDER_ID) {
+            await providerApi.setActiveProvider(DEFAULT_PROVIDER_ID)
+            setActiveProviderId(DEFAULT_PROVIDER_ID)
+            onActiveChanged?.(DEFAULT_PROVIDER_ID)
+          }
+          setBaselineMap((prev) => ({ ...prev, [id]: { ...draft } }))
+          setStatus('idle')
+          return
+        }
 
         await providerApi.setActiveProvider(id)
         setActiveProviderId(id)
@@ -356,7 +387,7 @@ export function useProviderSettings(
         setActionError(String(e))
       }
     },
-    [draftMap, baselineMap, selectedModels, onActiveChanged]
+    [draftMap, activeProviderId, selectedModels, onActiveChanged]
   )
 
   return {

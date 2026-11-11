@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react'
 import { PROVIDERS } from '../../providers.config'
 import { ProviderId } from '../../settings.types'
 
@@ -22,6 +22,63 @@ describe('ProviderTabPanel (TASK-068 / TASK-069)', () => {
 
   afterEach(() => {
     cleanup()
+  })
+
+  it('clears an active provider without testing the connection and activates 9router', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('gemini')
+      if (cmd === 'cmd_get_provider_config') return Promise.resolve({
+        apiKey: args?.provider === 'gemini' ? 'old-key' : '',
+        baseUrl: args?.provider === 'gemini' ? 'https://example.com' : null,
+      })
+      if (cmd === 'cmd_fetch_provider_models') return Promise.resolve([])
+      return Promise.resolve(null)
+    })
+    render(<ProviderTabPanel />)
+    fireEvent.change(await screen.findByLabelText(/API Key Google Gemini/i), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText(/Endpoint URL Google Gemini/i), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: /Simpan & Aktifkan Provider/i }))
+    await waitFor(() => expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_set_provider_config',
+      expect.objectContaining({ provider: 'gemini', apiKey: '', baseUrl: '' })))
+    await waitFor(() => expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_set_active_provider', { provider: '9router' }))
+    expect(mockTauriInvoke).not.toHaveBeenCalledWith('cmd_test_provider_connection', expect.anything())
+  })
+
+  it('clears the active provider through the settings save path', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('gemini')
+      if (cmd === 'cmd_get_provider_config') return Promise.resolve({
+        apiKey: args?.provider === 'gemini' ? 'old-key' : '',
+        baseUrl: args?.provider === 'gemini' ? 'https://example.com' : null,
+      })
+      if (cmd === 'cmd_fetch_provider_models') return Promise.resolve([])
+      return Promise.resolve(null)
+    })
+    const ref = { current: null as any }
+    render(<ProviderTabPanel ref={ref} />)
+    fireEvent.change(await screen.findByLabelText(/API Key Google Gemini/i), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText(/Endpoint URL Google Gemini/i), { target: { value: '' } })
+    expect((await ref.current.validate()).valid).toBe(true)
+    await act(async () => {
+      expect((await ref.current.save()).success).toBe(true)
+    })
+    expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_set_provider_config',
+      expect.objectContaining({ provider: 'gemini', apiKey: '', baseUrl: '' }))
+    expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_set_active_provider', { provider: '9router' })
+    expect(mockTauriInvoke).not.toHaveBeenCalledWith('cmd_test_provider_connection', expect.anything())
+  })
+
+  it('rejects a provider with only one of API key and base URL on activation', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('gemini')
+      if (cmd === 'cmd_get_provider_config') return Promise.resolve({ apiKey: '', baseUrl: '' })
+      return Promise.resolve(null)
+    })
+    render(<ProviderTabPanel />)
+    fireEvent.change(await screen.findByLabelText(/API Key Google Gemini/i), { target: { value: 'key' } })
+    fireEvent.click(screen.getByRole('button', { name: /Simpan & Aktifkan Provider/i }))
+    expect(await screen.findByText(/Jika mengisi Base URL, API Key juga wajib/i)).toBeInTheDocument()
+    expect(mockTauriInvoke).not.toHaveBeenCalledWith('cmd_set_provider_config', expect.anything())
   })
 
   it('resolves metadata strictly for 9router, gemini, claude, and openai in PROVIDERS registry', () => {
@@ -437,6 +494,7 @@ describe('ProviderTabPanel SettingsPanelHandle & onDirtyChange (TASK-071 / TASK-
     const geminiKeyInput = screen.getByLabelText(/API Key/i) as HTMLInputElement
     // Type and clear or enter whitespace
     fireEvent.change(geminiKeyInput, { target: { value: '   ' } })
+    fireEvent.change(screen.getByLabelText(/Endpoint URL Google Gemini/i), { target: { value: 'https://example.com' } })
 
     // Switch back to 9router in UI
     const routerButton = screen.getByRole('button', { name: /9Router Gateway/i })

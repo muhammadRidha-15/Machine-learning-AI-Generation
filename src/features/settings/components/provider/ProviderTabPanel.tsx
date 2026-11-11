@@ -4,7 +4,7 @@ import { forwardRef, useImperativeHandle, useCallback } from 'react'
 import { Button } from '../../../../shared/components/ui'
 import { ProviderPicker } from './ProviderPicker'
 import { ProviderConfigForm } from './ProviderConfigForm'
-import { useProviderSettings, isDraftDifferent } from '../../hooks/useProviderSettings'
+import { useProviderSettings, isDraftDifferent, providerDraftError } from '../../hooks/useProviderSettings'
 import { providerApi } from '../../services/providerApi'
 import { ProviderMeta, ProviderId, SettingsPanelHandle } from '../../settings.types'
 import { LuCircleAlert } from 'react-icons/lu'
@@ -15,15 +15,6 @@ export interface ProviderTabPanelProps {
   onActiveProviderChanged?: (newActiveId: string) => void
   onSaved?: () => void
   onDirtyChange?: (isDirty: boolean) => void
-}
-
-function isValidUrl(urlString: string): boolean {
-  try {
-    const url = new URL(urlString)
-    return url.protocol === 'http:' || url.protocol === 'https:'
-  } catch {
-    return false
-  }
 }
 
 export const ProviderTabPanel = forwardRef<SettingsPanelHandle, ProviderTabPanelProps>(
@@ -58,6 +49,7 @@ export const ProviderTabPanel = forwardRef<SettingsPanelHandle, ProviderTabPanel
       draftMap,
       baselineMap,
       setBaselineMap,
+      setActiveProviderId,
       prevDirtyRef,
     } = useProviderSettings(propActiveId, onActiveProviderChanged, onDirtyChange)
 
@@ -69,35 +61,14 @@ export const ProviderTabPanel = forwardRef<SettingsPanelHandle, ProviderTabPanel
         const isActive = p.id === activeProviderId
 
         if (isActive || isModified) {
-          const key = draft?.apiKey?.trim() ?? ''
-          if (!key) {
-            if (selectedProviderId !== p.id) {
-              selectProvider(p.id)
-            }
+          if (!draft) continue
+          const error = providerDraftError(p.id, draft)
+          if (error) {
+            if (selectedProviderId !== p.id) selectProvider(p.id)
             await new Promise((resolve) => setTimeout(resolve, 0))
-            const input = document.getElementById('provider-api-key') as HTMLInputElement | null
-            input?.focus()
-            return {
-              valid: false,
-              error: `API Key untuk ${p.label} tidak boleh kosong`,
-            }
-          }
-
-          if (
-            draft?.baseUrl !== undefined &&
-            draft.baseUrl.trim() !== '' &&
-            !isValidUrl(draft.baseUrl.trim())
-          ) {
-            if (selectedProviderId !== p.id) {
-              selectProvider(p.id)
-            }
-            await new Promise((resolve) => setTimeout(resolve, 0))
-            const input = document.getElementById('provider-endpoint-url') as HTMLInputElement | null
-            input?.focus()
-            return {
-              valid: false,
-              error: `Endpoint URL untuk ${p.label} tidak valid`,
-            }
+            const fieldId = !draft.apiKey.trim() ? 'provider-api-key' : 'provider-endpoint-url'
+            document.getElementById(fieldId)?.focus()
+            return { valid: false, error: `${p.label}: ${error}` }
           }
         }
       }
@@ -118,14 +89,18 @@ export const ProviderTabPanel = forwardRef<SettingsPanelHandle, ProviderTabPanel
             draft?.baseUrl !== undefined ? draft.baseUrl.trim() : undefined
           await providerApi.saveProviderConfig(
             p.id,
-            draft?.apiKey?.trim() || undefined,
+            draft?.apiKey?.trim(),
             finalModel,
             baseUrlToSave
           )
         }
 
-        await providerApi.setActiveProvider(activeProviderId as ProviderId)
-        onActiveProviderChanged?.(activeProviderId)
+        const activeDraft = draftMap[activeProviderId as ProviderId]
+        const nextActive = activeProviderId !== '9router' && !activeDraft?.apiKey.trim()
+          ? '9router' : activeProviderId as ProviderId
+        await providerApi.setActiveProvider(nextActive)
+        setActiveProviderId(nextActive)
+        onActiveProviderChanged?.(nextActive)
 
         setBaselineMap({ ...draftMap })
         if (prevDirtyRef) {
@@ -145,6 +120,7 @@ export const ProviderTabPanel = forwardRef<SettingsPanelHandle, ProviderTabPanel
       onActiveProviderChanged,
       onDirtyChange,
       setBaselineMap,
+      setActiveProviderId,
       prevDirtyRef,
     ])
 
