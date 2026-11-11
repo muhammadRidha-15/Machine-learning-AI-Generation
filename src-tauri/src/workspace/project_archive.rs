@@ -467,6 +467,9 @@ mod tests {
             status: "success".to_string(),
             user_decision: Some("approved".to_string()),
             generated_script: Some("df = df.fillna(0)".to_string()),
+            reason: Some("Handle missing values".to_string()),
+            technique_reason: Some("Preserve rows".to_string()),
+            recommended_technique: Some("fillna".to_string()),
             parameters: None,
         }
     }
@@ -484,6 +487,10 @@ mod tests {
         }).expect("write archive");
 
         let restored = read_project_archive(&archive_path).expect("read archive");
+        let step = &restored.manifest.steps[0];
+        assert_eq!(step.reason.as_deref(), Some("Handle missing values"));
+        assert_eq!(step.technique_reason.as_deref(), Some("Preserve rows"));
+        assert_eq!(step.recommended_technique.as_deref(), Some("fillna"));
         assert_eq!(
             restored.schema_validation.active_schema_version,
             PROJECT_SCHEMA_VERSION
@@ -498,6 +505,19 @@ mod tests {
 
         let _ = std::fs::remove_file(dataset_path);
         let _ = std::fs::remove_file(archive_path);
+    }
+
+    #[test]
+    fn legacy_project_step_without_metadata_deserializes() {
+        let mut value = serde_json::to_value(approved_step()).expect("serialize step");
+        let object = value.as_object_mut().expect("step object");
+        for field in ["reason", "technique_reason", "recommended_technique"] {
+            object.remove(field);
+        }
+        let step: ProjectStep = serde_json::from_value(value).expect("read legacy step");
+        assert!(step.reason.is_none());
+        assert!(step.technique_reason.is_none());
+        assert!(step.recommended_technique.is_none());
     }
 
     #[test]

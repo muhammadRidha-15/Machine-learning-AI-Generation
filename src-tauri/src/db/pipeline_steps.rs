@@ -9,9 +9,9 @@ impl Database {
     pub(crate) fn create_pipeline_steps(&self, session_id: &str, steps: &[PlannedStep]) -> Result<()> {
         for step in steps {
             self.conn.execute(
-                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, generated_script, status, memory_used)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7)",
-                params![step.id, session_id, step.step_order, step.step_type, step.step_name, step.generated_script, step.memory_used],
+                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, generated_script, status, memory_used, reason, technique_reason, recommended_technique)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7, ?8, ?9, ?10)",
+                params![step.id, session_id, step.step_order, step.step_type, step.step_name, step.generated_script, step.memory_used, step.reason, step.technique_reason, step.recommended_technique],
             )?;
             if let Some(ref params_list) = step.parameters {
                 self.save_step_parameters(&step.id, params_list)?;
@@ -65,8 +65,8 @@ impl Database {
         )?;
 
         self.conn.execute(
-            "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status) VALUES (?1, ?2, ?3, ?4, ?5, 'pending')",
-            params![step.id, session_id, target_position, step.step_type, step.step_name],
+            "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status, reason, technique_reason, recommended_technique) VALUES (?1, ?2, ?3, ?4, ?5, 'pending', ?6, ?7, ?8)",
+            params![step.id, session_id, target_position, step.step_type, step.step_name, step.reason, step.technique_reason, step.recommended_technique],
         )?;
         Ok(())
     }
@@ -117,7 +117,7 @@ impl Database {
 
     pub(crate) fn get_session_steps(&self, session_id: &str) -> Result<Vec<PlannedStep>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, step_type, step_name, step_order, generated_script, user_decision, status, memory_used
+            "SELECT id, step_type, step_name, step_order, generated_script, user_decision, memory_used, reason, technique_reason, recommended_technique
              FROM pipeline_steps
              WHERE session_id = ?1
              ORDER BY step_order ASC",
@@ -126,7 +126,6 @@ impl Database {
         let rows = stmt.query_map(params![session_id], |row| {
             let step_id: String = row.get(0)?;
             let script: Option<String> = row.get(4)?;
-            let status: String = row.get(6)?;
             let params = self.get_step_parameters(&step_id).ok().filter(|p| !p.is_empty());
 
             Ok(PlannedStep {
@@ -134,13 +133,13 @@ impl Database {
                 step_type: row.get(1)?,
                 step_name: row.get(2)?,
                 step_order: row.get(3)?,
-                reason: format!("Status: {}, User decision: {:?}", status, row.get::<_, Option<String>>(5)?.unwrap_or_default()),
+                reason: row.get::<_, Option<String>>(7)?.unwrap_or_default(),
                 user_decision: row.get(5)?,
-                recommended_technique: None,
-                technique_reason: None,
+                recommended_technique: row.get(9)?,
+                technique_reason: row.get(8)?,
                 generated_script: script,
                 parameters: params,
-                memory_used: row.get(7)?,
+                memory_used: row.get(6)?,
                 columns_affected: None,
             })
         })?;
@@ -154,7 +153,7 @@ impl Database {
 
     pub(crate) fn get_project_steps(&self, session_id: &str) -> Result<Vec<ProjectStep>> {
         let mut statement = self.conn.prepare(
-            "SELECT id, step_type, step_name, step_order, status, user_decision, generated_script
+            "SELECT id, step_type, step_name, step_order, status, user_decision, generated_script, reason, technique_reason, recommended_technique
              FROM pipeline_steps WHERE session_id = ?1 ORDER BY step_order ASC",
         )?;
         let rows = statement.query_map(params![session_id], |row| {
@@ -168,6 +167,9 @@ impl Database {
                 status: row.get(4)?,
                 user_decision: row.get(5)?,
                 generated_script: row.get(6)?,
+                reason: row.get(7)?,
+                technique_reason: row.get(8)?,
+                recommended_technique: row.get(9)?,
             })
         })?;
         rows.collect()

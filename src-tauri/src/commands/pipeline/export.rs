@@ -233,9 +233,7 @@ pub async fn cmd_finalize_session(
                     "load_data" | "training" | "evaluation"
                 );
                 !is_excluded
-                    && (s.user_decision.as_deref() == Some("approved")
-                        || s.reason.contains("User decision: Some(\"approved\")")
-                        || s.reason.contains("User decision: Some(approved)"))
+                    && s.user_decision.as_deref() == Some("approved")
                     && s.generated_script
                         .as_ref()
                         .map(|sc| !sc.trim().is_empty())
@@ -497,6 +495,9 @@ mod tests {
                 status: "success".to_string(),
                 user_decision: Some("approved".to_string()),
                 generated_script: Some("df['feature'] = df['feature'].fillna(0)".to_string()),
+                reason: Some("Handle missing values".into()),
+                technique_reason: Some("Preserve rows".into()),
+                recommended_technique: Some("fillna".into()),
                 parameters: None,
             },
             ProjectStep {
@@ -507,6 +508,9 @@ mod tests {
                 status: "failed".to_string(),
                 user_decision: Some("approved".to_string()),
                 generated_script: Some("raise RuntimeError('must not replay')".to_string()),
+                reason: None,
+                technique_reason: None,
+                recommended_technique: None,
                 parameters: None,
             },
             ProjectStep {
@@ -517,6 +521,9 @@ mod tests {
                 status: "pending".to_string(),
                 user_decision: None,
                 generated_script: Some("raise RuntimeError('must not replay')".to_string()),
+                reason: None,
+                technique_reason: None,
+                recommended_technique: None,
                 parameters: None,
             },
         ]
@@ -727,6 +734,10 @@ mod tests {
             .get_project_steps(&result.session_id)
             .expect("read restored pipeline");
         assert_eq!(restored_steps.len(), 3);
+        let loaded_steps = db.get_session_steps(&result.session_id).expect("load restored session");
+        assert_eq!(loaded_steps[0].reason, "Handle missing values");
+        assert_eq!(loaded_steps[0].technique_reason.as_deref(), Some("Preserve rows"));
+        assert_eq!(loaded_steps[0].recommended_technique.as_deref(), Some("fillna"));
         assert_eq!(
             restored_steps
                 .iter()

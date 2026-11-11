@@ -43,6 +43,18 @@ impl Database {
         let _ = conn.execute("ALTER TABLE failure_memory ADD COLUMN error_type TEXT", []);
         let _ = conn.execute("ALTER TABLE failure_memory ADD COLUMN error_message TEXT", []);
 
+        // Pipeline metadata is nullable for sessions created before this migration.
+        for column in ["reason", "technique_reason", "recommended_technique"] {
+            let exists: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('pipeline_steps') WHERE name = ?1)",
+                [column],
+                |row| row.get(0),
+            )?;
+            if !exists {
+                conn.execute(&format!("ALTER TABLE pipeline_steps ADD COLUMN {column} TEXT"), [])?;
+            }
+        }
+
         // Execute index creation ONLY AFTER all columns are guaranteed to exist
         conn.execute_batch(CREATE_INDEXES)?;
 
@@ -59,6 +71,46 @@ impl Drop for Database {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pipeline_metadata_survives_migration_session_and_project_restore() {
+        use crate::models::PlannedStep;
+
+        let path = std::env::temp_dir().join(format!("pipeline-migration-{}.db", uuid::Uuid::new_v4()));
+        {
+            let conn = Connection::open(&path).expect("open legacy database");
+            conn.execute_batch(CREATE_TABLES).expect("create legacy schema");
+            conn.execute("INSERT INTO sessions (id, dataset_name) VALUES ('legacy', 'data.csv')", []).expect("create legacy session");
+            conn.execute("INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name) VALUES ('old', 'legacy', 1, 'scaling', 'Scale')", []).expect("create legacy step");
+        }
+        let mut db = Database::open(&path).expect("migrate database");
+        let old = db.get_session_steps("legacy").expect("load legacy step");
+        assert_eq!(old[0].reason, "");
+        assert_eq!(old[0].technique_reason, None);
+        assert_eq!(old[0].recommended_technique, None);
+
+        let step = PlannedStep {
+            id: "new".into(), step_type: "scaling".into(), step_name: "Scale".into(),
+            step_order: 1, reason: "Normalize features".into(), user_decision: None,
+            technique_reason: Some("Robust to outliers".into()), recommended_technique: Some("RobustScaler".into()),
+            generated_script: None, parameters: None, memory_used: None, columns_affected: None,
+        };
+        db.create_session("new-session", "data.csv").expect("create session");
+        db.create_pipeline_steps("new-session", &[step]).expect("save planned step");
+        let planned = db.get_session_steps("new-session").expect("load planned step");
+        assert_eq!(planned[0].reason, "Normalize features");
+        assert_eq!(planned[0].technique_reason.as_deref(), Some("Robust to outliers"));
+        assert_eq!(planned[0].recommended_technique.as_deref(), Some("RobustScaler"));
+        let exported = db.get_project_steps("new-session").expect("export steps");
+        db.restore_project_session("restored", "data.csv", "data.csv", None, None, &exported).expect("restore project");
+        let restored = db.get_session_steps("restored").expect("load restored step");
+        assert_eq!(restored[0].reason, "Normalize features");
+        assert_eq!(restored[0].technique_reason.as_deref(), Some("Robust to outliers"));
+        assert_eq!(restored[0].recommended_technique.as_deref(), Some("RobustScaler"));
+        drop(db);
+        drop(Database::open(&path).expect("migration is idempotent"));
+        let _ = std::fs::remove_file(path);
+    }
 
     #[test]
     fn test_open_migrates_legacy_db_without_base_url() {

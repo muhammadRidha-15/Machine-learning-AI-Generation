@@ -59,9 +59,9 @@ impl Database {
                 params![step.id],
             )?;
             transaction.execute(
-                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status, generated_script, user_decision)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![step.id, session_id, step.step_order, step.step_type, step.step_name, step.status, step.generated_script, step.user_decision],
+                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status, generated_script, user_decision, reason, technique_reason, recommended_technique)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                params![step.id, session_id, step.step_order, step.step_type, step.step_name, step.status, step.generated_script, step.user_decision, step.reason, step.technique_reason, step.recommended_technique],
             )?;
             if let Some(parameters) = &step.parameters {
                 for parameter in parameters {
