@@ -31,12 +31,6 @@ import type {
   FileFingerprint,
   PersistedProjectPayload,
 } from './projectPersistence.types'
-import type { AlgorithmChangeContext } from '../../features/objective/algorithmChange.service'
-
-export interface AlgorithmChangeSlice {
-  isApplyingAlgorithmChange: boolean
-  applyAlgorithmDraft: (spec: ObjectiveSpec, context: AlgorithmChangeContext, confirmed: boolean) => Promise<boolean>
-}
 
 export type InterviewPhase = 'interview' | 'algorithm_selection' | 'done'
 
@@ -62,7 +56,6 @@ export interface DatasetSlice {
   isInterpretingObjective: boolean
   isPlanningPreview: boolean
   previewPlan: PlannedStep[]
-  previewPlanContext: AlgorithmChangeContext | null
   planningPreviewError: string | null
   setTargetColumn: (col: string) => void
   setObjective: (val: string) => void
@@ -76,7 +69,7 @@ export interface DatasetSlice {
   removeSecondaryFile: (filePath: string) => void
   interpretObjective: (objective: string) => Promise<void>
   buildPreviewPlan: () => Promise<void>
-  confirmPreviewPlan: () => Promise<void>
+  confirmPreviewPlan: () => void
 }
 
 export interface SessionSlice {
@@ -202,7 +195,6 @@ export interface ProjectPersistenceSlice {
 }
 
 export type PipelineStore = NavigationSlice &
-  AlgorithmChangeSlice &
   DatasetSlice &
   SessionSlice &
   AlgorithmSlice &

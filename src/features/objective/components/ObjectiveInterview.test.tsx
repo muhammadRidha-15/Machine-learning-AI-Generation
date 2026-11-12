@@ -17,18 +17,17 @@ vi.mock('./ObjectiveSpecCard', () => ({
 const mockSetChatHistory = vi.hoisted(() => vi.fn())
 const mockBuildPreviewPlan = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const mockConfirmPreviewPlan = vi.hoisted(() => vi.fn())
-const mockPlanningState = vi.hoisted(() => ({ projectGeneration: 0, previewPlan: [] as { id: string }[], planningPreviewError: null as string | null, confirmPreviewPlan: mockConfirmPreviewPlan }))
 
 vi.mock('../../../stores/pipeline', () => {
   const state = {
     setChatHistory: mockSetChatHistory,
-    datasetProfile: null, previewPlan: [] as { id: string }[], isLoading: false, isPlanningPreview: false,
+    datasetProfile: null, previewPlan: [], isLoading: false, isPlanningPreview: false,
     setObjective: vi.fn(), setTargetColumn: vi.fn(), setObjectiveSpec: vi.fn(),
     setSelectedAlgorithm: vi.fn(), setTrainingMode: vi.fn(), setMultiModelCandidates: vi.fn(),
     fetchDatasetAlgorithms: vi.fn().mockResolvedValue(undefined),
     buildPreviewPlan: mockBuildPreviewPlan, confirmPreviewPlan: mockConfirmPreviewPlan,
   }
-  return { usePipelineStore: Object.assign((selector: (value: typeof state) => unknown) => selector({ ...state, ...mockPlanningState }), { getState: () => mockPlanningState }) }
+  return { usePipelineStore: (selector: (value: typeof state) => unknown) => selector(state) }
 })
 
 describe('ObjectiveInterview', () => {
@@ -36,10 +35,6 @@ describe('ObjectiveInterview', () => {
   const scrollIntoView = vi.fn()
   beforeEach(() => {
     vi.clearAllMocks()
-    mockPlanningState.projectGeneration = 0
-    mockPlanningState.previewPlan = []
-    mockPlanningState.planningPreviewError = null
-    mockBuildPreviewPlan.mockImplementation(async () => { mockPlanningState.previewPlan = [{ id: 'preview' }] })
     Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scroll })
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView })
   })
@@ -161,22 +156,5 @@ describe('ObjectiveInterview', () => {
     expect(screen.getByText('Hasil akhir')).toBeInTheDocument()
     expect(screen.getByPlaceholderText(/Ketik jawaban/)).toBeInTheDocument()
     expect(screen.queryByText('Spec card')).not.toBeInTheDocument()
-  })
-
-  it.each(['failed', 'switched'])('does not confirm a plan when planning %s', async (outcome) => {
-    vi.mocked(sendInterviewMessage).mockResolvedValue({ reply: 'Ready', is_complete: true,
-      spec: { objective_text: 'Predict', problem_type: 'regression', target_column: 'target' } })
-    mockBuildPreviewPlan.mockImplementation(async () => {
-      mockPlanningState.previewPlan = [{ id: 'preview' }]
-      if (outcome === 'failed') mockPlanningState.planningPreviewError = 'Provider unavailable'
-      else mockPlanningState.projectGeneration += 1
-    })
-    render(<ObjectiveInterview />)
-    fireEvent.change(screen.getByPlaceholderText(/Ketik jawaban/), { target: { value: 'Start' } })
-    fireEvent.click(screen.getByTitle('Kirim Pesan'))
-    await screen.findByText('Spec card')
-    fireEvent.click(screen.getByText('Konfirmasi'))
-    await waitFor(() => expect(mockBuildPreviewPlan).toHaveBeenCalledOnce())
-    expect(mockConfirmPreviewPlan).not.toHaveBeenCalled()
   })
 })

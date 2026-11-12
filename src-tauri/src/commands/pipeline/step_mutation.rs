@@ -42,7 +42,6 @@ pub async fn cmd_insert_step(
     reason: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<PlannedStep, String> {
-    let _operation = state.workspace_operation()?;
     if step_name.trim().is_empty() {
         return Err("Nama step tidak boleh kosong".to_string());
     }
@@ -113,7 +112,6 @@ pub async fn cmd_generate_custom_step_script(
     instruction: String,
     state: State<'_, AppState>,
 ) -> Result<PlannedStep, String> {
-    let _operation = state.workspace_operation()?;
     if instruction.trim().is_empty() {
         return Err("Instruksi AI tidak boleh kosong".to_string());
     }
@@ -171,7 +169,6 @@ pub async fn cmd_generate_custom_step_script(
 
 #[tauri::command]
 pub async fn cmd_delete_step(step_id: String, state: State<'_, AppState>) -> Result<(), String> {
-    let _operation = state.workspace_operation()?;
     let session = get_or_create_active_session(&state)?;
 
     let db = state.db()?;
@@ -283,7 +280,6 @@ pub async fn cmd_save_step_script(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Option<Vec<StepParameter>>, String> {
-    let _operation = state.workspace_operation()?;
     let db = state.db()?;
     db.save_pending_step_script(&step_id, &script)
         .map_err(|e| format!("Gagal menyimpan script step: {}", e))?;
@@ -450,7 +446,6 @@ pub async fn cmd_regenerate_step(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<RegenerateResult, String> {
-    let _operation = state.workspace_operation()?;
     validate_regenerate_step_input(&step_id, &step_type, &technique)?;
 
     let profile = state.session.require_dataset_profile()?;

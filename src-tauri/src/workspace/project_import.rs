@@ -154,10 +154,7 @@ impl TemporaryImportState {
                 self.restored.manifest.session.algorithm.as_deref(),
                 &self.restored.manifest.steps,
             )
-            .map_err(|error| error.to_string())?;
-            db.restore_training_history(&self.session_id, self.restored.manifest.session.training_started)?;
-            if let Some(spec) = &self.restored.manifest.objective { db.save_session_objective(&self.session_id, spec)?; }
-            Ok(())
+            .map_err(|error| error.to_string())
         })();
         if let Err(error) = payload_result {
             return Err(self.rollback(state, error));

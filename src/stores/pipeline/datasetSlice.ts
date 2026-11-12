@@ -2,7 +2,6 @@ import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
 import type { DatasetProfile, ObjectiveResult, SecondaryFile, PlannedStep, StepStatus } from '../../types'
 import type { DatasetSlice, PipelineStore } from './types'
-import { getAlgorithmChangeContext } from '../../features/objective/algorithmChange.service'
 
 export const generateLoadDataScript = (primaryCsvPath: string | null, secondaryFiles: SecondaryFile[]) => {
   const cleanPrimary = (primaryCsvPath || '').replace(/\\/g, '/')
@@ -31,7 +30,6 @@ export const initialWorkspaceState = {
   isInterpretingObjective: false,
   isPlanningPreview: false,
   previewPlan: [] as PlannedStep[],
-  previewPlanContext: null,
   planningPreviewError: null,
   currentSession: null,
   algorithm: null,
@@ -43,9 +41,6 @@ export const initialWorkspaceState = {
   isRecommendingAlgorithm: false,
   userOverrodeWarning: false,
   isAlgorithmLocked: false,
-  isApplyingAlgorithmChange: false,
-  trainingMode: 'multi' as const,
-  multiModelCandidates: [] as string[],
   plannedSteps: [],
   steps: [],
   activeStepId: null,
@@ -63,26 +58,22 @@ export const createDatasetSlice: StateCreator<
   ...initialWorkspaceState,
   setSelectedPreviewVar: (varName) => set({ selectedPreviewVar: varName }),
   setTargetColumn: (col) => {
-    if (get().isApplyingAlgorithmChange) return
     set({ targetColumn: col })
     get().recordPersistedMutation()
   },
   setObjective: (val) => {
-    if (get().isApplyingAlgorithmChange) return
     set({ objective: val })
     get().recordPersistedMutation()
   },
   setObjectiveSpec: (spec) => {
-    if (get().isApplyingAlgorithmChange) return
-    set({ objectiveSpec: spec, previewPlan: [], previewPlanContext: null })
+    set({ objectiveSpec: spec })
     get().recordPersistedMutation()
   },
   setIsInterviewDone: (done) => set({ isInterviewDone: done, interviewPhase: done ? 'done' : 'interview' }),
   setInterviewPhase: (phase) => set({ interviewPhase: phase, isInterviewDone: phase === 'done' }),
-  resetWorkspaceState: () => { if (!get().isApplyingAlgorithmChange) set(initialWorkspaceState) },
+  resetWorkspaceState: () => set(initialWorkspaceState),
 
   addSecondaryFile: (filePath: string, config) => {
-    if (get().isApplyingAlgorithmChange) return
     const state = get()
     if (state.secondaryFiles.some((f) => f.filePath === filePath) || filePath === state.csvPath) {
       return
@@ -128,7 +119,6 @@ export const createDatasetSlice: StateCreator<
   },
 
   updateSecondaryFile: (filePath: string, config) => {
-    if (get().isApplyingAlgorithmChange) return
     set((state) => ({
       secondaryFiles: state.secondaryFiles.map((f) =>
         f.filePath === filePath ? { ...f, ...config } : f
@@ -138,7 +128,6 @@ export const createDatasetSlice: StateCreator<
   },
 
   removeSecondaryFile: (filePath: string) => {
-    if (get().isApplyingAlgorithmChange) return
     const state = get()
     const updatedSecFiles = state.secondaryFiles.filter((f) => f.filePath !== filePath)
 
@@ -155,7 +144,6 @@ export const createDatasetSlice: StateCreator<
   },
 
   uploadCSV: async (path) => {
-    if (get().isApplyingAlgorithmChange) return
     set({ isLoading: true, error: null })
     try {
       const profile = await tauriInvoke<DatasetProfile>('cmd_upload_csv', { path })
@@ -180,7 +168,6 @@ export const createDatasetSlice: StateCreator<
   },
 
   interpretObjective: async (objective) => {
-    if (get().isApplyingAlgorithmChange) return
     set({
       isInterpretingObjective: true,
       error: null,
@@ -218,10 +205,7 @@ export const createDatasetSlice: StateCreator<
   },
 
   buildPreviewPlan: async () => {
-    if (get().isApplyingAlgorithmChange || get().isLoading || get().isPlanningPreview) return
-    const before = get()
-    const isCurrent = () => get().projectGeneration === before.projectGeneration && get().objectiveSpec === before.objectiveSpec
-    set({ isPlanningPreview: true, planningPreviewError: null, previewPlan: [], previewPlanContext: null })
+    set({ isPlanningPreview: true, planningPreviewError: null })
     try {
       const state = get()
       const {
@@ -254,8 +238,6 @@ export const createDatasetSlice: StateCreator<
 
       const effectiveAlgo = algorithm || objectiveSpec?.algorithm || 'Tidak Spesifik'
 
-      const context = await getAlgorithmChangeContext()
-      if (!isCurrent()) return
       const steps = await tauriInvoke<PlannedStep[]>('cmd_plan_pipeline', {
         targetColumns: effectiveTargets,
         objective: effectiveObj,
@@ -264,36 +246,58 @@ export const createDatasetSlice: StateCreator<
         multiModelCandidates: multiModelCandidates,
         userOverrodeWarning,
         secondaryFiles: secondaryFiles.map((f) => f.filePath),
-        preview: true,
       })
 
-      if (!isCurrent()) return
-      const finalSteps = steps.map((s) => ({ ...s, status: 'pending' as StepStatus }))
+      let finalSteps = steps.map((s) => ({ ...s, status: 'pending' as StepStatus }))
 
+      if (trainingMode === 'multi' && !finalSteps.some((s) => s.step_type === 'model_comparison')) {
+        const trainIdx = finalSteps.findIndex((s) => s.step_type === 'training')
+        const insertPos = trainIdx !== -1 ? trainIdx + 1 : finalSteps.length
+        const candidateNames =
+          multiModelCandidates.length > 0 ? multiModelCandidates.join(', ') : 'Kandidat Multi-Model'
+        const comparisonStep: PlannedStep = {
+          id: 'step-model-comparison',
+          step_type: 'model_comparison',
+          step_name: 'Perbandingan Model (Multi-Model)',
+          step_order: insertPos + 1,
+          reason: `Evaluasi 5-fold cross-validation empiris pada ${candidateNames} untuk memilih model terbaik.`,
+          status: 'pending',
+          recommended_technique: '5-Fold Cross Validation',
+          technique_reason: 'Evaluasi empiris kandidat model pada data train',
+          parameters: [
+            {
+              key: 'candidates',
+              label: 'Kandidat Algoritma',
+              description: 'Daftar algoritma yang dievaluasi dalam 5-Fold Cross Validation',
+              param_type: 'list',
+              value: multiModelCandidates,
+              default: multiModelCandidates,
+              options: multiModelCandidates,
+            },
+          ],
+        }
+        finalSteps.splice(insertPos, 0, comparisonStep)
+        finalSteps.forEach((s, idx) => {
+          s.step_order = idx + 1
+        })
+      }
 
       set({
         previewPlan: finalSteps,
-        previewPlanContext: context,
         isPlanningPreview: false,
         planningPreviewError: null,
       })
     } catch (err) {
-      if (!isCurrent()) return
       console.error('buildPreviewPlan error:', err)
       set({
         isPlanningPreview: false,
         planningPreviewError: String(err),
       })
-    } finally {
-      if (get().projectGeneration === before.projectGeneration) set({ isPlanningPreview: false })
     }
   },
 
-  confirmPreviewPlan: async () => {
-    const before = get()
-    const { previewPlan, previewPlanContext, targetColumns, targetColumn, objectiveSpec } = before
-    if (before.isApplyingAlgorithmChange || before.isLoading || before.isPlanningPreview || before.planningPreviewError || previewPlan.length === 0) return
-    const isCurrent = () => get().projectGeneration === before.projectGeneration && get().objectiveSpec === objectiveSpec && get().previewPlan === previewPlan
+  confirmPreviewPlan: () => {
+    const { previewPlan, targetColumns, targetColumn, objectiveSpec } = get()
     const effTargets = objectiveSpec?.target_column
       ? [objectiveSpec.target_column]
       : targetColumns.length > 0
@@ -302,22 +306,13 @@ export const createDatasetSlice: StateCreator<
       ? [targetColumn]
       : []
 
-    set({ isPlanningPreview: true, planningPreviewError: null })
-    try {
-      const context = previewPlanContext ?? await getAlgorithmChangeContext()
-      if (!isCurrent()) return
-      await tauriInvoke('cmd_confirm_pipeline_plan', {
-        sessionId: context.session_id, fingerprint: context.fingerprint,
-        algorithm: before.algorithm || objectiveSpec?.algorithm || 'Tidak Spesifik', steps: previewPlan,
-      })
-      if (!isCurrent()) return
-      set({ plannedSteps: previewPlan, targetColumns: effTargets, targetColumn: effTargets[0] ?? null,
-        interviewPhase: 'done', isInterviewDone: true })
-      get().recordPersistedMutation()
-    } catch (err) {
-      if (isCurrent()) set({ planningPreviewError: `Konfirmasi gagal. ${String(err)} Bangun ulang rencana lalu coba lagi.` })
-    } finally {
-      if (get().projectGeneration === before.projectGeneration) set({ isPlanningPreview: false })
-    }
+    set({
+      plannedSteps: previewPlan,
+      targetColumns: effTargets,
+      targetColumn: effTargets[0] ?? null,
+      interviewPhase: 'done',
+      isInterviewDone: true,
+    })
+    get().recordPersistedMutation()
   },
 })

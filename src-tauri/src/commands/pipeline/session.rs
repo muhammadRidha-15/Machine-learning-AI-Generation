@@ -4,7 +4,7 @@ use tauri::State;
 use serde::{Deserialize, Serialize};
 use crate::state::AppState;
 use crate::models::{
-    ChatMessagePayload, ColumnAdvisorResult, DatasetProfile, ObjectiveSpec, ProjectStep, SessionInfo,
+    ChatMessagePayload, ColumnAdvisorResult, DatasetProfile, ObjectiveSpec, PlannedStep, SessionInfo,
 };
 
 
@@ -16,7 +16,7 @@ pub struct SessionRestorePayload {
     pub algorithm: Option<String>,
     pub dataset_profile: Option<DatasetProfile>,
     pub objective: Option<ObjectiveSpec>,
-    pub planned_steps: Vec<ProjectStep>,
+    pub planned_steps: Vec<PlannedStep>,
     pub chat_history: Vec<ChatMessagePayload>,
 }
 
@@ -33,8 +33,7 @@ pub async fn cmd_load_session(
     session_id: String,
     state: State<'_, AppState>,
 ) -> Result<SessionRestorePayload, String> {
-    let _operation = state.workspace_operation()?;
-    let (dataset_name, dataset_path, algorithm, mut planned_steps, chat_history) = {
+    let (dataset_name, dataset_path, algorithm, planned_steps, chat_history) = {
         let db = state.db()?;
         
         let (dataset_name, dataset_path, algorithm) = match db.get_session_info(&session_id).map_err(|e| e.to_string())? {
@@ -42,7 +41,7 @@ pub async fn cmd_load_session(
             None => return Err(format!("Session {} tidak ditemukan", session_id)),
         };
 
-        let planned_steps = db.get_project_steps(&session_id).map_err(|e| e.to_string())?;
+        let planned_steps = db.get_session_steps(&session_id).unwrap_or_default();
         let chat_history_records = db.get_session_chat_history(&session_id, 100).unwrap_or_default();
         let chat_history: Vec<ChatMessagePayload> = chat_history_records.into_iter().map(|c| ChatMessagePayload {
             id: c.id,
@@ -57,34 +56,18 @@ pub async fn cmd_load_session(
         (dataset_name, dataset_path, algorithm, planned_steps, chat_history)
     };
     
-    let objective = state.db()?.session_objective(&session_id)?;
-
-    let is_active = state.session.get_current_session()?.is_some_and(|s| s.id == session_id)
-        && state.session.get_python_session_id()?.is_some();
-    let dataset_profile = if is_active {
-        state.session.get_dataset_profile()?
-    } else {
-        let path = dataset_path.as_deref().ok_or("Dataset sumber sesi tidak tersedia. Buka proyek atau upload ulang dataset.")?;
-        let target = objective.as_ref().map(|s| s.target_column.as_str()).filter(|s| !s.is_empty());
-        let old_sid = state.session.get_python_session_id()?;
-        let (sid, raw) = state.python_client.create_session(path, target).await.map_err(|e| e.to_string())?;
-        let staged_result = (|| {
-            let mut profile: DatasetProfile = serde_json::from_value(raw).map_err(|e| e.to_string())?;
-            if let Some(spec) = &objective { profile.problem_type = Some(spec.problem_type.clone()); }
-            let staged = state.session.detached()?;
-            staged.restore_import(path.to_string(), Some(sid.clone()), Some(profile.clone()), SessionInfo { id: session_id.clone(), dataset_name: dataset_name.clone() })?;
-            if let Some(spec) = &objective { staged.set_objective_spec(spec.clone())?; staged.set_target_column(spec.target_column.clone())?; }
-            state.session.commit_prepared(&staged, || state.db()?.reset_session_execution(&session_id))?;
-            Ok::<_, String>(profile)
-        })();
-        let profile = match staged_result {
-            Ok(profile) => profile,
-            Err(error) => { let _ = state.python_client.end_session(&sid).await; return Err(error); }
-        };
-        if let Some(old_sid) = old_sid { let _ = state.python_client.end_session(&old_sid).await; }
-        for step in &mut planned_steps { step.status = "pending".into(); step.user_decision = None; }
-        Some(profile)
+    let dataset_profile = match dataset_path {
+        Some(ref path) if std::path::Path::new(path).exists() => {
+            state.python_client
+                .profile_dataset(path)
+                .await
+                .ok()
+                .and_then(|raw| serde_json::from_value::<DatasetProfile>(raw).ok())
+        }
+        _ => None,
     };
+
+    let objective = state.session.get_objective_spec().ok().flatten();
 
     Ok(SessionRestorePayload {
         session_id,

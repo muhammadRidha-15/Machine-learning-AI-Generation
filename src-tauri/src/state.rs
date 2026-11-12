@@ -19,7 +19,6 @@ pub struct AppState {
     pub artifact_store: Arc<ProjectArtifactStore>,
     pub project_file_store: Arc<ProjectFileStore>,
     pub close_guard: Arc<Mutex<CloseGuardRegistry>>,
-    workspace_operation: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl AppState {
@@ -41,7 +40,6 @@ impl AppState {
             artifact_store: Arc::new(ProjectArtifactStore::new(artifact_root)?),
             project_file_store: Arc::new(ProjectFileStore::new()),
             close_guard: Arc::new(Mutex::new(CloseGuardRegistry::new())),
-            workspace_operation: Arc::new(tokio::sync::Mutex::new(())),
         })
     }
 
@@ -49,11 +47,6 @@ impl AppState {
         self.db
             .lock()
             .map_err(|_| "Failed to acquire state lock: mutex poisoned".to_string())
-    }
-
-    pub(crate) fn workspace_operation(&self) -> Result<tokio::sync::MutexGuard<'_, ()>, String> {
-        self.workspace_operation.try_lock()
-            .map_err(|_| "WORKSPACE_BUSY: Tunggu operasi workspace selesai, lalu coba lagi.".to_string())
     }
 
     pub(crate) fn ai_router(&self) -> Result<std::sync::MutexGuard<'_, Router9>, String> {

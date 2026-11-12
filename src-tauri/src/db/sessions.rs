@@ -7,7 +7,7 @@ use rusqlite::{params, Result};
 impl Database {
     pub(crate) fn create_session(&self, id: &str, dataset_name: &str) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO sessions (id, dataset_name, status, training_started) VALUES (?1, ?2, 'active', 0)",
+            "INSERT INTO sessions (id, dataset_name, status) VALUES (?1, ?2, 'active')",
             params![id, dataset_name],
         )?;
         Ok(())

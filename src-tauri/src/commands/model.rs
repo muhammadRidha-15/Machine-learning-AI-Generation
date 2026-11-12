@@ -16,9 +16,6 @@ pub async fn train_model(
     cv_folds: Option<u64>,
     candidates: Option<Vec<String>>,
 ) -> Result<serde_json::Value, String> {
-    let _operation = state.workspace_operation()?;
-    let session = state.session.get_current_session()?.ok_or("Tidak ada sesi aktif.")?;
-    state.db()?.mark_training_started(&session.id)?;
     let effective_path = csv_path.or_else(|| state.session.get_csv_path().ok().flatten());
 
     let result = state

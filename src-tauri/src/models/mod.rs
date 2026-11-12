@@ -1,7 +1,6 @@
 // filepath: src/models/mod.rs
 
 pub mod chat;
-pub(crate) mod algorithm_change;
 pub mod dataset;
 pub mod memory;
 pub mod packages;

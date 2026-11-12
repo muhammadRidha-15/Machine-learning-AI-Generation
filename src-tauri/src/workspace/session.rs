@@ -8,9 +8,7 @@ use crate::models::{ColumnAdvisorResult, DatasetProfile, ObjectiveSpec, SessionI
 
 /// Internal mutable state for the current workspace session.
 /// All fields are private — access only through `WorkspaceSession` methods.
-#[derive(Clone)]
 struct SessionState {
-    source_csv: Option<String>,
     current_csv: Option<String>,
     secondary_csvs: Vec<String>,
     python_session_id: Option<String>,
@@ -34,7 +32,6 @@ impl WorkspaceSession {
     pub(crate) fn new() -> Self {
         Self {
             state: std::sync::Arc::new(Mutex::new(SessionState {
-                source_csv: None,
                 current_csv: None,
                 secondary_csvs: Vec::new(),
                 python_session_id: None,
@@ -365,16 +362,12 @@ impl WorkspaceSession {
         session: SessionInfo,
     ) -> Result<(), String> {
         self.with_state(|s| {
-            s.source_csv = Some(csv_path.clone());
             s.current_csv = Some(csv_path);
             s.secondary_csvs = Vec::new();
             s.python_session_id = python_sid;
             s.dataset_profile = Some(profile);
             s.current_session = Some(session);
             s.column_advisor = None; // Reset column advisor on new upload
-            s.objective_spec = None;
-            s.target_column = None;
-            s.last_training_result = None;
         })
     }
 
@@ -388,16 +381,12 @@ impl WorkspaceSession {
         session: SessionInfo,
     ) -> Result<(), String> {
         self.with_state(|s| {
-            s.source_csv = Some(csv_path.clone());
             s.current_csv = Some(csv_path);
             s.secondary_csvs = Vec::new();
             s.python_session_id = python_sid;
             s.dataset_profile = profile;
             s.current_session = Some(session);
             s.column_advisor = None;
-            s.objective_spec = None;
-            s.target_column = None;
-            s.last_training_result = None;
         })
     }
 
@@ -539,35 +528,12 @@ impl WorkspaceSession {
         self.with_state(|s| s.objective_spec.clone())
     }
 
-    pub(crate) fn require_source_csv(&self) -> Result<String, String> {
-        self.with_state(|s| s.source_csv.clone())?
-            .ok_or_else(|| "Dataset sumber tidak tersedia. Buka kembali proyek.".to_string())
-    }
-
-    pub(crate) fn detached(&self) -> Result<Self, String> {
-        let snapshot = self.with_state(|s| s.clone())?;
-        Ok(Self { state: std::sync::Arc::new(Mutex::new(snapshot)) })
-    }
-
-    /// Commit persistence while both session snapshots are locked. No fallible
-    /// operation remains after persistence succeeds.
-    pub(crate) fn commit_prepared<F>(&self, prepared: &Self, persist: F) -> Result<(), String>
-    where F: FnOnce() -> Result<(), String> {
-        let mut next = prepared.state.lock().map_err(|e| e.to_string())?.clone();
-        next.last_training_result = None;
-        let mut active = self.state.lock().map_err(|e| e.to_string())?;
-        persist()?;
-        *active = next;
-        Ok(())
-    }
-
     // ── Reset ────────────────────────────────────────────────
 
     /// Clears all session state (useful when ending a session).
     #[allow(dead_code)]
     pub(crate) fn reset(&self) -> Result<(), String> {
         self.with_state(|s| {
-            s.source_csv = None;
             s.current_csv = None;
             s.secondary_csvs = Vec::new();
             s.python_session_id = None;

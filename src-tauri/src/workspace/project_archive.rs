@@ -30,7 +30,6 @@ const LEGACY_MANIFEST_PATH: &str = "project/manifest.json";
 const DATASET_PATH: &str = "dataset/primary.csv";
 
 pub(crate) struct ProjectArchiveInput<'a> {
-    pub training_started: Option<bool>,
     pub dataset_path: &'a Path,
     pub dataset_name: &'a str,
     pub source_path_hint: &'a str,
@@ -78,7 +77,6 @@ pub(crate) fn write_project_archive(
         },
         objective: input.objective,
         session: ProjectSession {
-            training_started: input.training_started,
             dataset_name: input.dataset_name.to_string(),
             algorithm: input.algorithm,
         },
@@ -482,7 +480,6 @@ mod tests {
         std::fs::write(&dataset_path, "feature,target\n1,0\n").expect("write dataset");
         let archive_path = temporary_path("round-trip");
         write_project_archive(&archive_path, ProjectArchiveInput {
-            training_started: Some(true),
             dataset_path: &dataset_path, dataset_name: "dataset.csv", source_path_hint: "C:\\private\\dataset.csv",
             algorithm: None, objective: None, steps: vec![approved_step()],
             execution_manifest: serde_json::json!({ "execution_manifest_version": 1, "dataset": {}, "steps": [{ "code": "df = df.fillna(0)" }], "artifacts": [] }),
@@ -490,7 +487,6 @@ mod tests {
         }).expect("write archive");
 
         let restored = read_project_archive(&archive_path).expect("read archive");
-        assert_eq!(restored.manifest.session.training_started, Some(true));
         let step = &restored.manifest.steps[0];
         assert_eq!(step.reason.as_deref(), Some("Handle missing values"));
         assert_eq!(step.technique_reason.as_deref(), Some("Preserve rows"));
@@ -538,7 +534,6 @@ mod tests {
         third.step_order = 5;
         third.generated_script = Some("df = df.dropna()".to_string());
         write_project_archive(&archive_path, ProjectArchiveInput {
-            training_started: None,
             dataset_path: &dataset_path, dataset_name: "dataset.csv", source_path_hint: "dataset.csv",
             algorithm: None, objective: None, steps: vec![third, second, first],
             execution_manifest: serde_json::json!({
@@ -600,7 +595,6 @@ mod tests {
             },
             objective: None,
             session: ProjectSession {
-                training_started: None,
                 dataset_name: "dataset.csv".to_string(),
                 algorithm: None,
             },
@@ -639,7 +633,6 @@ mod tests {
         std::fs::write(&dataset_path, "feature,target\n1,0\n").expect("write dataset");
         let archive_path = temporary_path("non-canonical-manifest");
         write_project_archive(&archive_path, ProjectArchiveInput {
-            training_started: None,
             dataset_path: &dataset_path, dataset_name: "dataset.csv", source_path_hint: "dataset.csv",
             algorithm: None, objective: None, steps: vec![approved_step()],
             execution_manifest: serde_json::json!({ "execution_manifest_version": 1, "dataset": {}, "steps": [{ "code": "df = df.fillna(0)" }], "artifacts": [] }),
