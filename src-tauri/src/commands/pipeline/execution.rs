@@ -559,6 +559,14 @@ pub async fn cmd_run_step(
     state: State<'_, AppState>,
     diagnostics_context: Option<StepDiagnosticsContext>,
 ) -> Result<StepResult, String> {
+    let _operation = state.workspace_operation()?;
+    let session = state.session.get_current_session()?.ok_or("Tidak ada sesi aktif.")?;
+    let stored_type = state.db()?.get_session_steps(&session.id).map_err(|e| e.to_string())?
+        .into_iter().find(|step| step.id == step_id).ok_or("Step tidak ditemukan dalam sesi aktif.")?.step_type;
+    if stored_type != step_type { return Err("Tipe step tidak sesuai dengan pipeline aktif.".into()); }
+    if matches!(stored_type.as_str(), "training" | "model_training" | "model_comparison") {
+        state.db()?.mark_training_started(&session.id)?;
+    }
     let request_id = match diagnostics_context {
         Some(context) => uuid::Uuid::parse_str(&context.request_id)
             .ok()
@@ -818,6 +826,7 @@ mod tests {
 pub async fn cmd_reset_session_kernel(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
+    let _operation = state.workspace_operation()?;
     if let Ok(Some(sid)) = state.session.get_python_session_id() {
         state
             .python_client

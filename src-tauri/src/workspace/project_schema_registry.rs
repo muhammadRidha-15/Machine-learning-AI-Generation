@@ -969,6 +969,7 @@ mod tests {
             },
             objective: None,
             session: crate::models::ProjectSession {
+                training_started: None,
                 dataset_name: "dataset.csv".to_string(),
                 algorithm: None,
             },

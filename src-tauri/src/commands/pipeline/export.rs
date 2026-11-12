@@ -50,12 +50,13 @@ pub async fn prepare_project_archive(
     request: PrepareProjectArchiveArgs,
     state: State<'_, AppState>,
 ) -> Result<PreparedArchiveDto, String> {
+    let _operation = state.workspace_operation()?;
     validate_schema_contract(&request.schema)?;
     let session = state
         .session
         .get_current_session()?
         .ok_or_else(|| "Tidak ada proyek aktif untuk diekspor".to_string())?;
-    let dataset_path = state.session.require_csv_path()?;
+    let dataset_path = state.session.require_source_csv()?;
     let objective = state.session.get_objective_spec()?;
     let (algorithm, steps) = {
         let db = state.db()?;
@@ -68,7 +69,9 @@ pub async fn prepare_project_archive(
         (details.and_then(|detail| detail.2), steps)
     };
     let execution_manifest = capture_replay_manifest(&state, &dataset_path, &steps).await;
-    let artifact_lease = state.artifact_store.lease_for_project(&session.id)?;
+    let training_started = state.db()?.training_started(&session.id)?;
+    let artifact_lease = if state.db()?.artifacts_invalidated(&session.id)? { None }
+        else { state.artifact_store.lease_for_project(&session.id)? };
     state.project_file_store.prepare_archive(
         &request.operation_id,
         &request.target_path,
@@ -79,6 +82,7 @@ pub async fn prepare_project_archive(
             write_project_archive(
                 staging_path,
                 ProjectArchiveInput {
+                    training_started,
                     dataset_path: Path::new(&dataset_path),
                     dataset_name: &session.dataset_name,
                     source_path_hint: &dataset_path,
@@ -170,6 +174,7 @@ pub async fn cmd_export_dataset_from_session(
 
 #[tauri::command]
 pub async fn cmd_end_python_session(state: State<'_, AppState>) -> Result<(), String> {
+    let _operation = state.workspace_operation()?;
     let session_id_opt = state.session.take_python_session_id()?;
     if let Some(sid) = session_id_opt {
         let _ = state.python_client.end_session(&sid).await;
@@ -183,6 +188,7 @@ pub async fn cmd_finalize_session(
     notes: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<i64, String> {
+    let _operation = state.workspace_operation()?;
     let session = state
         .session
         .get_current_session()?
@@ -302,6 +308,7 @@ pub async fn cmd_export_project(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ExportProjectResult, String> {
+    let _operation = state.workspace_operation()?;
     app.emit(
         "project-replay-progress",
         serde_json::json!({ "stage": "validating", "status": "running" }),
@@ -311,7 +318,7 @@ pub async fn cmd_export_project(
         .session
         .get_current_session()?
         .ok_or_else(|| "Tidak ada proyek aktif untuk diekspor".to_string())?;
-    let dataset_path = state.session.require_csv_path()?;
+    let dataset_path = state.session.require_source_csv()?;
     let objective = state.session.get_objective_spec()?;
     let (algorithm, steps) = {
         let db = state.db()?;
@@ -325,7 +332,9 @@ pub async fn cmd_export_project(
         (algorithm, steps)
     };
     let execution_manifest = capture_replay_manifest(&state, &dataset_path, &steps).await;
-    let artifact_lease = state.artifact_store.lease_for_project(&session.id)?;
+    let training_started = state.db()?.training_started(&session.id)?;
+    let artifact_lease = if state.db()?.artifacts_invalidated(&session.id)? { None }
+        else { state.artifact_store.lease_for_project(&session.id)? };
     let published = state.project_file_store.publish_new(
         &destination_path,
         approved_target_token.as_deref(),
@@ -333,6 +342,7 @@ pub async fn cmd_export_project(
             write_project_archive(
                 temporary_path,
                 ProjectArchiveInput {
+                    training_started,
                     dataset_path: Path::new(&dataset_path),
                     dataset_name: &session.dataset_name,
                     source_path_hint: &dataset_path,
@@ -389,6 +399,7 @@ pub async fn cmd_import_project(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ProjectImportResult, String> {
+    let _operation = state.workspace_operation()?;
     app.emit(
         "project-replay-progress",
         serde_json::json!({ "stage": "validating", "status": "running" }),
@@ -534,6 +545,7 @@ mod tests {
         std::fs::write(&dataset_path, "feature,target\n1,0\n,1\n").expect("write source dataset");
         let archive_path = directory.join("project.mlflow");
         write_project_archive(&archive_path, ProjectArchiveInput {
+            training_started: Some(true),
             dataset_path: &dataset_path,
             dataset_name: "source.csv",
             source_path_hint: "C:/old-session/source.csv",
@@ -730,6 +742,7 @@ mod tests {
         );
 
         let db = state.db().expect("read test database");
+        assert_eq!(db.training_started(&result.session_id).expect("restored training history"), Some(true));
         let restored_steps = db
             .get_project_steps(&result.session_id)
             .expect("read restored pipeline");

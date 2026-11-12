@@ -13,6 +13,14 @@ impl Database {
         let conn = Connection::open(path)?;
         conn.execute_batch(CREATE_TABLES)?;
 
+        for (column, declaration) in [("objective_spec", "TEXT"), ("training_started", "INTEGER"), ("artifacts_invalidated", "INTEGER NOT NULL DEFAULT 0")] {
+            let exists: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('sessions') WHERE name = ?1)",
+                [column], |row| row.get(0),
+            )?;
+            if !exists { conn.execute(&format!("ALTER TABLE sessions ADD COLUMN {column} {declaration}"), [])?; }
+        }
+
         // ── Additive migrations (safe: ALTER TABLE silently skips if column exists) ──
         // ai_config extensions
         let _ = conn.execute("ALTER TABLE ai_config ADD COLUMN api_key TEXT", []);

@@ -25,6 +25,7 @@ export const createAlgorithmSlice: StateCreator<
     get().recordPersistedMutation()
   },
   setTrainingMode: (mode) => {
+    if (get().isApplyingAlgorithmChange) return
     set({ trainingMode: mode })
     get().recordPersistedMutation()
     const { previewPlan, multiModelCandidates } = get()
@@ -67,6 +68,7 @@ export const createAlgorithmSlice: StateCreator<
     }
   },
   setMultiModelCandidates: (candidates) => {
+    if (get().isApplyingAlgorithmChange) return
     set({ multiModelCandidates: candidates })
     get().recordPersistedMutation()
     const { previewPlan } = get()
@@ -94,6 +96,7 @@ export const createAlgorithmSlice: StateCreator<
     }
   },
   setSelectedAlgorithm: (algo) => {
+    if (get().isApplyingAlgorithmChange) return
     set({ algorithm: algo })
     get().recordPersistedMutation()
   },
@@ -101,8 +104,10 @@ export const createAlgorithmSlice: StateCreator<
   unlockAlgorithm: () => set({ isAlgorithmLocked: false }),
 
   fetchDatasetAlgorithms: async () => {
+    const { projectGeneration, objectiveSpec } = get()
     try {
       const candidates = await tauriInvoke<DatasetAlgorithmCandidate[]>('cmd_get_dataset_algorithms')
+      if (get().projectGeneration !== projectGeneration || get().objectiveSpec !== objectiveSpec) return
       set({ datasetAlgorithmCandidates: candidates })
     } catch (e) {
       console.warn('Failed to fetch dataset algorithm candidates:', e)
@@ -110,14 +115,18 @@ export const createAlgorithmSlice: StateCreator<
   },
 
   recommendAlgorithm: async () => {
-    const { objective, targetColumn, datasetProfile, goalMode } = get()
+    const { objective, targetColumn, datasetProfile, goalMode, projectGeneration } = get()
+    if (get().isApplyingAlgorithmChange || get().objectiveSpec) return get().algorithm
+    const initialAlgorithm = get().algorithm
+    const current = () => get().projectGeneration === projectGeneration && !get().objectiveSpec && !get().isApplyingAlgorithmChange && get().algorithm === initialAlgorithm
     if (!goalMode || !datasetProfile) return null
 
     const objectiveText = objective || (targetColumn ? `Prediksi kolom ${targetColumn}` : 'Analisis dataset')
 
-    set({ algorithmRecommendation: null, algorithm: null, isRecommendingAlgorithm: true })
+    set({ algorithmRecommendation: null, isRecommendingAlgorithm: true })
     try {
       const rec = await tauriInvoke<RecommendedAlgorithm>('cmd_recommend_algorithm', { objective: objectiveText })
+      if (!current()) return null
       set({ algorithmRecommendation: rec, algorithm: rec.algorithm, isRecommendingAlgorithm: false })
       return rec.algorithm
     } catch (e) {
@@ -129,6 +138,7 @@ export const createAlgorithmSlice: StateCreator<
         ? 'Random Forest Regressor'
         : 'Random Forest'
 
+      if (!current()) return null
       set({
         algorithmRecommendation: {
           algorithm: fallbackAlgo,
@@ -139,6 +149,8 @@ export const createAlgorithmSlice: StateCreator<
         isRecommendingAlgorithm: false,
       })
       return fallbackAlgo
+    } finally {
+      if (get().projectGeneration === projectGeneration) set({ isRecommendingAlgorithm: false })
     }
   },
 

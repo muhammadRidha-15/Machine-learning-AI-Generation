@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { createAlgorithmSlice } from './algorithmSlice'
+import { createAlgorithmChangeSlice } from './algorithmChangeSlice'
 import { createChatSlice } from './chatSlice'
 import { createDatasetSlice } from './datasetSlice'
 import { createMemorySlice } from './memorySlice'
@@ -15,6 +16,7 @@ export const usePipelineStore = create<PipelineStore>()((...args) => ({
   ...createDatasetSlice(...args),
   ...createSessionSlice(...args),
   ...createAlgorithmSlice(...args),
+  ...createAlgorithmChangeSlice(...args),
   ...createStepSlice(...args),
   ...createChatSlice(...args),
   ...createProviderSlice(...args),

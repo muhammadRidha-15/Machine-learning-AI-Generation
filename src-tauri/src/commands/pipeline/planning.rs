@@ -636,8 +636,34 @@ pub async fn cmd_plan_pipeline(
     multi_model_candidates: Option<Vec<String>>,
     user_overrode_warning: bool,
     secondary_files: Option<Vec<String>>,
+    preview: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<Vec<PlannedStep>, String> {
+    let _operation = state.workspace_operation()?;
+    let mut staged = state.inner().clone();
+    staged.session = state.session.detached()?;
+    prepare_pipeline(app, PipelinePlanRequest { target_columns, objective, algorithm, training_mode,
+        multi_model_candidates, user_overrode_warning, secondary_files }, &staged, !preview.unwrap_or(false)).await
+}
+
+pub(crate) struct PipelinePlanRequest {
+    pub(crate) target_columns: Vec<String>,
+    pub(crate) objective: String,
+    pub(crate) algorithm: String,
+    pub(crate) training_mode: Option<String>,
+    pub(crate) multi_model_candidates: Option<Vec<String>>,
+    pub(crate) user_overrode_warning: bool,
+    pub(crate) secondary_files: Option<Vec<String>>,
+}
+
+pub(crate) async fn prepare_pipeline(
+    app: tauri::AppHandle,
+    request: PipelinePlanRequest,
+    state: &AppState,
+    persist: bool,
+) -> Result<Vec<PlannedStep>, String> {
+    let PipelinePlanRequest { target_columns, objective, algorithm, training_mode,
+        multi_model_candidates, user_overrode_warning, secondary_files } = request;
     // ── Fase 1, Tahap 1: Analisis Karakteristik Dataset & Profil Kolom ──
     emit_planning_progress(
         &app,
@@ -816,6 +842,9 @@ pub async fn cmd_plan_pipeline(
 
     // Procedural Library Snippets
     inject_validated_library_steps(&state.db, &mut planned_steps, &profile);
+    planned_steps.retain(|step| if is_clustering || training_mode != "multi" {
+        step.step_type != "model_comparison"
+    } else { step.step_type != "training" && step.step_type != "model_training" });
     planned_steps.retain(|step| is_supported_pipeline_step(&step.step_type));
     for (idx, step) in planned_steps.iter_mut().enumerate() {
         step.step_order = idx as i32;
@@ -833,13 +862,12 @@ pub async fn cmd_plan_pipeline(
     tokio::time::sleep(tokio::time::Duration::from_millis(350)).await;
 
     // ── Simpan ke Database ──
+    if !persist { return Ok(planned_steps); }
+
     if let Some(session) = state.session.get_current_session()? {
         let db = state.db()?;
-        db.create_pipeline_steps(&session.id, &planned_steps)
-            .map_err(|e| format!("Gagal simpan pipeline steps ke DB: {}", e))?;
-
         let mode = if user_overrode_warning { "manual_override" } else { "auto" };
-        db.update_session_algorithm(&session.id, &algorithm, mode)
+        db.save_initial_pipeline(&session.id, &algorithm, mode, &planned_steps)
             .map_err(|e| format!("Gagal update session: {}", e))?;
     }
 
