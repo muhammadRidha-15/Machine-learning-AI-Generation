@@ -1,161 +1,36 @@
 import { LuSparkles } from 'react-icons/lu'
+import { Badge, Card } from '../../../../shared/components/ui'
 
-export interface ScoredAlgorithm {
-  name: string
-  isTopRec: boolean
-  confidence: number
-  explanation: string
-}
-
+export interface ScoredAlgorithm { name: string; isTopRec: boolean; confidence: number; explanation: string }
 interface AlgorithmSelectionGridProps {
-  scoredAlgorithms: ScoredAlgorithm[]
-  selectedAlgorithm: string | null
-  currentDisplayAlgo: string
-  onSelectAlgorithm: (name: string) => void
-  isMultiModel?: boolean
+  scoredAlgorithms: ScoredAlgorithm[]; selectedAlgorithm: string | null; currentDisplayAlgo: string
+  onSelectAlgorithm: (name: string) => void; isMultiModel?: boolean; disabled?: boolean
 }
 
-export function AlgorithmSelectionGrid({
-  scoredAlgorithms,
-  selectedAlgorithm,
-  currentDisplayAlgo,
-  onSelectAlgorithm,
-  isMultiModel = false,
-}: AlgorithmSelectionGridProps) {
+export function AlgorithmSelectionGrid({ scoredAlgorithms, selectedAlgorithm, currentDisplayAlgo, onSelectAlgorithm, isMultiModel = false, disabled = false }: AlgorithmSelectionGridProps) {
+  const locked = disabled || isMultiModel
   return (
-    <div
-      style={{
-        marginTop: '6px',
-        padding: '16px',
-        backgroundColor: 'var(--color-surface)',
-        border: '1px solid var(--color-border)',
-        borderRadius: 'var(--radius-md)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '12px',
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <span
-          style={{
-            fontSize: '12px',
-            fontWeight: 600,
-            color: 'var(--color-text-primary)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-          }}
-        >
-          <LuSparkles style={{ color: 'var(--color-primary)' }} />
-          Rekomendasi Algoritma Berbasis Data
-        </span>
-        <span style={{ fontSize: '12px', color: 'var(--color-text-tertiary)' }}>
-          {isMultiModel
-            ? 'Mode Multi-Model Aktif — Kartu sebagai referensi statistik (kandidat diatur di atas)'
-            : 'Klik untuk override algoritma terpilih'}
-        </span>
-      </div>
-
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-          gap: '8px',
-        }}
-      >
-        {scoredAlgorithms.map((item) => {
-          const isSelected = !isMultiModel && (selectedAlgorithm || currentDisplayAlgo) === item.name
-          const barColor = item.confidence >= 80 ? '#10b981' : item.confidence >= 60 ? '#f59e0b' : '#ef4444'
-
-          return (
-            <div
-              key={item.name}
-              onClick={isMultiModel ? undefined : () => onSelectAlgorithm(item.name)}
-              style={{
-                padding: '8px 12px',
-                borderRadius: 'var(--radius-md)',
-                border: `1.5px solid ${isSelected ? 'var(--color-primary)' : 'var(--color-border-subtle)'}`,
-                backgroundColor: isSelected ? 'var(--color-primary-subtle)' : 'var(--color-ground)',
-                cursor: isMultiModel ? 'default' : 'pointer',
-                opacity: isMultiModel ? 0.85 : 1,
-                pointerEvents: isMultiModel ? 'none' : 'auto',
-                transition: 'all 150ms ease-out',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '6px',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                <span
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    color: 'var(--color-text-primary)',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {item.name}
-                </span>
-                {item.isTopRec && (
-                  <span
-                    style={{
-                      fontSize: '10px',
-                      fontWeight: 600,
-                      color: '#10b981',
-                      backgroundColor: 'rgba(160, 82, 45, 0.12)',
-                      padding: '2px 8px',
-                      borderRadius: 'var(--radius-xs)',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    AI Best
-                  </span>
-                )}
-              </div>
-
-              {/* Confidence bar & percentage */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <div
-                  style={{
-                    flex: 1,
-                    height: '5px',
-                    borderRadius: 'var(--radius-full)',
-                    backgroundColor: 'var(--color-border)',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: `${item.confidence}%`,
-                      height: '100%',
-                      backgroundColor: barColor,
-                      borderRadius: 'var(--radius-full)',
-                    }}
-                  />
-                </div>
-                <span
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    color: barColor,
-                    fontFamily: 'monospace',
-                    minWidth: '28px',
-                    textAlign: 'right',
-                  }}
-                >
-                  {item.confidence}%
-                </span>
-              </div>
-
-              <p style={{ margin: 0, fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: '1.4' }}>
-                {item.explanation}
-              </p>
+    <Card className="flex flex-col gap-3 p-4">
+      <h4 className="flex items-center gap-2 text-xs font-semibold text-text-primary"><LuSparkles className="text-primary" />Rekomendasi Algoritma Berbasis Data</h4>
+      <p className="text-xs text-text-secondary">{isMultiModel ? 'Kandidat Multi-Model diatur di atas.' : 'Pilih algoritma sebagai draft, lalu tekan Ubah untuk menerapkan.'}</p>
+      <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+        {scoredAlgorithms.map(item => {
+          const selected = !isMultiModel && (selectedAlgorithm || currentDisplayAlgo) === item.name
+          return <Card key={item.name} variant={selected ? 'active' : locked ? 'default' : 'interactive'}
+            role="button" aria-label={item.name} aria-pressed={selected} aria-disabled={locked} tabIndex={locked ? -1 : 0}
+            onClick={locked ? undefined : () => onSelectAlgorithm(item.name)} className={`flex min-w-0 flex-col gap-2 p-3 ${locked ? 'opacity-60' : ''}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="break-words text-xs font-semibold text-text-primary">{item.name}</span>
+              {item.isTopRec && <Badge variant="primary">AI Best</Badge>}
             </div>
-          )
+            <div className="flex items-center gap-2">
+              <div className="h-1 flex-1 overflow-hidden rounded-full bg-border"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(0, Math.min(100, item.confidence))}%` }} /></div>
+              <span className="text-xs tabular-nums text-text-secondary">{item.confidence}%</span>
+            </div>
+            <p className="text-xs leading-relaxed text-text-secondary">{item.explanation}</p>
+          </Card>
         })}
       </div>
-    </div>
+    </Card>
   )
 }

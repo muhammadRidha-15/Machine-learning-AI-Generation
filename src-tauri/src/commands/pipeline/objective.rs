@@ -13,9 +13,13 @@ pub async fn cmd_finalize_objective(
     _app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
+    let _operation = state.workspace_operation()?;
+    if let Some(session) = state.session.get_current_session()? {
+        state.db()?.save_session_objective(&session.id, &spec)?;
+    }
     let _ = state.session.set_problem_type(spec.problem_type.clone());
     let _ = state.session.set_target_column(spec.target_column.clone());
-    let _ = state.session.set_objective_spec(spec)?;
+    state.session.set_objective_spec(spec)?;
     Ok(())
 }
 
@@ -25,6 +29,7 @@ pub async fn cmd_interpret_objective(
     objective: String,
     state: State<'_, AppState>,
 ) -> Result<ObjectiveResult, String> {
+    let _operation = state.workspace_operation()?;
     let profile = state.session.require_dataset_profile()?;
 
     let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();

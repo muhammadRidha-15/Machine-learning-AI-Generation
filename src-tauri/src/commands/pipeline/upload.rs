@@ -11,6 +11,7 @@ pub async fn cmd_upload_csv(
     path: String,
     state: State<'_, AppState>,
 ) -> Result<DatasetProfile, String> {
+    let _operation = state.workspace_operation()?;
     // Validasi file
     let metadata = std::fs::metadata(&path)
         .map_err(|e| format!("File tidak ditemukan: {}", e))?;
@@ -85,6 +86,7 @@ pub async fn cmd_upload_csv(
         let db = state.db()?;
         db.create_session(&session_id, &dataset_name)
             .map_err(|e| format!("Gagal buat session: {}", e))?;
+        db.set_session_source(&session_id, &path)?;
     }
 
     // Simpan ke state
@@ -150,5 +152,6 @@ pub async fn cmd_sync_secondary_csvs(
     paths: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
+    let _operation = state.workspace_operation()?;
     state.session.set_secondary_csvs(paths)
 }

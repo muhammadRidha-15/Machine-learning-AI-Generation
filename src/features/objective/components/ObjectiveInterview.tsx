@@ -62,6 +62,9 @@ export function ObjectiveInterview() {
 
   const scrollContainerRef = useRef<HTMLDivElement>(null)
 
+  const projectGeneration = usePipelineStore((s) => s.projectGeneration)
+  const generationRef = useRef(projectGeneration)
+  generationRef.current = projectGeneration
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const setObjective = usePipelineStore((s) => s.setObjective)
   const setTargetColumn = usePipelineStore((s) => s.setTargetColumn)
@@ -75,7 +78,6 @@ export function ObjectiveInterview() {
   const previewPlan = usePipelineStore((s) => s.previewPlan)
   const isPlanningPreview = usePipelineStore((s) => s.isPlanningPreview)
   const buildPreviewPlan = usePipelineStore((s) => s.buildPreviewPlan)
-  const confirmPreviewPlan = usePipelineStore((s) => s.confirmPreviewPlan)
 
   const scrollToBottom = () => {
     const container = scrollContainerRef.current
@@ -89,6 +91,7 @@ export function ObjectiveInterview() {
   const handleSendMessage = async (messageText: string) => {
     if (!messageText.trim() || isLoading) return
 
+    const requestGeneration = projectGeneration
     const userMessage: InterviewChatMessage = {
       role: 'user',
       content: messageText.trim(),
@@ -102,6 +105,7 @@ export function ObjectiveInterview() {
 
     try {
       const response = await sendInterviewMessage(userMessage.content, history)
+      if (generationRef.current !== requestGeneration) return
 
       const assistantMessage: InterviewChatMessage = {
         role: 'assistant',
@@ -114,6 +118,11 @@ export function ObjectiveInterview() {
         setQuickReply(response.suggested_quick_reply)
       }
       if (response.is_complete && response.spec) {
+        if (['clustering', 'unsupervised'].includes(response.spec.problem_type.toLowerCase())) {
+          response.spec = { ...response.spec, training_mode: 'single', multi_model_candidates: [] }
+        }
+        await finalizeObjectiveSpec(response.spec)
+        if (generationRef.current !== requestGeneration) return
         setChatHistory(completedHistory.map((message) => ({
           ...message,
           id: crypto.randomUUID(),
@@ -139,11 +148,10 @@ export function ObjectiveInterview() {
           setSelectedAlgorithm(response.spec.algorithm)
         }
 
-        void finalizeObjectiveSpec(response.spec).then(async () => {
-          await fetchDatasetAlgorithms()
-        })
+        void fetchDatasetAlgorithms()
       }
     } catch (err) {
+      if (generationRef.current !== requestGeneration) return
       console.error('Interview chat error:', err)
       const errorMessage: InterviewChatMessage = {
         role: 'assistant',
@@ -151,19 +159,20 @@ export function ObjectiveInterview() {
       }
       setHistory([...updatedHistory, errorMessage])
     } finally {
-      setIsLoading(false)
+      if (generationRef.current === requestGeneration) setIsLoading(false)
     }
   }
 
 
 
   const handleConfirm = async () => {
-    if (previewPlan.length > 0) {
-      confirmPreviewPlan()
-    } else {
+    const generation = usePipelineStore.getState().projectGeneration
+    if (previewPlan.length === 0) {
       await buildPreviewPlan()
-      confirmPreviewPlan()
     }
+    const next = usePipelineStore.getState()
+    if (next.projectGeneration !== generation || next.planningPreviewError || next.previewPlan.length === 0) return
+    await next.confirmPreviewPlan()
   }
 
   return (

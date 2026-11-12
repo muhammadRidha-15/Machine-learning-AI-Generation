@@ -52,9 +52,12 @@ export const createSessionSlice: StateCreator<
   },
 
   loadSession: async (sessionId: string) => {
+    if (get().isApplyingAlgorithmChange || get().isLoading || get().isPlanningPreview) return
+    let generation = get().projectGeneration
     set({ isLoading: true, error: null })
     try {
       const restored = await tauriInvoke<SessionRestorePayload>('cmd_load_session', { sessionId })
+      if (get().projectGeneration !== generation) return
       const objective = restored.objective ?? null
       // Clustering projects persist an empty target column, which must fall back
       // to the dataset's first candidate instead of restoring as "".
@@ -64,7 +67,7 @@ export const createSessionSlice: StateCreator<
       const interviewDone = Boolean(objective) || hasRestoredPipeline
       const withStatus: PlannedStep[] = restored.planned_steps.map((s) => ({
         ...s,
-        status: (s.generated_script ? 'success' : 'pending') as StepStatus,
+        status: (s.status || 'pending') as StepStatus,
       }))
 
       const steps: Step[] = restored.planned_steps.map((s) => ({
@@ -72,7 +75,7 @@ export const createSessionSlice: StateCreator<
         step_type: s.step_type as StepType,
         step_name: s.step_name,
         step_order: s.step_order,
-        status: (s.generated_script ? 'success' : 'pending') as StepStatus,
+        status: (s.status || 'pending') as StepStatus,
       }))
 
       const restoredChat: ChatMessage[] = (restored.chat_history || []).map((c) => ({
@@ -82,6 +85,9 @@ export const createSessionSlice: StateCreator<
         timestamp: c.created_at ? new Date(c.created_at) : new Date(),
       }))
 
+      get().resetWorkspaceState()
+      get().beginNewProject()
+      generation = get().projectGeneration
       set({
         csvPath: restored.dataset_path,
         datasetProfile: restored.dataset_profile,
@@ -97,6 +103,8 @@ export const createSessionSlice: StateCreator<
           final_accuracy: null,
         },
         algorithm: restored.algorithm,
+        trainingMode: objective?.training_mode ?? 'single',
+        multiModelCandidates: objective?.multi_model_candidates ?? [],
         objective: objective?.objective_text ?? '',
         objectiveSpec: objective,
         isInterviewDone: interviewDone,
@@ -105,22 +113,29 @@ export const createSessionSlice: StateCreator<
         steps,
         chatHistory: restoredChat,
         currentView: 'pipeline',
+        loadingMessage: null,
+        regeneratingStepIds: [],
       })
-      get().beginNewProject()
       get().recordPersistedMutation()
     } catch (e) {
-      set({ error: String(e) })
+      if (get().projectGeneration === generation) set({ error: String(e) })
     } finally {
-      if (!get().loadingMessage) set({ isLoading: false })
+      if (get().projectGeneration === generation && !get().loadingMessage) set({ isLoading: false })
     }
   },
 
   resetPipeline: async () => {
+    if (get().isApplyingAlgorithmChange || get().isLoading || get().isPlanningPreview) return
+    const generation = get().projectGeneration
+    set({ isLoading: true, error: null })
     try {
       await tauriInvoke('cmd_end_python_session')
-    } catch {
+      if (get().projectGeneration !== generation) return
+      get().resetWorkspaceState()
+      get().beginNewProject()
+      set({ isLoading: false, loadingMessage: null, regeneratingStepIds: [] })
+    } catch (error) {
+      if (get().projectGeneration === generation) set({ error: String(error), isLoading: false })
     }
-    get().resetWorkspaceState()
-    get().beginNewProject()
   },
 })

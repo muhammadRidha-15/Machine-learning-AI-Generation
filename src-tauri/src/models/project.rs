@@ -73,6 +73,8 @@ pub struct ProjectDataset {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectSession {
+    #[serde(default)]
+    pub training_started: Option<bool>,
     pub dataset_name: String,
     pub algorithm: Option<String>,
 }
