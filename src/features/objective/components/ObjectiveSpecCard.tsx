@@ -33,15 +33,17 @@ export function ObjectiveSpecCard({ spec, onEdit, onConfirm, isConfirmLoading = 
       <AlgorithmSelectionGrid scoredAlgorithms={options} selectedAlgorithm={draft.draft.algorithm}
         currentDisplayAlgo={draft.activeAlgorithm} onSelectAlgorithm={algorithm => draft.edit({ algorithm })}
         isMultiModel={draft.draft.mode === 'multi'} disabled={draft.busy || draft.modalOpen} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-text-secondary" aria-live="polite">
-          {draft.dirty ? `Draft: ${draft.draft.mode === 'multi' ? 'Multi-Model' : draft.draft.algorithm}. Belum diterapkan.` : 'Pilihan sesuai konfigurasi aktif.'}
-        </p>
-        <div className="flex gap-2">
-          <Button variant="secondary" size="sm" disabled={!draft.dirty || draft.busy} onClick={draft.cancel}>Cancel</Button>
-          <Button size="sm" disabled={!draft.dirty || draft.busy || invalidCandidates} isLoading={draft.applying} onClick={() => void draft.apply()}>Ubah</Button>
+      {showActions && (state.previewPlan.length > 0 || state.plannedSteps.length > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-text-secondary" aria-live="polite">
+            {draft.dirty ? `Draft: ${draft.draft.mode === 'multi' ? 'Multi-Model' : draft.draft.algorithm}. Belum diterapkan.` : 'Pilihan sesuai konfigurasi aktif.'}
+          </p>
+          <div className="flex gap-2">
+            <Button variant="secondary" size="sm" disabled={!draft.dirty || draft.busy} onClick={draft.cancel}>Cancel</Button>
+            <Button size="sm" disabled={!draft.dirty || draft.busy || invalidCandidates} isLoading={draft.applying} onClick={() => void draft.apply()}>Ubah</Button>
+          </div>
         </div>
-      </div>
+      )}
       {draft.error && <p role="alert" className="break-words text-sm text-error">{draft.error}</p>}
       {invalidCandidates && <p className="text-sm text-error">Pilih minimal 2 kandidat model sebelum menerapkan strategi.</p>}
       {draft.info && <p role="status" className="text-sm text-text-secondary">{draft.info}</p>}
