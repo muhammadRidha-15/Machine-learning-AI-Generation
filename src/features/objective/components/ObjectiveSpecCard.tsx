@@ -48,11 +48,11 @@ export function ObjectiveSpecCard({ spec, onEdit, onConfirm, isConfirmLoading = 
       {invalidCandidates && <p className="text-sm text-error">Pilih minimal 2 kandidat model sebelum menerapkan strategi.</p>}
       {draft.info && <p role="status" className="text-sm text-text-secondary">{draft.info}</p>}
       {showActions && <>
-        <fieldset disabled={draft.busy || draft.dirty || invalidCandidates} className="min-w-0" aria-label="Rencana pipeline aktif">
         <PipelinePlanPreview isPlanningPreview={state.isPlanningPreview} previewPlan={state.previewPlan}
           planningPreviewError={state.planningPreviewError}
-          onRetry={() => { if (!draft.dirty && !draft.busy && !invalidCandidates) void state.buildPreviewPlan() }}
-          onBuildPlan={() => { if (!draft.dirty && !draft.busy && !invalidCandidates) void state.buildPreviewPlan() }} />
+          onRetry={() => { if (!draft.busy && !invalidCandidates) void state.buildPreviewPlan() }}
+          onBuildPlan={() => { if (!draft.busy && !invalidCandidates) void state.buildPreviewPlan() }} />
+        <fieldset disabled={draft.busy || invalidCandidates} className="min-w-0" aria-label="Rencana pipeline aktif">
         </fieldset>
         <div className="flex flex-wrap justify-end gap-2 pt-1">
           {onEdit && <Button variant="secondary" disabled={draft.busy} onClick={onEdit}>Ubah / Tanya Lagi</Button>}

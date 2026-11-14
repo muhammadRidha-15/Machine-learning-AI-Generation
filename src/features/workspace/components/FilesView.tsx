@@ -124,10 +124,10 @@ export function FilesView({ onSelectPreviewTab, onUploadComplete, onOpenProject 
         </div>
       </section>
 
-      {/* Storage Sementara (File Sekunder) */}
+      {/* Dataset Sekunder */}
       <section style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 style={LABEL_STYLE}>Storage Sementara</h2>
+          <h2 style={LABEL_STYLE}>Dataset Sekunder</h2>
           <button
             onClick={handlePickSecondaryFile}
             style={{
