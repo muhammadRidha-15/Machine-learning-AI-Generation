@@ -42,6 +42,11 @@ Ambil daftar step type berikut dan tentukan teknik preprocessing spesifik, kolom
 
 ## Instruksi
 
+Strategi terbaru pengguna: {{training_mode}}.
+Algoritma single: {{algorithm}}.
+Kandidat multi: {{multi_model_candidates}}.
+Gunakan pilihan ini untuk menyelaraskan teknik; abaikan strategi/model lama dalam narasi objective. Jangan mengganti algoritma single atau kandidat multi pilihan pengguna.
+
 Untuk setiap step di `step_list`, tentukan:
 1. **`recommended_technique`**: Teknik konkret (misal: "Median Imputation untuk 'age', Mean Imputation untuk 'income'")
 2. **`columns_affected`**: Array string kolom terlibat

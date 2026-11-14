@@ -19,6 +19,7 @@ pub(crate) fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::pipeline::objective::cmd_interpret_objective,
         crate::commands::pipeline::objective::cmd_finalize_objective,
         crate::commands::pipeline::planning::cmd_plan_pipeline,
+        crate::commands::pipeline::plan_preview::cmd_preview_pipeline,
         crate::commands::pipeline::plan_confirmation::cmd_confirm_pipeline_plan,
         crate::commands::pipeline::execution::cmd_run_step,
         crate::commands::pipeline::execution::cmd_get_session_preview,

@@ -2,7 +2,8 @@ import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
 import type { DatasetProfile, ObjectiveResult, SecondaryFile, PlannedStep, StepStatus } from '../../types'
 import type { DatasetSlice, PipelineStore } from './types'
-import { getAlgorithmChangeContext } from '../../features/objective/algorithmChange.service'
+import { getAlgorithmChangeContext, previewPipeline } from '../../features/objective/algorithmChange.service'
+import { getAlgorithmStrategyError } from '../../features/objective/algorithmStrategy'
 
 export const generateLoadDataScript = (primaryCsvPath: string | null, secondaryFiles: SecondaryFile[]) => {
   const cleanPrimary = (primaryCsvPath || '').replace(/\\/g, '/')
@@ -59,7 +60,9 @@ export const createDatasetSlice: StateCreator<
   [],
   [],
   DatasetSlice
-> = (set, get) => ({
+> = (set, get) => {
+  let previewRequest = 0
+  return ({
   ...initialWorkspaceState,
   setSelectedPreviewVar: (varName) => set({ selectedPreviewVar: varName }),
   setTargetColumn: (col) => {
@@ -217,11 +220,19 @@ export const createDatasetSlice: StateCreator<
     }
   },
 
-  buildPreviewPlan: async () => {
-    if (get().isApplyingAlgorithmChange || get().isLoading || get().isPlanningPreview) return
+  buildPreviewPlan: async (draftSpec) => {
+    if (get().isApplyingAlgorithmChange || get().isLoading || get().isPlanningPreview || get().isRecommendingAlgorithm || get().regeneratingStepIds.length) return
     const before = get()
-    const isCurrent = () => get().projectGeneration === before.projectGeneration && get().objectiveSpec === before.objectiveSpec
-    set({ isPlanningPreview: true, planningPreviewError: null, previewPlan: [], previewPlanContext: null })
+    const request = ++previewRequest
+    const ownsRequest = () => previewRequest === request && get().projectGeneration === before.projectGeneration
+    const isCurrent = () => ownsRequest() && get().objectiveSpec === before.objectiveSpec && get().revision === before.revision
+    const spec = draftSpec ?? before.objectiveSpec
+    const validationError = spec && getAlgorithmStrategyError(spec.algorithm, spec.training_mode, spec.multi_model_candidates)
+    if (validationError) {
+      set({ planningPreviewError: validationError })
+      return
+    }
+    set({ isPlanningPreview: true, planningPreviewError: null })
     try {
       const state = get()
       const {
@@ -256,6 +267,19 @@ export const createDatasetSlice: StateCreator<
 
       const context = await getAlgorithmChangeContext()
       if (!isCurrent()) return
+      if (before.currentSession && context.session_id !== before.currentSession.id) throw new Error('Sesi aktif berubah. Buka kembali proyek.')
+      if (spec) {
+        const result = await previewPipeline(spec, context, secondaryFiles.map(f => f.filePath), userOverrodeWarning)
+        if (!isCurrent()) return
+        if (result.steps.length === 0) throw new Error('Rencana pipeline kosong. Coba rancang ulang.')
+        set({ objectiveSpec: result.spec, algorithm: result.spec.algorithm ?? null,
+          trainingMode: result.spec.training_mode ?? 'single', multiModelCandidates: result.spec.multi_model_candidates ?? [],
+          previewPlan: result.steps.map(s => ({ ...s, status: 'pending' as StepStatus })), previewPlanContext: result.context,
+          currentSession: before.currentSession ? { ...before.currentSession, algorithm: result.spec.algorithm ?? null } : null,
+          isPlanningPreview: false, planningPreviewError: null })
+        if (JSON.stringify(before.objectiveSpec) !== JSON.stringify(result.spec)) get().recordPersistedMutation()
+        return
+      }
       const steps = await tauriInvoke<PlannedStep[]>('cmd_plan_pipeline', {
         targetColumns: effectiveTargets,
         objective: effectiveObj,
@@ -285,7 +309,7 @@ export const createDatasetSlice: StateCreator<
         planningPreviewError: String(err),
       })
     } finally {
-      if (get().projectGeneration === before.projectGeneration) set({ isPlanningPreview: false })
+      if (ownsRequest()) set({ isPlanningPreview: false })
     }
   },
 
@@ -320,4 +344,5 @@ export const createDatasetSlice: StateCreator<
       if (get().projectGeneration === before.projectGeneration) set({ isPlanningPreview: false })
     }
   },
-})
+  })
+}

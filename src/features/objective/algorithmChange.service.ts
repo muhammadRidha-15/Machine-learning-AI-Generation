@@ -15,6 +15,17 @@ export interface AlgorithmChangeResult {
   reset_required: boolean
 }
 
+export interface PipelinePreviewResult {
+  spec: ObjectiveSpec
+  steps: PlannedStep[]
+  context: AlgorithmChangeContext
+}
+
+export const previewPipeline = (spec: ObjectiveSpec, context: AlgorithmChangeContext, secondaryFiles: string[], userOverrodeWarning: boolean) =>
+  tauriInvoke<PipelinePreviewResult>('cmd_preview_pipeline', {
+    sessionId: context.session_id, fingerprint: context.fingerprint, spec, secondaryFiles, userOverrodeWarning,
+  })
+
 export const getAlgorithmChangeContext = () =>
   tauriInvoke<AlgorithmChangeContext>('cmd_algorithm_change_context')
 

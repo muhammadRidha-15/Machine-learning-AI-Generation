@@ -22,7 +22,13 @@ export function ObjectiveSpecCard({ spec, onEdit, onConfirm, isConfirmLoading = 
   confirmText = 'Setuju & Jalankan Pipeline' }: ObjectiveSpecCardProps) {
   const state = usePipelineStore()
   const draft = useAlgorithmDraft(spec, isConfirmLoading)
-  const invalidCandidates = draft.draft.mode === 'multi' && draft.draft.candidates.length < 2
+  const hasPlan = state.previewPlan.length > 0 || state.plannedSteps.length > 0
+  const invalidDraft = draft.validationError !== null
+  const buildPlan = () => {
+    if (draft.busy || draft.modalOpen || invalidDraft || (hasPlan && draft.dirty)) return
+    void state.buildPreviewPlan({ ...draft.activeSpec, algorithm: draft.draft.algorithm,
+      training_mode: draft.draft.mode, multi_model_candidates: [...draft.draft.candidates] })
+  }
   const options = getAlgorithmOptions(draft.activeSpec, state.algorithmRecommendation, state.datasetAlgorithmCandidates, draft.isClustering, draft.isRegression)
   return (
     <Card className="mt-3 flex min-w-0 flex-col gap-3 border-primary bg-ground p-4">
@@ -33,30 +39,29 @@ export function ObjectiveSpecCard({ spec, onEdit, onConfirm, isConfirmLoading = 
       <AlgorithmSelectionGrid scoredAlgorithms={options} selectedAlgorithm={draft.draft.algorithm}
         currentDisplayAlgo={draft.activeAlgorithm} onSelectAlgorithm={algorithm => draft.edit({ algorithm })}
         isMultiModel={draft.draft.mode === 'multi'} disabled={draft.busy || draft.modalOpen} />
-      {showActions && (state.previewPlan.length > 0 || state.plannedSteps.length > 0) && (
+      {showActions && hasPlan && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-text-secondary" aria-live="polite">
             {draft.dirty ? `Draft: ${draft.draft.mode === 'multi' ? 'Multi-Model' : draft.draft.algorithm}. Belum diterapkan.` : 'Pilihan sesuai konfigurasi aktif.'}
           </p>
           <div className="flex gap-2">
             <Button variant="secondary" size="sm" disabled={!draft.dirty || draft.busy} onClick={draft.cancel}>Cancel</Button>
-            <Button size="sm" disabled={!draft.dirty || draft.busy || invalidCandidates} isLoading={draft.applying} onClick={() => void draft.apply()}>Ubah</Button>
+            <Button size="sm" disabled={!draft.dirty || draft.busy || invalidDraft} isLoading={draft.applying} onClick={() => void draft.apply()}>Ubah</Button>
           </div>
         </div>
       )}
       {draft.error && <p role="alert" className="break-words text-sm text-error">{draft.error}</p>}
-      {invalidCandidates && <p className="text-sm text-error">Pilih minimal 2 kandidat model sebelum menerapkan strategi.</p>}
+      {draft.validationError && <p className="text-sm text-error">{draft.validationError}</p>}
       {draft.info && <p role="status" className="text-sm text-text-secondary">{draft.info}</p>}
       {showActions && <>
-        <PipelinePlanPreview isPlanningPreview={state.isPlanningPreview} previewPlan={state.previewPlan}
-          planningPreviewError={state.planningPreviewError}
-          onRetry={() => { if (!draft.busy && !invalidCandidates) void state.buildPreviewPlan() }}
-          onBuildPlan={() => { if (!draft.busy && !invalidCandidates) void state.buildPreviewPlan() }} />
-        <fieldset disabled={draft.busy || invalidCandidates} className="min-w-0" aria-label="Rencana pipeline aktif">
+        <fieldset disabled={draft.busy || draft.modalOpen || invalidDraft || (hasPlan && draft.dirty)} className="min-w-0" aria-label="Rencana pipeline aktif">
+          <PipelinePlanPreview isPlanningPreview={state.isPlanningPreview} previewPlan={state.previewPlan}
+            planningPreviewError={state.planningPreviewError}
+            onRetry={buildPlan} onBuildPlan={buildPlan} />
         </fieldset>
         <div className="flex flex-wrap justify-end gap-2 pt-1">
           {onEdit && <Button variant="secondary" disabled={draft.busy} onClick={onEdit}>Ubah / Tanya Lagi</Button>}
-          {onConfirm && state.previewPlan.length > 0 && <Button disabled={draft.busy || draft.dirty || invalidCandidates}
+          {onConfirm && state.previewPlan.length > 0 && <Button disabled={draft.busy || draft.dirty || invalidDraft}
             isLoading={isConfirmLoading} onClick={onConfirm} rightIcon={<LuArrowRight />}>{confirmText}</Button>}
         </div>
       </>}

@@ -9,6 +9,7 @@ pub(crate) mod export;
 pub(crate) mod interview;
 pub(crate) mod objective;
 pub(crate) mod plan_confirmation;
+pub(crate) mod plan_preview;
 pub(crate) mod planning;
 pub(crate) mod session;
 pub(crate) mod step_mutation;

@@ -47,9 +47,9 @@ describe('workspace transactions', () => {
   })
 
   it('plans without persisting and waits for explicit confirmation before promoting the plan', async () => {
-    invoke.mockResolvedValueOnce(context).mockResolvedValueOnce([step]).mockResolvedValueOnce(undefined)
+    invoke.mockResolvedValueOnce(context).mockResolvedValueOnce({ spec, steps: [step], context }).mockResolvedValueOnce(undefined)
     await store().buildPreviewPlan()
-    expect(invoke).toHaveBeenLastCalledWith('cmd_plan_pipeline', expect.objectContaining({ preview: true }))
+    expect(invoke).toHaveBeenLastCalledWith('cmd_preview_pipeline', expect.objectContaining({ spec }))
     expect(store().plannedSteps).toEqual([])
     expect(store().revision).toBe(0)
     await store().confirmPreviewPlan()
@@ -75,7 +75,7 @@ describe('workspace transactions', () => {
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(2))
     store().resetWorkspaceState()
     store().beginNewProject()
-    resolve([step])
+    resolve({ spec, steps: [step], context })
     await planning
     expect(store().previewPlan).toEqual([])
     expect(store().isPlanningPreview).toBe(false)

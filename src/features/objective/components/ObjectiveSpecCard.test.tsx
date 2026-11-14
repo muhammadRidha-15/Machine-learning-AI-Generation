@@ -27,7 +27,7 @@ beforeEach(() => {
   })
 })
 afterEach(cleanup)
-const renderCard = () => render(<ObjectiveSpecCard spec={spec} showActions={false} />)
+const renderCard = () => render(<ObjectiveSpecCard spec={spec} />)
 const choose = () => fireEvent.click(screen.getByRole('button', { name: 'XGBoost' }))
 
 describe('algorithm draft transaction', () => {

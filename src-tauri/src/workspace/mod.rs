@@ -8,6 +8,7 @@ pub(crate) mod project_import;
 pub(crate) mod project_schema_registry;
 pub(crate) mod session;
 pub(crate) mod algorithm_change;
+pub(crate) mod pipeline_preview;
 pub(crate) mod close_guard;
 
 #[allow(unused_imports)]

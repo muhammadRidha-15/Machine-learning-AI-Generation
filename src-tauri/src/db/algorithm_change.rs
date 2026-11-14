@@ -5,6 +5,37 @@ use crate::models::{ObjectiveSpec, PlannedStep};
 use rusqlite::{params, OptionalExtension};
 
 impl Database {
+    fn ensure_initial_planning(&self, session_id: &str) -> Result<(), String> {
+        if self.training_started(session_id)? != Some(false)
+            || !self.get_session_steps(session_id).map_err(|e| e.to_string())?.is_empty()
+        {
+            return Err("Pipeline sudah aktif atau riwayat training belum dapat dibuktikan. Gunakan Ubah pada Objective Spec.".into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn save_preview_objective(
+        &self,
+        session_id: &str,
+        spec: &ObjectiveSpec,
+    ) -> Result<(), String> {
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| e.to_string())?;
+        self.ensure_initial_planning(session_id)?;
+        self.save_session_objective(session_id, spec)?;
+        self.update_session_algorithm(
+            session_id,
+            spec.algorithm
+                .as_deref()
+                .ok_or("Pilih algoritma terlebih dahulu.")?,
+            "manual",
+        )
+        .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())
+    }
+
     pub(crate) fn save_initial_pipeline(
         &self,
         session_id: &str,
@@ -16,14 +47,7 @@ impl Database {
             .conn
             .unchecked_transaction()
             .map_err(|e| e.to_string())?;
-        if self.training_started(session_id)? != Some(false)
-            || !self
-                .get_session_steps(session_id)
-                .map_err(|e| e.to_string())?
-                .is_empty()
-        {
-            return Err("Pipeline sudah aktif atau riwayat training belum dapat dibuktikan. Gunakan Ubah pada Objective Spec.".into());
-        }
+        self.ensure_initial_planning(session_id)?;
         if steps.is_empty() {
             return Err("Rencana pipeline kosong. Bangun ulang rencana terlebih dahulu.".into());
         }

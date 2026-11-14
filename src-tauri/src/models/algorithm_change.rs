@@ -16,3 +16,10 @@ pub struct AlgorithmChangeResult {
     pub(crate) profile: DatasetProfile,
     pub(crate) reset_required: bool,
 }
+
+#[derive(Serialize)]
+pub struct PipelinePreviewResult {
+    pub(crate) spec: ObjectiveSpec,
+    pub(crate) steps: Vec<PlannedStep>,
+    pub(crate) context: AlgorithmChangeContext,
+}

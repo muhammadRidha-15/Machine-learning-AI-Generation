@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { getAlgorithmChangeContext, type AlgorithmChangeContext } from '../algorithmChange.service'
 import type { ObjectiveSpec } from '../interview.types'
+import { getAlgorithmStrategyError } from '../algorithmStrategy'
 
 interface Draft { algorithm: string; mode: 'single' | 'multi'; candidates: string[] }
 const sameDraft = (a: Draft, b: Draft) => a.algorithm === b.algorithm && a.mode === b.mode &&
@@ -32,6 +33,7 @@ export function useAlgorithmDraft(spec: ObjectiveSpec, externallyBusy: boolean) 
   identity.current = activeKey
   useEffect(() => { setDraft(active); setContext(null); setError(null); setChecking(false) }, [activeKey])
   const dirty = !sameDraft(active, draft)
+  const validationError = getAlgorithmStrategyError(draft.algorithm, draft.mode, draft.candidates)
   const busy = externallyBusy || checking || store.isApplyingAlgorithmChange || store.isLoading || store.isPlanningPreview ||
     store.isRecommendingAlgorithm || store.regeneratingStepIds.length > 0
 
@@ -41,8 +43,7 @@ export function useAlgorithmDraft(spec: ObjectiveSpec, externallyBusy: boolean) 
     inFlight.current = true
     setChecking(true); setError(null); setInfo(null)
     try {
-      if (!draft.algorithm) throw new Error('Pilih algoritma terlebih dahulu.')
-      if (draft.mode === 'multi' && draft.candidates.length < 2) throw new Error('Pilih minimal 2 kandidat model.')
+      if (validationError) throw new Error(validationError)
       const checked = confirmed && context ? context : await getAlgorithmChangeContext()
       if (identity.current !== requestKey || usePipelineStore.getState().projectGeneration !== generation) return
       if (store.currentSession && checked.session_id !== store.currentSession.id) throw new Error('Sesi aktif berubah. Buka kembali proyek sebelum menerapkan pilihan.')
@@ -60,7 +61,7 @@ export function useAlgorithmDraft(spec: ObjectiveSpec, externallyBusy: boolean) 
     }
   }
 
-  return { activeSpec, activeAlgorithm, draft, dirty, busy, error, info, isClustering, isRegression,
+  return { activeSpec, activeAlgorithm, draft, dirty, busy, error, info, validationError, isClustering, isRegression,
     modalOpen: context !== null, applying: store.isApplyingAlgorithmChange || checking,
     edit: (next: Partial<Draft>) => { if (!busy) {
       setDraft(previous => ({ ...previous, ...next,

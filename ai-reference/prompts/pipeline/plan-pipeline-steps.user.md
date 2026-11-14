@@ -28,6 +28,11 @@ Tentukan urutan `step_type` pipeline preprocessing berdasarkan profil dataset da
 
 {{training_mode}}
 
+Algoritma single: {{algorithm}}
+Kandidat multi: {{multi_model_candidates}}
+
+Strategi di atas adalah pilihan terbaru pengguna dan mengesampingkan strategi/model yang disebut dalam narasi objective. Mode single wajib memakai algoritma single; mode multi wajib memakai kandidat multi tersebut.
+
 ---
 
 ## Instruksi

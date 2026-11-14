@@ -75,7 +75,7 @@ export interface DatasetSlice {
   updateSecondaryFile: (filePath: string, config: Partial<SecondaryFile>) => void
   removeSecondaryFile: (filePath: string) => void
   interpretObjective: (objective: string) => Promise<void>
-  buildPreviewPlan: () => Promise<void>
+  buildPreviewPlan: (spec?: ObjectiveSpec) => Promise<void>
   confirmPreviewPlan: () => Promise<void>
 }
 

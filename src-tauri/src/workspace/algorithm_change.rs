@@ -34,24 +34,10 @@ pub(crate) fn context(state: &AppState) -> Result<AlgorithmChangeContext, String
     })
 }
 
-pub(crate) async fn apply(
-    session_id: String,
-    fingerprint: String,
+pub(crate) fn normalize_strategy(
+    active: &ObjectiveSpec,
     mut spec: ObjectiveSpec,
-    confirmed: bool,
-    app: AppHandle,
-    state: &AppState,
-) -> Result<AlgorithmChangeResult, String> {
-    let current = context(state)?;
-    if current.session_id != session_id || current.fingerprint != fingerprint {
-        return Err(
-            "STALE_WORKSPACE: Workspace berubah. Tinjau pilihan lalu coba Ubah lagi.".into(),
-        );
-    }
-    let active = state
-        .session
-        .get_objective_spec()?
-        .ok_or("Objective Spec belum tersedia.")?;
+) -> Result<ObjectiveSpec, String> {
     // Only algorithm strategy is writable through this operation.
     let algorithm = spec
         .algorithm
@@ -82,19 +68,58 @@ pub(crate) async fn apply(
     if mode == "multi" && candidates.len() < 2 {
         return Err("Pilih minimal 2 kandidat model.".into());
     }
-    spec = ObjectiveSpec {
-        algorithm: Some(algorithm.clone()),
-        training_mode: Some(mode.clone()),
-        multi_model_candidates: Some(candidates.clone()),
+    Ok(ObjectiveSpec {
+        algorithm: Some(algorithm),
+        training_mode: Some(mode),
+        multi_model_candidates: Some(candidates),
         ..active.clone()
-    };
+    })
+}
+
+pub(crate) fn strategy_matches(active: &ObjectiveSpec, spec: &ObjectiveSpec) -> bool {
     let mut active_candidates = active.multi_model_candidates.clone().unwrap_or_default();
     active_candidates.sort();
     active_candidates.dedup();
-    if active.algorithm == spec.algorithm
-        && active.training_mode.as_deref().unwrap_or("single") == mode
-        && (mode == "single" || active_candidates == candidates)
-    {
+    active.algorithm == spec.algorithm
+        && active.training_mode.as_deref().unwrap_or("single")
+            == spec.training_mode.as_deref().unwrap_or("single")
+        && (spec.training_mode.as_deref() != Some("multi")
+            || Some(active_candidates) == spec.multi_model_candidates)
+}
+
+pub(crate) async fn apply(
+    session_id: String,
+    fingerprint: String,
+    spec: ObjectiveSpec,
+    confirmed: bool,
+    app: AppHandle,
+    state: &AppState,
+) -> Result<AlgorithmChangeResult, String> {
+    let current = context(state)?;
+    if current.session_id != session_id || current.fingerprint != fingerprint {
+        return Err(
+            "STALE_WORKSPACE: Workspace berubah. Tinjau pilihan lalu coba Ubah lagi.".into(),
+        );
+    }
+    let active = state
+        .session
+        .get_objective_spec()?
+        .ok_or("Objective Spec belum tersedia.")?;
+    let spec = normalize_strategy(&active, spec)?;
+    let algorithm = spec
+        .algorithm
+        .clone()
+        .ok_or("Pilih algoritma terlebih dahulu.")?;
+    let mode = spec
+        .training_mode
+        .clone()
+        .ok_or("Strategi training tidak valid.")?;
+    let candidates = spec.multi_model_candidates.clone().unwrap_or_default();
+    let clustering = matches!(
+        active.problem_type.to_lowercase().as_str(),
+        "clustering" | "unsupervised"
+    );
+    if strategy_matches(&active, &spec) {
         return Ok(AlgorithmChangeResult {
             spec: active,
             steps: state
@@ -148,11 +173,6 @@ pub(crate) async fn apply(
         step.user_decision = None;
         if step.step_type != "load_data" {
             step.generated_script = None;
-        }
-        if matches!(step.step_type.as_str(), "training" | "model_training") {
-            step.recommended_technique = Some(algorithm.clone());
-            step.reason = format!("Melatih algoritma {algorithm}; menunggu Jalankan.");
-            step.parameters = None;
         }
     }
     // Keep user-authored preprocessing in the replacement plan; all code/results

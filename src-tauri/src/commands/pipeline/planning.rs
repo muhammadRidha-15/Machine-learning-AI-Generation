@@ -235,12 +235,17 @@ fn resolve_planning_target(
     Ok((resolved_targets, is_clustering))
 }
 
+struct PlanningStrategy<'a> {
+    algorithm: &'a str,
+    mode: &'a str,
+    candidates: &'a str,
+}
+
 fn build_step_a_prompts(
     profile: &DatasetProfile,
     resolved_targets: &[String],
     user_objective: &str,
-    training_mode: &str,
-    multi_model_list: &str,
+    strategy: &PlanningStrategy<'_>,
 ) -> Result<(String, String), String> {
     let target_columns_text = if resolved_targets.is_empty() {
         "none (whole data analysis)".to_string()
@@ -274,8 +279,9 @@ fn build_step_a_prompts(
             ("dataset_profile_summary", serde_json::to_string_pretty(&profile_summary).unwrap_or_default()),
             ("objective", effective_objective),
             ("target_columns", target_columns_text),
-            ("training_mode", training_mode.to_string()),
-            ("multi_model_candidates", multi_model_list.to_string()),
+            ("training_mode", strategy.mode.to_string()),
+            ("algorithm", strategy.algorithm.to_string()),
+            ("multi_model_candidates", strategy.candidates.to_string()),
         ],
     )?;
 
@@ -288,7 +294,7 @@ fn build_step_b_prompts(
     profile: &DatasetProfile,
     resolved_targets: &[String],
     user_objective: &str,
-    multi_model_list: &str,
+    strategy: &PlanningStrategy<'_>,
 ) -> Result<(String, String), String> {
     let guide_path = std::path::Path::new("ai-reference/preprocessing/method-selection-guide.md");
     let skill_reference = std::fs::read_to_string(guide_path)
@@ -327,8 +333,10 @@ fn build_step_b_prompts(
             ("column_advisor_results", serde_json::to_string_pretty(&column_advisor).unwrap_or_default()),
             ("dataset_profile_summary", serde_json::to_string_pretty(&profile_summary).unwrap_or_default()),
             ("objective", effective_objective),
+            ("algorithm", strategy.algorithm.to_string()),
+            ("training_mode", strategy.mode.to_string()),
             ("target_columns", target_columns_text),
-            ("multi_model_candidates", multi_model_list.to_string()),
+            ("multi_model_candidates", strategy.candidates.to_string()),
         ],
     )?;
 
@@ -337,6 +345,21 @@ fn build_step_b_prompts(
 
 fn is_supported_pipeline_step(step_type: &str) -> bool {
     !step_type.trim().eq_ignore_ascii_case("download_model")
+}
+
+fn enforce_training_strategy(steps: &mut Vec<PlannedStep>, is_clustering: bool, mode: &str, algorithm: &str) {
+    steps.retain(|step| if is_clustering || mode != "multi" {
+        step.step_type != "model_comparison"
+    } else { step.step_type != "training" && step.step_type != "model_training" });
+    for (idx, step) in steps.iter_mut().enumerate() {
+        step.step_order = idx as i32;
+        if matches!(step.step_type.as_str(), "training" | "model_training") {
+            step.step_name = format!("Pelatihan Model {algorithm}");
+            step.recommended_technique = Some(algorithm.to_string());
+            step.reason = format!("Melatih algoritma {algorithm}; menunggu Jalankan.");
+            step.parameters = None;
+        }
+    }
 }
 
 fn ensure_required_pipeline_steps(
@@ -393,18 +416,29 @@ fn ensure_required_pipeline_steps(
     if training_mode == "multi" {
         if !has_comparison && !is_clustering {
             let optimal_pos = resolve_optimal_step_position_with_context(planned_steps, "model_comparison", None, None);
-            let candidate_names = resolved_candidates.join(", ");
             planned_steps.insert(optimal_pos, PlannedStep {
                 id: Uuid::new_v4().to_string(),
                 step_type: "model_comparison".to_string(),
                 step_name: "Perbandingan Model (Multi-Model)".to_string(),
                 step_order: (optimal_pos + 1) as i32,
-                reason: format!("Evaluasi 5-fold cross-validation empiris pada {} untuk memilih model terbaik.", candidate_names),
+                reason: String::new(),
                 user_decision: None,
                 recommended_technique: Some("5-Fold Cross Validation".to_string()),
                 technique_reason: Some("Evaluasi empiris kandidat model pada data train".to_string()),
                 generated_script: None,
-                parameters: Some(vec![StepParameter {
+                parameters: None,
+                memory_used: None,
+                columns_affected: None,
+            });
+        }
+
+        // User-selected candidates are authoritative even when AI returns old parameters.
+        for step in planned_steps.iter_mut() {
+            if step.step_type == "model_comparison" {
+                step.reason = format!("Evaluasi 5-fold cross-validation empiris pada {} untuk memilih model terbaik.", resolved_candidates.join(", "));
+                let parameters = step.parameters.get_or_insert_with(Vec::new);
+                parameters.retain(|parameter| parameter.key != "candidates");
+                parameters.push(StepParameter {
                     key: "candidates".to_string(),
                     label: "Kandidat Algoritma".to_string(),
                     description: "Daftar algoritma yang dievaluasi dalam 5-Fold Cross Validation".to_string(),
@@ -416,30 +450,7 @@ fn ensure_required_pipeline_steps(
                     max: None,
                     step: None,
                     unit: None,
-                }]),
-                memory_used: None,
-                columns_affected: None,
-            });
-        }
-
-        // Pastikan seluruh step model_comparison memiliki parameter kandidat terstruktur
-        for step in planned_steps.iter_mut() {
-            if step.step_type == "model_comparison" {
-                if step.parameters.as_ref().map_or(true, |p| !p.iter().any(|x| x.key == "candidates")) {
-                    step.parameters = Some(vec![StepParameter {
-                        key: "candidates".to_string(),
-                        label: "Kandidat Algoritma".to_string(),
-                        description: "Daftar algoritma yang dievaluasi dalam 5-Fold Cross Validation".to_string(),
-                        param_type: "list".to_string(),
-                        value: serde_json::json!(resolved_candidates),
-                        default: serde_json::json!(resolved_candidates),
-                        options: Some(resolved_candidates.to_vec()),
-                        min: None,
-                        max: None,
-                        step: None,
-                        unit: None,
-                    }]);
-                }
+                });
             }
         }
     } else if !has_training {
@@ -717,6 +728,7 @@ pub(crate) async fn prepare_pipeline(
         }
     };
     let multi_model_list = resolved_candidates.join(", ");
+    let strategy = PlanningStrategy { algorithm: &algorithm, mode: training_mode, candidates: &multi_model_list };
 
     // ── Fase 1, Tahap 2: AI Merancang Arsitektur Pipeline (AI Call 1) ──
     emit_planning_progress(
@@ -729,7 +741,7 @@ pub(crate) async fn prepare_pipeline(
         "AI sedang merancang urutan card tahapan pipeline...",
     );
 
-    let (system_a, user_a) = build_step_a_prompts(&profile, &resolved_targets, &objective, training_mode, &multi_model_list)?;
+    let (system_a, user_a) = build_step_a_prompts(&profile, &resolved_targets, &objective, &strategy)?;
     let router = {
         let r = state.ai_router()?;
         r.clone()
@@ -764,7 +776,7 @@ pub(crate) async fn prepare_pipeline(
         "AI sedang menyelaraskan parameter teknis card pipeline...",
     );
 
-    let (system_b, user_b) = build_step_b_prompts(&step_list_raw, &column_advisor, &profile, &resolved_targets, &objective, &multi_model_list)?;
+    let (system_b, user_b) = build_step_b_prompts(&step_list_raw, &column_advisor, &profile, &resolved_targets, &objective, &strategy)?;
     let ai_response_b = router.route(TaskType::CodeGeneration, &user_b, &system_b)
         .await
         .map_err(|e| format!("Step B AI error: {}", e))?;
@@ -842,13 +854,8 @@ pub(crate) async fn prepare_pipeline(
 
     // Procedural Library Snippets
     inject_validated_library_steps(&state.db, &mut planned_steps, &profile);
-    planned_steps.retain(|step| if is_clustering || training_mode != "multi" {
-        step.step_type != "model_comparison"
-    } else { step.step_type != "training" && step.step_type != "model_training" });
     planned_steps.retain(|step| is_supported_pipeline_step(&step.step_type));
-    for (idx, step) in planned_steps.iter_mut().enumerate() {
-        step.step_order = idx as i32;
-    }
+    enforce_training_strategy(&mut planned_steps, is_clustering, training_mode, &algorithm);
 
     emit_planning_progress(
         &app,
@@ -914,6 +921,69 @@ pub(crate) async fn prepare_pipeline(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn profile() -> DatasetProfile {
+        serde_json::from_value(serde_json::json!({
+            "shape": [10, 2], "columns": ["x", "target"], "dtypes": {}, "missing_values": {}, "missing_ratio": {},
+            "numeric_cols": ["x"], "categorical_cols": [], "unique_counts": {}, "sample": [],
+            "problem_type": "classification", "target_candidates": ["target"]
+        })).expect("profile")
+    }
+
+    #[test]
+    fn planner_prompts_receive_latest_strategy_even_when_objective_mentions_the_old_one() {
+        let objective = "Interview recommended XGBoost multi-model";
+        for mode in ["single", "multi"] {
+            let strategy = PlanningStrategy { algorithm: "Random Forest", mode, candidates: "Random Forest, Logistic Regression" };
+            let (_, structure) = build_step_a_prompts(&profile(), &["target".into()], objective, &strategy).expect("structure");
+            let (_, methods) = build_step_b_prompts(&[], &[], &profile(), &["target".into()], objective, &strategy).expect("methods");
+            for prompt in [structure, methods] {
+                assert!(prompt.contains("Algoritma single: Random Forest"));
+                assert!(prompt.contains("Kandidat multi: Random Forest, Logistic Regression"));
+                assert!(prompt.contains(mode));
+                assert!(!prompt.contains("{{algorithm}}"));
+            }
+        }
+    }
+
+    #[test]
+    fn preview_uses_requested_single_algorithm_or_multi_candidates_without_running_training() {
+        let wrong_training: PlannedStep = serde_json::from_value(serde_json::json!({
+            "id": "ai", "step_type": "training", "step_name": "Train XGBoost", "step_order": 1,
+            "reason": "Old model", "recommended_technique": "XGBoost"
+        })).expect("step");
+        let old_comparison: PlannedStep = serde_json::from_value(serde_json::json!({
+            "id": "old-comparison", "step_type": "model_comparison", "step_name": "Compare", "step_order": 2,
+            "reason": "Compare XGBoost and SVM", "parameters": [
+                {"key": "candidates", "label": "Candidates", "description": "Old candidates", "param_type": "list", "value": ["XGBoost", "SVM"], "default": ["XGBoost", "SVM"]},
+                {"key": "cv_folds", "label": "Folds", "description": "CV folds", "param_type": "number", "value": 5, "default": 5}
+            ]
+        })).expect("comparison");
+        for mode in ["single", "multi"] {
+            let mut steps = vec![wrong_training.clone(), old_comparison.clone()];
+            let candidates = vec!["Random Forest".into(), "Logistic Regression".into()];
+            ensure_required_pipeline_steps(&mut steps, &profile(), false, "Random Forest", String::new(), mode, &candidates);
+            enforce_training_strategy(&mut steps, false, mode, "Random Forest");
+            if mode == "single" {
+                let training = steps.iter().find(|s| s.step_type == "training").expect("training");
+                assert_eq!(training.recommended_technique.as_deref(), Some("Random Forest"));
+                assert_eq!(training.step_name, "Pelatihan Model Random Forest");
+                assert!(steps.iter().all(|s| s.step_type != "model_comparison"));
+            } else {
+                assert!(steps.iter().all(|s| s.step_type != "training"));
+                let comparison = steps.iter().find(|s| s.step_type == "model_comparison").expect("comparison");
+                let params = comparison.parameters.as_ref().expect("params");
+                let candidates = params.iter().find(|p| p.key == "candidates").expect("candidates");
+                assert_eq!(candidates.value, serde_json::json!(["Random Forest", "Logistic Regression"]));
+                assert_eq!(candidates.default, candidates.value);
+                assert_eq!(params.iter().filter(|p| p.key == "candidates").count(), 1);
+                assert!(params.iter().any(|p| p.key == "cv_folds"));
+                assert!(!comparison.reason.contains("XGBoost"));
+            }
+            assert!(steps.iter().all(|s| s.user_decision.is_none()));
+            assert!(steps.iter().filter(|s| s.step_type != "load_data").all(|s| s.generated_script.is_none()));
+        }
+    }
 
     #[test]
     fn planning_keeps_training_and_evaluation_without_model_download() {
