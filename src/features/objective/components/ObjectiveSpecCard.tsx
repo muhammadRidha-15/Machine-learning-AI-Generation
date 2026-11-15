@@ -35,12 +35,14 @@ export function ObjectiveSpecCard({ spec, onEdit, onConfirm, isConfirmLoading = 
   return (
     <Card className="mt-3 flex min-w-0 flex-col gap-3 border-primary bg-ground p-4">
       <ObjectiveSpecHeader spec={draft.activeSpec} currentDisplayAlgo={draft.activeAlgorithm || 'Belum dipilih'} />
-      <TrainingStrategy mode={draft.draft.mode} algorithm={draft.draft.algorithm} candidates={draft.draft.candidates}
-        clustering={draft.isClustering} regression={draft.isRegression} disabled={isLocked || draft.busy || draft.modalOpen}
-        onMode={mode => draft.edit({ mode })} onCandidates={candidates => draft.edit({ candidates })} />
-      <AlgorithmSelectionGrid scoredAlgorithms={options} selectedAlgorithm={draft.draft.algorithm}
-        currentDisplayAlgo={draft.activeAlgorithm} onSelectAlgorithm={algorithm => draft.edit({ algorithm })}
-        isMultiModel={draft.draft.mode === 'multi'} disabled={isLocked || draft.busy || draft.modalOpen} />
+      {!isLocked && <>
+        <TrainingStrategy mode={draft.draft.mode} algorithm={draft.draft.algorithm} candidates={draft.draft.candidates}
+          clustering={draft.isClustering} regression={draft.isRegression} disabled={draft.busy || draft.modalOpen}
+          onMode={mode => draft.edit({ mode })} onCandidates={candidates => draft.edit({ candidates })} />
+        <AlgorithmSelectionGrid scoredAlgorithms={options} selectedAlgorithm={draft.draft.algorithm}
+          currentDisplayAlgo={draft.activeAlgorithm} onSelectAlgorithm={algorithm => draft.edit({ algorithm })}
+          isMultiModel={draft.draft.mode === 'multi'} disabled={draft.busy || draft.modalOpen} />
+      </>}
       {isPreviewPhase && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-text-secondary" aria-live="polite">

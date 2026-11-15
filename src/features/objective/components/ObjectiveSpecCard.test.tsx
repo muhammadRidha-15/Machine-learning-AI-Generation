@@ -154,32 +154,61 @@ describe('algorithm draft phase boundaries', () => {
     { showActions: false, previewPlan: [oldStep], plannedSteps: [] },
     { showActions: false, previewPlan: [], plannedSteps: [] },
     { showActions: false, previewPlan: [], plannedSteps: [oldStep] },
-  ])('hides draft actions and locks selection outside editable phases: %j', ({ showActions, ...plans }) => {
+  ])('hides draft controls and preserves the summary outside editable phases: %j', ({ showActions, ...plans }) => {
     usePipelineStore.setState(plans)
     render(<ObjectiveSpecCard spec={spec} showActions={showActions} />)
     expect(screen.queryByRole('button', { name: 'Ubah' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Batalkan' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Satu Model' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Multi-Model' })).toBeDisabled()
+    expect(screen.queryByText('Strategi pelatihan (draft)')).toBeNull()
+    expect(screen.queryByText('Rekomendasi Algoritma Berbasis Data')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Satu Model' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Multi-Model' })).toBeNull()
     for (const name of ['Random Forest', 'XGBoost']) {
-      const option = screen.getByRole('button', { name })
-      expect(option).toHaveAttribute('aria-disabled', 'true')
-      expect(option).toHaveAttribute('tabindex', '-1')
-      fireEvent.click(option)
-      fireEvent.keyDown(option, { key: 'Enter' })
+      expect(screen.queryByRole('button', { name })).toBeNull()
     }
+    expect(screen.getByRole('heading', { name: 'Spesifikasi Proyek Machine Learning' })).toBeInTheDocument()
+    expect(screen.getByText(spec.objective_text)).toBeInTheDocument()
+    expect(screen.getByText('Target: target')).toBeInTheDocument()
+    expect(screen.getByText('Random Forest')).toBeInTheDocument()
     expect(screen.queryByText(/Draft:/)).toBeNull()
     expect(usePipelineStore.getState().algorithm).toBe('Random Forest')
     expect(invoke).not.toHaveBeenCalled()
   })
 
-  it.each([true, false])('locks multi-model candidate controls with showActions=%s', showActions => {
+  it.each([true, false])('hides multi-model candidate controls and preserves the summary with showActions=%s', showActions => {
     const multiSpec = { ...spec, training_mode: 'multi' as const, multi_model_candidates: [...spec.multi_model_candidates!, 'Logistic Regression'] }
     usePipelineStore.setState({ objectiveSpec: multiSpec, plannedSteps: showActions ? [oldStep] : [] })
     render(<ObjectiveSpecCard spec={multiSpec} showActions={showActions} />)
-    expect(screen.getByLabelText('Tambah kandidat model')).toBeDisabled()
+    expect(screen.queryByText('Strategi pelatihan (draft)')).toBeNull()
+    expect(screen.queryByText('Rekomendasi Algoritma Berbasis Data')).toBeNull()
+    expect(screen.queryByLabelText('Tambah kandidat model')).toBeNull()
     for (const name of multiSpec.multi_model_candidates) {
-      expect(screen.getByLabelText(`Hapus kandidat ${name}`)).toBeDisabled()
+      expect(screen.queryByLabelText(`Hapus kandidat ${name}`)).toBeNull()
     }
+    expect(screen.getByRole('heading', { name: 'Spesifikasi Proyek Machine Learning' })).toBeInTheDocument()
+    expect(screen.getByText(multiSpec.objective_text)).toBeInTheDocument()
+    expect(screen.getByText('Multi-Model (3 Model)')).toBeInTheDocument()
+  })
+
+  it.each([
+    { phase: 'interview', previewPlan: [] },
+    { phase: 'preview', previewPlan: [oldStep] },
+  ])('shows working draft controls and the summary during $phase', ({ previewPlan }) => {
+    usePipelineStore.setState({ previewPlan, plannedSteps: [] })
+    render(<ObjectiveSpecCard spec={spec} showActions />)
+    expect(screen.getByRole('heading', { name: 'Strategi pelatihan (draft)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Rekomendasi Algoritma Berbasis Data' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Satu Model' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Multi-Model' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Random Forest' })).toHaveAttribute('aria-disabled', 'false')
+    choose()
+    expect(screen.getByRole('button', { name: 'XGBoost' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-Model' }))
+    fireEvent.change(screen.getByLabelText('Tambah kandidat model'), { target: { value: 'Logistic Regression' } })
+    expect(screen.getByLabelText('Hapus kandidat Logistic Regression')).toBeEnabled()
+    expect(screen.getByRole('heading', { name: 'Spesifikasi Proyek Machine Learning' })).toBeInTheDocument()
+    expect(screen.getByText(spec.objective_text)).toBeInTheDocument()
+    expect(usePipelineStore.getState().objectiveSpec).toBe(spec)
+    expect(invoke).not.toHaveBeenCalled()
   })
 })
