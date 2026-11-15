@@ -23,6 +23,8 @@ export function ObjectiveSpecCard({ spec, onEdit, onConfirm, isConfirmLoading = 
   const state = usePipelineStore()
   const draft = useAlgorithmDraft(spec, isConfirmLoading)
   const hasPlan = state.previewPlan.length > 0 || state.plannedSteps.length > 0
+  const isPreviewPhase = showActions && state.previewPlan.length > 0 && state.plannedSteps.length === 0
+  const isLocked = !showActions || state.plannedSteps.length > 0
   const invalidDraft = draft.validationError !== null
   const buildPlan = () => {
     if (draft.busy || draft.modalOpen || invalidDraft || (hasPlan && draft.dirty)) return
@@ -34,18 +36,18 @@ export function ObjectiveSpecCard({ spec, onEdit, onConfirm, isConfirmLoading = 
     <Card className="mt-3 flex min-w-0 flex-col gap-3 border-primary bg-ground p-4">
       <ObjectiveSpecHeader spec={draft.activeSpec} currentDisplayAlgo={draft.activeAlgorithm || 'Belum dipilih'} />
       <TrainingStrategy mode={draft.draft.mode} algorithm={draft.draft.algorithm} candidates={draft.draft.candidates}
-        clustering={draft.isClustering} regression={draft.isRegression} disabled={draft.busy || draft.modalOpen}
+        clustering={draft.isClustering} regression={draft.isRegression} disabled={isLocked || draft.busy || draft.modalOpen}
         onMode={mode => draft.edit({ mode })} onCandidates={candidates => draft.edit({ candidates })} />
       <AlgorithmSelectionGrid scoredAlgorithms={options} selectedAlgorithm={draft.draft.algorithm}
         currentDisplayAlgo={draft.activeAlgorithm} onSelectAlgorithm={algorithm => draft.edit({ algorithm })}
-        isMultiModel={draft.draft.mode === 'multi'} disabled={draft.busy || draft.modalOpen} />
-      {showActions && hasPlan && (
+        isMultiModel={draft.draft.mode === 'multi'} disabled={isLocked || draft.busy || draft.modalOpen} />
+      {isPreviewPhase && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-text-secondary" aria-live="polite">
             {draft.dirty ? `Draft: ${draft.draft.mode === 'multi' ? 'Multi-Model' : draft.draft.algorithm}. Belum diterapkan.` : 'Pilihan sesuai konfigurasi aktif.'}
           </p>
           <div className="flex gap-2">
-            <Button variant="secondary" size="sm" disabled={!draft.dirty || draft.busy} onClick={draft.cancel}>Cancel</Button>
+            <Button variant="secondary" size="sm" disabled={!draft.dirty || draft.busy} onClick={draft.cancel}>Batalkan</Button>
             <Button size="sm" disabled={!draft.dirty || draft.busy || invalidDraft} isLoading={draft.applying} onClick={() => void draft.apply()}>Ubah</Button>
           </div>
         </div>

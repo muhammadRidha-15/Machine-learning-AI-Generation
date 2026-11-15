@@ -35,6 +35,7 @@ it.each(['single', 'multi'] as const)('uses the last single-model choice after a
   fireEvent.click(screen.getByRole('button', { name: 'Satu Model' }))
   fireEvent.click(screen.getByRole('button', { name: 'Random Forest' }))
   expect(screen.queryByRole('button', { name: 'Ubah' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Batalkan' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Rancang Pipeline AI' })).toBeEnabled()
   expect(usePipelineStore.getState().objectiveSpec?.algorithm).toBe('XGBoost')
   fireEvent.click(screen.getByRole('button', { name: 'Rancang Pipeline AI' }))
@@ -48,6 +49,8 @@ it.each(['single', 'multi'] as const)('uses the last single-model choice after a
   expect(usePipelineStore.getState().previewPlanContext?.fingerprint).toBe('after')
   expect(usePipelineStore.getState().plannedSteps).toEqual([])
   expect(screen.getByRole('button', { name: 'Ubah' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Batalkan' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
 })
 
 it.each(['single', 'multi'] as const)('uses the latest multi-model candidates after a %s interview', async mode => {
@@ -95,13 +98,13 @@ it.each([
   expect(invoke).not.toHaveBeenCalled()
 })
 
-it('keeps Ubah and Cancel after preview, and disables retry until the new draft is applied or cancelled', () => {
+it('keeps Ubah and Batalkan after preview, and disables retry until the new draft is applied or cancelled', () => {
   usePipelineStore.setState({ previewPlan: [step] })
   render(<ObjectiveSpecCard spec={spec} />)
   fireEvent.click(screen.getByRole('button', { name: 'Satu Model' }))
   expect(screen.getByRole('button', { name: 'Ubah' })).toBeEnabled()
   expect(screen.getByRole('button', { name: 'Rancang Ulang' })).toBeDisabled()
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Batalkan' }))
   expect(screen.getByRole('button', { name: 'Rancang Ulang' })).toBeEnabled()
   expect(invoke).not.toHaveBeenCalled()
 })

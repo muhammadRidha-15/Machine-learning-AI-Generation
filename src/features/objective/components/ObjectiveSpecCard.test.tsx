@@ -15,7 +15,7 @@ const invoke = vi.mocked(tauriInvoke)
 
 beforeEach(() => {
   usePipelineStore.setState(usePipelineStore.getInitialState(), true)
-  usePipelineStore.setState({ objectiveSpec: spec, algorithm: 'Random Forest', trainingMode: 'single', plannedSteps: [oldStep], datasetAlgorithmCandidates: [
+  usePipelineStore.setState({ objectiveSpec: spec, algorithm: 'Random Forest', trainingMode: 'single', previewPlan: [oldStep], plannedSteps: [], datasetAlgorithmCandidates: [
     { name: 'Random Forest', is_recommended: true, confidence: 90, explanation: 'Baseline' },
     { name: 'XGBoost', is_recommended: false, confidence: 85, explanation: 'Alternative' },
   ] })
@@ -31,13 +31,14 @@ const renderCard = () => render(<ObjectiveSpecCard spec={spec} />)
 const choose = () => fireEvent.click(screen.getByRole('button', { name: 'XGBoost' }))
 
 describe('algorithm draft transaction', () => {
-  it('keeps active objective and pipeline unchanged until Ubah; Cancel makes no IPC or persisted mutation', () => {
+  it('keeps active objective and pipeline unchanged until Ubah; Batalkan makes no IPC or persisted mutation', () => {
     renderCard(); choose()
     expect(usePipelineStore.getState().algorithm).toBe('Random Forest')
     expect(usePipelineStore.getState().objectiveSpec).toBe(spec)
-    expect(usePipelineStore.getState().plannedSteps).toEqual([oldStep])
+    expect(usePipelineStore.getState().previewPlan).toEqual([oldStep])
+    expect(usePipelineStore.getState().plannedSteps).toEqual([])
     expect(screen.getByText(/Draft: XGBoost/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Batalkan' }))
     expect(screen.getByRole('button', { name: 'Ubah' })).toBeDisabled()
     expect(invoke).not.toHaveBeenCalled()
     expect(usePipelineStore.getState().revision).toBe(0)
@@ -47,8 +48,9 @@ describe('algorithm draft transaction', () => {
     renderCard(); choose(); fireEvent.click(screen.getByRole('button', { name: 'Ubah' }))
     await waitFor(() => expect(usePipelineStore.getState().algorithm).toBe('XGBoost'))
     expect(usePipelineStore.getState().objectiveSpec?.algorithm).toBe('XGBoost')
-    expect(usePipelineStore.getState().plannedSteps[0].status).toBe('pending')
-    expect(usePipelineStore.getState().plannedSteps[0].execution_result).toBeUndefined()
+    expect(usePipelineStore.getState().previewPlan[0].status).toBe('pending')
+    expect(usePipelineStore.getState().previewPlan[0].execution_result).toBeUndefined()
+    expect(usePipelineStore.getState().plannedSteps).toEqual([])
     expect(screen.getByRole('status').textContent).toContain('Training belum dijalankan')
     expect(invoke.mock.calls.map(c => c[0])).toEqual(['cmd_algorithm_change_context', 'cmd_apply_algorithm_change'])
   })
@@ -75,17 +77,18 @@ describe('algorithm draft transaction', () => {
     renderCard(); choose(); fireEvent.click(screen.getByRole('button', { name: 'Ubah' }))
     expect((await screen.findByRole('alert')).textContent).toContain('Disk penuh')
     expect(usePipelineStore.getState().algorithm).toBe('Random Forest')
-    expect(usePipelineStore.getState().plannedSteps).toEqual([oldStep])
+    expect(usePipelineStore.getState().previewPlan).toEqual([oldStep])
+    expect(usePipelineStore.getState().plannedSteps).toEqual([])
     expect(usePipelineStore.getState().revision).toBe(0)
     expect(screen.getByText(/Draft: XGBoost/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Ubah' })).not.toBeDisabled()
   })
 
-  it('stages mode and candidate edits and Cancel restores them without persistence', () => {
+  it('stages mode and candidate edits and Batalkan restores them without persistence', () => {
     renderCard(); fireEvent.click(screen.getByRole('button', { name: 'Multi-Model' }))
     expect(usePipelineStore.getState().trainingMode).toBe('single')
     expect(screen.getByLabelText('Hapus kandidat Random Forest')).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Batalkan' }))
     expect(screen.queryByLabelText('Tambah kandidat model')).toBeNull()
     expect(invoke).not.toHaveBeenCalled()
   })
@@ -141,5 +144,42 @@ describe('algorithm draft transaction', () => {
     expect(screen.getByText(/Draft: XGBoost/)).toBeTruthy()
     await act(async () => resolve({ spec: { ...spec, algorithm: 'XGBoost' }, steps: [nextStep], profile: null, reset_required: true }))
     expect(usePipelineStore.getState().algorithm).toBe('XGBoost')
+  })
+})
+
+describe('algorithm draft phase boundaries', () => {
+  it.each([
+    { showActions: true, previewPlan: [], plannedSteps: [oldStep] },
+    { showActions: true, previewPlan: [oldStep], plannedSteps: [oldStep] },
+    { showActions: false, previewPlan: [oldStep], plannedSteps: [] },
+    { showActions: false, previewPlan: [], plannedSteps: [] },
+    { showActions: false, previewPlan: [], plannedSteps: [oldStep] },
+  ])('hides draft actions and locks selection outside editable phases: %j', ({ showActions, ...plans }) => {
+    usePipelineStore.setState(plans)
+    render(<ObjectiveSpecCard spec={spec} showActions={showActions} />)
+    expect(screen.queryByRole('button', { name: 'Ubah' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Batalkan' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Satu Model' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Multi-Model' })).toBeDisabled()
+    for (const name of ['Random Forest', 'XGBoost']) {
+      const option = screen.getByRole('button', { name })
+      expect(option).toHaveAttribute('aria-disabled', 'true')
+      expect(option).toHaveAttribute('tabindex', '-1')
+      fireEvent.click(option)
+      fireEvent.keyDown(option, { key: 'Enter' })
+    }
+    expect(screen.queryByText(/Draft:/)).toBeNull()
+    expect(usePipelineStore.getState().algorithm).toBe('Random Forest')
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])('locks multi-model candidate controls with showActions=%s', showActions => {
+    const multiSpec = { ...spec, training_mode: 'multi' as const, multi_model_candidates: [...spec.multi_model_candidates!, 'Logistic Regression'] }
+    usePipelineStore.setState({ objectiveSpec: multiSpec, plannedSteps: showActions ? [oldStep] : [] })
+    render(<ObjectiveSpecCard spec={multiSpec} showActions={showActions} />)
+    expect(screen.getByLabelText('Tambah kandidat model')).toBeDisabled()
+    for (const name of multiSpec.multi_model_candidates) {
+      expect(screen.getByLabelText(`Hapus kandidat ${name}`)).toBeDisabled()
+    }
   })
 })
