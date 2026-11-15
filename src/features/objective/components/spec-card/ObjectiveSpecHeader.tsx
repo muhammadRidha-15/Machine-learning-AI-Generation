@@ -62,16 +62,16 @@ export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecH
 
           {/* Tile 1: Tipe Masalah ML */}
           <Card className="p-3 flex items-center gap-2.5 flex-1">
-            <div className="flex items-center gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
               <div className="w-7 h-7 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                 <LuGitBranch className="w-4 h-4" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-[10px] font-medium text-text-tertiary uppercase tracking-wider block">
                   Tipe Masalah
                 </span>
-                <span className="text-xs font-bold text-text-primary uppercase">
-                  {spec.problem_type}
+                <span className="text-xs font-bold text-text-primary uppercase break-words">
+                  {spec.problem_type ? spec.problem_type.replace(/_/g, ' ') : '-'}
                 </span>
               </div>
             </div>
@@ -79,15 +79,15 @@ export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecH
 
           {/* Tile 2: Kolom Target */}
           <Card className="p-3 flex items-center gap-2.5 flex-1">
-            <div className="flex items-center gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
               <div className="w-7 h-7 rounded-md bg-sienna/10 text-sienna dark:text-sienna-light flex items-center justify-center shrink-0">
                 <LuTarget className="w-4 h-4" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-[10px] font-medium text-text-tertiary uppercase tracking-wider block">
                   Kolom Target
                 </span>
-                <span className="font-mono text-xs font-bold text-sienna dark:text-sienna-light bg-sienna/10 px-1.5 py-0.5 rounded">
+                <span className="font-mono text-xs font-bold text-sienna dark:text-sienna-light bg-sienna/10 px-1.5 py-0.5 rounded break-words">
                   {spec.target_column || '(Tanpa Target)'}
                 </span>
               </div>
@@ -109,6 +109,11 @@ export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecH
                     <Badge variant="primary" size="sm">
                       Multi-Model ({candidates.length} Model)
                     </Badge>
+                    {candidates.length > 0 && (
+                      <span className="mt-1 block text-xs font-medium text-text-primary break-words">
+                        Model: {candidates.join(', ')}
+                      </span>
+                    )}
                     {spec.algorithm && currentDisplayAlgo && (
                       <span className="mt-1 block text-xs text-text-tertiary">
                         Baseline: {currentDisplayAlgo}
