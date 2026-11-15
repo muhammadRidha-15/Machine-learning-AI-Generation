@@ -8,6 +8,9 @@ interface ObjectiveSpecHeaderProps {
 }
 
 export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecHeaderProps) {
+  const isMulti = spec.training_mode === 'multi'
+  const candidates = spec.multi_model_candidates ?? []
+
   return (
     <>
       {/* Title Bar */}
@@ -91,19 +94,32 @@ export function ObjectiveSpecHeader({ spec, currentDisplayAlgo }: ObjectiveSpecH
             </div>
           </Card>
 
-          {/* Tile 3: Algoritma */}
+          {/* Tile 3: Algoritma / Strategi Pelatihan */}
           <Card className="p-3 flex items-center gap-2.5 flex-1">
-            <div className="flex items-center gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
               <div className="w-7 h-7 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
                 <LuBrain className="w-4 h-4" />
               </div>
-              <div>
+              <div className="min-w-0 break-words">
                 <span className="text-[10px] font-medium text-text-tertiary uppercase tracking-wider block">
-                  Algoritma Terpilih
+                  {isMulti ? 'Strategi Pelatihan' : 'Algoritma Terpilih'}
                 </span>
-                <span className="text-xs font-bold text-text-primary">
-                  {currentDisplayAlgo}
-                </span>
+                {isMulti ? (
+                  <>
+                    <Badge variant="primary" size="sm">
+                      Multi-Model ({candidates.length} Model)
+                    </Badge>
+                    {spec.algorithm && currentDisplayAlgo && (
+                      <span className="mt-1 block text-xs text-text-tertiary">
+                        Baseline: {currentDisplayAlgo}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-xs font-bold text-text-primary">
+                    {currentDisplayAlgo}
+                  </span>
+                )}
               </div>
             </div>
           </Card>
