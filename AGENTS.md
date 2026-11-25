@@ -113,7 +113,7 @@ Jangan mengubah dokumen tersebut bila tidak ada perubahan yang perlu dicatat.
 
 | Dokumen | Path |
 | --- | --- |
-| Project code (referensi lama) | `C:\ProjectCoding\Ai-Dekstop-ML\` |
+| Project code | `C:\projectCoding\Machine-learning-AI-Generation` |
 | Obsidian vault | `D:\Obsidian\Project1\SkripsiML\` |
 | AI context | `D:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` |
 | Struktur file | `D:\Obsidian\Project1\SkripsiML\File_Structure.md` |
