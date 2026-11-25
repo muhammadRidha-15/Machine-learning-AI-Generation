@@ -121,3 +121,13 @@ Jangan mengubah dokumen tersebut bila tidak ada perubahan yang perlu dicatat.
 | Tracker | `D:\Obsidian\Project1\SkripsiML\11-Bug-Feature-Tracker.md` |
 | Progress log | `D:\Obsidian\Project1\SkripsiML\10-Progress-Log.md` |
 | Domain overview | `D:\Obsidian\Project1\SkripsiML\00-System-Overview.md` |
+
+## Knowledge Graph (graphify)
+
+Graf kode berada di `graphify-out/`: diparse lokal dari AST, tanpa API key, dan tidak di-commit.
+
+- Untuk pertanyaan tentang kode, jalankan `graphify query "<pertanyaan>"` sebelum grep, search, atau membaca file. Gunakan `graphify path "<A>" "<B>"` untuk hubungan antar simbol dan `graphify explain "<nama>"` untuk satu konsep. Sisipkan aturan ini ke prompt subagent yang menelusuri kode.
+- Baca file mentah hanya pada baris yang sudah ditunjuk hasil graf atau pembacaan sebelumnya.
+- `graphify-out/GRAPH_REPORT.md` dipakai untuk tinjauan arsitektur luas; `graphify-out/wiki/index.md` (bila ada) untuk navigasi.
+- Setelah mengubah kode, jalankan `graphify update .` (AST saja, tanpa biaya API). Perubahan pada `graphify-out/` setelah hook atau update adalah normal.
+- `/graphify` memuat skill graphify; ikuti instruksi skill sebelum langkah kerja lain.
