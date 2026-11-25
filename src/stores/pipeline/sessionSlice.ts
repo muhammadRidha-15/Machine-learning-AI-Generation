@@ -1,6 +1,7 @@
 import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
 import type { ChatMessage, DatasetProfile, ObjectiveSpec, PlannedStep, Session, Step, StepStatus, StepType } from '../../types'
+import type { DatasetAccessMode } from '../../features/dataset-access/datasetAccess.types'
 import type { PipelineStore, SessionSlice } from './types'
 
 interface RestoredChatMessage {
@@ -19,6 +20,7 @@ interface SessionRestorePayload {
   dataset_path: string | null
   algorithm: string | null
   dataset_profile: DatasetProfile | null
+  dataset_access_mode: DatasetAccessMode | null
   objective?: ObjectiveSpec | null
   planned_steps: PlannedStep[]
   chat_history?: RestoredChatMessage[]
@@ -91,6 +93,8 @@ export const createSessionSlice: StateCreator<
       set({
         csvPath: restored.dataset_path,
         datasetProfile: restored.dataset_profile,
+        datasetAccessMode: restored.dataset_access_mode,
+        isDatasetAccessModalOpen: Boolean(restored.dataset_profile) && !restored.dataset_access_mode,
         targetColumn: initialTarget,
         targetColumns: initialTarget ? [initialTarget] : [],
         currentSession: {

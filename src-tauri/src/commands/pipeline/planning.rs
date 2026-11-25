@@ -2,6 +2,7 @@
 
 use tauri::{Emitter, State};
 use crate::state::AppState;
+use crate::ai::dataset_access::{column_advisor_json_for_prompt, DatasetAccessMode};
 use crate::models::{PlannedStep, RawPlannedStep, DatasetProfile, ColumnAdvisorResult, StepParameter};
 use crate::models::memory::ProceduralSnippet;
 use crate::ai::parser::extract_json;
@@ -246,7 +247,9 @@ fn build_step_a_prompts(
     resolved_targets: &[String],
     user_objective: &str,
     strategy: &PlanningStrategy<'_>,
+    dataset_access_mode: DatasetAccessMode,
 ) -> Result<(String, String), String> {
+    let profile = dataset_access_mode.profile_for_prompt(profile);
     let target_columns_text = if resolved_targets.is_empty() {
         "none (whole data analysis)".to_string()
     } else {
@@ -295,7 +298,9 @@ fn build_step_b_prompts(
     resolved_targets: &[String],
     user_objective: &str,
     strategy: &PlanningStrategy<'_>,
+    dataset_access_mode: DatasetAccessMode,
 ) -> Result<(String, String), String> {
+    let profile = dataset_access_mode.profile_for_prompt(profile);
     let guide_path = std::path::Path::new("ai-reference/preprocessing/method-selection-guide.md");
     let skill_reference = std::fs::read_to_string(guide_path)
         .unwrap_or_else(|_| "Master guide not found.".to_string());
@@ -330,7 +335,7 @@ fn build_step_b_prompts(
         "pipeline/plan-pipeline-methods.user.md",
         &[
             ("step_list", serde_json::to_string_pretty(&step_list).unwrap_or_default()),
-            ("column_advisor_results", serde_json::to_string_pretty(&column_advisor).unwrap_or_default()),
+            ("column_advisor_results", column_advisor_json_for_prompt(dataset_access_mode, column_advisor)),
             ("dataset_profile_summary", serde_json::to_string_pretty(&profile_summary).unwrap_or_default()),
             ("objective", effective_objective),
             ("algorithm", strategy.algorithm.to_string()),
@@ -691,6 +696,7 @@ pub(crate) async fn prepare_pipeline(
     }
 
     let profile = state.session.ensure_secondary_profiles(&state.python_client).await?;
+    let dataset_access_mode = state.session.require_dataset_access_mode()?;
     let (resolved_targets, is_clustering) = resolve_planning_target(&profile, &state.session, target_columns)?;
 
     // Get column advisor results from session (lazy fetch with fallback)
@@ -741,7 +747,7 @@ pub(crate) async fn prepare_pipeline(
         "AI sedang merancang urutan card tahapan pipeline...",
     );
 
-    let (system_a, user_a) = build_step_a_prompts(&profile, &resolved_targets, &objective, &strategy)?;
+    let (system_a, user_a) = build_step_a_prompts(&profile, &resolved_targets, &objective, &strategy, dataset_access_mode)?;
     let router = {
         let r = state.ai_router()?;
         r.clone()
@@ -776,7 +782,7 @@ pub(crate) async fn prepare_pipeline(
         "AI sedang menyelaraskan parameter teknis card pipeline...",
     );
 
-    let (system_b, user_b) = build_step_b_prompts(&step_list_raw, &column_advisor, &profile, &resolved_targets, &objective, &strategy)?;
+    let (system_b, user_b) = build_step_b_prompts(&step_list_raw, &column_advisor, &profile, &resolved_targets, &objective, &strategy, dataset_access_mode)?;
     let ai_response_b = router.route(TaskType::CodeGeneration, &user_b, &system_b)
         .await
         .map_err(|e| format!("Step B AI error: {}", e))?;
@@ -935,8 +941,8 @@ mod tests {
         let objective = "Interview recommended XGBoost multi-model";
         for mode in ["single", "multi"] {
             let strategy = PlanningStrategy { algorithm: "Random Forest", mode, candidates: "Random Forest, Logistic Regression" };
-            let (_, structure) = build_step_a_prompts(&profile(), &["target".into()], objective, &strategy).expect("structure");
-            let (_, methods) = build_step_b_prompts(&[], &[], &profile(), &["target".into()], objective, &strategy).expect("methods");
+            let (_, structure) = build_step_a_prompts(&profile(), &["target".into()], objective, &strategy, DatasetAccessMode::SampleData).expect("structure");
+            let (_, methods) = build_step_b_prompts(&[], &[], &profile(), &["target".into()], objective, &strategy, DatasetAccessMode::SampleData).expect("methods");
             for prompt in [structure, methods] {
                 assert!(prompt.contains("Algoritma single: Random Forest"));
                 assert!(prompt.contains("Kandidat multi: Random Forest, Logistic Regression"));
@@ -944,6 +950,47 @@ mod tests {
                 assert!(!prompt.contains("{{algorithm}}"));
             }
         }
+    }
+
+    #[test]
+    fn planning_prompts_hide_advisor_top_values_in_structure_only_mode() {
+        let advisor = vec![ColumnAdvisorResult {
+            column: "b".into(),
+            dtype: "categorical".into(),
+            null_count: 0,
+            missing_ratio: 0.0,
+            mean: None,
+            median: None,
+            std: None,
+            min: None,
+            max: None,
+            range: None,
+            skewness: None,
+            outlier_ratio: None,
+            distribution: None,
+            recommended_scaler: None,
+            scaler_reason: None,
+            needs_outlier_removal: None,
+            outlier_reason: None,
+            cardinality: Some(2),
+            top_values: Some(vec![serde_json::json!("TOP_VALUE_SENTINEL_932")]),
+            has_high_cardinality: Some(false),
+            recommended_encoder: Some("OneHotEncoder".into()),
+            encoder_reason: None,
+            recommended_imputer: None,
+            imputer_reason: None,
+        }];
+        let strategy = PlanningStrategy { algorithm: "Random Forest", mode: "single", candidates: "" };
+        let (_, structure) = build_step_b_prompts(
+            &[], &advisor, &profile(), &["target".into()], "Prediksi", &strategy,
+            DatasetAccessMode::StructureOnly,
+        ).expect("structure");
+        let (_, sample) = build_step_b_prompts(
+            &[], &advisor, &profile(), &["target".into()], "Prediksi", &strategy,
+            DatasetAccessMode::SampleData,
+        ).expect("sample");
+        assert!(!structure.contains("TOP_VALUE_SENTINEL_932"));
+        assert!(sample.contains("TOP_VALUE_SENTINEL_932"));
     }
 
     #[test]

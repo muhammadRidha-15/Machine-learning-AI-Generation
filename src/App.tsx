@@ -22,6 +22,7 @@ import {
 } from './features/workspace'
 import { Navbar } from './features/navbar'
 import { LibraryManagerModal } from './features/library-manager'
+import { DatasetAccessConsentModal } from './features/dataset-access'
 import { useProjectFileManagement } from './features/projectPersistence'
 import { AI_STATUS_LABELS } from './shared/constants'
 import { appStyles } from './App.styles'
@@ -73,7 +74,7 @@ export default function App() {
 
   const requestInitialProjectSave = useCallback(async () => {
     const state = usePipelineStore.getState()
-    if (state.activePath || !state.datasetProfile) return
+    if (!state.datasetProfile || !state.datasetAccessMode) return
     await projectPersistence.requestSave()
   }, [projectPersistence.requestSave])
 
@@ -426,6 +427,8 @@ export default function App() {
         isOpen={libraryModalOpen}
         onClose={() => setLibraryModalOpen(false)}
       />
+
+      <DatasetAccessConsentModal onConfirmed={requestInitialProjectSave} />
 
       <PromptPatchReviewModal />
 

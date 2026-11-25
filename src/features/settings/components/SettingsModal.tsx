@@ -14,6 +14,7 @@ import { PROVIDERS } from '../providers.config'
 import { TabId, TAB_HEADERS, SettingsPanelHandle } from '../settings.types'
 import { providerApi } from '../services/providerApi'
 import { usePipelineStore } from '../../../stores/pipeline'
+import { DatasetAccessSettingsSection } from '../../dataset-access'
 
 interface SettingsModalProps {
   isOpen: boolean
@@ -23,12 +24,13 @@ interface SettingsModalProps {
 
 const SETTINGS_TABS: Array<{ id: TabId; label: string }> = [
   { id: 'provider', label: 'Provider' },
+  { id: 'project', label: 'Proyek' },
   { id: 'memory', label: 'Memory' },
   { id: 'library', label: 'Library' },
   { id: 'system', label: 'Sistem' },
 ]
 
-const TAB_ORDER: TabId[] = ['provider', 'memory', 'library', 'system']
+const TAB_ORDER: TabId[] = ['provider', 'project', 'memory', 'library', 'system']
 
 export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<TabId>('provider')
@@ -39,6 +41,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
 
   const [panelDirtyState, setPanelDirtyState] = useState<Record<TabId, boolean>>({
     provider: false,
+    project: false,
     memory: false,
     library: false,
     system: false,
@@ -128,6 +131,7 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
     setShowDiscardConfirm(false)
     setPanelDirtyState({
       provider: false,
+      project: false,
       memory: false,
       library: false,
       system: false,
@@ -342,6 +346,24 @@ export function SettingsModal({ isOpen, onClose, onSaved }: SettingsModalProps) 
                   setActiveProviderId(newActiveId)
                 }}
                 onDirtyChange={(isDirty) => handleDirtyChange('provider', isDirty)}
+              />
+            </div>
+
+            {/* Project tabpanel */}
+            <div
+              role="tabpanel"
+              tabIndex={0}
+              id="tabpanel-project"
+              aria-labelledby="tab-project"
+              hidden={activeTab !== 'project'}
+              style={activeTab !== 'project' ? { display: 'none' } : undefined}
+              className={`overflow-y-auto flex-1 min-h-0 flex flex-col gap-5 ${
+                activeTab !== 'project' ? 'hidden' : ''
+              }`}
+            >
+              <DatasetAccessSettingsSection
+                ref={registerPanel('project')}
+                onDirtyChange={(isDirty) => handleDirtyChange('project', isDirty)}
               />
             </div>
 

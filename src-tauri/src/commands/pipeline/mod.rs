@@ -3,6 +3,7 @@
 pub(crate) mod algorithm;
 pub(crate) mod algorithm_change;
 pub(crate) mod algorithm_service;
+pub(crate) mod dataset_access;
 pub(crate) mod decisions;
 pub(crate) mod execution;
 pub(crate) mod export;

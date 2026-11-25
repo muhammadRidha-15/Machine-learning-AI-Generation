@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     algorithm_mode  TEXT,
     status          TEXT DEFAULT 'active',
     final_accuracy  REAL,
-    export_path     TEXT
+    export_path     TEXT,
+    dataset_access_mode TEXT
 );
 
 -- ─── Core: Pipeline ──────────────────────────────────────────────────────────

@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::ai::DatasetAccessMode;
+
 use super::{ObjectiveSpec, StepParameter};
 
 pub use crate::workspace::project_schema_registry::ACTIVE_PROJECT_SCHEMA_VERSION as PROJECT_SCHEMA_VERSION;
@@ -77,6 +79,8 @@ pub struct ProjectSession {
     pub training_started: Option<bool>,
     pub dataset_name: String,
     pub algorithm: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dataset_access_mode: Option<DatasetAccessMode>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -106,4 +110,6 @@ pub struct ProjectImportResult {
     pub dataset_path: String,
     pub replay: ProjectReplayState,
     pub validation: ProjectSchemaValidation,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dataset_access_mode: Option<DatasetAccessMode>,
 }

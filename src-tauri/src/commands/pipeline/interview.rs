@@ -1,11 +1,28 @@
 // filepath: src/commands/pipeline/interview.rs
 
+use crate::ai::dataset_access::{profile_json_for_prompt, DatasetAccessMode};
 use crate::ai::prompt_engine::{render_prompt, render_step_prompt};
 use crate::ai::router::TaskType;
-use crate::models::{InterviewChatMessage, InterviewResponse, ObjectiveSpec};
+use crate::models::{DatasetProfile, InterviewChatMessage, InterviewResponse, ObjectiveSpec};
 use crate::state::AppState;
 use regex::Regex;
 use tauri::State;
+
+fn build_interview_user_prompt(
+    mode: DatasetAccessMode,
+    profile: &DatasetProfile,
+    history_json: &str,
+    message: &str,
+) -> Result<String, String> {
+    render_prompt(
+        "chat/interview.user.md",
+        &[
+            ("profile_json", profile_json_for_prompt(mode, profile)),
+            ("history_json", history_json.to_string()),
+            ("message", message.to_string()),
+        ],
+    )
+}
 
 #[tauri::command]
 pub async fn cmd_interview_chat(
@@ -15,17 +32,15 @@ pub async fn cmd_interview_chat(
     state: State<'_, AppState>,
 ) -> Result<InterviewResponse, String> {
     let profile = state.session.require_dataset_profile()?;
-    let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
+    let dataset_access_mode = state.session.require_dataset_access_mode()?;
     let history_json = serde_json::to_string_pretty(&history).unwrap_or_default();
 
     let system_prompt = render_step_prompt("chat/interview.system.md", "engineering", &[])?;
-    let user_prompt = render_prompt(
-        "chat/interview.user.md",
-        &[
-            ("profile_json", profile_json),
-            ("history_json", history_json),
-            ("message", message),
-        ],
+    let user_prompt = build_interview_user_prompt(
+        dataset_access_mode,
+        &profile,
+        &history_json,
+        &message,
     )?;
 
     let router = {
@@ -87,7 +102,23 @@ fn parse_markdown_and_meta(raw: &str) -> (String, SpecMeta) {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_markdown_and_meta;
+    use super::{build_interview_user_prompt, parse_markdown_and_meta};
+    use crate::ai::dataset_access::test_support::{profile_with_sample_sentinel, SAMPLE_SENTINEL};
+    use crate::ai::dataset_access::DatasetAccessMode;
+
+    #[test]
+    fn structure_only_interview_prompt_omits_sample_rows() {
+        let profile = profile_with_sample_sentinel();
+        let structure =
+            build_interview_user_prompt(DatasetAccessMode::StructureOnly, &profile, "[]", "Halo")
+                .expect("structure prompt");
+        let sample =
+            build_interview_user_prompt(DatasetAccessMode::SampleData, &profile, "[]", "Halo")
+                .expect("sample prompt");
+
+        assert!(!structure.contains(SAMPLE_SENTINEL));
+        assert!(sample.contains(SAMPLE_SENTINEL));
+    }
 
     #[test]
     fn parses_delimited_metadata_with_nested_spec() {

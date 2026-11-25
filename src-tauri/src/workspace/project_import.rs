@@ -152,6 +152,7 @@ impl TemporaryImportState {
                     .as_ref()
                     .map(|objective| objective.problem_type.as_str()),
                 self.restored.manifest.session.algorithm.as_deref(),
+                self.restored.manifest.session.dataset_access_mode,
                 &self.restored.manifest.steps,
             )
             .map_err(|error| error.to_string())?;
@@ -358,6 +359,7 @@ fn activate_promoted_workspace(
         id: session_id.clone(),
         dataset_name: restored.manifest.session.dataset_name.clone(),
     };
+    let dataset_access_mode = restored.manifest.session.dataset_access_mode;
     activate_restored_workspace(
         state,
         &dataset_path,
@@ -365,12 +367,14 @@ fn activate_promoted_workspace(
         Some(bootstrap.profile),
         session,
         restored.manifest.objective.clone(),
+        dataset_access_mode,
     )?;
     Ok(ProjectImportResult {
         session_id,
         dataset_path,
         replay: bootstrap.replay,
         validation: restored.schema_validation,
+        dataset_access_mode,
     })
 }
 
@@ -381,12 +385,14 @@ fn activate_restored_workspace(
     profile: Option<DatasetProfile>,
     session: SessionInfo,
     objective: Option<crate::models::ObjectiveSpec>,
+    dataset_access_mode: Option<crate::ai::DatasetAccessMode>,
 ) -> Result<(), String> {
     state.session.restore_import(
         dataset_path.to_string(),
         python_session_id,
         profile,
         session,
+        dataset_access_mode,
     )?;
     if let Some(objective) = objective {
         state

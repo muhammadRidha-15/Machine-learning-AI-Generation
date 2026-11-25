@@ -13,7 +13,7 @@ impl Database {
         let conn = Connection::open(path)?;
         conn.execute_batch(CREATE_TABLES)?;
 
-        for (column, declaration) in [("objective_spec", "TEXT"), ("training_started", "INTEGER"), ("artifacts_invalidated", "INTEGER NOT NULL DEFAULT 0")] {
+        for (column, declaration) in [("objective_spec", "TEXT"), ("training_started", "INTEGER"), ("artifacts_invalidated", "INTEGER NOT NULL DEFAULT 0"), ("dataset_access_mode", "TEXT")] {
             let exists: bool = conn.query_row(
                 "SELECT EXISTS(SELECT 1 FROM pragma_table_info('sessions') WHERE name = ?1)",
                 [column], |row| row.get(0),
@@ -110,7 +110,7 @@ mod tests {
         assert_eq!(planned[0].technique_reason.as_deref(), Some("Robust to outliers"));
         assert_eq!(planned[0].recommended_technique.as_deref(), Some("RobustScaler"));
         let exported = db.get_project_steps("new-session").expect("export steps");
-        db.restore_project_session("restored", "data.csv", "data.csv", None, None, &exported).expect("restore project");
+        db.restore_project_session("restored", "data.csv", "data.csv", None, None, None, &exported).expect("restore project");
         let restored = db.get_session_steps("restored").expect("load restored step");
         assert_eq!(restored[0].reason, "Normalize features");
         assert_eq!(restored[0].technique_reason.as_deref(), Some("Robust to outliers"));
@@ -118,6 +118,34 @@ mod tests {
         drop(db);
         drop(Database::open(&path).expect("migration is idempotent"));
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn dataset_access_mode_round_trips_and_legacy_values_require_choice() {
+        use crate::ai::DatasetAccessMode;
+
+        let db = Database::open(Path::new(":memory:")).expect("open database");
+        db.create_session("s", "data.csv").expect("create session");
+
+        assert_eq!(
+            db.session_dataset_access_mode("s").expect("read unset mode"),
+            None
+        );
+
+        db.set_session_dataset_access_mode("s", DatasetAccessMode::SampleData)
+            .expect("store mode");
+        assert_eq!(
+            db.session_dataset_access_mode("s").expect("read stored mode"),
+            Some(DatasetAccessMode::SampleData)
+        );
+
+        db.conn
+            .execute("UPDATE sessions SET dataset_access_mode = 'legacy' WHERE id = 's'", [])
+            .expect("write legacy value");
+        assert_eq!(
+            db.session_dataset_access_mode("s").expect("read legacy mode"),
+            None
+        );
     }
 
     #[test]

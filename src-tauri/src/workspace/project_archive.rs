@@ -35,6 +35,7 @@ pub(crate) struct ProjectArchiveInput<'a> {
     pub dataset_name: &'a str,
     pub source_path_hint: &'a str,
     pub algorithm: Option<String>,
+    pub dataset_access_mode: Option<crate::ai::DatasetAccessMode>,
     pub objective: Option<crate::models::ObjectiveSpec>,
     pub steps: Vec<ProjectStep>,
     pub execution_manifest: serde_json::Value,
@@ -81,6 +82,7 @@ pub(crate) fn write_project_archive(
             training_started: input.training_started,
             dataset_name: input.dataset_name.to_string(),
             algorithm: input.algorithm,
+            dataset_access_mode: input.dataset_access_mode,
         },
         steps: input.steps,
         execution_manifest,
@@ -484,13 +486,17 @@ mod tests {
         write_project_archive(&archive_path, ProjectArchiveInput {
             training_started: Some(true),
             dataset_path: &dataset_path, dataset_name: "dataset.csv", source_path_hint: "C:\\private\\dataset.csv",
-            algorithm: None, objective: None, steps: vec![approved_step()],
+            algorithm: None, dataset_access_mode: Some(crate::ai::DatasetAccessMode::SampleData), objective: None, steps: vec![approved_step()],
             execution_manifest: serde_json::json!({ "execution_manifest_version": 1, "dataset": {}, "steps": [{ "code": "df = df.fillna(0)" }], "artifacts": [] }),
             artifact_lease: None,
         }).expect("write archive");
 
         let restored = read_project_archive(&archive_path).expect("read archive");
         assert_eq!(restored.manifest.session.training_started, Some(true));
+        assert_eq!(
+            restored.manifest.session.dataset_access_mode,
+            Some(crate::ai::DatasetAccessMode::SampleData)
+        );
         let step = &restored.manifest.steps[0];
         assert_eq!(step.reason.as_deref(), Some("Handle missing values"));
         assert_eq!(step.technique_reason.as_deref(), Some("Preserve rows"));
@@ -540,7 +546,7 @@ mod tests {
         write_project_archive(&archive_path, ProjectArchiveInput {
             training_started: None,
             dataset_path: &dataset_path, dataset_name: "dataset.csv", source_path_hint: "dataset.csv",
-            algorithm: None, objective: None, steps: vec![third, second, first],
+            algorithm: None, dataset_access_mode: None, objective: None, steps: vec![third, second, first],
             execution_manifest: serde_json::json!({
                 "execution_manifest_version": 1, "dataset": {}, "artifacts": [],
                 "steps": [
@@ -603,6 +609,7 @@ mod tests {
                 training_started: None,
                 dataset_name: "dataset.csv".to_string(),
                 algorithm: None,
+                dataset_access_mode: None,
             },
             steps: Vec::new(),
             execution_manifest: serde_json::json!({ "execution_manifest_version": EXECUTION_MANIFEST_VERSION, "steps": [] }),
@@ -641,7 +648,7 @@ mod tests {
         write_project_archive(&archive_path, ProjectArchiveInput {
             training_started: None,
             dataset_path: &dataset_path, dataset_name: "dataset.csv", source_path_hint: "dataset.csv",
-            algorithm: None, objective: None, steps: vec![approved_step()],
+            algorithm: None, dataset_access_mode: None, objective: None, steps: vec![approved_step()],
             execution_manifest: serde_json::json!({ "execution_manifest_version": 1, "dataset": {}, "steps": [{ "code": "df = df.fillna(0)" }], "artifacts": [] }),
             artifact_lease: None,
         }).expect("write archive");
