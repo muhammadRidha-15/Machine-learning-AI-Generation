@@ -58,6 +58,7 @@ pub async fn prepare_project_archive(
         .ok_or_else(|| "Tidak ada proyek aktif untuk diekspor".to_string())?;
     let dataset_path = state.session.require_source_csv()?;
     let objective = state.session.get_objective_spec()?;
+    let dataset_access_mode = state.session.get_dataset_access_mode()?;
     let (algorithm, steps) = {
         let db = state.db()?;
         let details = db
@@ -87,6 +88,7 @@ pub async fn prepare_project_archive(
                     dataset_name: &session.dataset_name,
                     source_path_hint: &dataset_path,
                     algorithm,
+                    dataset_access_mode,
                     objective,
                     steps,
                     execution_manifest,
@@ -320,6 +322,7 @@ pub async fn cmd_export_project(
         .ok_or_else(|| "Tidak ada proyek aktif untuk diekspor".to_string())?;
     let dataset_path = state.session.require_source_csv()?;
     let objective = state.session.get_objective_spec()?;
+    let dataset_access_mode = state.session.get_dataset_access_mode()?;
     let (algorithm, steps) = {
         let db = state.db()?;
         let details = db
@@ -347,6 +350,7 @@ pub async fn cmd_export_project(
                     dataset_name: &session.dataset_name,
                     source_path_hint: &dataset_path,
                     algorithm,
+                    dataset_access_mode,
                     objective,
                     steps: steps.to_vec(),
                     execution_manifest,
@@ -550,6 +554,7 @@ mod tests {
             dataset_name: "source.csv",
             source_path_hint: "C:/old-session/source.csv",
             algorithm: Some("logistic_regression".to_string()),
+            dataset_access_mode: Some(crate::ai::DatasetAccessMode::SampleData),
             objective: Some(ObjectiveSpec { objective_text: "Classify the target".to_string(), problem_type: "classification".to_string(), target_column: "target".to_string(), target_label_transform: None, algorithm: Some("logistic_regression".to_string()), notes: None, training_mode: None, multi_model_candidates: None }),
             steps: project_steps(),
             execution_manifest: json!({

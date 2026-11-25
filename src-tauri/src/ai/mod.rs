@@ -1,9 +1,11 @@
 // filepath: src/ai/mod.rs
 
+pub(crate) mod dataset_access;
 pub(crate) mod engine;
 pub(crate) mod memory;
 pub(crate) mod providers;
 
+pub(crate) use dataset_access::DatasetAccessMode;
 pub(crate) use engine::parser;
 pub(crate) use engine::prompt_engine;
 

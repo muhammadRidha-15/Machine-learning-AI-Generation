@@ -15,6 +15,7 @@ pub struct SessionRestorePayload {
     pub dataset_path: Option<String>,
     pub algorithm: Option<String>,
     pub dataset_profile: Option<DatasetProfile>,
+    pub dataset_access_mode: Option<crate::ai::DatasetAccessMode>,
     pub objective: Option<ObjectiveSpec>,
     pub planned_steps: Vec<ProjectStep>,
     pub chat_history: Vec<ChatMessagePayload>,
@@ -34,13 +35,16 @@ pub async fn cmd_load_session(
     state: State<'_, AppState>,
 ) -> Result<SessionRestorePayload, String> {
     let _operation = state.workspace_operation()?;
-    let (dataset_name, dataset_path, algorithm, mut planned_steps, chat_history) = {
+    let (dataset_name, dataset_path, algorithm, dataset_access_mode, mut planned_steps, chat_history) = {
         let db = state.db()?;
         
         let (dataset_name, dataset_path, algorithm) = match db.get_session_info(&session_id).map_err(|e| e.to_string())? {
             Some(info) => info,
             None => return Err(format!("Session {} tidak ditemukan", session_id)),
         };
+        let dataset_access_mode = db
+            .session_dataset_access_mode(&session_id)
+            .map_err(|e| e.to_string())?;
 
         let planned_steps = db.get_project_steps(&session_id).map_err(|e| e.to_string())?;
         let chat_history_records = db.get_session_chat_history(&session_id, 100).unwrap_or_default();
@@ -54,7 +58,7 @@ pub async fn cmd_load_session(
             provider_used: c.provider_used,
         }).collect();
 
-        (dataset_name, dataset_path, algorithm, planned_steps, chat_history)
+        (dataset_name, dataset_path, algorithm, dataset_access_mode, planned_steps, chat_history)
     };
     
     let objective = state.db()?.session_objective(&session_id)?;
@@ -72,7 +76,7 @@ pub async fn cmd_load_session(
             let mut profile: DatasetProfile = serde_json::from_value(raw).map_err(|e| e.to_string())?;
             if let Some(spec) = &objective { profile.problem_type = Some(spec.problem_type.clone()); }
             let staged = state.session.detached()?;
-            staged.restore_import(path.to_string(), Some(sid.clone()), Some(profile.clone()), SessionInfo { id: session_id.clone(), dataset_name: dataset_name.clone() })?;
+            staged.restore_import(path.to_string(), Some(sid.clone()), Some(profile.clone()), SessionInfo { id: session_id.clone(), dataset_name: dataset_name.clone() }, dataset_access_mode)?;
             if let Some(spec) = &objective { staged.set_objective_spec(spec.clone())?; staged.set_target_column(spec.target_column.clone())?; }
             state.session.commit_prepared(&staged, || state.db()?.reset_session_execution(&session_id))?;
             Ok::<_, String>(profile)
@@ -85,6 +89,7 @@ pub async fn cmd_load_session(
         for step in &mut planned_steps { step.status = "pending".into(); step.user_decision = None; }
         Some(profile)
     };
+    state.session.set_dataset_access_mode(dataset_access_mode)?;
 
     Ok(SessionRestorePayload {
         session_id,
@@ -92,6 +97,7 @@ pub async fn cmd_load_session(
         dataset_path,
         algorithm,
         dataset_profile,
+        dataset_access_mode,
         objective,
         planned_steps,
         chat_history,

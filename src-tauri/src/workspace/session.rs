@@ -4,6 +4,8 @@
 // Commands call these methods instead of manually locking individual mutexes.
 
 use std::sync::Mutex;
+use crate::ai::dataset_access::DATASET_ACCESS_MODE_REQUIRED;
+use crate::ai::DatasetAccessMode;
 use crate::models::{ColumnAdvisorResult, DatasetProfile, ObjectiveSpec, SessionInfo, TokenUsage};
 
 /// Internal mutable state for the current workspace session.
@@ -21,6 +23,7 @@ struct SessionState {
     last_training_result: Option<serde_json::Value>,
     token_usage: TokenUsage,
     column_advisor: Option<Vec<ColumnAdvisorResult>>,
+    dataset_access_mode: Option<DatasetAccessMode>,
 }
 
 /// Deep domain kernel that owns all mutable session state.
@@ -45,6 +48,7 @@ impl WorkspaceSession {
                 last_training_result: None,
                 token_usage: TokenUsage::default(),
                 column_advisor: None,
+                dataset_access_mode: None,
             })),
         }
     }
@@ -124,6 +128,25 @@ impl WorkspaceSession {
     pub(crate) fn require_dataset_profile(&self) -> Result<DatasetProfile, String> {
         self.get_dataset_profile()?
             .ok_or_else(|| "Belum ada dataset yang diupload".to_string())
+    }
+
+    // ── Dataset Access Mode ──────────────────────────────────
+
+    pub(crate) fn get_dataset_access_mode(&self) -> Result<Option<DatasetAccessMode>, String> {
+        self.with_state(|s| s.dataset_access_mode)
+    }
+
+    pub(crate) fn set_dataset_access_mode(
+        &self,
+        mode: Option<DatasetAccessMode>,
+    ) -> Result<(), String> {
+        self.with_state(|s| s.dataset_access_mode = mode)
+    }
+
+    /// Every dataset-based AI command must pass through this before its first AI call.
+    pub(crate) fn require_dataset_access_mode(&self) -> Result<DatasetAccessMode, String> {
+        self.get_dataset_access_mode()?
+            .ok_or_else(|| DATASET_ACCESS_MODE_REQUIRED.to_string())
     }
 
     // ── Current Session ──────────────────────────────────────
@@ -375,6 +398,7 @@ impl WorkspaceSession {
             s.objective_spec = None;
             s.target_column = None;
             s.last_training_result = None;
+            s.dataset_access_mode = None; // A new upload must ask for consent again
         })
     }
 
@@ -386,6 +410,7 @@ impl WorkspaceSession {
         python_sid: Option<String>,
         profile: Option<DatasetProfile>,
         session: SessionInfo,
+        dataset_access_mode: Option<DatasetAccessMode>,
     ) -> Result<(), String> {
         self.with_state(|s| {
             s.source_csv = Some(csv_path.clone());
@@ -398,6 +423,7 @@ impl WorkspaceSession {
             s.objective_spec = None;
             s.target_column = None;
             s.last_training_result = None;
+            s.dataset_access_mode = dataset_access_mode;
         })
     }
 
@@ -578,6 +604,7 @@ impl WorkspaceSession {
             s.last_training_result = None;
             s.token_usage.reset();
             s.column_advisor = None;
+            s.dataset_access_mode = None;
         })
     }
 }
@@ -822,5 +849,40 @@ mod tests {
         assert_eq!(col_a.dtype, "numeric");
         assert_eq!(col_a.null_count, 0);
         assert_eq!(col_a.recommended_scaler.as_deref(), Some("StandardScaler"));
+    }
+
+    #[test]
+    fn dataset_access_mode_starts_unset_and_requires_explicit_choice() {
+        let ws = WorkspaceSession::new();
+        assert_eq!(ws.get_dataset_access_mode().unwrap(), None);
+        assert!(ws.require_dataset_access_mode().is_err());
+    }
+
+    #[test]
+    fn store_upload_and_reset_clear_dataset_access_mode() {
+        let ws = WorkspaceSession::new();
+        ws.set_dataset_access_mode(Some(DatasetAccessMode::SampleData)).unwrap();
+        ws.store_upload("d.csv".into(), None, fake_profile(), fake_session()).unwrap();
+        assert_eq!(ws.get_dataset_access_mode().unwrap(), None);
+
+        ws.set_dataset_access_mode(Some(DatasetAccessMode::StructureOnly)).unwrap();
+        ws.reset().unwrap();
+        assert_eq!(ws.get_dataset_access_mode().unwrap(), None);
+    }
+
+    #[test]
+    fn restore_import_preserves_saved_dataset_access_mode() {
+        let ws = WorkspaceSession::new();
+        ws.restore_import(
+            "d.csv".into(),
+            None,
+            Some(fake_profile()),
+            fake_session(),
+            Some(DatasetAccessMode::SampleData),
+        ).unwrap();
+        assert_eq!(
+            ws.require_dataset_access_mode().unwrap(),
+            DatasetAccessMode::SampleData
+        );
     }
 }

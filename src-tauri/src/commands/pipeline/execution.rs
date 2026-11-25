@@ -2,6 +2,7 @@
 
 use tauri::{AppHandle, Emitter, State};
 use crate::state::AppState;
+use crate::ai::dataset_access::{profile_json_for_prompt, DatasetAccessMode};
 use crate::models::{DatasetProfile, StepParameter, StepResult};
 use crate::ai::parser::parse_code_response;
 use crate::ai::prompt_engine::{render_prompt, render_step_prompt_with_memory, generate_compact_candidate_spec, read_algorithm_guide};
@@ -110,6 +111,27 @@ fn extract_metrics_from_stdout(stdout: &str) -> Option<serde_json::Value> {
     }
 }
 
+fn build_run_step_user_prompt(
+    mode: DatasetAccessMode,
+    profile: &DatasetProfile,
+    step_type: &str,
+    target_column: &str,
+    step_history: &str,
+    candidate_spec: &str,
+) -> Result<String, String> {
+    render_prompt(
+        "pipeline/run-step.user.md",
+        &[
+            ("profile_json", profile_json_for_prompt(mode, profile)),
+            ("step_type", step_type.to_string()),
+            ("technique", step_type.to_string()),
+            ("target_column", target_column.to_string()),
+            ("step_history", step_history.to_string()),
+            ("candidate_spec", candidate_spec.to_string()),
+        ],
+    )
+}
+
 async fn prepare_step_code(
     app: &AppHandle,
     state: &AppState,
@@ -132,7 +154,7 @@ async fn prepare_step_code(
         return Ok((load_script, Some("Memuat dataset ke memory kernel.".to_string()), "system".to_string(), None));
     }
 
-    let profile_json = serde_json::to_string_pretty(profile).unwrap_or_default();
+    let dataset_access_mode = state.session.require_dataset_access_mode()?;
 
     let target_col_name = state.session.get_target_column()
         .ok()
@@ -229,16 +251,13 @@ async fn prepare_step_code(
         &[("algorithm_context", algorithm_context)],
         &memory_text,
     )?;
-    let user_prompt = render_prompt(
-        "pipeline/run-step.user.md",
-        &[
-            ("profile_json", profile_json),
-            ("step_type", step_type.to_string()),
-            ("technique", step_type.to_string()),
-            ("target_column", target_col_name),
-            ("step_history", step_history_text),
-            ("candidate_spec", candidate_spec_for_user),
-        ],
+    let user_prompt = build_run_step_user_prompt(
+        dataset_access_mode,
+        profile,
+        step_type,
+        &target_col_name,
+        &step_history_text,
+        &candidate_spec_for_user,
     )?;
 
     let router = {
@@ -782,6 +801,33 @@ pub async fn cmd_get_session_preview(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ai::dataset_access::test_support::{profile_with_sample_sentinel, SAMPLE_SENTINEL};
+
+    #[test]
+    fn structure_only_run_step_prompt_omits_sample_rows() {
+        let profile = profile_with_sample_sentinel();
+        let structure = build_run_step_user_prompt(
+            DatasetAccessMode::StructureOnly,
+            &profile,
+            "training",
+            "target",
+            "Belum ada step sebelumnya.",
+            "",
+        )
+        .expect("structure prompt");
+        let sample = build_run_step_user_prompt(
+            DatasetAccessMode::SampleData,
+            &profile,
+            "training",
+            "target",
+            "Belum ada step sebelumnya.",
+            "",
+        )
+        .expect("sample prompt");
+
+        assert!(!structure.contains(SAMPLE_SENTINEL));
+        assert!(sample.contains(SAMPLE_SENTINEL));
+    }
 
     #[test]
     fn test_extract_metrics_from_stdout() {

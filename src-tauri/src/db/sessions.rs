@@ -1,6 +1,7 @@
 // filepath: src/db/sessions.rs
 
 use super::connection::Database;
+use crate::ai::DatasetAccessMode;
 use crate::models::{ProjectStep, SessionInfo};
 use rusqlite::{params, Result};
 
@@ -41,12 +42,13 @@ impl Database {
         dataset_path: &str,
         problem_type: Option<&str>,
         algorithm: Option<&str>,
+        dataset_access_mode: Option<DatasetAccessMode>,
         steps: &[ProjectStep],
     ) -> Result<()> {
         let transaction = self.conn.transaction()?;
         transaction.execute(
-            "INSERT OR REPLACE INTO sessions (id, dataset_name, status, dataset_path, problem_type, algorithm) VALUES (?1, ?2, 'active', ?3, ?4, ?5)",
-            params![session_id, dataset_name, dataset_path, problem_type, algorithm],
+            "INSERT OR REPLACE INTO sessions (id, dataset_name, status, dataset_path, problem_type, algorithm, dataset_access_mode) VALUES (?1, ?2, 'active', ?3, ?4, ?5, ?6)",
+            params![session_id, dataset_name, dataset_path, problem_type, algorithm, dataset_access_mode.map(DatasetAccessMode::as_str)],
         )?;
         for step in steps {
             // ponytail: purge prior collisions on step/parameter primary keys before insert
@@ -152,5 +154,34 @@ impl Database {
         } else {
             Ok(None)
         }
+    }
+
+    /// Reads the stored per-project AI dataset access choice. Unknown legacy
+    /// values are treated as "not chosen" so the user is asked again.
+    pub(crate) fn session_dataset_access_mode(
+        &self,
+        session_id: &str,
+    ) -> Result<Option<DatasetAccessMode>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT dataset_access_mode FROM sessions WHERE id = ?1")?;
+        let mut rows = stmt.query(params![session_id])?;
+        let Some(row) = rows.next()? else {
+            return Ok(None);
+        };
+        let raw: Option<String> = row.get(0)?;
+        Ok(raw.as_deref().and_then(DatasetAccessMode::from_str))
+    }
+
+    pub(crate) fn set_session_dataset_access_mode(
+        &self,
+        session_id: &str,
+        mode: DatasetAccessMode,
+    ) -> Result<()> {
+        self.conn.execute(
+            "UPDATE sessions SET dataset_access_mode = ?1 WHERE id = ?2",
+            params![mode.as_str(), session_id],
+        )?;
+        Ok(())
     }
 }

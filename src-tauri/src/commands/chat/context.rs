@@ -701,4 +701,16 @@ mod tests {
         assert!(err_res.is_err());
         assert!(err_res.unwrap_err().contains("exceeds budget"));
     }
+
+    #[test]
+    fn chat_dataset_info_never_contains_sample_rows() {
+        let profile =
+            crate::ai::dataset_access::test_support::profile_with_sample_sentinel();
+        let info = format_dataset_info(Some(&profile), true);
+
+        assert!(!info.contains(
+            crate::ai::dataset_access::test_support::SAMPLE_SENTINEL
+        ));
+        assert!(info.contains("umur"));
+    }
 }

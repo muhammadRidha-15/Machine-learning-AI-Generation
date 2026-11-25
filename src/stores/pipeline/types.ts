@@ -32,6 +32,7 @@ import type {
   PersistedProjectPayload,
 } from './projectPersistence.types'
 import type { AlgorithmChangeContext } from '../../features/objective/algorithmChange.service'
+import type { DatasetAccessMode } from '../../features/dataset-access/datasetAccess.types'
 
 export interface AlgorithmChangeSlice {
   isApplyingAlgorithmChange: boolean
@@ -48,6 +49,8 @@ export interface NavigationSlice {
 export interface DatasetSlice {
   csvPath: string | null
   datasetProfile: DatasetProfile | null
+  datasetAccessMode: DatasetAccessMode | null
+  isDatasetAccessModalOpen: boolean
   secondaryFiles: SecondaryFile[]
   selectedPreviewVar: string
   setSelectedPreviewVar: (varName: string) => void
@@ -71,6 +74,8 @@ export interface DatasetSlice {
   setInterviewPhase: (phase: InterviewPhase) => void
   uploadCSV: (path: string) => Promise<void>
   resetWorkspaceState: () => void
+  saveDatasetAccessMode: (mode: DatasetAccessMode) => Promise<void>
+  setDatasetAccessModalOpen: (open: boolean) => void
   addSecondaryFile: (filePath: string, config?: Partial<SecondaryFile>) => void
   updateSecondaryFile: (filePath: string, config: Partial<SecondaryFile>) => void
   removeSecondaryFile: (filePath: string) => void

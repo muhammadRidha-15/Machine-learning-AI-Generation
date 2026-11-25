@@ -1,7 +1,7 @@
 // filepath: src/features/settings/settings.types.ts
 
 export type ProviderId = '9router' | 'gemini' | 'claude' | 'openai'
-export type TabId = 'provider' | 'memory' | 'library' | 'system'
+export type TabId = 'provider' | 'project' | 'memory' | 'library' | 'system'
 export type SettingsTab = TabId
 
 export interface TabHeaderInfo {
@@ -13,6 +13,10 @@ export const TAB_HEADERS: Record<TabId, TabHeaderInfo> = {
   provider: {
     title: 'Provider',
     description: 'Konfigurasi provider AI, API key, dan endpoint model.',
+  },
+  project: {
+    title: 'Proyek',
+    description: 'Izin akses data AI dan preferensi proyek yang sedang aktif.',
   },
   memory: {
     title: 'Memory',

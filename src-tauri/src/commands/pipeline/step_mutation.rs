@@ -2,17 +2,73 @@
 
 use std::collections::HashMap;
 
+use crate::ai::dataset_access::{profile_json_for_prompt, DatasetAccessMode};
 use crate::ai::parser::{extract_json, parse_code_response};
 use crate::ai::prompt_engine::{read_preprocessing_guide, render_prompt, render_step_prompt};
 use crate::ai::router::TaskType;
 use crate::models::{
-    CustomStepAnalysisResult, PlannedStep, RegenerateResult, SessionInfo, StepParameter,
+    CustomStepAnalysisResult, DatasetProfile, PlannedStep, RegenerateResult, SessionInfo,
+    StepParameter,
 };
 use crate::state::AppState;
 use crate::workspace::resolve_optimal_step_position_with_context;
 use tauri::{Emitter, State};
 
 use uuid::Uuid;
+
+fn build_custom_step_user_prompt(
+    mode: DatasetAccessMode,
+    profile: &DatasetProfile,
+    step_name: &str,
+    instruction: &str,
+) -> Result<String, String> {
+    render_prompt(
+        "pipeline/custom-step.user.md",
+        &[
+            ("profile_json", profile_json_for_prompt(mode, profile)),
+            ("step_name", step_name.to_string()),
+            ("instruction", instruction.to_string()),
+        ],
+    )
+}
+
+fn build_custom_step_review_user_prompt(
+    mode: DatasetAccessMode,
+    profile: &DatasetProfile,
+    step_name: &str,
+    user_script: &str,
+    guides_context: &str,
+) -> Result<String, String> {
+    render_prompt(
+        "pipeline/custom-step-review.user.md",
+        &[
+            ("profile_json", profile_json_for_prompt(mode, profile)),
+            ("step_name", step_name.to_string()),
+            ("user_script", user_script.to_string()),
+            ("guides_context", guides_context.to_string()),
+        ],
+    )
+}
+
+fn build_regenerate_user_prompt(
+    mode: DatasetAccessMode,
+    profile: &DatasetProfile,
+    step_type: &str,
+    technique: &str,
+    existing_script: &str,
+    parameters: &str,
+) -> Result<String, String> {
+    render_prompt(
+        "pipeline/regenerate-step.user.md",
+        &[
+            ("profile_json", profile_json_for_prompt(mode, profile)),
+            ("step_type", step_type.to_string()),
+            ("technique", technique.to_string()),
+            ("existing_script", existing_script.to_string()),
+            ("parameters", parameters.to_string()),
+        ],
+    )
+}
 
 fn get_or_create_active_session(state: &State<'_, AppState>) -> Result<SessionInfo, String> {
     state.session.get_or_create_session(|csv_path| {
@@ -119,15 +175,13 @@ pub async fn cmd_generate_custom_step_script(
     }
 
     let profile = state.session.ensure_secondary_profiles(&state.python_client).await?;
-    let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
+    let dataset_access_mode = state.session.require_dataset_access_mode()?;
     let system_prompt = render_prompt("pipeline/custom-step.system.md", &[])?;
-    let user_prompt = render_prompt(
-        "pipeline/custom-step.user.md",
-        &[
-            ("profile_json", profile_json),
-            ("step_name", step_name.clone()),
-            ("instruction", instruction),
-        ],
+    let user_prompt = build_custom_step_user_prompt(
+        dataset_access_mode,
+        &profile,
+        &step_name,
+        &instruction,
     )?;
 
     let router = {
@@ -198,7 +252,7 @@ pub async fn cmd_analyze_custom_step(
     state: State<'_, AppState>,
 ) -> Result<CustomStepAnalysisResult, String> {
     let profile = state.session.ensure_secondary_profiles(&state.python_client).await?;
-    let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
+    let dataset_access_mode = state.session.require_dataset_access_mode()?;
     let safe_guide = read_preprocessing_guide("safe_execution");
     let general_guide = read_preprocessing_guide("preprocessing");
     let combined_guides = format!("{}\n\n---\n\n{}", safe_guide, general_guide);
@@ -210,14 +264,12 @@ pub async fn cmd_analyze_custom_step(
     };
 
     let system_prompt = render_prompt("pipeline/custom-step-review.system.md", &[])?;
-    let user_prompt = render_prompt(
-        "pipeline/custom-step-review.user.md",
-        &[
-            ("profile_json", profile_json),
-            ("step_name", step_name),
-            ("user_script", user_input.clone()),
-            ("guides_context", combined_guides),
-        ],
+    let user_prompt = build_custom_step_review_user_prompt(
+        dataset_access_mode,
+        &profile,
+        &step_name,
+        &user_input,
+        &combined_guides,
     )?;
 
     let router = {
@@ -454,6 +506,7 @@ pub async fn cmd_regenerate_step(
     validate_regenerate_step_input(&step_id, &step_type, &technique)?;
 
     let profile = state.session.require_dataset_profile()?;
+    let dataset_access_mode = state.session.require_dataset_access_mode()?;
 
     let (existing_script, stored_parameters) = {
         let db = state.db()?;
@@ -464,7 +517,6 @@ pub async fn cmd_regenerate_step(
         (script, params)
     };
 
-    let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
     let system_prompt = render_step_prompt("pipeline/regenerate-step.system.md", &step_type, &[])?;
 
     let params_str = parameters
@@ -472,15 +524,13 @@ pub async fn cmd_regenerate_step(
         .map(|p| serde_json::to_string_pretty(p).unwrap_or_default())
         .unwrap_or_default();
 
-    let user_prompt = render_prompt(
-        "pipeline/regenerate-step.user.md",
-        &[
-            ("profile_json", profile_json),
-            ("step_type", step_type.clone()),
-            ("technique", technique.clone()),
-            ("existing_script", existing_script),
-            ("parameters", params_str),
-        ],
+    let user_prompt = build_regenerate_user_prompt(
+        dataset_access_mode,
+        &profile,
+        &step_type,
+        &technique,
+        &existing_script,
+        &params_str,
     )?;
 
     let router = {
@@ -542,6 +592,50 @@ mod tests {
     use std::path::Path;
     use crate::db::Database;
     use crate::workspace::session::WorkspaceSession;
+    use crate::ai::dataset_access::test_support::{profile_with_sample_sentinel, SAMPLE_SENTINEL};
+
+    #[test]
+    fn structure_only_step_mutation_prompts_omit_sample_rows() {
+        let profile = profile_with_sample_sentinel();
+        let structure_prompts = [
+            build_custom_step_user_prompt(
+                DatasetAccessMode::StructureOnly,
+                &profile,
+                "Normalisasi",
+                "Skalakan umur",
+            )
+            .expect("custom step"),
+            build_custom_step_review_user_prompt(
+                DatasetAccessMode::StructureOnly,
+                &profile,
+                "Normalisasi",
+                "df['umur'] = 0",
+                "guide",
+            )
+            .expect("custom review"),
+            build_regenerate_user_prompt(
+                DatasetAccessMode::StructureOnly,
+                &profile,
+                "scaling",
+                "StandardScaler",
+                "df['umur'] = 0",
+                "{}",
+            )
+            .expect("regenerate"),
+        ];
+        let sample_prompt = build_custom_step_user_prompt(
+            DatasetAccessMode::SampleData,
+            &profile,
+            "Normalisasi",
+            "Skalakan umur",
+        )
+        .expect("sample prompt");
+
+        assert!(structure_prompts
+            .iter()
+            .all(|prompt| !prompt.contains(SAMPLE_SENTINEL)));
+        assert!(sample_prompt.contains(SAMPLE_SENTINEL));
+    }
 
     #[test]
     fn test_validate_regenerate_step_input_valid() {

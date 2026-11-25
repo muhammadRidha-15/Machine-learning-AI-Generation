@@ -69,6 +69,9 @@ pub async fn cmd_send_chat(
     }
 
     let dataset_profile = state.session.get_dataset_profile()?;
+    if dataset_profile.is_some() {
+        state.session.require_dataset_access_mode()?;
+    }
 
     let model_eval_info = if let Ok(Some(tr)) = state.session.get_last_training_result() {
         Some(format!("Hasil Evaluasi Model Terakhir: {}", serde_json::to_string(&tr).unwrap_or_default()))

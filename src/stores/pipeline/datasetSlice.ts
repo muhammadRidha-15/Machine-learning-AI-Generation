@@ -4,6 +4,7 @@ import type { DatasetProfile, ObjectiveResult, SecondaryFile, PlannedStep, StepS
 import type { DatasetSlice, PipelineStore } from './types'
 import { getAlgorithmChangeContext, previewPipeline } from '../../features/objective/algorithmChange.service'
 import { getAlgorithmStrategyError } from '../../features/objective/algorithmStrategy'
+import { datasetAccessService } from '../../features/dataset-access/datasetAccess.service'
 
 export const generateLoadDataScript = (primaryCsvPath: string | null, secondaryFiles: SecondaryFile[]) => {
   const cleanPrimary = (primaryCsvPath || '').replace(/\\/g, '/')
@@ -19,6 +20,8 @@ export const generateLoadDataScript = (primaryCsvPath: string | null, secondaryF
 export const initialWorkspaceState = {
   csvPath: null,
   datasetProfile: null,
+  datasetAccessMode: null,
+  isDatasetAccessModalOpen: false,
   secondaryFiles: [] as SecondaryFile[],
   selectedPreviewVar: 'df',
   targetColumn: null,
@@ -83,6 +86,12 @@ export const createDatasetSlice: StateCreator<
   setIsInterviewDone: (done) => set({ isInterviewDone: done, interviewPhase: done ? 'done' : 'interview' }),
   setInterviewPhase: (phase) => set({ interviewPhase: phase, isInterviewDone: phase === 'done' }),
   resetWorkspaceState: () => { if (!get().isApplyingAlgorithmChange) set(initialWorkspaceState) },
+  saveDatasetAccessMode: async (mode) => {
+    await datasetAccessService.setMode(mode)
+    set({ datasetAccessMode: mode, isDatasetAccessModalOpen: false })
+    get().recordPersistedMutation()
+  },
+  setDatasetAccessModalOpen: (open) => set({ isDatasetAccessModalOpen: open }),
 
   addSecondaryFile: (filePath: string, config) => {
     if (get().isApplyingAlgorithmChange) return
@@ -170,6 +179,8 @@ export const createDatasetSlice: StateCreator<
       set({
         csvPath: path,
         datasetProfile: profile,
+        datasetAccessMode: null,
+        isDatasetAccessModalOpen: true,
         targetColumn: initialTarget,
         targetColumns: initialTargets,
       })

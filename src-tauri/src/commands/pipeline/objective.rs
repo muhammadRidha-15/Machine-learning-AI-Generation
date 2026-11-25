@@ -3,6 +3,7 @@
 use tauri::State;
 use crate::state::AppState;
 use crate::models::{ObjectiveResult, ObjectiveSpec};
+use crate::ai::dataset_access::{profile_json_for_prompt, DatasetAccessMode};
 use crate::ai::parser::extract_json;
 use crate::ai::prompt_engine::{render_prompt, render_step_prompt};
 use crate::ai::router::TaskType;
@@ -23,6 +24,20 @@ pub async fn cmd_finalize_objective(
     Ok(())
 }
 
+fn build_objective_user_prompt(
+    mode: DatasetAccessMode,
+    profile: &crate::models::DatasetProfile,
+    objective: &str,
+) -> Result<String, String> {
+    render_prompt(
+        "pipeline/interpret-objective.user.md",
+        &[
+            ("profile_json", profile_json_for_prompt(mode, profile)),
+            ("objective", objective.to_string()),
+        ],
+    )
+}
+
 #[tauri::command]
 pub async fn cmd_interpret_objective(
     app: tauri::AppHandle,
@@ -31,16 +46,10 @@ pub async fn cmd_interpret_objective(
 ) -> Result<ObjectiveResult, String> {
     let _operation = state.workspace_operation()?;
     let profile = state.session.require_dataset_profile()?;
+    let dataset_access_mode = state.session.require_dataset_access_mode()?;
 
-    let profile_json = serde_json::to_string_pretty(&profile).unwrap_or_default();
     let system_prompt = render_step_prompt("pipeline/interpret-objective.system.md", "engineering", &[])?;
-    let user_prompt = render_prompt(
-        "pipeline/interpret-objective.user.md",
-        &[
-            ("profile_json", profile_json),
-            ("objective", objective),
-        ],
-    )?;
+    let user_prompt = build_objective_user_prompt(dataset_access_mode, &profile, &objective)?;
 
     let router = {
         let r = state.ai_router()?;
@@ -63,4 +72,30 @@ pub async fn cmd_interpret_objective(
     }
 
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai::dataset_access::test_support::{profile_with_sample_sentinel, SAMPLE_SENTINEL};
+
+    #[test]
+    fn structure_only_objective_prompt_omits_sample_rows() {
+        let profile = profile_with_sample_sentinel();
+        let structure = build_objective_user_prompt(
+            DatasetAccessMode::StructureOnly,
+            &profile,
+            "Prediksi target",
+        )
+        .expect("structure prompt");
+        let sample = build_objective_user_prompt(
+            DatasetAccessMode::SampleData,
+            &profile,
+            "Prediksi target",
+        )
+        .expect("sample prompt");
+
+        assert!(!structure.contains(SAMPLE_SENTINEL));
+        assert!(sample.contains(SAMPLE_SENTINEL));
+    }
 }

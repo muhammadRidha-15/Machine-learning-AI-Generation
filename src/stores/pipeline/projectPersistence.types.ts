@@ -1,3 +1,5 @@
+import type { DatasetAccessMode } from "../../features/dataset-access/datasetAccess.types";
+
 export type ActivePathTrust = "none" | "trusted" | "untrusted" | "missing";
 
 export interface FileFingerprint {
@@ -153,6 +155,7 @@ export interface ProjectImportResult {
   datasetPath: string;
   replay: ProjectReplayState;
   validation: ProjectSchemaValidation;
+  datasetAccessMode?: DatasetAccessMode | null;
 }
 
 export interface ProjectValidationFailure {
