@@ -35,4 +35,6 @@ sha2 = "0.10"
 base64 = "0.22"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 unicode-normalization = "0.1"
+rmcp = { version = "0.3", features = ["server", "transport-io"] }
+schemars = "0.8"
 

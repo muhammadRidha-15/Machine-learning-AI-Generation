@@ -37,6 +37,9 @@ PROJECT_DOCUMENTATION_SKRIPSI.md
 *.ipynb
 .opencode/
 
+# Graphify knowledge graph (local build)
+graphify-out/
+
 # Models & Artifacts
 *.joblib
 !python-engine/models/.gitkeep   
