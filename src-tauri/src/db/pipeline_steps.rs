@@ -4,6 +4,34 @@ use rusqlite::{params, OptionalExtension, Result};
 use crate::models::{PlannedStep, StepParameter};
 use crate::models::ProjectStep;
 use super::connection::Database;
+use crate::models::step_parameters::{parameter_policy, validate_parameters, ParameterPolicy, ParameterSource};
+
+pub(super) fn insert_step_parameters(conn: &rusqlite::Connection, step_id: &str, parameters: &[StepParameter]) -> Result<()> {
+    for p in parameters {
+        let encode_error = |e| rusqlite::Error::ToSqlConversionFailure(Box::new(e));
+        let value = serde_json::to_string(&p.value).map_err(encode_error)?;
+        let default = serde_json::to_string(&p.default).map_err(encode_error)?;
+        let options = p.options.as_ref().map(serde_json::to_string).transpose().map_err(encode_error)?;
+        conn.execute(
+            "INSERT INTO step_parameters (step_id, param_key, param_label, param_description, param_type, value, default_value, options, min_value, max_value, step_value, unit, source, ignored)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            params![step_id, p.key, p.label, p.description, p.param_type, value, default, options, p.min, p.max, p.step, p.unit, p.source.as_str(), p.ignored],
+        )?;
+    }
+    Ok(())
+}
+
+fn validate_for_db(parameters: &[StepParameter]) -> Result<()> {
+    validate_parameters(parameters).map_err(|error| {
+        rusqlite::Error::ToSqlConversionFailure(std::io::Error::new(std::io::ErrorKind::InvalidInput, error).into())
+    })
+}
+
+fn read_json<T: serde::de::DeserializeOwned>(value: &str, column: usize) -> Result<T> {
+    serde_json::from_str(value).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(column, rusqlite::types::Type::Text, Box::new(error))
+    })
+}
 
 impl Database {
     pub(crate) fn create_pipeline_steps(&self, session_id: &str, steps: &[PlannedStep]) -> Result<()> {
@@ -14,7 +42,10 @@ impl Database {
                 params![step.id, session_id, step.step_order, step.step_type, step.step_name, step.generated_script, step.memory_used, step.reason, step.technique_reason, step.recommended_technique],
             )?;
             if let Some(ref params_list) = step.parameters {
-                self.save_step_parameters(&step.id, params_list)?;
+                if parameter_policy(&step.step_type) != ParameterPolicy::None {
+                    validate_for_db(params_list)?;
+                    insert_step_parameters(&self.conn, &step.id, params_list)?;
+                }
             }
         }
         Ok(())
@@ -207,37 +238,58 @@ impl Database {
         Ok(history)
     }
 
-    pub(crate) fn save_step_parameters(&self, step_id: &str, params_list: &[StepParameter]) -> Result<()> {
-        self.conn.execute("DELETE FROM step_parameters WHERE step_id = ?1", params![step_id])?;
-        for p in params_list {
-            let options_str = p.options.as_ref().map(|opts| serde_json::to_string(opts).unwrap_or_default());
-            let val_str = serde_json::to_string(&p.value).unwrap_or_default();
-            let def_str = serde_json::to_string(&p.default).unwrap_or_default();
-            self.conn.execute(
-                "INSERT INTO step_parameters (step_id, param_key, param_label, param_description, param_type, value, default_value, options, min_value, max_value, step_value, unit)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-                params![
-                    step_id,
-                    p.key,
-                    p.label,
-                    p.description,
-                    p.param_type,
-                    val_str,
-                    def_str,
-                    options_str,
-                    p.min,
-                    p.max,
-                    p.step,
-                    p.unit
-                ],
-            )?;
+    pub(crate) fn get_parameter_policy(&self, step_id: &str) -> Result<ParameterPolicy> {
+        let step_type: Option<String> = self.conn.query_row(
+            "SELECT step_type FROM pipeline_steps WHERE id = ?1", [step_id], |row| row.get(0),
+        )?;
+        Ok(parameter_policy(step_type.as_deref().unwrap_or_default()))
+    }
+
+    fn replace_step_parameters(&self, step_id: &str, parameters: &[StepParameter], keep_unlisted: bool) -> Result<Vec<StepParameter>> {
+        validate_for_db(parameters)?;
+        let stored = self.get_step_parameters(step_id)?;
+        let mut replacement = parameters.to_vec();
+        for p in &mut replacement {
+            if let Some(old) = stored.iter().find(|old| old.key == p.key && old.value == p.value) {
+                p.source = old.source;
+                p.ignored = old.ignored;
+            }
         }
-        Ok(())
+        if keep_unlisted {
+            replacement.extend(stored.into_iter().filter(|old| !parameters.iter().any(|p| p.key == old.key)));
+        }
+        self.conn.execute("DELETE FROM step_parameters WHERE step_id = ?1", [step_id])?;
+        insert_step_parameters(&self.conn, step_id, &replacement)?;
+        Ok(replacement)
+    }
+
+    pub(crate) fn save_executed_step_parameters(&self, step_id: &str, parameters: &[StepParameter]) -> Result<Option<Vec<StepParameter>>> {
+        if parameters.is_empty() || self.get_parameter_policy(step_id)? == ParameterPolicy::None {
+            return Ok(None);
+        }
+        let tx = self.conn.unchecked_transaction()?;
+        let saved = self.replace_step_parameters(step_id, parameters, true)?;
+        tx.commit()?;
+        Ok(Some(saved))
+    }
+
+    pub(crate) fn save_regenerated_step(&self, step_id: &str, script: &str, parameters: Option<&[StepParameter]>) -> Result<Option<Vec<StepParameter>>> {
+        let tx = self.conn.unchecked_transaction()?;
+        let saved = match parameters {
+            Some(params) if self.get_parameter_policy(step_id)? != ParameterPolicy::None => {
+                Some(self.replace_step_parameters(step_id, params, false)?)
+            }
+            _ => None,
+        };
+        self.save_pending_step_script(step_id, script)?;
+        self.update_step_status(step_id, "pending")?;
+        tx.commit()?;
+        Ok(saved)
     }
 
     pub(crate) fn get_step_parameters(&self, step_id: &str) -> Result<Vec<StepParameter>> {
         let mut stmt = self.conn.prepare(
-            "SELECT param_key, param_label, param_description, param_type, value, default_value, options, min_value, max_value, step_value, unit
+            "SELECT param_key, param_label, param_description, param_type, value, default_value, options, min_value, max_value, step_value, unit, source, ignored
              FROM step_parameters
              WHERE step_id = ?1",
         )?;
@@ -247,9 +299,16 @@ impl Database {
             let def_str: String = row.get(5)?;
             let options_str: Option<String> = row.get(6)?;
 
-            let val: serde_json::Value = serde_json::from_str(&val_str).unwrap_or(serde_json::Value::Null);
-            let def: serde_json::Value = serde_json::from_str(&def_str).unwrap_or(serde_json::Value::Null);
-            let options: Option<Vec<String>> = options_str.and_then(|s| serde_json::from_str(&s).ok());
+            let val = read_json(&val_str, 4)?;
+            let def = read_json(&def_str, 5)?;
+            let options = options_str.as_deref().map(|value| read_json(value, 6)).transpose()?;
+            let source = match row.get::<_, String>(11)?.as_str() {
+                "ai" => ParameterSource::Ai,
+                "user" => ParameterSource::User,
+                "script" => ParameterSource::Script,
+                "template" => ParameterSource::Template,
+                _ => return Err(rusqlite::Error::InvalidQuery),
+            };
 
             Ok(StepParameter {
                 key: row.get(0)?,
@@ -263,6 +322,8 @@ impl Database {
                 max: row.get(8)?,
                 step: row.get(9)?,
                 unit: row.get(10)?,
+                source,
+                ignored: row.get(12)?,
             })
         })?;
 

@@ -6,6 +6,7 @@ pub mod dataset;
 pub mod memory;
 pub mod packages;
 pub mod pipeline;
+pub(crate) mod step_parameters;
 pub mod project;
 pub mod project_persistence;
 pub mod token;

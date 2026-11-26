@@ -75,6 +75,7 @@ pub struct ParsedCodeResponse {
     pub code: String,
     pub explanation: Option<String>,
     pub parameters: Option<Vec<StepParameter>>,
+    pub parameter_error: Option<String>,
 }
 
 /// Extract and deserialize JSON from content that may be wrapped in markdown code blocks
@@ -157,14 +158,32 @@ pub(crate) fn parse_code_response(content: &str) -> ParsedCodeResponse {
             .unwrap_or_else(|| strip_code_fence(trimmed));
         let code = sanitize_generated_code(&raw_code);
         let explanation = parsed["explanation"].as_str().map(|s| s.to_string());
-        let parameters = parsed
-            .get("parameters")
-            .and_then(|p| serde_json::from_value(p.clone()).ok());
+        let (parameters, parameter_error) = match parsed.get("parameters") {
+            None | Some(serde_json::Value::Null) => (None, None),
+            Some(serde_json::Value::Array(items)) => {
+                let decoded = items.iter().map(|item| {
+                    let mut item = item.clone();
+                    if let Some(fields) = item.as_object_mut() {
+                        // Provenance belongs to the application, not the AI response.
+                        fields.remove("source");
+                        fields.remove("ignored");
+                    }
+                    let key = item["key"].as_str().unwrap_or("tanpa nama").to_owned();
+                    serde_json::from_value(item).map_err(|_| format!("Parameter '{key}': struktur atau tipe metadata tidak sah"))
+                }).collect::<Result<Vec<_>, _>>();
+                match decoded {
+                    Ok(parameters) => (Some(parameters), None),
+                    Err(error) => (None, Some(error)),
+                }
+            }
+            Some(_) => (None, Some("Kandidat parameter harus berupa daftar".into())),
+        };
 
         ParsedCodeResponse {
             code,
             explanation,
             parameters,
+            parameter_error,
         }
     } else {
         let raw_code = strip_code_fence(trimmed);
@@ -172,6 +191,7 @@ pub(crate) fn parse_code_response(content: &str) -> ParsedCodeResponse {
             code: sanitize_generated_code(&raw_code),
             explanation: None,
             parameters: None,
+            parameter_error: None,
         }
     }
 }

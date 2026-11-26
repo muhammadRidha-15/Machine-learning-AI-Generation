@@ -57,7 +57,6 @@ export function useStepCardPresenter({
   const [selectedTechnique, setSelectedTechnique] = useState<string>(initialTech)
   const [pendingTechnique, setPendingTechnique] = useState<string | null>(null)
   const [isRegenerating, setIsRegenerating] = useState(false)
-  const [parameters, setParameters] = useState(step.parameters ?? result?.parameters ?? [])
 
   const rawRegeneratingStepIds = usePipelineStore((s) => s.regeneratingStepIds)
   const regenerateStep = usePipelineStore((s) => s.regenerateStep)
@@ -141,13 +140,7 @@ export function useStepCardPresenter({
     if (fullEditMode || Boolean(step.generated_script)) {
       setScriptVisible(true)
     }
-
-    if (step.parameters && step.parameters.length > 0) {
-      setParameters(step.parameters)
-    } else if (step.execution_result?.parameters && step.execution_result.parameters.length > 0) {
-      setParameters(step.execution_result.parameters)
-    }
-  }, [step.id, step.generated_script, step.execution_result, step.user_decision, step.status, step.parameters, fullEditMode, setRunning])
+  }, [step.id, step.generated_script, step.execution_result, step.user_decision, step.status, fullEditMode, setRunning])
 
   useEffect(() => {
     setAppliedTechnique(initialTech)
@@ -155,13 +148,10 @@ export function useStepCardPresenter({
   }, [step.id, initialTech])
 
   useEffect(() => {
-    const unlisten = listen<{ step_id: string; script: string; parameters?: any }>('step:script_ready', (event) => {
+    const unlisten = listen<{ step_id: string; script: string }>('step:script_ready', (event) => {
       if (event.payload.step_id === step.id) {
         setScript(event.payload.script)
         setScriptVisible(true)
-        if (event.payload.parameters) {
-          setParameters(event.payload.parameters)
-        }
       }
     })
     return () => {
@@ -176,9 +166,6 @@ export function useStepCardPresenter({
         setScriptVisible(true)
         setResult(null)
         setDecided(false)
-        if (event.payload.parameters) {
-          setParameters(event.payload.parameters)
-        }
       }
     })
     return () => {
@@ -191,30 +178,12 @@ export function useStepCardPresenter({
     setIsRegenerating(true)
     try {
       const regResult = await regenerateStep(step.id, step.step_type, pendingTechnique)
-      if (regResult?.parameters) {
-        setParameters(regResult.parameters)
-      }
+      if (!regResult) return
       setAppliedTechnique(pendingTechnique)
       setSelectedTechnique(pendingTechnique)
       setPendingTechnique(null)
     } finally {
       setIsRegenerating(false)
-    }
-  }
-
-  async function handleApplyParameters(updatedParams: Record<string, any>) {
-    if (isInputLocked) return
-    const regResult = await regenerateStep(step.id, step.step_type, appliedTechnique || selectedTechnique, undefined, updatedParams)
-    if (regResult?.parameters && regResult.parameters.length > 0) {
-      setParameters(regResult.parameters)
-    } else {
-      setParameters((prevParams) =>
-        prevParams.map((p) =>
-          updatedParams[p.key] !== undefined
-            ? { ...p, value: updatedParams[p.key] as any }
-            : p
-        )
-      )
     }
   }
 
@@ -268,7 +237,6 @@ export function useStepCardPresenter({
     isRegenerating: isCurrentlyRegenerating,
     isInputLocked,
     isParameterApplying,
-    parameters,
     isSingleEditing,
     editedScript,
     isLoading,
@@ -282,7 +250,6 @@ export function useStepCardPresenter({
     handleResetSession,
     handleDownloadDataset,
     handleConfirmTechniqueChange,
-    handleApplyParameters,
     handleStartSingleEdit,
     handleApplySingleEdit,
     handleCancelSingleEdit,

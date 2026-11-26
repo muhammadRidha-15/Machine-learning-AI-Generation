@@ -151,6 +151,7 @@ export const PipelineOrchestrator = {
                 ...s,
                 status: result.success ? 'success' : 'failed',
                 generated_script: result.generated_script || s.generated_script,
+                parameters: result.parameters ?? s.parameters,
                 execution_result: result,
               }
             : s,

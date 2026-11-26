@@ -28,7 +28,15 @@ CREATE TABLE IF NOT EXISTS pipeline_steps (
     execution_output TEXT,
     user_decision    TEXT,
     decided_at       DATETIME,
-    memory_used      TEXT
+    memory_used      TEXT,
+    render_mode      TEXT,
+    template_id      INTEGER,
+    template_version INTEGER,
+    fallback_used    INTEGER,
+    fallback_reason  TEXT,
+    token_input      INTEGER,
+    token_output     INTEGER,
+    llm_calls        INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS step_parameters (
@@ -44,6 +52,8 @@ CREATE TABLE IF NOT EXISTS step_parameters (
     max_value         REAL,
     step_value        REAL,
     unit              TEXT,
+    source            TEXT NOT NULL DEFAULT 'ai' CHECK (source IN ('ai', 'user', 'script', 'template')),
+    ignored           INTEGER NOT NULL DEFAULT 0 CHECK (ignored IN (0, 1)),
     PRIMARY KEY (step_id, param_key)
 );
 
@@ -69,6 +79,53 @@ CREATE TABLE IF NOT EXISTS ai_config (
     base_url     TEXT,
     last_used    DATETIME,
     total_calls  INTEGER DEFAULT 0
+);
+
+-- Experience memory is separate from the legacy episodic and procedural stores.
+CREATE TABLE IF NOT EXISTS pipeline_templates (
+    id INTEGER PRIMARY KEY,
+    step_type TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('draft', 'active', 'superseded')),
+    code_template TEXT NOT NULL,
+    params_schema TEXT NOT NULL,
+    capabilities TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    activated_at DATETIME,
+    UNIQUE (step_type, version)
+);
+
+CREATE TABLE IF NOT EXISTS experience_evaluations (
+    id INTEGER PRIMARY KEY,
+    origin TEXT NOT NULL CHECK (origin IN ('interactive', 'seed', 'benchmark')),
+    arm TEXT CHECK (arm IN ('ai_only', 'memory_fallback')),
+    dataset_fp TEXT,
+    dataset_name TEXT,
+    problem_type TEXT,
+    candidate_id TEXT,
+    template_id INTEGER,
+    template_version INTEGER,
+    render_mode TEXT,
+    fallback_used INTEGER,
+    fallback_reason TEXT,
+    feature_version TEXT,
+    split_kind TEXT,
+    test_size_bucket TEXT,
+    cv_folds INTEGER,
+    seed INTEGER,
+    metric_name TEXT,
+    metric_direction TEXT,
+    cv_score REAL,
+    test_score REAL,
+    status TEXT,
+    token_input INTEGER,
+    token_output INTEGER,
+    llm_calls INTEGER,
+    token_explain_input INTEGER,
+    token_explain_output INTEGER,
+    explain_calls INTEGER,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ─── Phase 5: Memory Layer ────────────────────────────────────────────────────
@@ -174,6 +231,14 @@ INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('openai', 0);
 ";
 
 pub const CREATE_INDEXES: &str = "
+CREATE INDEX IF NOT EXISTS idx_templates_step_status
+    ON pipeline_templates(step_type, status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_templates_one_active
+    ON pipeline_templates(step_type) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS idx_experience_dataset_arm
+    ON experience_evaluations(dataset_fp, arm);
+CREATE INDEX IF NOT EXISTS idx_experience_template_version
+    ON experience_evaluations(template_id, template_version);
 CREATE INDEX IF NOT EXISTS idx_steps_session
     ON pipeline_steps(session_id);
 CREATE INDEX IF NOT EXISTS idx_chat_session

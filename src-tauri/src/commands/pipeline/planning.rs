@@ -455,6 +455,8 @@ fn ensure_required_pipeline_steps(
                     max: None,
                     step: None,
                     unit: None,
+                    source: Default::default(),
+                    ignored: false,
                 });
             }
         }
@@ -805,6 +807,8 @@ pub(crate) async fn prepare_pipeline(
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             }])
         } else {
             None

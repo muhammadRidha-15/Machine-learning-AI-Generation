@@ -3,7 +3,6 @@ import type { PlannedStep } from '../../../../types'
 import { useStepCardPresenter } from '../../hooks/useStepCardPresenter'
 import { StepCardHeader } from './StepCardHeader'
 import { StepTechniqueSelector } from './StepTechniqueSelector'
-import { StepParameterPanel } from './StepParameterPanel'
 import { StepExplanation } from './StepExplanation'
 import { StepScriptSection } from './StepScriptSection'
 import { StepResultSection } from './StepResultSection'
@@ -55,14 +54,6 @@ export function StepCard(props: StepCardProps) {
           onRequestChange={() => p.setPendingTechnique(p.selectedTechnique)}
           onConfirmChange={p.handleConfirmTechniqueChange}
           onCancelChange={() => p.setPendingTechnique(null)}
-        />
-      )}
-
-      {!locked && p.parameters.length > 0 && (
-        <StepParameterPanel
-          parameters={p.parameters}
-          onApplyParameters={p.handleApplyParameters}
-          disabled={p.running || p.isLoading}
         />
       )}
 

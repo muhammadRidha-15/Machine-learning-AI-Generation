@@ -1,0 +1,165 @@
+// filepath: src/models/step_parameters.rs
+
+use std::collections::HashSet;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::pipeline::StepParameter;
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ParameterSource {
+    #[default]
+    Ai,
+    User,
+    Script,
+    Template,
+}
+
+impl ParameterSource {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Ai => "ai",
+            Self::User => "user",
+            Self::Script => "script",
+            Self::Template => "template",
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ParameterPolicy {
+    None,
+    Tracked,
+    Optional,
+}
+
+pub(crate) fn parameter_policy(step_type: &str) -> ParameterPolicy {
+    match step_type {
+        "load_data" => ParameterPolicy::None,
+        kind if kind.starts_with("plot_") => ParameterPolicy::None,
+        "training"
+        | "model_training"
+        | "model_comparison"
+        | "split_data"
+        | "train_test_data"
+        | "train_test_split"
+        | "data_splitting_leakage"
+        | "merge_data"
+        | "missing_values"
+        | "missing_numeric"
+        | "missing_categorical"
+        | "drop_irrelevant"
+        | "encoding"
+        | "categorical_encoding"
+        | "scaling"
+        | "scaling_normalization"
+        | "outlier_removal"
+        | "outlier"
+        | "feature_engineering"
+        | "feature_selection"
+        | "dimensionality_reduction"
+        | "class_balancing"
+        | "datetime_text" => ParameterPolicy::Tracked,
+        _ => ParameterPolicy::Optional,
+    }
+}
+
+pub(crate) fn validate_parameters(parameters: &[StepParameter]) -> Result<(), String> {
+    let mut keys = HashSet::new();
+    for p in parameters {
+        let error = |reason| format!("Parameter '{}': {reason}", p.key);
+        if p.key.trim().is_empty() {
+            return Err("Nama parameter tidak boleh kosong".into());
+        }
+        if !keys.insert(&p.key) {
+            return Err(error("nama duplikat"));
+        }
+        match (p.param_type.as_str(), &p.value) {
+            ("number", Value::Number(n)) => {
+                let value = n.as_f64().ok_or_else(|| error("angka tidak sah"))?;
+                if p.min.is_some_and(|min| value < min) || p.max.is_some_and(|max| value > max) {
+                    return Err(format!(
+                        "Parameter '{}': angka di luar rentang (min: {}, max: {})",
+                        p.key,
+                        p.min.map_or_else(|| "-".into(), |n| n.to_string()),
+                        p.max.map_or_else(|| "-".into(), |n| n.to_string())
+                    ));
+                }
+            }
+            ("select", Value::String(value)) if !value.trim().is_empty() => {
+                if !p
+                    .options
+                    .as_ref()
+                    .is_some_and(|options| options.contains(value))
+                {
+                    return Err(error("nilai tidak ada dalam pilihan"));
+                }
+            }
+            ("string", Value::String(value)) if !value.trim().is_empty() => {}
+            ("boolean", Value::Bool(_)) => {}
+            ("list", Value::Array(values))
+                if !values.is_empty()
+                    && values.iter().all(|value| match value {
+                        Value::String(text) => !text.trim().is_empty(),
+                        Value::Number(_) | Value::Bool(_) => true,
+                        _ => false,
+                    }) => {}
+            _ => {
+                return Err(format!(
+                    "Parameter '{}': nilai kosong atau tidak cocok dengan tipe '{}'",
+                    p.key, p.param_type
+                ))
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn validates_numbers_options_and_ranges_without_coercion() {
+        let mut parameter: StepParameter = serde_json::from_value(json!({
+            "key": "value", "label": "Value", "description": "", "param_type": "number",
+            "value": 6, "default": 6, "min": 1, "max": 10,
+        }))
+        .unwrap();
+        for invalid in [json!(11), json!(0), json!(""), json!("6"), Value::Null] {
+            parameter.value = invalid;
+            assert!(validate_parameters(std::slice::from_ref(&parameter)).is_err());
+        }
+        parameter.param_type = "select".into();
+        parameter.options = Some(vec!["median".into()]);
+        parameter.value = json!("mean");
+        assert!(validate_parameters(std::slice::from_ref(&parameter)).is_err());
+        parameter.value = json!("median");
+        assert!(validate_parameters(std::slice::from_ref(&parameter)).is_ok());
+        parameter.param_type = "list".into();
+        parameter.value = json!([0, 1]);
+        assert!(validate_parameters(&[parameter]).is_ok());
+    }
+
+    #[test]
+    fn maps_only_supported_steps_to_tracked_and_skips_load_and_plots() {
+        for kind in [
+            "training",
+            "split_data",
+            "scaling",
+            "encoding",
+            "feature_selection",
+            "feature_engineering",
+            "dimensionality_reduction",
+        ] {
+            assert_eq!(parameter_policy(kind), ParameterPolicy::Tracked, "{kind}");
+        }
+        for kind in ["load_data", "plot_residuals"] {
+            assert_eq!(parameter_policy(kind), ParameterPolicy::None, "{kind}");
+        }
+        assert_eq!(parameter_policy("custom"), ParameterPolicy::Optional);
+    }
+}

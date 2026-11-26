@@ -63,6 +63,19 @@ impl Database {
             }
         }
 
+        for (column, declaration) in [
+            ("source", "TEXT NOT NULL DEFAULT 'ai' CHECK (source IN ('ai', 'user', 'script', 'template'))"),
+            ("ignored", "INTEGER NOT NULL DEFAULT 0 CHECK (ignored IN (0, 1))"),
+        ] {
+            let exists: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('step_parameters') WHERE name = ?1)",
+                [column], |row| row.get(0),
+            )?;
+            if !exists {
+                conn.execute(&format!("ALTER TABLE step_parameters ADD COLUMN {column} {declaration}"), [])?;
+            }
+        }
+
         // Execute index creation ONLY AFTER all columns are guaranteed to exist
         conn.execute_batch(CREATE_INDEXES)?;
 
@@ -79,6 +92,90 @@ impl Drop for Database {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_step_parameters_keep_provenance_and_support_explicit_replacement() -> rusqlite::Result<()> {
+        use crate::models::step_parameters::ParameterSource;
+        let path = std::env::temp_dir().join(format!("step-parameters-{}.db", uuid::Uuid::new_v4()));
+        {
+            let conn = Connection::open(&path)?;
+            conn.execute_batch("CREATE TABLE step_parameters (
+                step_id TEXT NOT NULL, param_key TEXT NOT NULL, param_label TEXT, param_description TEXT,
+                param_type TEXT, value TEXT, default_value TEXT, options TEXT, min_value REAL, max_value REAL,
+                step_value REAL, unit TEXT, PRIMARY KEY (step_id, param_key));
+                INSERT INTO step_parameters VALUES ('step', 'depth', 'Depth', '', 'number', '4', '4', NULL, 1, 10, NULL, NULL);")?;
+        }
+        {
+            let db = Database::open(&path)?;
+            db.conn.execute_batch("INSERT INTO pipeline_steps (id, step_type) VALUES ('step', 'training'), ('plot', 'plot_residuals');")?;
+            let legacy = db.get_step_parameters("step")?.remove(0);
+            assert_eq!((legacy.source, legacy.ignored), (ParameterSource::Ai, false));
+            let mut user = legacy.clone();
+            user.value = 6.into();
+            user.source = ParameterSource::User;
+            user.ignored = true;
+            let mut extra = legacy.clone();
+            extra.key = "other".into();
+            db.save_regenerated_step("step", "pass", Some(&[user.clone(), extra]))?;
+            let mut ai = user.clone();
+            ai.source = ParameterSource::Ai;
+            ai.ignored = false;
+            db.save_executed_step_parameters("step", &[ai])?;
+            let mut invalid = legacy.clone();
+            invalid.value = 11.into();
+            assert!(db.save_regenerated_step("step", "not saved", Some(&[invalid])).is_err());
+            assert_eq!(db.get_step_script("step")?.as_deref(), Some("pass"));
+            assert_eq!(db.get_step_parameters("step")?.len(), 2);
+            assert!(db.save_executed_step_parameters("plot", std::slice::from_ref(&user))?.is_none());
+            assert!(db.get_step_parameters("plot")?.is_empty());
+            db.save_regenerated_step("step", "pass", Some(&[user]))?;
+        }
+        {
+            let db = Database::open(&path)?;
+            let rows = db.get_step_parameters("step")?;
+            assert_eq!(rows.len(), 1);
+            assert_eq!((rows[0].source, rows[0].ignored), (ParameterSource::User, true));
+            assert_eq!(rows[0].value, 6);
+        }
+        let _ = std::fs::remove_file(path);
+        Ok(())
+    }
+
+    #[test]
+    fn experience_schema_round_trips_after_reopen() -> rusqlite::Result<()> {
+        let path = std::env::temp_dir().join(format!("experience-schema-{}.db", uuid::Uuid::new_v4()));
+        {
+            let db = Database::open(&path)?;
+            db.conn.execute("INSERT INTO pipeline_steps (id) VALUES ('step')", [])?;
+            let empty: (Option<String>, Option<i64>) = db.conn.query_row(
+                "SELECT render_mode, token_input FROM pipeline_steps WHERE id = 'step'", [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?;
+            assert_eq!(empty, (None, None));
+            db.conn.execute("UPDATE pipeline_steps SET render_mode = 'template', template_id = 1, template_version = 1, fallback_used = 0, fallback_reason = 'none', token_input = 0, token_output = 0, llm_calls = 0 WHERE id = 'step'", [])?;
+            let insert = "INSERT INTO pipeline_templates (id, step_type, version, status, code_template, params_schema, capabilities, fingerprint) VALUES (1, 'scaling', 1, 'active', 'code', '{}', '[]', 'hash')";
+            db.conn.execute(insert, [])?;
+            assert!(db.conn.execute("INSERT INTO pipeline_templates (step_type, version, status, code_template, params_schema, capabilities, fingerprint) VALUES ('scaling', 1, 'draft', 'code', '{}', '[]', 'hash')", []).is_err());
+            assert!(db.conn.execute("INSERT INTO pipeline_templates (step_type, version, status, code_template, params_schema, capabilities, fingerprint) VALUES ('scaling', 2, 'invalid', 'code', '{}', '[]', 'hash')", []).is_err());
+            db.conn.execute("INSERT INTO experience_evaluations (origin, arm, dataset_fp, template_id, template_version, metric_name, test_score, status) VALUES ('benchmark', 'memory_fallback', 'dataset', 1, 1, 'rmse', 0.5, 'verified')", [])?;
+            for index in ["idx_templates_step_status", "idx_experience_dataset_arm", "idx_experience_template_version"] {
+                let exists: bool = db.conn.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?1)", [index], |row| row.get(0))?;
+                assert!(exists, "missing index {index}");
+            }
+        }
+        {
+            let db = Database::open(&path)?;
+            let provenance: (String, i64, i64, i64, String, i64, i64, i64) = db.conn.query_row(
+                "SELECT render_mode, template_id, template_version, fallback_used, fallback_reason, token_input, token_output, llm_calls FROM pipeline_steps WHERE id = 'step'", [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)),
+            )?;
+            assert_eq!(provenance, ("template".into(), 1, 1, 0, "none".into(), 0, 0, 0));
+            let score: f64 = db.conn.query_row("SELECT test_score FROM experience_evaluations WHERE dataset_fp = 'dataset'", [], |r| r.get(0))?;
+            assert_eq!(score, 0.5);
+        }
+        let _ = std::fs::remove_file(path);
+        Ok(())
+    }
 
     #[test]
     fn pipeline_metadata_survives_migration_session_and_project_restore() {

@@ -66,20 +66,8 @@ impl Database {
                 params![step.id, session_id, step.step_order, step.step_type, step.step_name, step.status, step.generated_script, step.user_decision, step.reason, step.technique_reason, step.recommended_technique],
             )?;
             if let Some(parameters) = &step.parameters {
-                for parameter in parameters {
-                    let options = parameter
-                        .options
-                        .as_ref()
-                        .map(|value| serde_json::to_string(value).unwrap_or_default());
-                    let value = serde_json::to_string(&parameter.value).unwrap_or_default();
-                    let default_value =
-                        serde_json::to_string(&parameter.default).unwrap_or_default();
-                    transaction.execute(
-                        "INSERT INTO step_parameters (step_id, param_key, param_label, param_description, param_type, value, default_value, options, min_value, max_value, step_value, unit)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-                        params![step.id, parameter.key, parameter.label, parameter.description, parameter.param_type, value, default_value, options, parameter.min, parameter.max, parameter.step, parameter.unit],
-                    )?;
-                }
+                // Restore the existing snapshot, including legacy rows for no-parameter steps.
+                super::pipeline_steps::insert_step_parameters(&transaction, &step.id, parameters)?;
             }
         }
         transaction.commit()

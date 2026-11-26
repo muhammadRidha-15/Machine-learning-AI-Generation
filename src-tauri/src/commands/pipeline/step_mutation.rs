@@ -340,54 +340,11 @@ pub async fn cmd_save_step_script(
     db.save_pending_step_script(&step_id, &script)
         .map_err(|e| format!("Gagal menyimpan script step: {}", e))?;
 
-    let mut parameters = db.get_step_parameters(&step_id).unwrap_or_default();
-    if !parameters.is_empty() {
-        for p in parameters.iter_mut() {
-            let pattern = format!(
-                r#"\b{}\s*=\s*(['"]?[^,\n\)\s]+['"]?)"#,
-                regex::escape(&p.key)
-            );
-            if let Ok(re) = regex::Regex::new(&pattern) {
-                if let Some(caps) = re.captures(&script) {
-                    if let Some(m) = caps.get(1) {
-                        let raw_val = m.as_str().trim();
-                        match p.param_type.as_str() {
-                            "number" => {
-                                if let Ok(num) = raw_val.parse::<f64>() {
-                                    p.value = serde_json::json!(num);
-                                }
-                            }
-                            "boolean" => {
-                                if raw_val.eq_ignore_ascii_case("true") {
-                                    p.value = serde_json::json!(true);
-                                } else if raw_val.eq_ignore_ascii_case("false") {
-                                    p.value = serde_json::json!(false);
-                                }
-                            }
-                            "select" | "string" => {
-                                let unquoted = raw_val.trim_matches('\'').trim_matches('"');
-                                p.value = serde_json::json!(unquoted);
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-            }
-        }
-        let _ = db.save_step_parameters(&step_id, &parameters);
-        app.emit("step:script_ready", serde_json::json!({
-            "step_id": step_id,
-            "script": script,
-            "parameters": parameters,
-        })).ok();
-        Ok(Some(parameters))
-    } else {
-        app.emit("step:script_ready", serde_json::json!({
-            "step_id": step_id,
-            "script": script,
-        })).ok();
-        Ok(None)
-    }
+    app.emit("step:script_ready", serde_json::json!({
+        "step_id": step_id,
+        "script": script,
+    })).ok();
+    Ok(None)
 }
 
 pub(crate) fn validate_regenerate_step_input(
@@ -415,6 +372,7 @@ fn create_default_step_parameter(key: &str, val: &serde_json::Value) -> StepPara
         param_type: match val {
             serde_json::Value::Number(_) => "number".to_string(),
             serde_json::Value::Bool(_) => "boolean".to_string(),
+            serde_json::Value::Array(_) => "list".to_string(),
             _ => "string".to_string(),
         },
         value: val.clone(),
@@ -424,6 +382,8 @@ fn create_default_step_parameter(key: &str, val: &serde_json::Value) -> StepPara
         max: None,
         step: None,
         unit: None,
+        source: Default::default(),
+        ignored: false,
     }
 }
 
@@ -444,53 +404,32 @@ pub(crate) fn merge_regenerate_parameters(
         return (preserved, false);
     }
 
-    if let Some(parsed) = parsed_params {
-        let mut result = parsed.to_vec();
-        if let Some(inputs) = input_params {
-            let mut input_keys: Vec<&String> = inputs.keys().collect();
-            input_keys.sort();
-
-            for key in input_keys {
-                let val = &inputs[key];
-                if !parsed.iter().any(|p| p.key == *key) {
-                    if let Some(stored_param) = stored.iter().find(|p| p.key == *key) {
-                        let mut retained = stored_param.clone();
-                        retained.value = val.clone();
-                        result.push(retained);
-                    } else {
-                        result.push(create_default_step_parameter(key, val));
-                    }
-                }
-            }
-        }
-        let out = if result.is_empty() { None } else { Some(result) };
-        return (out, true);
-    }
-
+    let mut result = parsed_params.unwrap_or(stored).to_vec();
     if let Some(inputs) = input_params {
-        let mut result = Vec::new();
-        for stored_param in stored {
-            if let Some(val) = inputs.get(&stored_param.key) {
-                let mut updated = stored_param.clone();
-                updated.value = val.clone();
-                result.push(updated);
-            } else {
-                result.push(stored_param.clone());
+        for existing in stored {
+            if !result.iter().any(|p| p.key == existing.key) {
+                result.push(existing.clone());
             }
         }
-
-        let mut input_keys: Vec<&String> = inputs.keys().collect();
+        let mut input_keys: Vec<_> = inputs.keys().collect();
         input_keys.sort();
         for key in input_keys {
-            if !stored.iter().any(|p| p.key == *key) {
-                result.push(create_default_step_parameter(key, &inputs[key]));
+            let value = &inputs[key];
+            let index = result.iter().position(|p| p.key == *key);
+            let mut updated = stored.iter().find(|p| p.key == *key)
+                .or_else(|| index.map(|i| &result[i]))
+                .cloned()
+                .unwrap_or_else(|| create_default_step_parameter(key, value));
+            updated.value = value.clone();
+            updated.source = crate::models::step_parameters::ParameterSource::User;
+            if let Some(i) = index {
+                result[i] = updated;
+            } else {
+                result.push(updated);
             }
         }
-        let out = if result.is_empty() { None } else { Some(result) };
-        return (out, true);
     }
-
-    (None, false)
+    (Some(result), true)
 }
 
 #[tauri::command]
@@ -508,13 +447,14 @@ pub async fn cmd_regenerate_step(
     let profile = state.session.require_dataset_profile()?;
     let dataset_access_mode = state.session.require_dataset_access_mode()?;
 
-    let (existing_script, stored_parameters) = {
+    use crate::models::step_parameters::ParameterPolicy;
+    let (existing_script, stored_parameters, policy) = {
         let db = state.db()?;
-        db.get_step_status(&step_id)
-            .map_err(|e| format!("Step tidak ditemukan: {}", e))?;
-        let script = db.get_step_script(&step_id).unwrap_or(None).unwrap_or_default();
-        let params = db.get_step_parameters(&step_id).unwrap_or_default();
-        (script, params)
+        let policy = db.get_parameter_policy(&step_id)
+            .map_err(|e| format!("Step tidak ditemukan: {e}"))?;
+        let script = db.get_step_script(&step_id).map_err(|e| e.to_string())?.unwrap_or_default();
+        let params = db.get_step_parameters(&step_id).map_err(|e| e.to_string())?;
+        (script, params, policy)
     };
 
     let system_prompt = render_step_prompt("pipeline/regenerate-step.system.md", &step_type, &[])?;
@@ -553,25 +493,18 @@ pub async fn cmd_regenerate_step(
         return Err("AI gagal generate script yang valid".to_string());
     }
 
-    let (merged_params, should_persist_params) = merge_regenerate_parameters(
-        &stored_parameters,
-        parameters.as_ref(),
-        parsed.parameters.as_deref(),
-    );
-
-    {
-        let db = state.db()?;
-        db.save_pending_step_script(&step_id, &script)
-            .map_err(|e| format!("Gagal simpan step script: {}", e))?;
-        db.update_step_status(&step_id, "pending")
-            .map_err(|e| format!("Gagal update step status pending: {}", e))?;
-
-        if should_persist_params {
-            let params_to_save = merged_params.as_deref().unwrap_or(&[]);
-            db.save_step_parameters(&step_id, params_to_save)
-                .map_err(|e| format!("Gagal simpan step parameters: {}", e))?;
+    let (merged_params, should_persist_params) = if policy == ParameterPolicy::None {
+        (None, false)
+    } else {
+        if let Some(error) = parsed.parameter_error {
+            return Err(error);
         }
-    }
+        merge_regenerate_parameters(&stored_parameters, parameters.as_ref(), parsed.parameters.as_deref())
+    };
+    let candidate = should_persist_params.then_some(merged_params.as_deref()).flatten();
+    let saved = state.db()?.save_regenerated_step(&step_id, &script, candidate)
+        .map_err(|e| format!("Gagal simpan hasil regenerasi: {e}"))?;
+    let merged_params = saved.or(merged_params);
 
     let result = RegenerateResult {
         step_id: step_id.clone(),
@@ -687,6 +620,8 @@ mod tests {
                 max: Some(100.0),
                 step: Some(1.0),
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
         ];
 
@@ -705,7 +640,7 @@ mod tests {
     }
 
     #[test]
-    fn test_merge_parameters_parsed_over_input_and_retains_input_only() {
+    fn test_merge_parameters_user_edits_win_and_keep_provenance() {
         let stored = vec![
             StepParameter {
                 key: "k1".to_string(),
@@ -719,6 +654,8 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
             StepParameter {
                 key: "k2".to_string(),
@@ -732,6 +669,8 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
         ];
 
@@ -753,6 +692,8 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
             StepParameter {
                 key: "k4".to_string(),
@@ -766,6 +707,8 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
         ];
 
@@ -774,7 +717,8 @@ mod tests {
         let merged = result.expect("Should have merged parameters");
 
         let k1 = merged.iter().find(|p| p.key == "k1").expect("k1 must exist");
-        assert_eq!(k1.value, serde_json::json!(99));
+        assert_eq!(k1.value, serde_json::json!(15));
+        assert_eq!(k1.source, crate::models::step_parameters::ParameterSource::User);
 
         let k4 = merged.iter().find(|p| p.key == "k4").expect("k4 must exist");
         assert_eq!(k4.value, serde_json::json!(40));
@@ -803,6 +747,8 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
         ];
 
@@ -839,6 +785,8 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
         ];
 
@@ -957,9 +905,11 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
         ];
-        db.save_step_parameters(step_id, &params).unwrap();
+        db.save_executed_step_parameters(step_id, &params).unwrap();
 
         let status = db.get_step_status(step_id).unwrap();
         assert_eq!(status, "pending");
@@ -1013,9 +963,11 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
         ];
-        db.save_step_parameters(step_id, &orig_params).unwrap();
+        db.save_executed_step_parameters(step_id, &orig_params).unwrap();
 
         assert!(validate_regenerate_step_input("", "encoding", "OneHotEncoder").is_err());
         assert_eq!(db.get_step_status(step_id).unwrap(), "completed");
@@ -1059,6 +1011,8 @@ mod tests {
                     max: None,
                     step: None,
                     unit: None,
+                    source: Default::default(),
+                    ignored: false,
                 },
             ]),
         };

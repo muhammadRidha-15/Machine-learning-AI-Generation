@@ -17,6 +17,10 @@ pub struct StepParameter {
     pub max: Option<f64>,
     pub step: Option<f64>,
     pub unit: Option<String>,
+    #[serde(default)]
+    pub source: super::step_parameters::ParameterSource,
+    #[serde(default)]
+    pub ignored: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

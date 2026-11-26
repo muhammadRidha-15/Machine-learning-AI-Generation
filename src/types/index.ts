@@ -154,8 +154,10 @@ export interface StepParameter {
   label: string
   description: string
   param_type: 'number' | 'string' | 'boolean' | 'select' | 'list'
-  value: string | number | boolean | string[]
-  default: string | number | boolean | string[]
+  value: string | number | boolean | (string | number | boolean)[]
+  default: string | number | boolean | (string | number | boolean)[]
+  source?: 'ai' | 'user' | 'script' | 'template'
+  ignored?: boolean
   options?: string[]
   min?: number
   max?: number

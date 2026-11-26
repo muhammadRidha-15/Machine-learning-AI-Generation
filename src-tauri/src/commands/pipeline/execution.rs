@@ -193,7 +193,7 @@ async fn prepare_step_code(
     };
 
     // Context spesifik algoritma: Compact Spec untuk multi-model comparison, single MD untuk training/tuning
-    let (algorithm_context, candidate_spec_for_user, resolved_candidates_opt) = if step_type == "model_comparison" {
+    let (algorithm_context, candidate_spec_for_user) = if step_type == "model_comparison" {
         let candidates = {
             let db = state.db()?;
             db.get_step_parameters(step_id).ok().and_then(|params| {
@@ -228,7 +228,7 @@ async fn prepare_step_code(
         });
 
         let compact_spec = generate_compact_candidate_spec(&candidates, profile.problem_type.as_deref());
-        (compact_spec.clone(), compact_spec, Some(candidates))
+        (compact_spec.clone(), compact_spec)
     } else if step_type == "training" {
         let algo_name = {
             let db = state.db()?;
@@ -240,9 +240,9 @@ async fn prepare_step_code(
         }.unwrap_or_else(|| "Random Forest".to_string());
 
         let guide = read_algorithm_guide(&algo_name, profile.problem_type.as_deref());
-        (guide, String::new(), None)
+        (guide, String::new())
     } else {
-        (String::new(), String::new(), None)
+        (String::new(), String::new())
     };
 
     let system_prompt = render_step_prompt_with_memory(
@@ -282,33 +282,27 @@ async fn prepare_step_code(
     let parsed = parse_code_response(&ai_response.content);
     let code = parsed.code;
     let exp = parsed.explanation.or_else(|| Some("Kode ditransformasikan sesuai kebutuhan step ini.".to_string()));
-    let mut params = parsed.parameters;
-
-    if let Some(cands) = resolved_candidates_opt {
-        let has_candidates_param = params.as_ref().map_or(false, |p| p.iter().any(|x| x.key == "candidates"));
-        if !has_candidates_param {
-            let cand_param = StepParameter {
-                key: "candidates".to_string(),
-                label: "Kandidat Algoritma".to_string(),
-                description: "Daftar algoritma yang dievaluasi dalam 5-Fold Cross Validation".to_string(),
-                param_type: "list".to_string(),
-                value: serde_json::json!(cands),
-                default: serde_json::json!(cands),
-                options: Some(cands.clone()),
-                min: None,
-                max: None,
-                step: None,
-                unit: None,
-            };
-            if let Some(ref mut list) = params {
-                list.push(cand_param);
-            } else {
-                params = Some(vec![cand_param]);
-            }
-        }
-    }
-
+    let params = run_parameter_candidates(step_type, parsed.parameters, parsed.parameter_error)?;
     Ok((code, exp, ai_response.provider, params))
+}
+
+fn run_parameter_candidates(
+    step_type: &str,
+    parameters: Option<Vec<StepParameter>>,
+    parse_error: Option<String>,
+) -> Result<Option<Vec<StepParameter>>, String> {
+    use crate::models::step_parameters::{parameter_policy, validate_parameters, ParameterPolicy};
+    if parameter_policy(step_type) == ParameterPolicy::None {
+        return Ok(None);
+    }
+    if let Some(error) = parse_error {
+        return Err(error);
+    }
+    let candidates = parameters.filter(|items| !items.is_empty());
+    if let Some(parameters) = &candidates {
+        validate_parameters(parameters)?;
+    }
+    Ok(candidates)
 }
 
 async fn execute_step_script(
@@ -371,6 +365,10 @@ async fn execute_step_script(
     } else {
         state.python_client.execute_step(script, csv_path, step_type, Some(context)).await.map_err(|e| e.to_string())
     }
+}
+
+fn step_execution_succeeded(result: &serde_json::Value) -> bool {
+    result["success"].as_bool().unwrap_or_else(|| result["status"].as_str() == Some("success"))
 }
 
 fn process_execution_metrics(
@@ -607,24 +605,22 @@ pub async fn cmd_run_step(
     let csv_path = state.session.require_csv_path()?;
 
     let (script, explanation, provider_used, step_params) =
-        prepare_step_code(&app, &state, &step_id, &step_type, &profile).await?;
-
-    {
-        let db = state.db()?;
-        db.save_step_script(&step_id, &script)
-            .map_err(|e| format!("Gagal simpan step script: {}", e))?;
-
-        if let Some(ref params) = step_params {
-            if let Err(db_err) = db.save_step_parameters(&step_id, params) {
-                eprintln!("[execution] Warning: Failed to save step parameters: {}", db_err);
+        match prepare_step_code(&app, &state, &step_id, &step_type, &profile).await {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                if let Err(db_error) = state.db()?.update_step_status(&step_id, "failed") {
+                    eprintln!("[execution] Warning: Failed to update step status to failed: {db_error}");
+                }
+                return Err(error);
             }
-        }
-    }
+        };
+
+    state.db()?.save_step_script(&step_id, &script)
+        .map_err(|e| format!("Gagal simpan step script: {e}"))?;
 
     app.emit("step:script_ready", &serde_json::json!({
         "step_id": step_id,
         "script": script,
-        "parameters": step_params
     })).map_err(|e| e.to_string())?;
 
     let exec_res = execute_step_script(&state, &step_type, &script, &csv_path, &context).await;
@@ -662,7 +658,7 @@ pub async fn cmd_run_step(
                 generated_script: script,
                 provider_used,
                 explanation,
-                parameters: step_params,
+                parameters: None,
                 metrics: None,
                 plots: None,
                 execution_output: None,
@@ -674,8 +670,24 @@ pub async fn cmd_run_step(
         }
     };
 
-    let success = exec_raw["success"].as_bool()
-        .unwrap_or_else(|| exec_raw["status"].as_str() == Some("success") || exec_raw.get("metrics").is_some());
+    let success = step_execution_succeeded(&exec_raw);
+    let step_params = match step_params.filter(|_| success) {
+        Some(parameters) => match { let db = state.db()?; db.save_executed_step_parameters(&step_id, &parameters) } {
+            Ok(saved) => saved,
+            Err(error) => {
+                // The sidecar already ran; do not leave the workspace marked as running.
+                if let Err(update_error) = state.db()?.update_step_status(&step_id, "failed") {
+                    eprintln!("[execution] Failed to update step status: {update_error}");
+                }
+                state.session.update_after_step(
+                    exec_raw.get("new_profile").and_then(|profile| serde_json::from_value(profile.clone()).ok()),
+                    exec_raw["output_csv_path"].as_str().map(str::to_owned),
+                )?;
+                return Err(format!("Skrip berhasil, tetapi gagal menyimpan parameter: {error}"));
+            }
+        },
+        None => None,
+    };
 
     if !success {
         crate::diagnostics::record_failure(crate::diagnostics::models::Operation::StepExecution, crate::diagnostics::models::Stage::Execution, Some(context.request_id), Some(context.execution_id));
@@ -801,6 +813,26 @@ pub async fn cmd_get_session_preview(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn run_rejects_invalid_candidates_but_allows_missing_candidates() {
+        let parsed = parse_code_response(r#"{"code":"pass","parameters":[{"key":"max_depth","label":"Depth","description":"","param_type":"number","value":"6","default":6}]}"#);
+        let error = run_parameter_candidates("training", parsed.parameters.clone(), parsed.parameter_error.clone()).unwrap_err();
+        assert!(error.contains("max_depth"));
+        assert!(run_parameter_candidates("plot_residuals", parsed.parameters, parsed.parameter_error).unwrap().is_none());
+
+        let malformed = parse_code_response(r#"{"code":"pass","parameters":[{"key":"max_depth"}]}"#);
+        assert!(run_parameter_candidates("training", malformed.parameters, malformed.parameter_error).unwrap_err().contains("max_depth"));
+        assert!(run_parameter_candidates("training", None, None).unwrap().is_none());
+        assert!(run_parameter_candidates("training", Some(vec![]), None).unwrap().is_none());
+    }
+
+    #[test]
+    fn metrics_alone_do_not_confirm_execution() {
+        assert!(!step_execution_succeeded(&serde_json::json!({"metrics": {}})));
+        assert!(!step_execution_succeeded(&serde_json::json!({"success": false, "metrics": {}})));
+        assert!(step_execution_succeeded(&serde_json::json!({"success": true})));
+    }
     use crate::ai::dataset_access::test_support::{profile_with_sample_sentinel, SAMPLE_SENTINEL};
 
     #[test]
