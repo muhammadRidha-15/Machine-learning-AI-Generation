@@ -32,6 +32,11 @@ Muat skill melalui tool `skill` sebelum langkah kerja yang dicakup skill. Skill 
 
 Muat semua skill yang cocok bila task melintasi beberapa kondisi. Jangan memanggil skill yang hanya tercantum di dokumen lama tetapi tidak tersedia.
 
+## Dokumentasi Dependensi (Context7 MCP)
+
+- Gunakan Context7 sebelum menyarankan atau mengubah penggunaan API, konfigurasi, atau perintah library, framework, SDK, dan CLI. Cari ID dengan `resolve-library-id`, lalu ambil dokumentasi dengan `query-docs`. Jika versi tercantum di proyek, gunakan versi itu saat kueri.
+- Jika Context7 tidak tersedia, pakai dokumentasi resmi dan catat fallback di ringkasan. Untuk logika internal yang tidak bergantung pada API eksternal, cukup gunakan kode dan dokumentasi proyek.
+
 ## Siklus Kerja
 
 - **Rencana**: pastikan tujuan, ruang lingkup, dependensi, dan acceptance criteria jelas. Minta keputusan pengguna bila pilihan produk/arsitektur belum ditentukan.
