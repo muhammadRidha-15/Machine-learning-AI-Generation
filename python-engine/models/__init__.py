@@ -18,6 +18,7 @@ from models.session_schemas import (
 from models.executor_schemas import (
     ExecuteRequest,
 )
+from models.validate_schemas import ValidateRequest, ValidateResponse, ValidationReason
 from models.packages_schemas import (
     PackageActionRequest,
     PackageActionResponse,
@@ -54,6 +55,9 @@ __all__ = [
     "SessionMutationResponse",
     # Executor (1)
     "ExecuteRequest",
+    "ValidateRequest",
+    "ValidateResponse",
+    "ValidationReason",
     # Packages (4)
     "PackageItem",
     "PackageListResponse",

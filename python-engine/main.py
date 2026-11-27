@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI
-from routers import executor, packages, profiler, session, trainer, visualizer
+from routers import executor, packages, profiler, session, trainer, validate, visualizer
 from core.session_manager import session_manager
 from core.diagnostics_context import DiagnosticsMiddleware, emit, writer
 
@@ -28,6 +28,7 @@ app.add_middleware(DiagnosticsMiddleware)
 
 app.include_router(profiler.router, prefix="/profile")
 app.include_router(executor.router, prefix="/execute")
+app.include_router(validate.router, prefix="/validate")
 app.include_router(session.router, prefix="/session")
 app.include_router(trainer.router, prefix="/trainer")
 app.include_router(visualizer.router, prefix="/plots")
