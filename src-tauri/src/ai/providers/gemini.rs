@@ -1,5 +1,7 @@
 // filepath: src/ai/providers/gemini.rs
 
+use super::router::ProviderCompletion;
+
 use reqwest::Client;
 use serde_json::json;
 use std::time::Duration;
@@ -68,7 +70,11 @@ impl GeminiClient {
         Ok(models)
     }
 
-    pub(crate) async fn complete(&self, prompt: &str, system: &str) -> anyhow::Result<(String, u64, u64)> {
+    pub(super) async fn complete(
+        &self,
+        prompt: &str,
+        system: &str,
+    ) -> anyhow::Result<ProviderCompletion> {
         let full_prompt = if system.is_empty() {
             prompt.to_string()
         } else {
@@ -85,7 +91,8 @@ impl GeminiClient {
             model_name, self.api_key
         );
 
-        let response = self.client
+        let response = self
+            .client
             .post(&url)
             .json(&json!({
                 "contents": [{"parts": [{"text": full_prompt}]}],
@@ -104,7 +111,13 @@ impl GeminiClient {
         if !response.status().is_success() {
             let status = response.status();
             let body = response.text().await.unwrap_or_default();
-            return Err(anyhow::Error::new(crate::diagnostics::provider_classifier::http(status.as_u16(), &body)).context(format!("Gemini error ({}): {}", status, body)));
+            return Err(
+                anyhow::Error::new(crate::diagnostics::provider_classifier::http(
+                    status.as_u16(),
+                    &body,
+                ))
+                .context(format!("Gemini error ({}): {}", status, body)),
+            );
         }
 
         let body: serde_json::Value = response.json().await?;
@@ -113,13 +126,17 @@ impl GeminiClient {
             .ok_or(anyhow::anyhow!("No content in Gemini response"))?
             .to_string();
 
-        let prompt_tokens = body["usageMetadata"]["promptTokenCount"]
-            .as_u64()
-            .unwrap_or_else(|| (full_prompt.len() / 4).max(1) as u64);
-        let completion_tokens = body["usageMetadata"]["candidatesTokenCount"]
-            .as_u64()
-            .unwrap_or_else(|| (content.len() / 4).max(1) as u64);
+        let input = body["usageMetadata"]["promptTokenCount"].as_u64();
+        let prompt_tokens = input.unwrap_or_else(|| (full_prompt.len() / 4).max(1) as u64);
+        let output = body["usageMetadata"]["candidatesTokenCount"].as_u64();
+        let completion_tokens = output.unwrap_or_else(|| (content.len() / 4).max(1) as u64);
 
-        Ok((content, prompt_tokens, completion_tokens))
+        Ok(ProviderCompletion {
+            content,
+            meter_input: prompt_tokens,
+            meter_output: completion_tokens,
+            reported_input: input,
+            reported_output: output,
+        })
     }
 }

@@ -13,7 +13,7 @@ export const createChatSlice: StateCreator<
   isSendingChat: false,
   setChatHistory: (chatHistory) => set({ chatHistory }),
 
-  sendChat: async (message) => {
+  sendChat: async (message, automaticStepId) => {
     const { plannedSteps, targetColumns, goalMode, chatHistory } = get()
     const userMsg: ChatMessage = {
       id: crypto.randomUUID(),
@@ -33,7 +33,7 @@ export const createChatSlice: StateCreator<
         status: s.status,
         technique: s.recommended_technique ?? null,
         user_decision: s.user_decision ?? null,
-        generated_script: s.generated_script ?? null,
+        generated_script: automaticStepId ? null : s.generated_script ?? null,
       }))
 
       // Ambil hingga 10 riwayat pesan percakapan terakhir (in-session context)
@@ -48,6 +48,7 @@ export const createChatSlice: StateCreator<
         targetColumns,
         goalMode: goalMode ?? 'specific',
         recentHistory,
+        automaticStepId,
       })
       const assistantMsg: ChatMessage = {
         id: crypto.randomUUID(),

@@ -6,6 +6,8 @@ use crate::models::ProjectStep;
 use super::connection::Database;
 use crate::models::step_parameters::{parameter_policy, validate_parameters, ParameterPolicy, ParameterSource};
 
+pub(crate) mod provenance;
+
 pub(super) fn insert_step_parameters(conn: &rusqlite::Connection, step_id: &str, parameters: &[StepParameter]) -> Result<()> {
     for p in parameters {
         let encode_error = |e| rusqlite::Error::ToSqlConversionFailure(Box::new(e));
@@ -59,6 +61,7 @@ impl Database {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn save_step_script(&self, step_id: &str, script: &str) -> Result<()> {
         self.conn.execute(
             "UPDATE pipeline_steps SET generated_script = ?1, status = 'running' WHERE id = ?2",
@@ -68,9 +71,22 @@ impl Database {
     }
 
     pub(crate) fn save_pending_step_script(&self, step_id: &str, script: &str) -> Result<()> {
+        self.save_replacement_script(step_id, script, None)
+    }
+
+    pub(crate) fn save_user_step_script(&self, step_id: &str, script: &str) -> Result<()> {
+        self.save_replacement_script(step_id, script, Some("user_edit"))
+    }
+
+    fn save_replacement_script(&self, step_id: &str, script: &str, mode: Option<&str>) -> Result<()> {
         self.conn.execute(
-            "UPDATE pipeline_steps SET generated_script = ?1 WHERE id = ?2",
-            params![script, step_id],
+            "UPDATE pipeline_steps SET generated_script = ?1,
+                render_mode = ?3, template_id = NULL, template_version = NULL,
+                fallback_used = 0, fallback_reason = NULL, token_input = NULL,
+                token_output = NULL, llm_calls = 0,
+                memory_used = CASE WHEN render_mode = 'template' THEN NULL ELSE memory_used END
+             WHERE id = ?2 AND generated_script IS NOT ?1",
+            params![script, step_id, mode],
         )?;
         Ok(())
     }

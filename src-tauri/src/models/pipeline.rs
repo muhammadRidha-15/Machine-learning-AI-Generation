@@ -59,6 +59,8 @@ pub struct StepResult {
     pub execution_time_ms: i64,
     pub generated_script: String,
     pub provider_used: String,
+    #[serde(default)]
+    pub allow_automatic_repair: bool,
     pub explanation: Option<String>,
     pub parameters: Option<Vec<StepParameter>>,
     pub metrics: Option<serde_json::Value>,
@@ -315,6 +317,7 @@ mod tests {
             execution_time_ms: 0,
             generated_script: String::new(),
             provider_used: "system".to_string(),
+            allow_automatic_repair: true,
             explanation: None,
             parameters: None,
             metrics: None,
@@ -330,4 +333,18 @@ mod tests {
         assert_eq!(value["recovery_action"], "reset_session");
         assert_eq!(value["rollback"]["df"], true);
     }
+}
+
+pub(crate) struct StoredStepOrigin {
+    pub mode: Option<String>,
+    pub template: Option<(i64, i64)>,
+    pub fallback: Option<String>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct StepProvenance {
+    pub mode: Option<&'static str>,
+    pub template: Option<(i64, i64)>,
+    pub fallback: Option<&'static str>,
+    pub usage: super::token::ProviderUsage,
 }

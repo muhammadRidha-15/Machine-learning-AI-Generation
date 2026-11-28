@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use crate::db::memory::templates::PipelineTemplate;
-use crate::db::Database;
 use crate::sidecar::client::PythonSidecarClient;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -25,20 +24,14 @@ fn reason(code: &str, message: impl Into<String>) -> RenderReason {
 }
 
 pub(crate) async fn render_template(
-    db: &Database,
+    template: &PipelineTemplate,
     sidecar: &PythonSidecarClient,
-    template_id: i64,
-    version: i64,
     params: &BTreeMap<String, Value>,
 ) -> RenderResult {
-    let template = match db.get_template(template_id, version) {
-        Ok(Some(template)) => template,
-        Ok(None) => return failed("template_not_found", "explicit template version not found"),
-        Err(error) => return failed("template_store", error.to_string()),
-    };
-    let result = render(&template, params);
+    let result = render(template, params);
     if result.status != RenderStatus::Rendered { return result; }
     let code = result.code.as_deref().unwrap_or_default();
+    if code.trim().is_empty() { return failed("empty_script", "rendered script is empty"); }
     match sidecar.validate_script(&template.code_template, code).await {
         Ok(_) => result,
         Err(error) => RenderResult { status: RenderStatus::ValidationFailed, code: None, reasons: vec![reason("validation_failed", error.to_string())] },
@@ -70,8 +63,10 @@ pub(crate) fn render(template: &PipelineTemplate, params: &BTreeMap<String, Valu
             output.push_str(&python_literal(value));
             cursor = end + 2;
         } else {
-            output.push(bytes[cursor] as char);
-            cursor += 1;
+            let end = template.code_template[cursor..].find("{{")
+                .map_or(bytes.len(), |offset| cursor + offset);
+            output.push_str(&template.code_template[cursor..end]);
+            cursor = end;
         }
     }
     RenderResult { status: RenderStatus::Rendered, code: Some(output), reasons: vec![] }

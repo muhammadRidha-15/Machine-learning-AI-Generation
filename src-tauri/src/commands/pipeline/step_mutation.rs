@@ -337,7 +337,7 @@ pub async fn cmd_save_step_script(
 ) -> Result<Option<Vec<StepParameter>>, String> {
     let _operation = state.workspace_operation()?;
     let db = state.db()?;
-    db.save_pending_step_script(&step_id, &script)
+    db.save_user_step_script(&step_id, &script)
         .map_err(|e| format!("Gagal menyimpan script step: {}", e))?;
 
     app.emit("step:script_ready", serde_json::json!({

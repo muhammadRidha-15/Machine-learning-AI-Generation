@@ -1,5 +1,7 @@
 // filepath: src/ai/providers/router.rs
 
+use crate::models::token::ProviderUsage;
+
 use super::claude::ClaudeClient;
 use super::gemini::GeminiClient;
 use super::openai::OpenAIClient;
@@ -11,9 +13,28 @@ pub enum TaskType {
     ChatQA,
 }
 
+#[derive(Debug)]
+pub(crate) struct FailedProviderCalls(pub u32);
+
+impl std::fmt::Display for FailedProviderCalls {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} provider calls failed", self.0)
+    }
+}
+
+pub(super) struct ProviderCompletion {
+    pub content: String,
+    pub meter_input: u64,
+    pub meter_output: u64,
+    pub reported_input: Option<u64>,
+    pub reported_output: Option<u64>,
+}
+
 pub struct RouterResponse {
+    pub(crate) usage: ProviderUsage,
     pub provider: String,
     pub content: String,
+    /// Session meter, may include estimates. Persist `usage` for provider totals.
     pub prompt_tokens: u64,
     pub completion_tokens: u64,
     #[allow(dead_code)]
@@ -43,14 +64,27 @@ impl Router9 {
         };
 
         let mut last_error = None;
+        let mut calls = 0;
 
         match provider {
             "claude" => {
                 if let Some(c) = &self.claude {
+                    calls += 1;
                     match c.complete(prompt, system).await {
-                        Ok((content, prompt_tokens, completion_tokens)) => {
-                            let total_tokens = prompt_tokens + completion_tokens;
+                        Ok(ProviderCompletion {
+                            content,
+                            meter_input: prompt_tokens,
+                            meter_output: completion_tokens,
+                            reported_input: input,
+                            reported_output: output,
+                        }) => {
+                            let total_tokens = prompt_tokens.saturating_add(completion_tokens);
                             return Ok(RouterResponse {
+                                usage: ProviderUsage {
+                                    input: input.filter(|_| calls == 1),
+                                    output: output.filter(|_| calls == 1),
+                                    calls,
+                                },
                                 provider: "claude".into(),
                                 content,
                                 prompt_tokens,
@@ -67,10 +101,22 @@ impl Router9 {
             }
             "openai" => {
                 if let Some(o) = &self.openai {
+                    calls += 1;
                     match o.complete(prompt, system).await {
-                        Ok((content, prompt_tokens, completion_tokens)) => {
-                            let total_tokens = prompt_tokens + completion_tokens;
+                        Ok(ProviderCompletion {
+                            content,
+                            meter_input: prompt_tokens,
+                            meter_output: completion_tokens,
+                            reported_input: input,
+                            reported_output: output,
+                        }) => {
+                            let total_tokens = prompt_tokens.saturating_add(completion_tokens);
                             return Ok(RouterResponse {
+                                usage: ProviderUsage {
+                                    input: input.filter(|_| calls == 1),
+                                    output: output.filter(|_| calls == 1),
+                                    calls,
+                                },
                                 provider: "openai".into(),
                                 content,
                                 prompt_tokens,
@@ -87,10 +133,22 @@ impl Router9 {
             }
             "gemini" => {
                 if let Some(gm) = &self.gemini {
+                    calls += 1;
                     match gm.complete(prompt, system).await {
-                        Ok((content, prompt_tokens, completion_tokens)) => {
-                            let total_tokens = prompt_tokens + completion_tokens;
+                        Ok(ProviderCompletion {
+                            content,
+                            meter_input: prompt_tokens,
+                            meter_output: completion_tokens,
+                            reported_input: input,
+                            reported_output: output,
+                        }) => {
+                            let total_tokens = prompt_tokens.saturating_add(completion_tokens);
                             return Ok(RouterResponse {
+                                usage: ProviderUsage {
+                                    input: input.filter(|_| calls == 1),
+                                    output: output.filter(|_| calls == 1),
+                                    calls,
+                                },
                                 provider: "gemini".into(),
                                 content,
                                 prompt_tokens,
@@ -107,10 +165,22 @@ impl Router9 {
             }
             _ => {
                 if let Some(nr) = &self.nine_router {
+                    calls += 1;
                     match nr.complete(prompt, system).await {
-                        Ok((content, prompt_tokens, completion_tokens)) => {
-                            let total_tokens = prompt_tokens + completion_tokens;
+                        Ok(ProviderCompletion {
+                            content,
+                            meter_input: prompt_tokens,
+                            meter_output: completion_tokens,
+                            reported_input: input,
+                            reported_output: output,
+                        }) => {
+                            let total_tokens = prompt_tokens.saturating_add(completion_tokens);
                             return Ok(RouterResponse {
+                                usage: ProviderUsage {
+                                    input: input.filter(|_| calls == 1),
+                                    output: output.filter(|_| calls == 1),
+                                    calls,
+                                },
                                 provider: "9router".into(),
                                 content,
                                 prompt_tokens,
@@ -130,10 +200,22 @@ impl Router9 {
         // Fallback checks if active provider client is not initialized or failed
         if provider != "9router" {
             if let Some(nr) = &self.nine_router {
+                calls += 1;
                 match nr.complete(prompt, system).await {
-                    Ok((content, prompt_tokens, completion_tokens)) => {
-                        let total_tokens = prompt_tokens + completion_tokens;
+                    Ok(ProviderCompletion {
+                        content,
+                        meter_input: prompt_tokens,
+                        meter_output: completion_tokens,
+                        reported_input: input,
+                        reported_output: output,
+                    }) => {
+                        let total_tokens = prompt_tokens.saturating_add(completion_tokens);
                         return Ok(RouterResponse {
+                            usage: ProviderUsage {
+                                input: input.filter(|_| calls == 1),
+                                output: output.filter(|_| calls == 1),
+                                calls,
+                            },
                             provider: "9router".into(),
                             content,
                             prompt_tokens,
@@ -151,10 +233,22 @@ impl Router9 {
 
         if provider != "gemini" {
             if let Some(gm) = &self.gemini {
+                calls += 1;
                 match gm.complete(prompt, system).await {
-                    Ok((content, prompt_tokens, completion_tokens)) => {
-                        let total_tokens = prompt_tokens + completion_tokens;
+                    Ok(ProviderCompletion {
+                        content,
+                        meter_input: prompt_tokens,
+                        meter_output: completion_tokens,
+                        reported_input: input,
+                        reported_output: output,
+                    }) => {
+                        let total_tokens = prompt_tokens.saturating_add(completion_tokens);
                         return Ok(RouterResponse {
+                            usage: ProviderUsage {
+                                input: input.filter(|_| calls == 1),
+                                output: output.filter(|_| calls == 1),
+                                calls,
+                            },
                             provider: "gemini".into(),
                             content,
                             prompt_tokens,
@@ -172,10 +266,22 @@ impl Router9 {
 
         if provider != "claude" {
             if let Some(c) = &self.claude {
+                calls += 1;
                 match c.complete(prompt, system).await {
-                    Ok((content, prompt_tokens, completion_tokens)) => {
-                        let total_tokens = prompt_tokens + completion_tokens;
+                    Ok(ProviderCompletion {
+                        content,
+                        meter_input: prompt_tokens,
+                        meter_output: completion_tokens,
+                        reported_input: input,
+                        reported_output: output,
+                    }) => {
+                        let total_tokens = prompt_tokens.saturating_add(completion_tokens);
                         return Ok(RouterResponse {
+                            usage: ProviderUsage {
+                                input: input.filter(|_| calls == 1),
+                                output: output.filter(|_| calls == 1),
+                                calls,
+                            },
                             provider: "claude".into(),
                             content,
                             prompt_tokens,
@@ -193,10 +299,22 @@ impl Router9 {
 
         if provider != "openai" {
             if let Some(o) = &self.openai {
+                calls += 1;
                 match o.complete(prompt, system).await {
-                    Ok((content, prompt_tokens, completion_tokens)) => {
-                        let total_tokens = prompt_tokens + completion_tokens;
+                    Ok(ProviderCompletion {
+                        content,
+                        meter_input: prompt_tokens,
+                        meter_output: completion_tokens,
+                        reported_input: input,
+                        reported_output: output,
+                    }) => {
+                        let total_tokens = prompt_tokens.saturating_add(completion_tokens);
                         return Ok(RouterResponse {
+                            usage: ProviderUsage {
+                                input: input.filter(|_| calls == 1),
+                                output: output.filter(|_| calls == 1),
+                                calls,
+                            },
                             provider: "openai".into(),
                             content,
                             prompt_tokens,
@@ -213,7 +331,10 @@ impl Router9 {
         }
 
         if let Some(err) = last_error {
-            Err(anyhow::anyhow!("Semua AI provider gagal merespons. Error terakhir: {}", err))
+            Err(
+                anyhow::anyhow!("Semua AI provider gagal merespons. Error terakhir: {}", err)
+                    .context(FailedProviderCalls(calls)),
+            )
         } else {
             Err(anyhow::anyhow!(
                 "Tidak ada AI provider yang dikonfigurasi. Atur API key di Settings."

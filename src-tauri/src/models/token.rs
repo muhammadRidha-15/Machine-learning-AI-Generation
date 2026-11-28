@@ -26,3 +26,11 @@ impl TokenUsage {
         self.estimated_cost_usd = 0.0;
     }
 }
+
+/// Provider-reported totals only; `None` means usage was not reported.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct ProviderUsage {
+    pub input: Option<u64>,
+    pub output: Option<u64>,
+    pub calls: u32,
+}

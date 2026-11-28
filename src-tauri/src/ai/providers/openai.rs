@@ -1,5 +1,7 @@
 // filepath: src/ai/providers/openai.rs
 
+use super::router::ProviderCompletion;
+
 use reqwest::Client;
 use serde_json::json;
 use std::time::Duration;
@@ -32,7 +34,8 @@ impl OpenAIClient {
     }
 
     pub(crate) async fn fetch_models(&self) -> anyhow::Result<Vec<String>> {
-        let response = self.client
+        let response = self
+            .client
             .get("https://api.openai.com/v1/models")
             .bearer_auth(&self.api_key)
             .send()
@@ -57,19 +60,28 @@ impl OpenAIClient {
         }
         models.sort();
         if models.is_empty() {
-            models = vec!["gpt-4o".to_string(), "gpt-4o-mini".to_string(), "o3-mini".to_string()];
+            models = vec![
+                "gpt-4o".to_string(),
+                "gpt-4o-mini".to_string(),
+                "o3-mini".to_string(),
+            ];
         }
         Ok(models)
     }
 
-    pub(crate) async fn complete(&self, prompt: &str, system: &str) -> anyhow::Result<(String, u64, u64)> {
+    pub(super) async fn complete(
+        &self,
+        prompt: &str,
+        system: &str,
+    ) -> anyhow::Result<ProviderCompletion> {
         let mut messages = vec![];
         if !system.is_empty() {
             messages.push(json!({ "role": "system", "content": system }));
         }
         messages.push(json!({ "role": "user", "content": prompt }));
 
-        let response = self.client
+        let response = self
+            .client
             .post("https://api.openai.com/v1/chat/completions")
             .bearer_auth(&self.api_key)
             .json(&json!({
@@ -89,24 +101,43 @@ impl OpenAIClient {
         let raw = response.text().await.unwrap_or_default();
 
         if !status.is_success() {
-            return Err(anyhow::Error::new(crate::diagnostics::provider_classifier::http(status.as_u16(), &raw)).context(format!("OpenAI error ({}): {}", status, raw)));
+            return Err(
+                anyhow::Error::new(crate::diagnostics::provider_classifier::http(
+                    status.as_u16(),
+                    &raw,
+                ))
+                .context(format!("OpenAI error ({}): {}", status, raw)),
+            );
         }
 
-        let body: serde_json::Value = serde_json::from_str(&raw)
-            .map_err(|e| anyhow::anyhow!("OpenAI JSON parse error: {} | raw: {}", e, &raw[..raw.len().min(300)]))?;
+        let body: serde_json::Value = serde_json::from_str(&raw).map_err(|e| {
+            anyhow::anyhow!(
+                "OpenAI JSON parse error: {} | raw: {}",
+                e,
+                &raw[..raw.len().min(300)]
+            )
+        })?;
 
         let content = body["choices"][0]["message"]["content"]
             .as_str()
-            .ok_or(anyhow::anyhow!("No content in OpenAI response. raw: {}", &raw[..raw.len().min(300)]))?
+            .ok_or(anyhow::anyhow!(
+                "No content in OpenAI response. raw: {}",
+                &raw[..raw.len().min(300)]
+            ))?
             .to_string();
 
-        let prompt_tokens = body["usage"]["prompt_tokens"]
-            .as_u64()
-            .unwrap_or_else(|| ((prompt.len() + system.len()) / 4).max(1) as u64);
-        let completion_tokens = body["usage"]["completion_tokens"]
-            .as_u64()
-            .unwrap_or_else(|| (content.len() / 4).max(1) as u64);
+        let input = body["usage"]["prompt_tokens"].as_u64();
+        let prompt_tokens =
+            input.unwrap_or_else(|| ((prompt.len() + system.len()) / 4).max(1) as u64);
+        let output = body["usage"]["completion_tokens"].as_u64();
+        let completion_tokens = output.unwrap_or_else(|| (content.len() / 4).max(1) as u64);
 
-        Ok((content, prompt_tokens, completion_tokens))
+        Ok(ProviderCompletion {
+            content,
+            meter_input: prompt_tokens,
+            meter_output: completion_tokens,
+            reported_input: input,
+            reported_output: output,
+        })
     }
 }

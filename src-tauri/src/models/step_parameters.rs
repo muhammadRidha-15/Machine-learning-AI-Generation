@@ -35,33 +35,29 @@ pub(crate) enum ParameterPolicy {
     Optional,
 }
 
+pub(crate) fn tracked_step_kind(step_type: &str) -> Option<&'static str> {
+    Some(match step_type {
+        "training" | "model_training" | "model_comparison" => "training",
+        "split_data" | "train_test_data" | "train_test_split" | "data_splitting_leakage" => "split_data",
+        "missing_values" | "missing_numeric" | "missing_categorical" => "missing_values",
+        "encoding" | "categorical_encoding" => "encoding",
+        "scaling" | "scaling_normalization" => "scaling",
+        "outlier_removal" | "outlier" => "outlier_removal",
+        "feature_engineering" | "datetime_text" => "feature_engineering",
+        "feature_selection" => "feature_selection",
+        "dimensionality_reduction" => "dimensionality_reduction",
+        "merge_data" => "merge_data",
+        "drop_irrelevant" => "drop_irrelevant",
+        "class_balancing" => "class_balancing",
+        _ => return None,
+    })
+}
+
 pub(crate) fn parameter_policy(step_type: &str) -> ParameterPolicy {
     match step_type {
         "load_data" => ParameterPolicy::None,
         kind if kind.starts_with("plot_") => ParameterPolicy::None,
-        "training"
-        | "model_training"
-        | "model_comparison"
-        | "split_data"
-        | "train_test_data"
-        | "train_test_split"
-        | "data_splitting_leakage"
-        | "merge_data"
-        | "missing_values"
-        | "missing_numeric"
-        | "missing_categorical"
-        | "drop_irrelevant"
-        | "encoding"
-        | "categorical_encoding"
-        | "scaling"
-        | "scaling_normalization"
-        | "outlier_removal"
-        | "outlier"
-        | "feature_engineering"
-        | "feature_selection"
-        | "dimensionality_reduction"
-        | "class_balancing"
-        | "datetime_text" => ParameterPolicy::Tracked,
+        kind if tracked_step_kind(kind).is_some() => ParameterPolicy::Tracked,
         _ => ParameterPolicy::Optional,
     }
 }

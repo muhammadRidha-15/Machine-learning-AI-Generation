@@ -159,10 +159,9 @@ export const PipelineOrchestrator = {
       }))
       get().recordPersistedMutation()
 
-      if (!result.success) {
+      if (!result.success && result.allow_automatic_repair === true) {
         const stepName = get().plannedSteps.find((s) => s.id === stepId)?.step_name || 'Step'
-        const errMsg = result.stderr || 'Execution failed.'
-        void get().sendChat(`Terjadi error pada step '${stepName}': ${errMsg}. Mohon berikan perbaikan kode atau langkah tambahan yang diperlukan.`)
+        void get().sendChat(`Terjadi error pada step '${stepName}'. Mohon berikan perbaikan kode atau langkah tambahan yang diperlukan.`, stepId)
       }
 
       return result

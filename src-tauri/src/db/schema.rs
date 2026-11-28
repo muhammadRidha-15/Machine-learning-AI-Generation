@@ -57,6 +57,18 @@ CREATE TABLE IF NOT EXISTS step_parameters (
     PRIMARY KEY (step_id, param_key)
 );
 
+-- A completed review may have an empty parameter list. NULL means retryable.
+CREATE TABLE IF NOT EXISTS step_parameter_review_selections (
+    step_id TEXT NOT NULL REFERENCES pipeline_steps(id) ON DELETE CASCADE,
+    script_hash TEXT NOT NULL,
+    selected_ids_json TEXT,
+    llm_calls INTEGER NOT NULL,
+    token_input INTEGER,
+    token_output INTEGER,
+    duration_ms INTEGER NOT NULL,
+    PRIMARY KEY (step_id, script_hash)
+);
+
 -- ─── Core: Chat ───────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS chat_history (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,

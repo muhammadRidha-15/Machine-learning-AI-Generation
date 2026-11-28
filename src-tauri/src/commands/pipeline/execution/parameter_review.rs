@@ -1,0 +1,298 @@
+// filepath: src/commands/pipeline/execution/parameter_review.rs
+
+use std::collections::BTreeMap;
+use std::time::Instant;
+
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::ai::dataset_access::DatasetAccessMode;
+use crate::ai::router::{FailedProviderCalls, TaskType};
+use crate::models::step_parameters::{tracked_step_kind, validate_parameters, ParameterSource};
+use crate::models::token::ProviderUsage;
+use crate::models::StepParameter;
+use crate::state::AppState;
+
+// Only application-defined names from the tracked parameter contract cross the provider boundary.
+type ContractFields = &'static [(&'static str, &'static str)];
+
+fn fields(canonical: &str) -> ContractFields {
+    match canonical {
+        "training" => &[
+            ("max_depth", "number"),
+            ("n_estimators", "number"),
+            ("learning_rate", "number"),
+            ("max_features", "number"),
+        ],
+        "split_data" => &[("test_size", "number")],
+        "missing_values" => &[("strategy", "select")],
+        "scaling" => &[("feature_range", "list")],
+        "encoding" => &[("handle_unknown", "select")],
+        "feature_selection" => &[("k", "number"), ("threshold", "number")],
+        "feature_engineering" => &[("max_features", "number")],
+        "dimensionality_reduction" => &[("n_components", "number")],
+        "merge_data" => &[("how", "select")],
+        "drop_irrelevant" => &[("columns", "list")],
+        "class_balancing" => &[("replace", "boolean"), ("n_samples", "number")],
+        // No reliable binding for script-defined outlier cutoffs.
+        _ => &[],
+    }
+}
+
+fn eligible(mode: Option<DatasetAccessMode>, render_mode: Option<&str>) -> bool {
+    matches!(
+        mode,
+        Some(DatasetAccessMode::StructureOnly | DatasetAccessMode::SampleData)
+    ) && render_mode == Some("ai")
+}
+
+#[derive(Serialize)]
+struct CandidateMetadata {
+    id: usize,
+    name: &'static str,
+    #[serde(rename = "type")]
+    kind: &'static str,
+}
+
+fn candidates(
+    fields: ContractFields,
+    literals: &BTreeMap<String, Value>,
+    stored: &[StepParameter],
+) -> Vec<(CandidateMetadata, StepParameter)> {
+    fields
+        .iter()
+        .enumerate()
+        .filter_map(|(id, &(name, kind))| {
+            let value = literals.get(name)?;
+            let previous = stored.iter().find(|param| param.key == name);
+            if previous.is_some_and(|param| param.ignored || param.source == ParameterSource::User)
+            {
+                return None;
+            }
+            let mut param = previous.cloned().unwrap_or_else(|| StepParameter {
+                key: name.into(),
+                label: name.into(),
+                description: String::new(),
+                param_type: kind.into(),
+                value: value.clone(),
+                default: value.clone(),
+                options: match name {
+                    "strategy" => Some(
+                        ["mean", "median", "most_frequent", "constant"]
+                            .map(str::to_owned)
+                            .into(),
+                    ),
+                    "handle_unknown" => Some(
+                        [
+                            "error",
+                            "ignore",
+                            "use_encoded_value",
+                            "infrequent_if_exist",
+                        ]
+                        .map(str::to_owned)
+                        .into(),
+                    ),
+                    "how" => Some(
+                        ["left", "right", "outer", "inner", "cross"]
+                            .map(str::to_owned)
+                            .into(),
+                    ),
+                    _ => None,
+                },
+                min: None,
+                max: None,
+                step: None,
+                unit: None,
+                source: ParameterSource::Script,
+                ignored: false,
+            });
+            if param.param_type != kind {
+                return None;
+            }
+            param.value = value.clone();
+            param.source = ParameterSource::Script;
+            validate_parameters(std::slice::from_ref(&param)).ok()?;
+            Some((
+                CandidateMetadata {
+                    id: id + 1,
+                    name,
+                    kind,
+                },
+                param,
+            ))
+        })
+        .collect()
+}
+
+fn selected_candidates(
+    ids: &[usize],
+    candidates: Vec<(CandidateMetadata, StepParameter)>,
+) -> Vec<StepParameter> {
+    candidates
+        .into_iter()
+        .filter_map(|(metadata, parameter)| {
+            (ids.iter().filter(|&&id| id == metadata.id).count() == 1).then_some(parameter)
+        })
+        .collect()
+}
+
+pub(super) enum PendingParameters {
+    Direct(Vec<StepParameter>),
+    Reviewed {
+        canonical: &'static str,
+        ids: Vec<usize>,
+    },
+}
+
+async fn local_candidates(
+    state: &AppState,
+    id: &str,
+    canonical: &str,
+    script: &str,
+) -> Option<Vec<(CandidateMetadata, StepParameter)>> {
+    let fields = fields(canonical);
+    if fields.is_empty() {
+        return Some(vec![]);
+    }
+    let names: Vec<_> = fields.iter().map(|(name, _)| *name).collect();
+    let literals = state
+        .python_client
+        .parameter_literals(script, canonical, &names)
+        .await
+        .ok()?;
+    let stored = state.db().ok()?.get_step_parameters(id).ok()?;
+    Some(candidates(fields, &literals, &stored))
+}
+
+impl PendingParameters {
+    pub(super) async fn verified(
+        self,
+        state: &AppState,
+        id: &str,
+        script: &str,
+    ) -> Option<Vec<StepParameter>> {
+        match self {
+            Self::Direct(parameters) => Some(parameters),
+            Self::Reviewed { canonical, ids } if !ids.is_empty() => Some(selected_candidates(
+                &ids,
+                local_candidates(state, id, canonical, script).await?,
+            )),
+            Self::Reviewed { .. } => None,
+        }
+    }
+}
+
+pub(super) async fn review(
+    track_usage: impl FnOnce(u64, u64),
+    state: &AppState,
+    id: &str,
+    step: &str,
+    script: &str,
+    proposed: Option<Vec<StepParameter>>,
+) -> Option<PendingParameters> {
+    let Some(canonical) = tracked_step_kind(step) else {
+        return proposed.map(PendingParameters::Direct);
+    };
+    let finish = |ids| PendingParameters::Reviewed { canonical, ids };
+    {
+        let db = state.db().ok()?;
+        let mode = state.session.get_dataset_access_mode().ok().flatten();
+        if !eligible(mode, db.step_render_mode(id).ok()?.as_deref())
+            || db.get_step_script(id).ok()?.as_deref() != Some(script)
+        {
+            return None;
+        }
+        if let Some(ids) = db.completed_parameter_review(id, script).ok()? {
+            return Some(finish(ids));
+        }
+    }
+    let start = Instant::now();
+    let candidates = local_candidates(state, id, canonical, script).await?;
+    let trusted = proposed
+        .filter(|items| !items.is_empty())
+        .and_then(|items| {
+            let ids: Vec<_> = candidates
+                .iter()
+                .filter(|(_, local)| {
+                    items.iter().any(|p| {
+                        p.key == local.key
+                            && p.param_type == local.param_type
+                            && p.value == local.value
+                    })
+                })
+                .map(|(metadata, _)| metadata.id)
+                .collect();
+            (ids.len() == items.len() && ids.len() == candidates.len()).then_some(ids)
+        });
+    let (result, usage) = if candidates.is_empty() || trusted.is_some() {
+        (Some(trusted.unwrap_or_default()), ProviderUsage::default())
+    } else {
+        let prompt = serde_json::json!({"step_type": canonical, "candidates": candidates.iter().map(|(metadata, _)| metadata).collect::<Vec<_>>()}).to_string();
+        let router = state.ai_router().ok()?.clone();
+        match router.route(TaskType::DataAnalysis, &prompt,
+            "Identify relevant parameter candidates for this step type. Return only a JSON array of candidate IDs, or [].").await {
+            Ok(response) => {
+                // Session meter may use estimates; persisted usage never does.
+                track_usage(response.prompt_tokens, response.completion_tokens);
+                let result = serde_json::from_str::<Vec<usize>>(&response.content).ok().map(|ids|
+                    candidates.iter().filter_map(|(metadata, _)| {
+                        let id = metadata.id;
+                        (ids.iter().filter(|&&candidate| candidate == id).count() == 1).then_some(id)
+                    }).collect());
+                (result, response.usage)
+            }
+            Err(error) => (None, ProviderUsage {
+                calls: error.downcast_ref::<FailedProviderCalls>().map_or(0, |error| error.0),
+                ..ProviderUsage::default()
+            }),
+        }
+    };
+    let elapsed = i64::try_from(start.elapsed().as_millis()).unwrap_or(i64::MAX);
+    state
+        .db()
+        .ok()?
+        .record_parameter_review(id, script, result.as_deref(), usage, elapsed)
+        .ok()?;
+    result.map(finish)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn review_eligibility_is_tracked_ai_with_project_policy_only() {
+        let mode = Some(DatasetAccessMode::StructureOnly);
+        assert!(eligible(mode, Some("ai")));
+        assert!(!eligible(None, Some("ai")));
+        for kind in ["plot_roc", "custom"] {
+            assert!(!tracked_step_kind(kind).is_some());
+        }
+        for source in [None, Some("template"), Some("user_edit")] {
+            assert!(!eligible(mode, source));
+        }
+    }
+
+    #[test]
+    fn metadata_has_no_values_and_unknown_or_duplicate_ids_do_not_match() {
+        let canonical = tracked_step_kind("model_training").unwrap();
+        let fields = fields(canonical);
+        assert_eq!(canonical, "training");
+        let literals = BTreeMap::from([
+            ("max_depth".into(), serde_json::json!(987654)),
+            ("n_estimators".into(), serde_json::json!(3210)),
+            ("learning_rate".into(), serde_json::json!("not numeric")),
+            ("secret_column".into(), serde_json::json!("secret value")),
+        ]);
+        let items = candidates(fields, &literals, &[]);
+        assert_eq!(items.len(), 2);
+        assert_eq!(
+            serde_json::to_value(&items[0].0).unwrap(),
+            serde_json::json!({"id":1,"name":"max_depth","type":"number"})
+        );
+        let selected = selected_candidates(&[1, 1, 2, 999], items);
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].key, "n_estimators");
+        assert_eq!(selected[0].source, ParameterSource::Script);
+    }
+}

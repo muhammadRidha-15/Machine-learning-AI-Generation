@@ -58,14 +58,25 @@ pub fn create_assistant_persistence_record<'a>(
 pub async fn cmd_send_chat(
     app: tauri::AppHandle,
     message: String,
-    steps_context: Vec<StepContext>,
+    mut steps_context: Vec<StepContext>,
     target_columns: Vec<String>,
     goal_mode: String,
     recent_history: Option<Vec<ChatHistoryTurn>>,
+    automatic_step_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<ChatResult, String> {
     if message.trim().is_empty() {
         return Err("Pesan tidak boleh kosong".to_string());
+    }
+
+    if let Some(id) = automatic_step_id.as_deref() {
+        if state.db()?.step_render_mode(id).map_err(|error| error.to_string())?.as_deref() == Some("template") {
+            return Err("Automatic repair is disabled for template steps".into());
+        }
+        // Auto-chat gets no scripts, including templates from earlier steps.
+        for step in &mut steps_context {
+            step.generated_script = None;
+        }
     }
 
     let dataset_profile = state.session.get_dataset_profile()?;
@@ -73,14 +84,18 @@ pub async fn cmd_send_chat(
         state.session.require_dataset_access_mode()?;
     }
 
-    let model_eval_info = if let Ok(Some(tr)) = state.session.get_last_training_result() {
+    let model_eval_info = if automatic_step_id.is_some() {
+        None
+    } else if let Ok(Some(tr)) = state.session.get_last_training_result() {
         Some(format!("Hasil Evaluasi Model Terakhir: {}", serde_json::to_string(&tr).unwrap_or_default()))
     } else {
         None
     };
 
     // Phase 6 / TICK-603: Retrieve relevant chat context memory (Mem0-like)
-    let memory_items: Vec<(String, String)> = {
+    let memory_items: Vec<(String, String)> = if automatic_step_id.is_some() {
+        Vec::new()
+    } else {
         let db = state.db()?;
         let keywords: Vec<String> = message
             .split_whitespace()
@@ -99,7 +114,7 @@ pub async fn cmd_send_chat(
         steps_context: &steps_context,
         target_columns: &target_columns,
         goal_mode: &goal_mode,
-        recent_history: recent_history.as_deref(),
+        recent_history: if automatic_step_id.is_some() { None } else { recent_history.as_deref() },
         dataset_profile: dataset_profile.as_ref(),
         model_eval_info: model_eval_info.as_deref(),
         memory_items: &memory_items,

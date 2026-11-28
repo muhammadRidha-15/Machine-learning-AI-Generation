@@ -12,6 +12,8 @@ impl Database {
     pub(crate) fn open(path: &Path) -> Result<Self> {
         let conn = Connection::open(path)?;
         conn.execute_batch(CREATE_TABLES)?;
+        // Discard the pre-release review cache that held values before execution.
+        conn.execute_batch("DROP TABLE IF EXISTS step_parameter_reviews")?;
 
         for (column, declaration) in [("objective_spec", "TEXT"), ("training_started", "INTEGER"), ("artifacts_invalidated", "INTEGER NOT NULL DEFAULT 0"), ("dataset_access_mode", "TEXT")] {
             let exists: bool = conn.query_row(

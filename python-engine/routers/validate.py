@@ -1,8 +1,9 @@
 import ast
 import re
 
-from fastapi import APIRouter
-from models.validate_schemas import ValidateRequest, ValidateResponse, ValidationReason
+from fastapi import APIRouter, HTTPException
+from models import ParameterLiteralRequest, ValidateRequest, ValidateResponse, ValidationReason
+from utils.parameter_literals import extract_parameter_literals
 from utils.validator import validate_script
 
 router = APIRouter()
@@ -48,3 +49,11 @@ async def validate(request: ValidateRequest):
     if not validation.is_safe:
         reasons.append(ValidationReason(code="script_rejected", message=validation.reason))
     return ValidateResponse(valid=not reasons, reasons=reasons)
+
+
+@router.post("/parameter-literals")
+async def parameter_literals(request: ParameterLiteralRequest):
+    # This endpoint is local only. Never execute source or evaluate expressions.
+    if not validate_script(request.code).is_safe:
+        raise HTTPException(status_code=422, detail="Script validation failed")
+    return extract_parameter_literals(request.code, request.step_type, request.names)

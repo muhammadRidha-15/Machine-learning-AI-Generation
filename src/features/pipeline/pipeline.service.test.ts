@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PipelineOrchestrator } from './pipeline.service'
 import type { PlannedStep, StepResult } from '../../types'
 import type { PipelineStore } from '../../stores/pipeline/types'
+import { tauriInvoke } from '../../shared/utils/tauri'
+
+vi.mock('../../shared/utils/tauri', () => ({ tauriInvoke: vi.fn() }))
 
 const successResult: StepResult = {
   success: true,
@@ -25,6 +28,25 @@ function makeStep(id: string, overrides: Partial<PlannedStep> = {}): PlannedStep
     ...overrides,
   }
 }
+
+describe('PipelineOrchestrator.runStep automatic repair', () => {
+  it.each([false, undefined, true])('uses backend permission %s, not provider label or script', async (allowed) => {
+    const result = { ...successResult, success: false, provider_used: 'opaque',
+      allow_automatic_repair: allowed, generated_script: 'SCRIPT_SENTINEL', stderr: 'SCRIPT_SENTINEL' }
+    vi.mocked(tauriInvoke).mockResolvedValueOnce(result)
+    const sendChat = vi.fn()
+    const get = () => ({ plannedSteps: [makeStep('step')], sendChat,
+      recordPersistedMutation: vi.fn() }) as unknown as PipelineStore
+
+    expect(await PipelineOrchestrator.runStep('step', 'scaling', get, vi.fn())).toBe(result)
+    if (allowed) {
+      expect(sendChat).toHaveBeenCalledOnce()
+      expect(sendChat).toHaveBeenCalledWith(expect.not.stringContaining('SCRIPT_SENTINEL'), 'step')
+    } else {
+      expect(sendChat).not.toHaveBeenCalled()
+    }
+  })
+})
 
 describe('PipelineOrchestrator.rerunStepAndCascade', () => {
   beforeEach(() => {

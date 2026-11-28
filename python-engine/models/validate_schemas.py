@@ -6,6 +6,11 @@ class ValidateRequest(BaseModel):
     code: str
 
 
+class ParameterLiteralRequest(BaseModel):
+    code: str
+    step_type: str
+    names: list[str]
+
 class ValidationReason(BaseModel):
     code: str
     message: str

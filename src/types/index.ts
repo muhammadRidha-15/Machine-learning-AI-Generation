@@ -126,6 +126,7 @@ export interface StepResult {
   execution_time_ms: number
   generated_script: string
   provider_used: string
+  allow_automatic_repair?: boolean
   explanation?: string
   parameters?: StepParameter[]
   metrics?: Record<string, any>

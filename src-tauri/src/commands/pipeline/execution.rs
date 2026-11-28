@@ -7,7 +7,13 @@ use crate::models::{DatasetProfile, StepParameter, StepResult};
 use crate::ai::parser::parse_code_response;
 use crate::ai::prompt_engine::{render_prompt, render_step_prompt_with_memory, generate_compact_candidate_spec, read_algorithm_guide};
 use crate::ai::memory_retriever::{format_memories_for_prompt, retrieve_relevant_memories};
-use crate::ai::router::TaskType;
+use crate::ai::router::{FailedProviderCalls, TaskType};
+use crate::models::pipeline::StepProvenance;
+
+mod generation;
+mod parameter_review;
+#[cfg(test)]
+mod generation_tests;
 
 /// Helper to extract numeric evaluation metrics from stdout when scripts print evaluation metrics.
 fn extract_metrics_from_stdout(stdout: &str) -> Option<serde_json::Value> {
@@ -132,28 +138,84 @@ fn build_run_step_user_prompt(
     )
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ScriptOrigin { Template, Ai, System, User }
+
+struct PreparedStep {
+    script: String,
+    explanation: Option<String>,
+    provider_used: String,
+    origin: ScriptOrigin,
+    parameters: Option<Vec<StepParameter>>,
+}
+
 async fn prepare_step_code(
-    app: &AppHandle,
+    track_usage: impl FnOnce(u64, u64),
     state: &AppState,
     step_id: &str,
     step_type: &str,
     profile: &DatasetProfile,
-) -> Result<(String, Option<String>, String, Option<Vec<StepParameter>>), String> {
-    let db_script = {
+) -> Result<PreparedStep, String> {
+    let persisted = {
         let db = state.db()?;
-        db.get_step_script(step_id).ok().flatten()
+        let script = db.get_step_script(step_id).map_err(|error| error.to_string())?;
+        let origin = db.step_generation_origin(step_id).map_err(|error| error.to_string())?;
+        (script, origin)
     };
-
-    if let Some(raw_script) = db_script.filter(|s| !s.trim().is_empty()) {
-        let clean_script = crate::ai::parser::sanitize_generated_code(&raw_script);
-        return Ok((clean_script, Some("Eksekusi script pilihan user.".to_string()), "user".to_string(), None));
+    let (script, crate::models::pipeline::StoredStepOrigin { mode, template, fallback }) = persisted;
+    if let Some(script) = script.filter(|script| !script.trim().is_empty()) {
+        let (origin, provider) = match mode.as_deref() {
+            Some("template") => (ScriptOrigin::Template, "template"),
+            Some("ai") => (ScriptOrigin::Ai, "ai"),
+            None if step_type == "load_data" => (ScriptOrigin::System, "system"),
+            _ => (ScriptOrigin::User, "user"),
+        };
+        if origin == ScriptOrigin::Template && validate_generated_script(state, &script).await.is_err() {
+            return generate_step_code(track_usage, state, step_id, step_type, profile, Some(StepProvenance {
+                mode: Some("ai"), template, fallback: Some("validation_failed"), ..Default::default()
+            })).await;
+        }
+        if origin == ScriptOrigin::Ai {
+            validate_generated_script(state, &script).await?;
+        }
+        return Ok(PreparedStep { script, explanation: None, provider_used: provider.into(), origin, parameters: None });
     }
 
-    if step_type == "load_data" {
-        let load_script = state.session.build_load_data_script()?;
-        return Ok((load_script, Some("Memuat dataset ke memory kernel.".to_string()), "system".to_string(), None));
-    }
+    let rejected = (mode.as_deref() == Some("ai") && fallback.as_deref() == Some("validation_failed"))
+        .then_some(StepProvenance { mode: Some("ai"), template, fallback: Some("validation_failed"), ..Default::default() });
+    generate_step_code(track_usage, state, step_id, step_type, profile, rejected).await
+}
 
+async fn generate_step_code(
+    track_usage: impl FnOnce(u64, u64),
+    state: &AppState,
+    step_id: &str,
+    step_type: &str,
+    profile: &DatasetProfile,
+    rejected: Option<StepProvenance>,
+) -> Result<PreparedStep, String> {
+    let mut provenance = if let Some(rejected) = rejected {
+        // Invalidate the rejected version even if AI prompt preparation fails.
+        state.db()?.save_generated_step(step_id, None, &rejected).map_err(|error| error.to_string())?;
+        rejected
+    } else {
+        let objective = state.session.get_objective_spec()?;
+        let problem_type = objective.as_ref().map(|spec| spec.problem_type.as_str())
+            .or(profile.problem_type.as_deref());
+        let (template, mut provenance) = generation::try_template(state, step_id, step_type, problem_type).await?;
+        if let Some(script) = template {
+            state.db()?.save_generated_step(step_id, Some(&script), &provenance).map_err(|error| error.to_string())?;
+            return Ok(PreparedStep { script, explanation: None, provider_used: "template".into(), origin: ScriptOrigin::Template, parameters: None });
+        }
+        // Local loader needs the filesystem path. Never send it for AI generation.
+        if step_type == "load_data" {
+            let script = state.session.build_load_data_script()?;
+            provenance.mode = None;
+            state.db()?.save_generated_step(step_id, Some(&script), &provenance).map_err(|error| error.to_string())?;
+            return Ok(PreparedStep { script, explanation: Some("Memuat dataset ke memory kernel.".into()), provider_used: "system".into(), origin: ScriptOrigin::System, parameters: None });
+        }
+        provenance
+    };
     let dataset_access_mode = state.session.require_dataset_access_mode()?;
 
     let target_col_name = state.session.get_target_column()
@@ -267,23 +329,31 @@ async fn prepare_step_code(
 
     let ai_response = match router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt).await {
         Ok(res) => {
-            state.session.track_usage_and_emit(app, res.prompt_tokens, res.completion_tokens);
+            track_usage(res.prompt_tokens, res.completion_tokens);
             res
         },
-        Err(e) => {
-            let db = state.db()?;
-            if let Err(db_err) = db.update_step_status(step_id, "failed") {
-                eprintln!("[execution] Warning: Failed to update step status to failed: {}", db_err);
-            }
-            return Err(format!("AI error: {}", e));
+        Err(error) => {
+            provenance.usage.calls = error.downcast_ref::<FailedProviderCalls>().map_or(0, |calls| calls.0);
+            state.db()?.save_generated_step(step_id, None, &provenance).map_err(|error| error.to_string())?;
+            return Err(format!("AI error: {error:#}"));
         }
     };
 
+    provenance.usage = ai_response.usage;
     let parsed = parse_code_response(&ai_response.content);
     let code = parsed.code;
     let exp = parsed.explanation.or_else(|| Some("Kode ditransformasikan sesuai kebutuhan step ini.".to_string()));
-    let params = run_parameter_candidates(step_type, parsed.parameters, parsed.parameter_error)?;
-    Ok((code, exp, ai_response.provider, params))
+    let validated = validate_generated_script(state, &code).await.and_then(|()|
+        run_parameter_candidates(step_type, parsed.parameters, parsed.parameter_error)
+    );
+    state.db()?.save_generated_step(step_id, validated.as_ref().ok().map(|_| code.as_str()), &provenance).map_err(|error| error.to_string())?;
+    Ok(PreparedStep { script: code, explanation: exp, provider_used: ai_response.provider, origin: ScriptOrigin::Ai, parameters: validated? })
+}
+
+async fn validate_generated_script(state: &AppState, code: &str) -> Result<(), String> {
+    if code.trim().is_empty() { return Err("Skrip AI kosong.".into()); }
+    state.python_client.validate_script("", code).await
+        .map(|_| ()).map_err(|_| "Validasi skrip AI gagal.".into())
 }
 
 fn run_parameter_candidates(
@@ -338,7 +408,20 @@ async fn execute_step_script(
                 };
 
                 let (load_id, load_code) = match load_info {
-                    Some((id, Some(code))) if !code.trim().is_empty() => (Some(id), crate::ai::parser::sanitize_generated_code(&code)),
+                    Some((id, Some(code))) if !code.trim().is_empty() => {
+                        let template = state.db()?.step_render_mode(&id).map_err(|error| error.to_string())?.as_deref() == Some("template");
+                        let code = if template {
+                            if validate_generated_script(state, &code).await.is_ok() {
+                                code
+                            } else {
+                                // Bootstrap remains local; never run the rejected script.
+                                state.session.build_load_data_script()?
+                            }
+                        } else {
+                            crate::ai::parser::sanitize_generated_code(&code)
+                        };
+                        (Some(id), code)
+                    },
                     Some((id, _)) => (Some(id), state.session.build_load_data_script().unwrap_or_default()),
                     None => (None, String::new()),
                 };
@@ -369,6 +452,30 @@ async fn execute_step_script(
 
 fn step_execution_succeeded(result: &serde_json::Value) -> bool {
     result["success"].as_bool().unwrap_or_else(|| result["status"].as_str() == Some("success"))
+}
+
+async fn reconcile_executed_parameters(
+    state: &AppState, step_id: &str, script: &str, success: bool, exec_raw: &serde_json::Value,
+    pending: Option<parameter_review::PendingParameters>,
+) -> Result<Option<Vec<StepParameter>>, String> {
+    let Some(pending) = pending.filter(|_| success) else { return Ok(None); };
+    Ok(match pending.verified(state, step_id, script).await {
+        Some(parameters) => match { let db = state.db()?; db.save_parameters_for_executed_script(step_id, script, &parameters) } {
+            Ok(saved) => saved,
+            Err(error) => {
+                // The sidecar already ran; do not leave the workspace marked as running.
+                if let Err(update_error) = state.db()?.update_step_status(step_id, "failed") {
+                    eprintln!("[execution] Failed to update step status: {update_error}");
+                }
+                state.session.update_after_step(
+                    exec_raw.get("new_profile").and_then(|profile| serde_json::from_value(profile.clone()).ok()),
+                    exec_raw["output_csv_path"].as_str().map(str::to_owned),
+                )?;
+                return Err(format!("Skrip berhasil, tetapi gagal menyimpan parameter: {error}"));
+            }
+        },
+        None => None,
+    })
 }
 
 fn process_execution_metrics(
@@ -420,6 +527,7 @@ fn map_sidecar_execution_result(
     success: bool,
     generated_script: String,
     provider_used: String,
+    origin: ScriptOrigin,
     explanation: Option<String>,
     parameters: Option<Vec<StepParameter>>,
 ) -> StepResult {
@@ -452,6 +560,7 @@ fn map_sidecar_execution_result(
             .unwrap_or(0),
         generated_script,
         provider_used,
+        allow_automatic_repair: origin != ScriptOrigin::Template,
         explanation,
         parameters,
         metrics: exec_raw.get("metrics").cloned(),
@@ -473,6 +582,7 @@ async fn record_step_outcomes_and_memory(
     explanation: Option<&str>,
     stderr: &str,
     success: bool,
+    template_used: bool,
 ) {
     if let Ok(db) = state.db() {
         let status = if success { "success" } else { "failed" };
@@ -481,6 +591,10 @@ async fn record_step_outcomes_and_memory(
         }
     }
 
+    if template_used && (!success || step_type == "evaluation") {
+        // Template runs must not trigger legacy provider-based diagnosis or promotion.
+        return;
+    }
     if !success {
         let current_session_id = state.session.get_current_session().ok().flatten().map(|s| s.id);
         if let Err(diag_err) = crate::ai::self_learning::diagnose_execution_failure(
@@ -604,8 +718,9 @@ pub async fn cmd_run_step(
     let profile = state.session.ensure_secondary_profiles(&state.python_client).await?;
     let csv_path = state.session.require_csv_path()?;
 
-    let (script, explanation, provider_used, step_params) =
-        match prepare_step_code(&app, &state, &step_id, &step_type, &profile).await {
+    let track_usage = |input, output| { state.session.track_usage_and_emit(&app, input, output); };
+    let PreparedStep { script, explanation, provider_used, origin, parameters: step_params } =
+        match prepare_step_code(track_usage, &state, &step_id, &step_type, &profile).await {
             Ok(prepared) => prepared,
             Err(error) => {
                 if let Err(db_error) = state.db()?.update_step_status(&step_id, "failed") {
@@ -615,8 +730,7 @@ pub async fn cmd_run_step(
             }
         };
 
-    state.db()?.save_step_script(&step_id, &script)
-        .map_err(|e| format!("Gagal simpan step script: {e}"))?;
+    let step_params = parameter_review::review(track_usage, &state, &step_id, &step_type, &script, step_params).await;
 
     app.emit("step:script_ready", &serde_json::json!({
         "step_id": step_id,
@@ -657,6 +771,7 @@ pub async fn cmd_run_step(
                 execution_time_ms: 0,
                 generated_script: script,
                 provider_used,
+                allow_automatic_repair: origin != ScriptOrigin::Template,
                 explanation,
                 parameters: None,
                 metrics: None,
@@ -671,23 +786,7 @@ pub async fn cmd_run_step(
     };
 
     let success = step_execution_succeeded(&exec_raw);
-    let step_params = match step_params.filter(|_| success) {
-        Some(parameters) => match { let db = state.db()?; db.save_executed_step_parameters(&step_id, &parameters) } {
-            Ok(saved) => saved,
-            Err(error) => {
-                // The sidecar already ran; do not leave the workspace marked as running.
-                if let Err(update_error) = state.db()?.update_step_status(&step_id, "failed") {
-                    eprintln!("[execution] Failed to update step status: {update_error}");
-                }
-                state.session.update_after_step(
-                    exec_raw.get("new_profile").and_then(|profile| serde_json::from_value(profile.clone()).ok()),
-                    exec_raw["output_csv_path"].as_str().map(str::to_owned),
-                )?;
-                return Err(format!("Skrip berhasil, tetapi gagal menyimpan parameter: {error}"));
-            }
-        },
-        None => None,
-    };
+    let step_params = reconcile_executed_parameters(&state, &step_id, &script, success, &exec_raw, step_params).await?;
 
     if !success {
         crate::diagnostics::record_failure(crate::diagnostics::models::Operation::StepExecution, crate::diagnostics::models::Stage::Execution, Some(context.request_id), Some(context.execution_id));
@@ -699,6 +798,7 @@ pub async fn cmd_run_step(
         success,
         script,
         provider_used,
+        origin,
         explanation,
         step_params,
     );
@@ -745,6 +845,7 @@ pub async fn cmd_run_step(
         result.explanation.as_deref(),
         &result.stderr,
         success,
+        origin == ScriptOrigin::Template,
     ).await;
 
     state.session.update_after_step(result.new_profile.clone(), result.output_csv_path.clone())?;
@@ -888,6 +989,7 @@ mod tests {
             false,
             "df['x'] = 1".to_string(),
             "system".to_string(),
+            ScriptOrigin::System,
             None,
             None,
         );
