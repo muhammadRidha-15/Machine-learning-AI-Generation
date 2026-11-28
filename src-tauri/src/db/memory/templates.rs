@@ -35,6 +35,32 @@ fn map_template(row: &Row<'_>) -> Result<PipelineTemplate> {
 
 const COLUMNS: &str = "id, step_type, version, status, code_template, params_schema, capabilities, fingerprint, created_at, activated_at";
 
+const FIND_STEP_TEMPLATE: &str = "
+    WITH active AS (
+        SELECT id, version, capabilities FROM pipeline_templates
+        WHERE step_type = ?1 AND status = 'active'
+    ), best AS (
+        SELECT t.id, t.version
+        FROM active AS t
+        JOIN experience_evaluations AS e ON e.template_id = t.id AND e.template_version = t.version
+        WHERE e.status = 'verified' AND e.problem_type = ?2 AND e.feature_version = ?3
+          AND trim(?2) <> '' AND trim(?3) <> ''
+          AND e.test_score BETWEEN -?5 AND ?5
+          AND CASE
+              WHEN NOT json_valid(t.capabilities) THEN 0
+              WHEN json_type(t.capabilities) <> 'array' THEN 0
+              ELSE NOT EXISTS (
+                  SELECT 1 FROM json_each(t.capabilities) AS required
+                  WHERE required.type <> 'text' OR trim(required.value) = '' OR NOT EXISTS (
+                      SELECT 1 FROM json_each(?4) AS available WHERE available.value = required.value
+                  )
+              )
+          END
+        ORDER BY e.test_score DESC, t.version DESC, t.id ASC
+        LIMIT 1
+    )
+    SELECT (SELECT id FROM best), (SELECT version FROM best), EXISTS (SELECT 1 FROM active)";
+
 impl Database {
     pub(crate) fn insert_template(
         &self,
@@ -92,6 +118,26 @@ impl Database {
         self.conn.query_row(&format!("SELECT {COLUMNS} FROM pipeline_templates WHERE step_type = ?1 AND status = 'active'"), [step_type], map_template).optional()
     }
 
+    pub(crate) fn find_step_template(
+        &self,
+        step_type: &str,
+        problem_type: &str,
+        feature_version: &str,
+        available_capabilities_json: &str,
+    ) -> Result<(Option<(i64, i64)>, bool)> {
+        self.conn.query_row(
+            FIND_STEP_TEMPLATE,
+            params![
+                step_type,
+                problem_type,
+                feature_version,
+                available_capabilities_json,
+                f64::MAX
+            ],
+            |row| Ok((row.get::<_, Option<i64>>(0)?.zip(row.get(1)?), row.get(2)?)),
+        )
+    }
+
     pub(crate) fn list_templates(&self, step_type: &str) -> Result<Vec<PipelineTemplate>> {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT {COLUMNS} FROM pipeline_templates WHERE step_type = ?1 ORDER BY version"
@@ -117,10 +163,28 @@ mod tests {
     use crate::db::schema::CREATE_TABLES;
     use rusqlite::Connection;
 
+    mod retrieval;
+
     fn db() -> Database {
         let conn = Connection::open_in_memory().expect("open");
         conn.execute_batch(CREATE_TABLES).expect("schema");
         Database { conn }
+    }
+
+    #[test]
+    fn retrieval_uses_template_and_evaluation_indexes() -> Result<()> {
+        let db = db();
+        db.conn.execute_batch(crate::db::schema::CREATE_INDEXES)?;
+        let mut stmt = db.conn.prepare(&format!("EXPLAIN QUERY PLAN {FIND_STEP_TEMPLATE}"))?;
+        let plan = stmt
+            .query_map(params!["scaling", "classification", "v1", "[]", f64::MAX], |row| {
+                row.get::<_, String>(3)
+            })?
+            .collect::<Result<Vec<_>>>()?
+            .join("\n");
+        assert!(plan.contains("idx_templates_step_status") || plan.contains("idx_templates_one_active"), "{plan}");
+        assert!(plan.contains("idx_experience_template_version"), "{plan}");
+        Ok(())
     }
 
     #[test]
