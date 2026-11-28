@@ -53,7 +53,25 @@ afterEach(() => {
 })
 
 describe('DatasetAccessConsentModal', () => {
-  it('requires an explicit choice, cannot be dismissed, and saves the selected mode', async () => {
+  it('saves the default structure-only mode without changing the selection', async () => {
+    const onConfirmed = vi.fn()
+    usePipelineStore.setState({ datasetProfile: profile, isDatasetAccessModalOpen: true })
+
+    render(<DatasetAccessConsentModal onConfirmed={onConfirmed} />)
+
+    expect(await screen.findByText(/Gemini/)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Struktur dataset saja/i })).toBeChecked()
+    expect(invokeMock).not.toHaveBeenCalledWith('cmd_set_dataset_access_mode', expect.anything())
+    const confirm = screen.getByRole('button', { name: /Simpan Pilihan/i })
+    expect(confirm).toBeEnabled()
+    fireEvent.click(confirm)
+
+    await waitFor(() => expect(onConfirmed).toHaveBeenCalledOnce())
+    expect(invokeMock).toHaveBeenCalledWith('cmd_set_dataset_access_mode', { mode: 'structure_only' })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('cannot be dismissed and saves explicitly selected sample access', async () => {
     const onConfirmed = vi.fn()
     usePipelineStore.setState({ datasetProfile: profile, isDatasetAccessModalOpen: true })
 
@@ -63,7 +81,6 @@ describe('DatasetAccessConsentModal', () => {
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
     expect(await screen.findByText(/Gemini/)).toBeInTheDocument()
     expect(screen.getAllByText(/fallback/i).length).toBeGreaterThan(0)
-    expect(confirm).toBeDisabled()
 
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
@@ -72,11 +89,7 @@ describe('DatasetAccessConsentModal', () => {
     if (backdrop) fireEvent.click(backdrop)
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('radio', { name: /Struktur dataset saja/i }))
-    expect(confirm).toBeEnabled()
-
     fireEvent.click(screen.getByRole('radio', { name: /Izinkan contoh data/i }))
-    expect(confirm).toBeEnabled()
 
     await act(async () => {
       fireEvent.click(confirm)
