@@ -202,6 +202,31 @@ mod tests {
     use serde_json::Value;
 
     #[test]
+    fn preserves_imputation_select_options_for_validation() {
+        let response = serde_json::json!({
+            "code": "imputer = SimpleImputer(strategy='median')",
+            "parameters": [{
+                "key": "strategy",
+                "label": "Strategi imputasi",
+                "description": "Isi nilai kosong",
+                "param_type": "select",
+                "value": "median",
+                "default": "median",
+                "options": ["mean", "median", "most_frequent", "constant"]
+            }]
+        });
+        let parsed = parse_code_response(&response.to_string());
+        assert!(parsed.parameter_error.is_none());
+        let mut parameters = parsed.parameters.expect("select parameter decoded");
+        assert_eq!(parameters[0].options, Some(["mean", "median", "most_frequent", "constant"].map(str::to_owned).to_vec()));
+        assert!(crate::models::step_parameters::validate_parameters(&parameters).is_ok());
+        parameters[0].options = None;
+        assert!(crate::models::step_parameters::validate_parameters(&parameters).is_err());
+        parameters[0].options = Some(vec!["mean".into()]);
+        assert!(crate::models::step_parameters::validate_parameters(&parameters).is_err());
+    }
+
+    #[test]
     fn test_extract_json_plain() {
         let input = r#"{"key": "value"}"#;
         let result: Value = extract_json(input).unwrap();

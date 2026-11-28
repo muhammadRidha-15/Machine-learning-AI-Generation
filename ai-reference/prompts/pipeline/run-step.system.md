@@ -1,6 +1,6 @@
 ---
 id: pipeline.run-step.system
-version: 2
+version: 3
 owner: system
 ---
 
@@ -36,7 +36,10 @@ PARAMETER EXTRACTION RULES:
 - Convert them into user-friendly step parameters in the "parameters" array.
 - "param_type" MUST be one of: "number", "string", "boolean", "select".
 - Provide clear, educational Indonesian labels and descriptions for beginners (e.g., explain what random_state or test_size does in simple terms).
-- If no adjustable parameters are used in the code, return "parameters": [].
+- Use the exact value implemented in the Python code, with the matching JSON type. Do not translate machine values; translate only labels and descriptions.
+- For "select", always include a nonempty "options" array of strings. Both "value" and "default" must match an entry exactly (case, underscores, and spelling).
+- Example: for `SimpleImputer(strategy="median")`, use `{"key":"strategy","label":"Strategi imputasi","description":"Nilai kosong diisi dengan median.","param_type":"select","value":"median","default":"median","options":["mean","median","most_frequent","constant"]}`.
+- Omit a candidate if you cannot provide metadata that matches the code and these rules. Return "parameters": [] if no candidates can be described reliably. Do not change the Python technique merely to describe its parameters.
 
 EXECUTION CONTEXT & PERSISTENT KERNEL RULES:
 - Persistent Kernel Session: All pipeline steps execute sequentially in the SAME persistent Python kernel environment (like Jupyter Notebook cells).
