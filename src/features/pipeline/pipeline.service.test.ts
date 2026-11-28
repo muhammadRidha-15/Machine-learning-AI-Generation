@@ -48,6 +48,29 @@ describe('PipelineOrchestrator.runStep automatic repair', () => {
   })
 })
 
+it('clears only downstream results after a single rerun, keeping scripts and skipped steps', async () => {
+  const result = { ...successResult, downstream_invalidated: true }
+  vi.mocked(tauriInvoke).mockResolvedValueOnce(result)
+  const state = {
+    plannedSteps: [
+      makeStep('load', { step_order: 1, execution_result: successResult }),
+      makeStep('encoding', { step_order: 2 }),
+      makeStep('training', { step_order: 3, user_decision: 'approved', generated_script: 'model = None', execution_result: successResult }),
+      makeStep('skipped', { step_order: 4, user_decision: 'skipped' }),
+    ],
+    recordPersistedMutation: vi.fn(),
+  } as unknown as PipelineStore
+  await PipelineOrchestrator.runStep('encoding', 'scaling', () => state, (update) => {
+    Object.assign(state, typeof update === 'function' ? update(state) : update)
+  })
+
+  expect(tauriInvoke).toHaveBeenLastCalledWith('cmd_run_step', { stepId: 'encoding', stepType: 'scaling' })
+  expect(state.plannedSteps[0].execution_result).toBe(successResult)
+  expect(state.plannedSteps[1].execution_result).toBe(result)
+  expect(state.plannedSteps[2]).toMatchObject({ status: 'pending', generated_script: 'model = None', execution_result: undefined, user_decision: undefined })
+  expect(state.plannedSteps[3].user_decision).toBe('skipped')
+})
+
 describe('PipelineOrchestrator.rerunStepAndCascade', () => {
   beforeEach(() => {
     PipelineOrchestrator._abortController = null

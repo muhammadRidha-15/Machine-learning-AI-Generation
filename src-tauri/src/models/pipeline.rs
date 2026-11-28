@@ -61,6 +61,8 @@ pub struct StepResult {
     pub provider_used: String,
     #[serde(default)]
     pub allow_automatic_repair: bool,
+    #[serde(default)]
+    pub downstream_invalidated: bool,
     pub explanation: Option<String>,
     pub parameters: Option<Vec<StepParameter>>,
     pub metrics: Option<serde_json::Value>,
@@ -318,6 +320,7 @@ mod tests {
             generated_script: String::new(),
             provider_used: "system".to_string(),
             allow_automatic_repair: true,
+            downstream_invalidated: false,
             explanation: None,
             parameters: None,
             metrics: None,

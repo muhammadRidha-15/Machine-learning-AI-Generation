@@ -12,6 +12,7 @@ use crate::models::pipeline::StepProvenance;
 
 mod generation;
 mod parameter_review;
+mod rerun;
 #[cfg(test)]
 mod generation_tests;
 
@@ -561,6 +562,7 @@ fn map_sidecar_execution_result(
         generated_script,
         provider_used,
         allow_automatic_repair: origin != ScriptOrigin::Template,
+        downstream_invalidated: false,
         explanation,
         parameters,
         metrics: exec_raw.get("metrics").cloned(),
@@ -582,7 +584,7 @@ async fn record_step_outcomes_and_memory(
     explanation: Option<&str>,
     stderr: &str,
     success: bool,
-    template_used: bool,
+    local_only: bool,
 ) {
     if let Ok(db) = state.db() {
         let status = if success { "success" } else { "failed" };
@@ -591,8 +593,8 @@ async fn record_step_outcomes_and_memory(
         }
     }
 
-    if template_used && (!success || step_type == "evaluation") {
-        // Template runs must not trigger legacy provider-based diagnosis or promotion.
+    if local_only && (!success || step_type == "evaluation") {
+        // Template runs and saved-script reruns must not call legacy AI diagnosis or promotion.
         return;
     }
     if !success {
@@ -692,10 +694,12 @@ pub async fn cmd_run_step(
 ) -> Result<StepResult, String> {
     let _operation = state.workspace_operation()?;
     let session = state.session.get_current_session()?.ok_or("Tidak ada sesi aktif.")?;
-    let stored_type = state.db()?.get_session_steps(&session.id).map_err(|e| e.to_string())?
-        .into_iter().find(|step| step.id == step_id).ok_or("Step tidak ditemukan dalam sesi aktif.")?.step_type;
-    if stored_type != step_type { return Err("Tipe step tidak sesuai dengan pipeline aktif.".into()); }
-    if matches!(stored_type.as_str(), "training" | "model_training" | "model_comparison") {
+    let steps = state.db()?.get_project_steps(&session.id).map_err(|e| e.to_string())?;
+    let step = steps.iter().find(|step| step.id == step_id).ok_or("Step tidak ditemukan dalam sesi aktif.")?;
+    if step.step_type != step_type { return Err("Tipe step tidak sesuai dengan pipeline aktif.".into()); }
+    let restore_input = matches!(step.status.as_str(), "success" | "failed")
+        && step.generated_script.as_deref().is_some_and(|script| !script.trim().is_empty());
+    if matches!(step_type.as_str(), "training" | "model_training" | "model_comparison") {
         state.db()?.mark_training_started(&session.id)?;
     }
     let request_id = match diagnostics_context {
@@ -719,8 +723,25 @@ pub async fn cmd_run_step(
     let csv_path = state.session.require_csv_path()?;
 
     let track_usage = |input, output| { state.session.track_usage_and_emit(&app, input, output); };
+    let prepared = if restore_input {
+        let origin = match state.db()?.step_render_mode(&step_id).map_err(|error| error.to_string())?.as_deref() {
+            Some("template") => ScriptOrigin::Template,
+            Some("ai") => ScriptOrigin::Ai,
+            _ if step_type == "load_data" => ScriptOrigin::System,
+            _ => ScriptOrigin::User,
+        };
+        let provider_used = match origin {
+            ScriptOrigin::Template => "template",
+            ScriptOrigin::Ai => "ai",
+            ScriptOrigin::System => "system",
+            ScriptOrigin::User => "user",
+        };
+        Ok(PreparedStep { script: step.generated_script.clone().unwrap_or_default(), explanation: None, provider_used: provider_used.into(), origin, parameters: None })
+    } else {
+        prepare_step_code(track_usage, &state, &step_id, &step_type, &profile).await
+    };
     let PreparedStep { script, explanation, provider_used, origin, parameters: step_params } =
-        match prepare_step_code(track_usage, &state, &step_id, &step_type, &profile).await {
+        match prepared {
             Ok(prepared) => prepared,
             Err(error) => {
                 if let Err(db_error) = state.db()?.update_step_status(&step_id, "failed") {
@@ -730,14 +751,24 @@ pub async fn cmd_run_step(
             }
         };
 
-    let step_params = parameter_review::review(track_usage, &state, &step_id, &step_type, &script, step_params).await;
+    let has_cached_review = restore_input && state.db()?.completed_parameter_review(&step_id, &script)
+        .ok().flatten().is_some();
+    let step_params = if !restore_input || has_cached_review {
+        parameter_review::review(track_usage, &state, &step_id, &step_type, &script, step_params).await
+    } else {
+        None
+    };
 
     app.emit("step:script_ready", &serde_json::json!({
         "step_id": step_id,
         "script": script,
     })).map_err(|e| e.to_string())?;
 
-    let exec_res = execute_step_script(&state, &step_type, &script, &csv_path, &context).await;
+    let exec_res = if restore_input {
+        rerun::execute(&state, &session.id, &steps, step.step_order, &script, &context).await
+    } else {
+        execute_step_script(&state, &step_type, &script, &csv_path, &context).await
+    };
     let mut exec_raw = match exec_res {
         Ok(raw) => raw,
         Err(e) => {
@@ -771,7 +802,8 @@ pub async fn cmd_run_step(
                 execution_time_ms: 0,
                 generated_script: script,
                 provider_used,
-                allow_automatic_repair: origin != ScriptOrigin::Template,
+                allow_automatic_repair: !restore_input && origin != ScriptOrigin::Template,
+                downstream_invalidated: false,
                 explanation,
                 parameters: None,
                 metrics: None,
@@ -793,7 +825,7 @@ pub async fn cmd_run_step(
     }
     process_execution_metrics(&state, &mut exec_raw, &step_type, success);
 
-    let result = map_sidecar_execution_result(
+    let mut result = map_sidecar_execution_result(
         &exec_raw,
         success,
         script,
@@ -802,6 +834,10 @@ pub async fn cmd_run_step(
         explanation,
         step_params,
     );
+    result.downstream_invalidated = restore_input && success;
+    if restore_input {
+        result.allow_automatic_repair = false;
+    }
 
     let terminal_event = crate::diagnostics::models::DiagnosticsUiEvent {
         schema_version: 1,
@@ -845,7 +881,7 @@ pub async fn cmd_run_step(
         result.explanation.as_deref(),
         &result.stderr,
         success,
-        origin == ScriptOrigin::Template,
+        restore_input || origin == ScriptOrigin::Template,
     ).await;
 
     state.session.update_after_step(result.new_profile.clone(), result.output_csv_path.clone())?;

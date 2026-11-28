@@ -61,6 +61,21 @@ impl Database {
         Ok(())
     }
 
+    pub(crate) fn invalidate_steps_after(&self, session_id: &str, order: i32) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "UPDATE pipeline_steps SET status = 'pending', user_decision = NULL, decided_at = NULL
+             WHERE session_id = ?1 AND step_order > ?2 AND status != 'skipped'
+               AND user_decision IS NOT 'skipped'",
+            params![session_id, order],
+        )?;
+        tx.execute(
+            "UPDATE sessions SET final_accuracy = NULL, export_path = NULL, artifacts_invalidated = 1 WHERE id = ?1",
+            [session_id],
+        )?;
+        tx.commit()
+    }
+
     #[cfg(test)]
     pub(crate) fn save_step_script(&self, step_id: &str, script: &str) -> Result<()> {
         self.conn.execute(

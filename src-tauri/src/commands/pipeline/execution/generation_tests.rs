@@ -5,6 +5,7 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
+use sha2::Digest;
 
 use super::*;
 use crate::ai::router9_client::NineRouterClient;
@@ -70,6 +71,58 @@ fn setup() -> (AppState, DatasetProfile) {
         .unwrap();
     let profile = crate::ai::dataset_access::test_support::profile_with_sample_sentinel();
     (state, profile)
+}
+
+#[tokio::test]
+async fn encoding_rerun_replays_only_predecessors_and_commits_only_on_success() {
+    const LOAD: &str = "df['Gender'] = 'F'";
+    const ENCODE: &str = "df = df.drop(columns=['Gender'])";
+    for success in [false, true] {
+        let (mut state, profile) = setup();
+        let old_history = [LOAD, ENCODE, "model = None"].map(|code| json!({
+            "code": code,
+            "code_sha256": format!("{:x}", sha2::Sha256::digest(code.as_bytes())),
+            "status": "success", "validated": true, "replayable": true
+        }));
+        let (url, requests) = fake_http(vec![
+            ("/health", json!({})),
+            ("/session/old/replay-manifest", json!({"dataset":{"sha256":"dataset"}, "steps":old_history})),
+            ("/health", json!({})),
+            ("/session/create", json!({"session_id":"tmp"})),
+            ("/health", json!({})),
+            ("/session/tmp/replay", json!({"success":true})),
+            ("/health", json!({})),
+            ("/session/tmp/execute", json!({"success":success})),
+            (if success { "/session/old" } else { "/session/tmp" }, json!({})),
+        ]);
+        state.python_client = Arc::new(PythonSidecarClient::new(&url));
+        let db = state.db().unwrap();
+        db.create_session("s", "source.csv").unwrap();
+        for (id, order, code) in [("load", 1, LOAD), ("encoding", 2, ENCODE), ("training", 3, "model = None")] {
+            db.conn.execute(
+                "INSERT INTO pipeline_steps (id,session_id,step_order,step_type,step_name,status,user_decision,generated_script)
+                 VALUES (?1,'s',?2,?1,?1,'success','approved',?3)", (id, order, code),
+            ).unwrap();
+        }
+        let steps = db.get_project_steps("s").unwrap();
+        drop(db);
+        state.session.store_upload("source.csv".into(), Some("old".into()), profile,
+            crate::models::SessionInfo { id: "s".into(), dataset_name: "source.csv".into() }).unwrap();
+        state.session.update_after_step(None, Some("processed.csv".into())).unwrap();
+        let context = crate::sidecar::client::SidecarContext {
+            request_id: uuid::Uuid::new_v4(), execution_id: uuid::Uuid::new_v4(),
+        };
+        let result = rerun::execute(&state, "s", &steps, 2, ENCODE, &context).await.unwrap();
+        let requests = requests.join().unwrap();
+        assert_eq!(requests[3]["csv_path"], "source.csv");
+        assert_eq!(requests[5]["manifest"]["steps"], json!([old_history[0]]));
+        assert_eq!(requests[7]["code"], ENCODE);
+        assert_eq!(step_execution_succeeded(&result), success);
+        assert_eq!(state.session.get_python_session_id().unwrap().as_deref(), Some(if success { "tmp" } else { "old" }));
+        let after = state.db().unwrap().get_project_steps("s").unwrap();
+        assert_eq!(after[2].status, if success { "pending" } else { "success" });
+        assert_eq!(after[2].generated_script, steps[2].generated_script);
+    }
 }
 
 fn packages() -> Value {

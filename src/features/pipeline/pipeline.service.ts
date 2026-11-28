@@ -144,19 +144,25 @@ export const PipelineOrchestrator = {
       if (result.new_profile) {
         set({ datasetProfile: result.new_profile })
       }
-      set((state) => ({
-        plannedSteps: state.plannedSteps.map((s) =>
-          s.id === stepId
-            ? {
-                ...s,
-                status: result.success ? 'success' : 'failed',
-                generated_script: result.generated_script || s.generated_script,
-                parameters: result.parameters ?? s.parameters,
-                execution_result: result,
-              }
-            : s,
-        ),
-      }))
+      set((state) => {
+        const stepOrder = state.plannedSteps.find((step) => step.id === stepId)?.step_order
+        return { plannedSteps: state.plannedSteps.map((s) => {
+          if (s.id === stepId) {
+            return {
+              ...s,
+              status: result.success ? 'success' : 'failed',
+              generated_script: result.generated_script || s.generated_script,
+              parameters: result.parameters ?? s.parameters,
+              execution_result: result,
+            }
+          }
+          if (result.downstream_invalidated && stepOrder !== undefined && s.step_order > stepOrder
+              && s.status !== 'skipped' && s.user_decision !== 'skipped') {
+            return { ...s, status: 'pending', execution_result: undefined, user_decision: undefined }
+          }
+          return s
+        }) }
+      })
       get().recordPersistedMutation()
 
       if (!result.success && result.allow_automatic_repair === true) {

@@ -124,6 +124,26 @@ def test_replay_uses_only_successful_steps_in_recorded_order(manager, sample_csv
     assert manager.sessions[session_id]._read_json("df['replay_order'].iloc[0]") == "first-second"
 
 
+def test_encoding_rerun_uses_pre_encoding_dataframe(manager, sample_csv):
+    original, _ = manager.create_session(sample_csv, "target")
+    add_category = "df['Gender'] = ['F', 'M', 'F']"
+    encode = "df['Gender_F'] = df['Gender'].eq('F').astype(int)\ndf = df.drop(columns=['Gender'])"
+    assert manager.execute_step(original, add_category)["success"]
+    assert manager.execute_step(original, encode)["success"]
+    expected = manager.get_df_preview(original)
+    assert manager.execute_step(original, encode)["success"] is False
+    assert manager.execute_step(original, "df['prediction_target'] = 0")["success"]
+
+    manifest = manager.get_replay_manifest(original)
+    manifest["steps"] = manifest["steps"][:1]
+    manifest["artifacts"] = []
+    temporary, _ = manager.create_session(sample_csv, "target")
+    assert manager.replay_session(temporary, manifest)["success"]
+    assert manager.execute_step(temporary, encode)["success"]
+    assert manager.get_df_preview(temporary) == expected
+    assert "prediction_target" in manager.get_df_state(original)["columns"]
+
+
 def test_replay_rejects_tampered_or_now_invalid_successful_script(sample_csv):
     manifest = ExecutionManifest(sample_csv, "target")
     manifest.record_success("df['safe'] = 1", 1, [])

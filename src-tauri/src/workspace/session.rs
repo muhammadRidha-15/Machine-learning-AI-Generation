@@ -100,6 +100,14 @@ impl WorkspaceSession {
 
     // ── Python Session ID ────────────────────────────────────
 
+    pub(crate) fn replace_rerun_kernel(&self, sid: String) -> Result<(), String> {
+        self.with_state(|s| {
+            s.python_session_id = Some(sid);
+            s.last_training_result = None;
+            s.current_csv = s.source_csv.clone();
+        })
+    }
+
     #[allow(dead_code)]
     pub(crate) fn set_python_session_id(&self, sid: Option<String>) -> Result<(), String> {
         self.with_state(|s| { s.python_session_id = sid; })

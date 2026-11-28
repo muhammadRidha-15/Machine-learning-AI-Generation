@@ -127,6 +127,7 @@ export interface StepResult {
   generated_script: string
   provider_used: string
   allow_automatic_repair?: boolean
+  downstream_invalidated?: boolean
   explanation?: string
   parameters?: StepParameter[]
   metrics?: Record<string, any>
