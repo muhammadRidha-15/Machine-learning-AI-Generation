@@ -120,16 +120,6 @@ impl Database {
             .transpose()
     }
 
-    pub(crate) fn set_session_source(&self, session_id: &str, path: &str) -> Result<(), String> {
-        self.conn
-            .execute(
-                "UPDATE sessions SET dataset_path = ?1 WHERE id = ?2",
-                params![path, session_id],
-            )
-            .map_err(|e| e.to_string())?;
-        Ok(())
-    }
-
     pub(crate) fn restore_training_history(
         &self,
         session_id: &str,

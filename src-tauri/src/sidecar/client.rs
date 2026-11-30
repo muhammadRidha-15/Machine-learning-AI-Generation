@@ -96,6 +96,28 @@ impl PythonSidecarClient {
         ))
     }
 
+    pub(crate) async fn dataset_review_header<T: serde::de::DeserializeOwned>(
+        &self, csv_path: &str,
+    ) -> anyhow::Result<T> {
+        self.ensure_alive().await?;
+        Ok(self.client.post(format!("{}/profile/dataset-header", self.base_url))
+            .json(&serde_json::json!({ "csv_path": csv_path }))
+            .send().await?.error_for_status()?.json().await?)
+    }
+
+    pub(crate) async fn project_dataset(
+        &self, csv_path: &str, fingerprint: &str, selected: &[usize], output: &std::path::Path,
+    ) -> anyhow::Result<()> {
+        self.ensure_alive().await?;
+        let response = self.client.post(format!("{}/profile/dataset-projection", self.base_url))
+            .json(&serde_json::json!({
+                "csv_path": csv_path, "fingerprint": fingerprint, "selected": selected,
+            }))
+            .send().await?.error_for_status()?;
+        tokio::fs::write(output, response.bytes().await?).await?;
+        Ok(())
+    }
+
     pub(crate) async fn profile_dataset(&self, csv_path: &str) -> anyhow::Result<Value> {
         self.ensure_alive().await?;
 

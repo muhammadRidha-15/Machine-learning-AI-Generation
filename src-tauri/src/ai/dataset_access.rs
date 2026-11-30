@@ -19,6 +19,8 @@ pub(crate) enum DatasetAccessMode {
     StructureOnly,
     /// Current profiling payload, including the already limited sample rows.
     SampleData,
+    /// Explicit column review created a project-scoped CSV.
+    ReviewedColumns,
 }
 
 impl DatasetAccessMode {
@@ -26,6 +28,7 @@ impl DatasetAccessMode {
         match self {
             Self::StructureOnly => "structure_only",
             Self::SampleData => "sample_data",
+            Self::ReviewedColumns => "reviewed_columns",
         }
     }
 
@@ -33,6 +36,7 @@ impl DatasetAccessMode {
         match value {
             "structure_only" => Some(Self::StructureOnly),
             "sample_data" => Some(Self::SampleData),
+            "reviewed_columns" => Some(Self::ReviewedColumns),
             _ => None,
         }
     }

@@ -80,9 +80,8 @@ pub async fn cmd_send_chat(
     }
 
     let dataset_profile = state.session.get_dataset_profile()?;
-    if dataset_profile.is_some() {
-        state.session.require_dataset_access_mode()?;
-    }
+    let reviewed = dataset_profile.is_some()
+        && state.session.require_dataset_access_mode()? == crate::ai::DatasetAccessMode::ReviewedColumns;
 
     let model_eval_info = if automatic_step_id.is_some() {
         None
@@ -93,7 +92,7 @@ pub async fn cmd_send_chat(
     };
 
     // Phase 6 / TICK-603: Retrieve relevant chat context memory (Mem0-like)
-    let memory_items: Vec<(String, String)> = if automatic_step_id.is_some() {
+    let memory_items: Vec<(String, String)> = if reviewed || automatic_step_id.is_some() {
         Vec::new()
     } else {
         let db = state.db()?;

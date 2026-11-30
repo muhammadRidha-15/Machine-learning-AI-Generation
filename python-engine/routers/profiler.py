@@ -1,14 +1,38 @@
-from fastapi import APIRouter, HTTPException
+import csv
+
+from fastapi import APIRouter, HTTPException, Response
+
+from core.dataset_review import inspect_dataset, project_dataset
 from starlette.concurrency import run_in_threadpool
 
 from core.profiling import analyze_columns, build_profile, read_csv_robust
 from models.profiling_schemas import (
     ColumnAdvisorRequest,
+    DatasetProjectionRequest,
     FilePreviewRequest,
     ProfileRequest,
 )
 
 router = APIRouter()
+
+
+@router.post("/dataset-header")
+async def dataset_header(request: ProfileRequest):
+    try:
+        return await run_in_threadpool(inspect_dataset, request.csv_path)
+    except (OSError, ValueError, csv.Error):
+        raise HTTPException(status_code=400, detail="Header CSV tidak dapat dibaca")
+
+
+@router.post("/dataset-projection")
+async def dataset_projection(request: DatasetProjectionRequest):
+    try:
+        data = await run_in_threadpool(
+            project_dataset, request.csv_path, request.fingerprint, request.selected
+        )
+    except (OSError, ValueError, csv.Error):
+        raise HTTPException(status_code=400, detail="CSV berubah atau pilihan kolom tidak valid")
+    return Response(data, media_type="text/csv")
 
 
 @router.post("/dataset")

@@ -1,9 +1,9 @@
 ﻿// @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ObjectiveInterview } from './ObjectiveInterview'
-import { sendInterviewMessage } from '../interview.service'
+import { finalizeObjectiveSpec, sendInterviewMessage } from '../interview.service'
 
 vi.mock('../interview.service', () => ({
   sendInterviewMessage: vi.fn(),
@@ -122,6 +122,22 @@ describe('ObjectiveInterview', () => {
     expect(sendInterviewMessage).not.toHaveBeenCalled()
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect(sendInterviewMessage).toHaveBeenCalledWith('Halo', []))
+  })
+
+  it('does not finalize a late response after another workspace replaces the Interview', async () => {
+    let finish!: (reply: Awaited<ReturnType<typeof sendInterviewMessage>>) => void
+    vi.mocked(sendInterviewMessage).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    const { unmount } = render(<ObjectiveInterview />)
+    fireEvent.click(screen.getByText('Saya ingin memprediksi sesuatu dari data ini'))
+    mockPlanningState.projectGeneration += 1
+    unmount()
+
+    await act(async () => finish({
+      reply: 'Hasil akhir', is_complete: true,
+      spec: { objective_text: 'Prediksi', problem_type: 'regression', target_column: 'nilai' },
+    }))
+    expect(finalizeObjectiveSpec).not.toHaveBeenCalled()
+    expect(mockSetChatHistory).not.toHaveBeenCalled()
   })
 
   it('transfers all interview messages, shows only the spec, and restores interview on edit', async () => {

@@ -1,9 +1,10 @@
 import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
-import type { DatasetProfile, ObjectiveResult, PlannedStep, StepStatus } from '../../types'
+import type { ObjectiveResult, PlannedStep, StepStatus } from '../../types'
 import type { DatasetSlice, PipelineStore } from './types'
 import { getAlgorithmChangeContext, previewPipeline } from '../../features/objective/algorithmChange.service'
 import { getAlgorithmStrategyError } from '../../features/objective/algorithmStrategy'
+import { prepareDatasetReview, prepareReviewedDataset } from '../../features/dataset-access/datasetReview'
 import { datasetAccessService } from '../../features/dataset-access/datasetAccess.service'
 
 export const generateLoadDataScript = (primaryCsvPath: string | null) => {
@@ -16,6 +17,8 @@ export const initialWorkspaceState = {
   datasetProfile: null,
   datasetAccessMode: null,
   isDatasetAccessModalOpen: false,
+  pendingDatasetReview: null,
+  isNewReviewedImport: false,
   targetColumn: null,
   targetColumns: [] as string[],
   objective: '',
@@ -85,29 +88,46 @@ export const createDatasetSlice: StateCreator<
   setDatasetAccessModalOpen: (open) => set({ isDatasetAccessModalOpen: open }),
 
   uploadCSV: async (path) => {
-    if (get().isApplyingAlgorithmChange) return
+    const before = get()
+    if (before.isApplyingAlgorithmChange || before.isLoading || before.pendingDatasetReview) return
     set({ isLoading: true, error: null })
     try {
-      const profile = await tauriInvoke<DatasetProfile>('cmd_upload_csv', { path })
-      const initialTarget = profile.target_candidates && profile.target_candidates.length > 0 ? profile.target_candidates[0] : null
-      const initialTargets = initialTarget ? [initialTarget] : []
+      const pendingDatasetReview = await prepareDatasetReview(path)
+      if (get().projectGeneration === before.projectGeneration) set({ pendingDatasetReview })
+    } catch (error) {
+      if (get().projectGeneration === before.projectGeneration) set({ error: String(error) })
+    } finally {
+      if (get().projectGeneration === before.projectGeneration) set({ isLoading: false })
+    }
+  },
 
+  cancelDatasetReview: () => {
+    if (!get().isLoading) set({ pendingDatasetReview: null })
+  },
+
+  confirmDatasetReview: async (selected) => {
+    const { pendingDatasetReview, isLoading, isApplyingAlgorithmChange, projectGeneration } = get()
+    if (!pendingDatasetReview || isLoading || isApplyingAlgorithmChange || !selected.length) return
+    set({ isLoading: true })
+    try {
+      const { csv_path, profile } = await prepareReviewedDataset(pendingDatasetReview, selected)
+      if (get().projectGeneration !== projectGeneration || get().pendingDatasetReview !== pendingDatasetReview) return
+      const target = profile.target_candidates?.[0] ?? null
       get().resetWorkspaceState()
       get().beginNewProject()
       set({
-        csvPath: path,
+        csvPath: csv_path,
         datasetProfile: profile,
-        datasetAccessMode: null,
-        isDatasetAccessModalOpen: true,
-        targetColumn: initialTarget,
-        targetColumns: initialTargets,
+        datasetAccessMode: 'reviewed_columns',
+        isNewReviewedImport: true,
+        isLoading: false,
+        targetColumn: target,
+        targetColumns: target ? [target] : [],
       })
       get().recordPersistedMutation()
       void get().fetchDatasetAlgorithms()
-    } catch (e) {
-      set({ error: String(e) })
     } finally {
-      set({ isLoading: false })
+      if (get().projectGeneration === projectGeneration) set({ isLoading: false })
     }
   },
 

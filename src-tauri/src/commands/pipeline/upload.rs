@@ -1,42 +1,129 @@
 // filepath: src/commands/pipeline/upload.rs
 
-use tauri::State;
-use crate::state::AppState;
-use crate::models::{DatasetProfile, SessionInfo};
-
+use serde::Serialize;
+use std::path::Path;
+use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 
+use super::dataset_review::validate_source;
+use crate::ai::DatasetAccessMode;
+use crate::models::{DatasetProfile, SessionInfo};
+use crate::state::AppState;
+
+#[derive(Serialize)]
+pub(crate) struct ReviewedUpload {
+    csv_path: String,
+    profile: DatasetProfile,
+}
+
 #[tauri::command]
-pub async fn cmd_upload_csv(
+pub(crate) async fn cmd_upload_csv(
+    app: AppHandle,
     path: String,
+    fingerprint: String,
+    selected: Vec<usize>,
     state: State<'_, AppState>,
-) -> Result<DatasetProfile, String> {
+) -> Result<ReviewedUpload, String> {
     let _operation = state.workspace_operation()?;
-    // Validasi file
-    let metadata = std::fs::metadata(&path)
-        .map_err(|e| format!("File tidak ditemukan: {}", e))?;
-
-    if !path.to_lowercase().ends_with(".csv") {
-        return Err("File harus berekstensi .csv".to_string());
+    validate_source(&path)?;
+    let file_name = Path::new(&path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or("Nama file CSV tidak valid.")?;
+    let session_id = Uuid::new_v4().to_string();
+    let directory = app
+        .path()
+        .app_data_dir()
+        .map_err(|_| "Direktori proyek tidak tersedia.")?
+        .join("projects")
+        .join(&session_id);
+    tokio::fs::create_dir_all(&directory)
+        .await
+        .map_err(|_| "Direktori proyek tidak dapat dibuat.")?;
+    let work_path = directory.join(file_name);
+    let result = async {
+        state
+            .python_client
+            .project_dataset(&path, &fingerprint, &selected, &work_path)
+            .await
+            .map_err(|_| {
+                "Dataset kerja tidak dapat disiapkan. Jika CSV berubah, batalkan dan impor ulang."
+            })?;
+        activate_reviewed_csv(
+            &state,
+            work_path.to_string_lossy().into_owned(),
+            file_name.to_owned(),
+            session_id,
+        )
+        .await
     }
-
-    if metadata.len() > 50 * 1024 * 1024 {
-        return Err("File terlalu besar (maksimal 50MB)".to_string());
+    .await;
+    if result.is_err() {
+        let _ = tokio::fs::remove_file(&work_path).await;
+        let _ = tokio::fs::remove_dir(&directory).await;
     }
+    result
+}
 
-    state.python_client.ensure_alive().await.map_err(|e| e.to_string())?;
+async fn activate_reviewed_csv(
+    state: &AppState,
+    path: String,
+    dataset_name: String,
+    session_id: String,
+) -> Result<ReviewedUpload, String> {
+    let old_python_session_id = state.session.get_python_session_id()?;
+    let (python_sid, raw) = match state.python_client.create_session(&path, None).await {
+        Ok((sid, raw)) => (Some(sid), raw),
+        Err(_) => (
+            None,
+            state
+                .python_client
+                .profile_dataset(&path)
+                .await
+                .map_err(|_| "Dataset kerja tidak dapat diprofilkan.")?,
+        ),
+    };
+    let prepared = (|| {
+        let profile: DatasetProfile =
+            serde_json::from_value(raw).map_err(|_| "Profil dataset kerja tidak valid.")?;
+        state
+            .db()?
+            .create_reviewed_session(&session_id, &dataset_name, &path)
+            .map_err(|_| "Sesi dataset kerja tidak dapat disimpan.")?;
+        Ok::<_, String>(profile)
+    })();
+    let profile = match prepared {
+        Ok(profile) => profile,
+        Err(error) => {
+            if let Some(sid) = python_sid {
+                let _ = state.python_client.end_session(&sid).await;
+            }
+            return Err(error);
+        }
+    };
 
     // Phase 5: Partial Finalize sesi lama jika ada langkah yang memiliki generated_script
     if let Ok(Some(old_session)) = state.session.get_current_session() {
         if let Ok(db) = state.db() {
             if let Ok(steps) = db.get_session_steps(&old_session.id) {
-                let executed: Vec<_> = steps.into_iter().filter(|s| s.generated_script.is_some()).collect();
+                let executed: Vec<_> = steps
+                    .into_iter()
+                    .filter(|s| s.generated_script.is_some())
+                    .collect();
                 if !executed.is_empty() {
                     let steps_json = serde_json::to_string(&executed).unwrap_or_default();
                     let old_profile = state.session.get_dataset_profile().ok().flatten();
-                    let old_profile_json = old_profile.as_ref().map(|p| serde_json::to_string(p).unwrap_or_default()).unwrap_or_default();
-                    let old_hash = old_profile.as_ref().map(|p| crate::ai::memory_retriever::calculate_dataset_structural_hash(p));
-                    let old_prob_type = old_profile.as_ref().and_then(|p| p.problem_type.clone()).unwrap_or_else(|| "classification".into());
+                    let old_profile_json = old_profile
+                        .as_ref()
+                        .map(|p| serde_json::to_string(p).unwrap_or_default())
+                        .unwrap_or_default();
+                    let old_hash = old_profile
+                        .as_ref()
+                        .map(|p| crate::ai::memory_retriever::calculate_dataset_structural_hash(p));
+                    let old_prob_type = old_profile
+                        .as_ref()
+                        .and_then(|p| p.problem_type.clone())
+                        .unwrap_or_else(|| "classification".into());
 
                     if let Err(mem_err) = db.save_episodic_memory(
                         &old_session.id,
@@ -56,42 +143,17 @@ pub async fn cmd_upload_csv(
         }
     }
 
-    let old_python_session_id = state.session.get_python_session_id()?;
-    let (python_sid, profile) = match state.python_client.create_session(&path, None).await {
-        Ok((sid, raw)) => {
-            let prof: DatasetProfile = serde_json::from_value(raw)
-                .map_err(|e| format!("Parse profil gagal: {}", e))?;
-            (Some(sid), prof)
-        }
-        Err(session_err) => {
-            let raw = state.python_client
-                .profile_dataset(&path)
-                .await
-                .map_err(|profile_err| format!("Profiling gagal: {} | {}", session_err, profile_err))?;
-            let prof: DatasetProfile = serde_json::from_value(raw)
-                .map_err(|e| format!("Parse profil gagal: {}", e))?;
-            (None, prof)
-        }
+    let session_info = SessionInfo {
+        id: session_id,
+        dataset_name,
     };
-
-    // Buat session baru di SQLite
-    let session_id = Uuid::new_v4().to_string();
-    let dataset_name = std::path::Path::new(&path)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("unknown.csv")
-        .to_string();
-
-    {
-        let db = state.db()?;
-        db.create_session(&session_id, &dataset_name)
-            .map_err(|e| format!("Gagal buat session: {}", e))?;
-        db.set_session_source(&session_id, &path)?;
-    }
-
-    // Simpan ke state
-    let session_info = SessionInfo { id: session_id, dataset_name };
-    state.session.store_upload(path.clone(), python_sid, profile.clone(), session_info)?;
+    state.session.restore_import(
+        path.clone(),
+        python_sid,
+        Some(profile.clone()),
+        session_info,
+        Some(DatasetAccessMode::ReviewedColumns),
+    )?;
     if let Some(old_sid) = old_python_session_id {
         if let Err(error) = state.python_client.end_session(&old_sid).await {
             eprintln!("[upload] Failed to clean up previous kernel: {error}");
@@ -100,18 +162,33 @@ pub async fn cmd_upload_csv(
 
     // Trigger column advisor analysis
     let target_col = profile.target_candidates.first().map(|s| s.as_str());
-    match state.python_client.call_column_advisor(&path, target_col).await {
+    match state
+        .python_client
+        .call_column_advisor(&path, target_col)
+        .await
+    {
         Ok(advisor_results) => {
             if let Err(e) = state.session.set_column_advisor(advisor_results) {
-                eprintln!("[upload] Warning: Failed to store column advisor results: {}", e);
+                eprintln!(
+                    "[upload] Warning: Failed to store column advisor results: {}",
+                    e
+                );
             }
         }
         Err(e) => {
-            eprintln!("[upload] Warning: Column advisor analysis failed: {}. Using fallback.", e);
-            let fallback = state.session.build_fallback_column_advisor(&profile, target_col);
+            eprintln!(
+                "[upload] Warning: Column advisor analysis failed: {}. Using fallback.",
+                e
+            );
+            let fallback = state
+                .session
+                .build_fallback_column_advisor(&profile, target_col);
             let _ = state.session.set_column_advisor(fallback);
         }
     }
 
-    Ok(profile)
+    Ok(ReviewedUpload {
+        csv_path: path,
+        profile,
+    })
 }

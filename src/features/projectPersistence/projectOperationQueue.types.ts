@@ -65,6 +65,7 @@ export interface ProjectFileBridge {
 
 export interface ProjectPersistenceState {
   projectGeneration: number
+  isLoading: boolean
   revision: number
   exportedRevision: number | null
   dirty: boolean

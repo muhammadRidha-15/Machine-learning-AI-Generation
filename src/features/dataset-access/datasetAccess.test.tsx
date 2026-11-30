@@ -39,7 +39,6 @@ beforeEach(() => {
   invokeMock.mockImplementation((command: string) => {
     if (command === 'cmd_get_active_provider') return Promise.resolve('gemini')
     if (command === 'cmd_set_dataset_access_mode') return Promise.resolve(undefined)
-    if (command === 'cmd_upload_csv') return Promise.resolve(profile)
     if (command === 'cmd_load_session') return Promise.resolve(null)
     if (command === 'cmd_get_dataset_algorithms') return Promise.resolve([])
     return Promise.resolve(undefined)
@@ -62,7 +61,7 @@ describe('DatasetAccessConsentModal', () => {
     expect(await screen.findByText(/Gemini/)).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /Struktur dataset saja/i })).toBeChecked()
     expect(invokeMock).not.toHaveBeenCalledWith('cmd_set_dataset_access_mode', expect.anything())
-    const confirm = screen.getByRole('button', { name: /Simpan Pilihan/i })
+    const confirm = screen.getByRole('button', { name: /^Pilih$/i })
     expect(confirm).toBeEnabled()
     fireEvent.click(confirm)
 
@@ -77,7 +76,7 @@ describe('DatasetAccessConsentModal', () => {
 
     render(<DatasetAccessConsentModal onConfirmed={onConfirmed} />)
 
-    const confirm = screen.getByRole('button', { name: /Simpan Pilihan/i })
+    const confirm = screen.getByRole('button', { name: /^Pilih$/i })
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
     expect(await screen.findByText(/Gemini/)).toBeInTheDocument()
     expect(screen.getAllByText(/fallback/i).length).toBeGreaterThan(0)
@@ -103,18 +102,6 @@ describe('DatasetAccessConsentModal', () => {
 })
 
 describe('dataset access store', () => {
-  it('resets the mode and opens the consent modal on primary upload', async () => {
-    usePipelineStore.setState({ datasetAccessMode: 'sample_data' })
-
-    await act(async () => {
-      await usePipelineStore.getState().uploadCSV('C:/data/baru.csv')
-    })
-
-    expect(usePipelineStore.getState().datasetAccessMode).toBeNull()
-    expect(usePipelineStore.getState().isDatasetAccessModalOpen).toBe(true)
-    expect(usePipelineStore.getState().datasetProfile).toEqual(profile)
-  })
-
   it('restores a stored mode without prompting and prompts legacy projects without one', async () => {
     invokeMock.mockImplementation((command: string) => {
       if (command === 'cmd_load_session') {

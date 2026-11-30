@@ -63,8 +63,6 @@ export function ObjectiveInterview() {
   const scrollContainerRef = useRef<HTMLDivElement>(null)
 
   const projectGeneration = usePipelineStore((s) => s.projectGeneration)
-  const generationRef = useRef(projectGeneration)
-  generationRef.current = projectGeneration
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const setObjective = usePipelineStore((s) => s.setObjective)
   const setTargetColumn = usePipelineStore((s) => s.setTargetColumn)
@@ -91,7 +89,8 @@ export function ObjectiveInterview() {
   const handleSendMessage = async (messageText: string) => {
     if (!messageText.trim() || isLoading) return
 
-    const requestGeneration = projectGeneration
+    const isCurrent = () => usePipelineStore.getState().projectGeneration === projectGeneration
+    if (!isCurrent()) return
     const userMessage: InterviewChatMessage = {
       role: 'user',
       content: messageText.trim(),
@@ -105,7 +104,7 @@ export function ObjectiveInterview() {
 
     try {
       const response = await sendInterviewMessage(userMessage.content, history)
-      if (generationRef.current !== requestGeneration) return
+      if (!isCurrent()) return
 
       const assistantMessage: InterviewChatMessage = {
         role: 'assistant',
@@ -122,7 +121,7 @@ export function ObjectiveInterview() {
           response.spec = { ...response.spec, training_mode: 'single', multi_model_candidates: [] }
         }
         await finalizeObjectiveSpec(response.spec)
-        if (generationRef.current !== requestGeneration) return
+        if (!isCurrent()) return
         setChatHistory(completedHistory.map((message) => ({
           ...message,
           id: crypto.randomUUID(),
@@ -151,7 +150,7 @@ export function ObjectiveInterview() {
         void fetchDatasetAlgorithms()
       }
     } catch (err) {
-      if (generationRef.current !== requestGeneration) return
+      if (!isCurrent()) return
       console.error('Interview chat error:', err)
       const errorMessage: InterviewChatMessage = {
         role: 'assistant',
@@ -159,7 +158,7 @@ export function ObjectiveInterview() {
       }
       setHistory([...updatedHistory, errorMessage])
     } finally {
-      if (generationRef.current === requestGeneration) setIsLoading(false)
+      if (isCurrent()) setIsLoading(false)
     }
   }
 

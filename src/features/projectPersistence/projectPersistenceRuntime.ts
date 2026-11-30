@@ -49,8 +49,10 @@ export class ProjectPersistenceRuntime {
       reconcileExportResult: store.getState().reconcileExportResult,
       applyActivePathRevalidation: store.getState().applyActivePathRevalidation,
       replaceImportedProject: async (result: ProjectImportResult, sourcePath: string) => {
-        await store.getState().loadSession(result.sessionId)
         const revalidation = await revalidateImportedPath(bridge, sourcePath)
+        if (!await store.getState().loadSession(result.sessionId, true)) {
+          throw new Error(store.getState().error ?? 'Sesi proyek tidak dapat dipulihkan.')
+        }
         const state = store.getState()
         state.replaceActiveProject({
           payload: state.persistedPayload,
@@ -154,6 +156,7 @@ function createProjectOperationDialogs(overrides: Partial<ProjectOperationDialog
 function selectPersistenceState(state: PipelineStore) {
   return {
     projectGeneration: state.projectGeneration,
+    isLoading: state.isLoading,
     revision: state.revision,
     exportedRevision: state.exportedRevision,
     dirty: state.dirty,

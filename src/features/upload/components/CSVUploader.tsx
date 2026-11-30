@@ -3,11 +3,10 @@ import { usePipelineStore } from '../../../stores/pipeline'
 import { UploadDropzone } from './upload/UploadDropzone'
 
 interface CSVUploaderProps {
-  onUploadComplete?: () => void | Promise<void>
   onOpenProject?: (path: string) => void | Promise<void>
 }
 
-export function CSVUploader({ onUploadComplete, onOpenProject }: CSVUploaderProps) {
+export function CSVUploader({ onOpenProject }: CSVUploaderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const isProcessingRef = useRef(false)
 
@@ -25,13 +24,6 @@ export function CSVUploader({ onUploadComplete, onOpenProject }: CSVUploaderProp
       if (usePipelineStore.getState().datasetProfile) return
 
       await uploadCSV(path)
-      if (usePipelineStore.getState().datasetProfile) {
-        try {
-          await onUploadComplete?.()
-        } catch (error) {
-          console.error('Error requesting initial project save:', error)
-        }
-      }
     } finally {
       isProcessingRef.current = false
     }

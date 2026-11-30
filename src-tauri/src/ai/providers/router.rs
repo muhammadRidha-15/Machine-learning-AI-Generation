@@ -51,17 +51,31 @@ pub struct Router9 {
 }
 
 impl Router9 {
+    pub(crate) fn configured_provider(&self) -> &str {
+        if self.active_provider.is_empty() { "9router" } else { &self.active_provider }
+    }
+
+    pub(crate) async fn complete_with_confirmed_provider(
+        &self, confirmed_provider: &str, prompt: &str, system: &str,
+    ) -> anyhow::Result<String> {
+        anyhow::ensure!(self.configured_provider() == confirmed_provider, "Provider aktif berubah");
+        let response = match confirmed_provider {
+            "claude" => self.claude.as_ref().ok_or_else(|| anyhow::anyhow!("Claude belum dikonfigurasi"))?.complete(prompt, system).await?,
+            "openai" => self.openai.as_ref().ok_or_else(|| anyhow::anyhow!("OpenAI belum dikonfigurasi"))?.complete(prompt, system).await?,
+            "gemini" => self.gemini.as_ref().ok_or_else(|| anyhow::anyhow!("Gemini belum dikonfigurasi"))?.complete(prompt, system).await?,
+            "9router" => self.nine_router.as_ref().ok_or_else(|| anyhow::anyhow!("9Router belum dikonfigurasi"))?.complete(prompt, system).await?,
+            _ => anyhow::bail!("Provider tidak dikenal"),
+        };
+        Ok(response.content)
+    }
+
     pub(crate) async fn route(
         &self,
         _task: TaskType,
         prompt: &str,
         system: &str,
     ) -> anyhow::Result<RouterResponse> {
-        let provider = if self.active_provider.is_empty() {
-            "9router"
-        } else {
-            self.active_provider.as_str()
-        };
+        let provider = self.configured_provider();
 
         let mut last_error = None;
         let mut calls = 0;

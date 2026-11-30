@@ -17,6 +17,12 @@ pub async fn cmd_set_dataset_access_mode(
     mode: DatasetAccessMode,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
+    let _operation = state.workspace_operation()?;
+    if mode == DatasetAccessMode::ReviewedColumns
+        || state.session.get_dataset_access_mode()? == Some(DatasetAccessMode::ReviewedColumns)
+    {
+        return Err("Akses data proyek ini ditentukan melalui tinjauan kolom CSV.".into());
+    }
     let session = state
         .session
         .get_current_session()?

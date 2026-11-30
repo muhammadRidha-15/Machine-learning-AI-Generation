@@ -369,6 +369,7 @@ impl WorkspaceSession {
 
     // ── Composite: Store upload state ────────────────────────
 
+    #[cfg(test)]
     pub(crate) fn store_upload(
         &self,
         csv_path: String,
@@ -376,18 +377,7 @@ impl WorkspaceSession {
         profile: DatasetProfile,
         session: SessionInfo,
     ) -> Result<(), String> {
-        self.with_state(|s| {
-            s.source_csv = Some(csv_path.clone());
-            s.current_csv = Some(csv_path);
-            s.python_session_id = python_sid;
-            s.dataset_profile = Some(profile);
-            s.current_session = Some(session);
-            s.column_advisor = None; // Reset column advisor on new upload
-            s.objective_spec = None;
-            s.target_column = None;
-            s.last_training_result = None;
-            s.dataset_access_mode = None; // A new upload must ask for consent again
-        })
+        self.restore_import(csv_path, python_sid, Some(profile), session, None)
     }
 
     /// Makes a restored project inspectable even if a fresh Python kernel

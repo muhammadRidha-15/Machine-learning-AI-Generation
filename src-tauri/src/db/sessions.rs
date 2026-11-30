@@ -14,6 +14,20 @@ impl Database {
         Ok(())
     }
 
+    pub(crate) fn create_reviewed_session(
+        &self,
+        id: &str,
+        dataset_name: &str,
+        dataset_path: &str,
+    ) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO sessions (id, dataset_name, status, training_started, dataset_path, dataset_access_mode)
+             VALUES (?1, ?2, 'active', 0, ?3, ?4)",
+            params![id, dataset_name, dataset_path, DatasetAccessMode::ReviewedColumns.as_str()],
+        )?;
+        Ok(())
+    }
+
     pub(crate) fn update_session_algorithm(
         &self,
         session_id: &str,

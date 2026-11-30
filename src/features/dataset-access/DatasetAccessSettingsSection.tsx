@@ -44,7 +44,7 @@ export const DatasetAccessSettingsSection = forwardRef<
     setDraftMode(storedMode)
   }, [storedMode])
 
-  const isDirty = hasProject && draftMode !== storedMode
+  const isDirty = hasProject && storedMode !== 'reviewed_columns' && draftMode !== storedMode
   useEffect(() => {
     onDirtyChange?.(isDirty)
   }, [isDirty, onDirtyChange])
@@ -59,7 +59,7 @@ export const DatasetAccessSettingsSection = forwardRef<
         return { valid: true }
       },
       save: async () => {
-        if (!hasProject || !draftMode || draftMode === storedMode) {
+        if (storedMode === 'reviewed_columns' || !hasProject || !draftMode || draftMode === storedMode) {
           return { success: true }
         }
         try {
@@ -75,6 +75,17 @@ export const DatasetAccessSettingsSection = forwardRef<
     }),
     [draftMode, hasProject, saveDatasetAccessMode, storedMode]
   )
+
+  if (storedMode === 'reviewed_columns') {
+    return (
+      <Card className="space-y-2 p-4">
+        <h3 className="text-sm font-semibold text-text-primary">Kolom yang dibagikan ke AI</h3>
+        <p className="text-sm text-text-secondary">
+          AI menggunakan data dari kolom yang dipertahankan saat impor. Untuk mengubah pilihan, impor ulang CSV.
+        </p>
+      </Card>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4 text-sm text-text-primary">

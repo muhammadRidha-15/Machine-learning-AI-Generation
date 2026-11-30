@@ -1,7 +1,7 @@
 // filepath: src/features/dataset-access/DatasetAccessConsentModal.tsx
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { LuCheck, LuDatabase, LuShieldCheck, LuTriangleAlert } from 'react-icons/lu'
+import { LuDatabase, LuShieldCheck, LuTriangleAlert } from 'react-icons/lu'
 import { Badge, Button } from '../../shared/components/ui'
 import { Modal } from '../../shared/components/ui/Modal'
 import { usePipelineStore } from '../../stores/pipeline'

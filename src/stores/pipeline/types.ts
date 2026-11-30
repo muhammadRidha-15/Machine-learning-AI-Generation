@@ -46,6 +46,10 @@ export interface NavigationSlice {
 }
 
 export interface DatasetSlice {
+  pendingDatasetReview: import('../../features/dataset-access/datasetReview').DatasetReview | null
+  isNewReviewedImport: boolean
+  confirmDatasetReview: (selected: number[]) => Promise<void>
+  cancelDatasetReview: () => void
   csvPath: string | null
   datasetProfile: DatasetProfile | null
   datasetAccessMode: DatasetAccessMode | null
@@ -82,7 +86,7 @@ export interface SessionSlice {
   sessionsList: Session[]
   resetPipeline: () => Promise<void>
   fetchSessionsList: () => Promise<void>
-  loadSession: (sessionId: string) => Promise<void>
+  loadSession: (sessionId: string, fromProjectImport?: boolean) => Promise<boolean>
 }
 
 export interface AlgorithmSlice {
