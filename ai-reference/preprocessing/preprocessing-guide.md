@@ -16,16 +16,6 @@ owner: system
 
 Primary best-practice preprocessing index for the AI agent. This file serves as a reference when the agent plans or executes a step-by-step preprocessing pipeline based on the dataset profile provided by the user.
 
-## Multi-Dataset Preprocessing & Integration
-
-When `secondary_profiles` (e.g. `df2`, `df3`, etc.) are present alongside `df`:
-1. **Identical Schema / Split Datasets**: If DataFrames share the same structure (e.g., flight route batches like `PAR_NYC.csv`, `NYC_PAR.csv`):
-   - Perform batch preprocessing across all DataFrames (`for d in [df, df2, df3]: d['Duration'] = ...`) or concatenate them (`df = pd.concat([df, df2, df3], ignore_index=True)`).
-2. **Relational Datasets**: If DataFrames share key join columns (e.g., `user_id`):
-   - Merge DataFrames into `df` using `pd.merge(df, df2, on='key', how='left')`.
-3. **Independent Datasets**:
-   - Preprocess each DataFrame (`df`, `df2`, etc.) as required, ensuring `df` holds the final target-bearing dataset for model training.
-
 ## Recommended Preprocessing Sequence
 
 This sequence is not rigid — some steps can be skipped if conditions are not met. Each step is executed only if conditions in its respective guide file are satisfied.

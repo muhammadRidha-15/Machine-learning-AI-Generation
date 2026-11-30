@@ -44,21 +44,10 @@ PARAMETER EXTRACTION RULES:
 EXECUTION CONTEXT & PERSISTENT KERNEL RULES:
 - Persistent Kernel Session: All pipeline steps execute sequentially in the SAME persistent Python kernel environment (like Jupyter Notebook cells).
 - Input: `df` is the primary pandas DataFrame in memory.
-- Secondary DataFrames (`df2`, `df3`, etc.) if loaded are directly available in kernel namespace as regular variables and detailed in `secondary_profiles`.
-- DIRECT VARIABLE ACCESS (STRICT):
-  - NEVER use `globals()`, `globals()['df2']`, `globals().get()`, `locals()`, `eval()`, or `exec()`.
-  - BAD (FORBIDDEN - FAILS SECURITY CHECK): `globals()['df2']`, `if 'df2' in globals():`, `globals().get('df2')`
-  - GOOD (SAFE): Reference variables directly (`df`, `df2`, `df3`) or put them in a list (`for dataset in [df, df2]:`).
-- MULTI-DATASET HANDLING:
-  - You MUST check if secondary DataFrames (`df2`, `df3`, etc.) exist in `secondary_profiles`.
-  - Do NOT ignore secondary DataFrames. If secondary DataFrames exist, apply the requested preprocessing step to ALL relevant DataFrames (`df`, `df2`, `df3`, etc.) or combine them into `df`:
-    1. Identical Schemas (e.g. split files, route batches): Perform loop/batch operations across `[df, df2, ...]` or concatenate (`pd.concat([df, df2, ...], ignore_index=True)`) into `df` when appropriate.
-    2. Relational Key (e.g. user_id join): Perform `pd.merge(df, df2, on=...)` into `df`.
-    3. Separate/Independent Datasets: Apply cleaning/transformations to each DataFrame (`df`, `df2`, etc.) directly as needed.
 - Output: `df` must be the final transformed primary pandas DataFrame in memory.
 - Do NOT read from disk or write to disk unless explicit.
 - Use only standard ML libraries: pandas, numpy, scikit-learn (sklearn), scipy, matplotlib, seaborn, math, json, warnings.
-- Forbidden modules and functions: os, sys, subprocess, socket, urllib, requests, pickle, open(), exec(), eval(), globals(), locals(). Reference variables (`df`, `df2`, `df3`) directly.
+- Forbidden modules and functions: os, sys, subprocess, socket, urllib, requests, pickle, open(), exec(), eval(), globals(), locals(). Reference variables directly.
 
 SAFETY & BEST PRACTICE RULES:
 - CRITICAL TARGET & ID PROTECTION RULE: NEVER drop, separate, scale, encode, or rename the designated target column (`target_column`). EXCEPTION: Target binarization/label grouping (such as `df['quality'] = np.where(df['quality'] >= 7, 'good', 'not good')`) IS PERMITTED specifically during the initial Feature Engineering step if requested in the step specification. Exclude ID columns (`student_id`, `id`, `uuid`, `*_id`) and auxiliary/secondary target columns (e.g. categorical letter grade `final_grade` when `final_exam_score` is the target) from features.

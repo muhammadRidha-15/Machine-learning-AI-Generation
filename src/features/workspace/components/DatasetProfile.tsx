@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { RiExpandDiagonalLine } from 'react-icons/ri'
-import type { DatasetProfile as DatasetProfileType } from '../../../types'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { SidebarPlotPreview } from '../../training/components/SidebarPlotPreview'
 import { ExpandTableModal } from '../../../shared/components/ExpandTableModal'
@@ -32,15 +31,9 @@ function MissingBar({ ratio }: { ratio: number }) {
   )
 }
 
-interface DatasetProfileProps {
-  profile?: DatasetProfileType | null
-  varName?: string
-  filePath?: string
-}
-
-export function DatasetProfile({ profile: customProfile, varName, filePath }: DatasetProfileProps) {
-  const defaultProfile = usePipelineStore(s => s.datasetProfile)
-  const profile = customProfile !== undefined ? customProfile : defaultProfile
+export function DatasetProfile() {
+  const profile = usePipelineStore(s => s.datasetProfile)
+  const filePath = usePipelineStore(s => s.csvPath)
   const [isExpandOpen, setIsExpandOpen] = useState(false)
 
   if (!profile) return null
@@ -189,8 +182,7 @@ export function DatasetProfile({ profile: customProfile, varName, filePath }: Da
         isOpen={isExpandOpen}
         onClose={() => setIsExpandOpen(false)}
         profile={profile}
-        varName={varName}
-        filePath={filePath}
+        filePath={filePath ?? undefined}
       />
     </div>
   )

@@ -46,7 +46,6 @@ pub(crate) fn tracked_step_kind(step_type: &str) -> Option<&'static str> {
         "feature_engineering" | "datetime_text" => "feature_engineering",
         "feature_selection" => "feature_selection",
         "dimensionality_reduction" => "dimensionality_reduction",
-        "merge_data" => "merge_data",
         "drop_irrelevant" => "drop_irrelevant",
         "class_balancing" => "class_balancing",
         _ => return None,

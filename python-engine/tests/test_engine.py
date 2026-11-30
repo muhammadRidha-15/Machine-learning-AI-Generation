@@ -163,11 +163,12 @@ def test_session_router_preview_endpoint(sample_csv):
     session_id = resp.json()["session_id"]
 
     # Get preview via endpoint
-    prev_resp = client.get(f"/session/{session_id}/preview?limit=3&offset=0")
+    prev_resp = client.get(f"/session/{session_id}/preview?limit=3&offset=1")
     assert prev_resp.status_code == 200
     data = prev_resp.json()
     assert data["total_rows"] == 5
-    assert len(data["data"]) == 3
+    assert data["offset"] == 1
+    assert [row["age"] for row in data["data"]] == ["25", "30", "35"]
 
     # Non-existent session preview
     err_resp = client.get("/session/non-existent-session-id/preview")
@@ -217,25 +218,21 @@ def test_session_router_executes_jupyter_and_exposes_safe_recovery_contract(samp
         assert ended.json()["success"] is True
 
 
-def test_engine_merge_data_bug013_regression(engine, sample_csv, tmp_path):
+def test_engine_custom_step_merges_and_concatenates_script_dataframes(engine, sample_csv):
     session_id, _ = engine.create_session(sample_csv)
-    csv2_path = tmp_path / "secondary.csv"
-    pd.DataFrame({"age": [25, 30], "salary": [50000, 60000]}).to_csv(csv2_path, index=False)
 
-    # 1. Load secondary dataset directly into df2
-    load_code = f"import pandas as pd\ndf2 = pd.read_csv(r'{str(csv2_path)}')"
-    res1 = engine.execute_session_step(session_id, load_code)
-    assert res1["success"] is True
+    result = engine.execute_session_step(
+        session_id,
+        "import pandas as pd\n"
+        "lookup = pd.DataFrame({'age': [25, 30], 'group': ['A', 'B']})\n"
+        "df = pd.merge(df, lookup, on='age', how='inner')\n"
+        "df = pd.concat([df, df], ignore_index=True)",
+    )
 
-    # 2. Direct merge using df and df2 is SAFE and updates df
-    safe_merge = "df = pd.merge(df, df2, on='age', how='inner')"
-    res2 = engine.execute_session_step(session_id, safe_merge)
-    assert res2["success"] is True
-    assert res2["new_profile"] is not None
-    assert "salary" in res2["new_profile"]["columns"]
+    assert result["success"] is True
+    assert result["new_profile"]["shape"] == [4, 4]
+    assert "group" in result["new_profile"]["columns"]
 
-    # 3. Unsafe script using globals() is blocked properly
-    unsafe_merge = "df = pd.merge(df, globals()['df2'], how='inner')"
-    res3 = engine.execute_session_step(session_id, unsafe_merge)
-    assert res3["success"] is False
-    assert "Unsafe script" in res3["stderr"]
+    unsafe = engine.execute_session_step(session_id, "df = globals()['df']")
+    assert unsafe["success"] is False
+    assert "Unsafe script" in unsafe["stderr"]

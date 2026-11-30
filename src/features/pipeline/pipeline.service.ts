@@ -11,7 +11,6 @@ import type {
   CustomStepAnalysisResult,
   DatasetProfile,
   PlannedStep,
-  SecondaryFile,
   StepParameter,
   StepResult,
   StepStatus,
@@ -28,10 +27,9 @@ type StoreGetter = () => PipelineStore
 export function createInitialLoadStep(
   datasetProfile: DatasetProfile,
   csvPath: string | null,
-  secondaryFiles: SecondaryFile[] = [],
 ): PlannedStep {
   const [rows, cols] = datasetProfile.shape
-  const script = generateLoadDataScript(csvPath, secondaryFiles)
+  const script = generateLoadDataScript(csvPath)
   return {
     id: 'step-load-data-initial',
     step_type: 'load_data',
@@ -73,7 +71,7 @@ export const PipelineOrchestrator = {
     if (get().isApplyingAlgorithmChange) return
     set({ isLoading: true, error: null })
     try {
-      const { algorithm, trainingMode, multiModelCandidates, userOverrodeWarning, secondaryFiles, csvPath, plannedSteps: currentPlanned } = get()
+      const { algorithm, trainingMode, multiModelCandidates, userOverrodeWarning, plannedSteps: currentPlanned } = get()
       const customStepsToPreserve = currentPlanned.filter((s) => s.step_type === 'custom')
 
       const steps = await tauriInvoke<PlannedStep[]>('cmd_plan_pipeline', {
@@ -83,10 +81,9 @@ export const PipelineOrchestrator = {
         trainingMode,
         multiModelCandidates,
         userOverrodeWarning,
-        secondaryFiles: secondaryFiles.map((f) => f.filePath),
       })
 
-      let finalSteps = steps.map((s) => ({ ...s, status: 'pending' as StepStatus }))
+      const finalSteps = steps.map((s) => ({ ...s, status: 'pending' as StepStatus }))
 
       if (customStepsToPreserve.length > 0) {
         for (const custStep of customStepsToPreserve) {
@@ -98,23 +95,6 @@ export const PipelineOrchestrator = {
         finalSteps.forEach((s, idx) => {
           s.step_order = idx
         })
-      }
-
-      if (secondaryFiles.length > 0) {
-        const loadStep = finalSteps.find((s) => s.step_type === 'load_data')
-        if (loadStep) {
-          const script = generateLoadDataScript(csvPath, secondaryFiles)
-          loadStep.generated_script = script
-
-          try {
-            await tauriInvoke('cmd_save_step_script', {
-              stepId: loadStep.id,
-              script,
-            })
-          } catch (e) {
-            console.error('Gagal update script load_data ke DB:', e)
-          }
-        }
       }
 
       set({ plannedSteps: finalSteps, targetColumns, targetColumn: targetColumns[0] ?? null })
@@ -383,9 +363,9 @@ export const PipelineOrchestrator = {
         })
       }
 
-      let { plannedSteps, steps, csvPath, secondaryFiles, datasetProfile } = get()
+      let { plannedSteps, steps, csvPath, datasetProfile } = get()
       if (plannedSteps.length === 0 && csvPath) {
-        const loadScript = generateLoadDataScript(csvPath, secondaryFiles)
+        const loadScript = generateLoadDataScript(csvPath)
         const initialLoad: PlannedStep = {
           id: 'step-load-data-initial',
           step_type: 'load_data',
@@ -411,16 +391,12 @@ export const PipelineOrchestrator = {
       const targetPos = typeof newStep.step_order === 'number' ? newStep.step_order : stepData.target_position
       const pos = Math.max(1, Math.min(targetPos, plannedSteps.length))
 
-      const defaultReason = stepData.step_type === 'merge_data'
-        ? 'Menggabungkan dataset utama (df) dan dataset sekunder menjadi satu dataset utuh.'
-        : 'Langkah tambahan penyesuaian data.'
-
       const newPlannedStep: PlannedStep = {
         id: newStep.id,
         step_type: newStep.step_type,
         step_name: newStep.step_name,
         step_order: pos,
-        reason: stepData.reason || newStep.reason || defaultReason,
+        reason: stepData.reason || newStep.reason || 'Langkah tambahan penyesuaian data.',
         generated_script: stepData.generated_script ?? newStep.generated_script,
         status: 'pending',
       }

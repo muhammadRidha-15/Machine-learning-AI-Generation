@@ -151,7 +151,6 @@ fn ensure_recommended_technique(step_type: &str, ai_value: Option<String>) -> Op
 
     match step_type {
         "load_data" => Some("pd.read_csv".to_string()),
-        "merge_data" => Some("pd.merge / pd.concat".to_string()),
         "missing_values" => Some("median imputation".to_string()),
         "missing_numeric" => Some("median imputation".to_string()),
         "missing_categorical" => Some("mode imputation".to_string()),
@@ -182,7 +181,6 @@ fn ensure_technique_reason(step_type: &str, ai_value: Option<String>) -> Option<
 
     match step_type {
         "load_data" => Some("Membaca file CSV awal ke DataFrame primary `df`.".to_string()),
-        "merge_data" => Some("Menggabungkan dataset utama (df) dan dataset sekunder.".to_string()),
         "missing_values" | "missing_numeric" => Some("Median stabil untuk data numerik dan tidak terlalu terpengaruh outlier.".to_string()),
         "missing_categorical" => Some("Mode cocok untuk mengisi kategori dengan nilai paling umum.".to_string()),
         "drop_irrelevant" => Some("Menghapus kolom ID, konstan, duplikat, atau leakage membuat fitur lebih bersih.".to_string()),
@@ -348,8 +346,9 @@ fn build_step_b_prompts(
     Ok((system_prompt, user_prompt))
 }
 
-fn is_supported_pipeline_step(step_type: &str) -> bool {
-    !step_type.trim().eq_ignore_ascii_case("download_model")
+pub(crate) fn is_supported_pipeline_step(step_type: &str) -> bool {
+    let step_type = step_type.trim();
+    !step_type.eq_ignore_ascii_case("download_model") && !step_type.eq_ignore_ascii_case("merge_data")
 }
 
 fn enforce_training_strategy(steps: &mut Vec<PlannedStep>, is_clustering: bool, mode: &str, algorithm: &str) {
@@ -653,7 +652,6 @@ pub async fn cmd_plan_pipeline(
     training_mode: Option<String>,
     multi_model_candidates: Option<Vec<String>>,
     user_overrode_warning: bool,
-    secondary_files: Option<Vec<String>>,
     preview: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<Vec<PlannedStep>, String> {
@@ -661,7 +659,7 @@ pub async fn cmd_plan_pipeline(
     let mut staged = state.inner().clone();
     staged.session = state.session.detached()?;
     prepare_pipeline(app, PipelinePlanRequest { target_columns, objective, algorithm, training_mode,
-        multi_model_candidates, user_overrode_warning, secondary_files }, &staged, !preview.unwrap_or(false)).await
+        multi_model_candidates, user_overrode_warning }, &staged, !preview.unwrap_or(false)).await
 }
 
 pub(crate) struct PipelinePlanRequest {
@@ -671,7 +669,6 @@ pub(crate) struct PipelinePlanRequest {
     pub(crate) training_mode: Option<String>,
     pub(crate) multi_model_candidates: Option<Vec<String>>,
     pub(crate) user_overrode_warning: bool,
-    pub(crate) secondary_files: Option<Vec<String>>,
 }
 
 pub(crate) async fn prepare_pipeline(
@@ -681,7 +678,7 @@ pub(crate) async fn prepare_pipeline(
     persist: bool,
 ) -> Result<Vec<PlannedStep>, String> {
     let PipelinePlanRequest { target_columns, objective, algorithm, training_mode,
-        multi_model_candidates, user_overrode_warning, secondary_files } = request;
+        multi_model_candidates, user_overrode_warning } = request;
     // ── Fase 1, Tahap 1: Analisis Karakteristik Dataset & Profil Kolom ──
     emit_planning_progress(
         &app,
@@ -693,11 +690,7 @@ pub(crate) async fn prepare_pipeline(
         "Menganalisis karakteristik dataset dan parameter target...",
     );
 
-    if let Some(ref sec) = secondary_files {
-        let _ = state.session.set_secondary_csvs(sec.clone());
-    }
-
-    let profile = state.session.ensure_secondary_profiles(&state.python_client).await?;
+    let profile = state.session.require_dataset_profile()?;
     let dataset_access_mode = state.session.require_dataset_access_mode()?;
     let (resolved_targets, is_clustering) = resolve_planning_target(&profile, &state.session, target_columns)?;
 
@@ -1043,7 +1036,7 @@ mod tests {
             missing_values: serde_json::json!({}), missing_ratio: serde_json::json!({}),
             numeric_cols: vec![], categorical_cols: vec![], unique_counts: serde_json::json!({}),
             sample: serde_json::json!([]), problem_type: Some("classification".into()),
-            target_candidates: vec![], secondary_profiles: None,
+            target_candidates: vec![],
         };
         let mut steps = Vec::new();
         ensure_required_pipeline_steps(&mut steps, &profile, false, "random_forest", String::new(), "single", &[]);
@@ -1051,5 +1044,7 @@ mod tests {
         assert!(steps.iter().any(|step| step.step_type == "evaluation"));
         assert!(steps.iter().all(|step| is_supported_pipeline_step(&step.step_type)));
         assert!(!is_supported_pipeline_step(" DOWNLOAD_MODEL "));
+        assert!(!is_supported_pipeline_step(" MERGE_DATA "));
+        assert!(is_supported_pipeline_step("custom"));
     }
 }

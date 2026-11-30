@@ -30,7 +30,7 @@ pandas, numpy, sklearn, scipy, imblearn, matplotlib, seaborn, math, json, warnin
 | `import socket`, `import urllib`, `import requests` | Network access |
 | `import pickle` | Arbitrary code execution during load |
 | `open()`, `eval()`, `exec()` | Disk access and dynamic execution |
-| `globals()`, `locals()` | Unsafe namespace reflection — reference DataFrames directly (`df`, `df2`, `df3`) |
+| `globals()`, `locals()` | Unsafe namespace reflection — reference variables directly |
 | `pd.read_csv()`, `pd.read_excel()` | File access — data is already in `df` / kernel memory |
 | `df.to_csv()`, `df.to_excel()` | Writing to disk |
 

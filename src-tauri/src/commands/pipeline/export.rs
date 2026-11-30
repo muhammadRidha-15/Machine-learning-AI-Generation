@@ -661,7 +661,6 @@ mod tests {
             sample: json!([]),
             problem_type: None,
             target_candidates: vec![],
-            secondary_profiles: None,
         }
     }
 

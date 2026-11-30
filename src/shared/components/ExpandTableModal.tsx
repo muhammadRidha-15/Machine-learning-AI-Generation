@@ -10,7 +10,6 @@ interface ExpandTableModalProps {
   isOpen: boolean
   onClose: () => void
   profile: DatasetProfileType | null
-  varName?: string
   filePath?: string
 }
 
@@ -23,7 +22,7 @@ interface SessionPreviewResponse {
   data: Record<string, unknown>[]
 }
 
-export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', filePath }: ExpandTableModalProps) {
+export function ExpandTableModal({ isOpen, onClose, profile, filePath }: ExpandTableModalProps) {
   const [rows, setRows] = useState<Record<string, unknown>[]>([])
   const [columns, setColumns] = useState<string[]>([])
   const [isLoading, setIsLoading] = useState(false)
@@ -53,8 +52,7 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
     tauriInvoke<SessionPreviewResponse>('cmd_get_session_preview', {
       limit: fetchLimit,
       offset: 0,
-      dfName: varName,
-      filePath: filePath || undefined,
+      filePath,
     })
       .then((res) => {
         if (isMounted && res) {
@@ -86,7 +84,7 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
     return () => {
       isMounted = false
     }
-  }, [isOpen, profile, varName, filePath, fetchLimit])
+  }, [isOpen, profile, filePath, fetchLimit])
 
   if (!isOpen || !profile) return null
 
@@ -168,19 +166,6 @@ export function ExpandTableModal({ isOpen, onClose, profile, varName = 'df', fil
                 <h2 id={titleId} style={{ fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
                   Pratinjau Data Lengkap
                 </h2>
-                <span
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    padding: '2px 8px',
-                    borderRadius: 'var(--radius-full)',
-                    backgroundColor: 'var(--color-surface-raised)',
-                    border: '1px solid var(--color-border)',
-                    color: 'var(--color-primary)',
-                  }}
-                >
-                  {varName}
-                </span>
               </div>
               <p id={descId} style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', margin: '2px 0 0 0' }}>
                 {totalRows.toLocaleString()} baris × {totalCols} kolom {rows.length > 0 ? `(Menampilkan ${rows.length} baris)` : ''}

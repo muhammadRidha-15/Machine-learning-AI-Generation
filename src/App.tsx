@@ -39,7 +39,6 @@ export default function App() {
   const interviewPhase = usePipelineStore((s) => s.interviewPhase)
   const objectiveSpec = usePipelineStore((s) => s.objectiveSpec)
   const csvPath = usePipelineStore((s) => s.csvPath)
-  const secondaryFiles = usePipelineStore((s) => s.secondaryFiles)
   const interpretObjective = usePipelineStore((s) => s.interpretObjective)
   const resetPipeline = usePipelineStore((s) => s.resetPipeline)
   const uploadCSV = usePipelineStore((s) => s.uploadCSV)
@@ -67,8 +66,8 @@ export default function App() {
 
   const initialLoadStep = useMemo<PlannedStep | null>(() => {
     if (!datasetProfile) return null
-    return createInitialLoadStep(datasetProfile, csvPath, secondaryFiles)
-  }, [datasetProfile, csvPath, secondaryFiles])
+    return createInitialLoadStep(datasetProfile, csvPath)
+  }, [datasetProfile, csvPath])
 
   const displaySteps = plannedSteps.length > 0 ? plannedSteps : (initialLoadStep ? [initialLoadStep] : [])
 

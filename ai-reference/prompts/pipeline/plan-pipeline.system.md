@@ -52,12 +52,6 @@ SUPPORTED step_type:
 
 Use the most specific step_type available. Prefer the canonical guide-aligned names: categorical_encoding, split_data, scaling_normalization, feature_engineering, dimensionality_reduction, train_test_data, datetime_text, training, model_comparison, evaluation.
 
-MULTI-DATASET PLANNING RULES:
-- If `secondary_profiles` are present in dataset profile (`df2`, `df3`, etc.):
-  - Identical Schema / Split Datasets: If DataFrames share the same columns/schema (e.g. multiple batch/route CSVs), plan step(s) to process or concatenate them (`pd.concat([df, df2, ...])`) into the main DataFrame `df`.
-  - Relational Schema: If DataFrames share primary/foreign keys (e.g. users and transactions), plan join/merge (`pd.merge`) steps into `df`.
-  - Independent/Separate Datasets: If DataFrames represent distinct datasets that should remain separate or be processed in parallel, ensure preprocessing steps clean both `df` and secondary DataFrames (`df2`, `df3`, etc.) before downstream training on `df`.
-
 PLANNING RULES:
 - Only include preprocessing steps that are actually needed from the dataset profile.
 - USER-CREATED PROCEDURAL MEMORY STEPS: If `procedural_snippets` in the injected memory contains user-created steps (marked `[USER-CREATED STEP]`, e.g. "Hapus Duplikat" / duplicate removal, custom cleaning), EVALUATE them against the dataset. If relevant (e.g. duplicate rows exist or custom user preference), ALWAYS include them as appropriate step(s) in the planned pipeline sequence (e.g. `step_type: "custom"`, `step_name: "Hapus Duplikat"`).

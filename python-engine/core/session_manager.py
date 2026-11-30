@@ -136,10 +136,10 @@ class SessionManager:
         with lock:
             return adapter.get_metadata()
 
-    def get_df_preview(self, session_id: str, limit: int = 10, offset: int = 0, df_name: str = "df") -> Optional[dict]:
+    def get_df_preview(self, session_id: str, limit: int = 10, offset: int = 0) -> Optional[dict]:
         adapter, lock = self._session(session_id)
         with lock:
-            return adapter.get_preview(limit=limit, offset=offset, df_name=df_name)
+            return adapter.get_preview(limit=limit, offset=offset)
 
     def end_session(self, session_id: str) -> None:
         with self._lock:

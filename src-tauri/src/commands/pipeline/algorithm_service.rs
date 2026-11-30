@@ -159,7 +159,6 @@ mod tests {
             sample: serde_json::json!([]),
             problem_type: Some("classification".into()),
             target_candidates: vec!["target".into()],
-            secondary_profiles: None,
         }
     }
 

@@ -212,7 +212,6 @@ export function useStepCardPresenter({
       }[currentStatus] || 'Menunggu'
 
   const sampleData = result?.new_profile?.sample ?? []
-  const secondaryProfiles = result?.new_profile?.secondary_profiles
   const explanationText = result?.explanation || step.reason || null
 
   return {
@@ -243,7 +242,6 @@ export function useStepCardPresenter({
     statusColor,
     statusLabel,
     sampleData,
-    secondaryProfiles,
     explanationText,
     handleRun,
     handleRerun,

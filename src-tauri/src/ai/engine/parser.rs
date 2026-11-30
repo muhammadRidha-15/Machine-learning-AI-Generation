@@ -16,8 +16,8 @@ pub(crate) fn sanitize_generated_code(code: &str) -> String {
         (r"(?m)^\s*Import\b", "import"),
         (r"(?m)^\s*From\b", "from"),
         (r"\bPrint\s*\(", "print("),
-        (r"\bDf(\d+)?\s*=", "df$1 ="),
-        (r"\bDf(\d+)?\b", "df$1"),
+        (r"\bDf\s*=", "df ="),
+        (r"\bDf\b", "df"),
         (r"\bPd\.", "pd."),
         (r"\bNp\.", "np."),
     ];
@@ -309,8 +309,8 @@ mod tests {
 
     #[test]
     fn test_sanitize_capitalization_artifacts() {
-        let bad = "Import pandas as pd\n\nDf = pd.read_csv('a.csv')\nDf2 = pd.read_csv('b.csv')\nPrint(f'{df.shape}')";
-        let expected = "import pandas as pd\n\ndf = pd.read_csv('a.csv')\ndf2 = pd.read_csv('b.csv')\nprint(f'{df.shape}')";
+        let bad = "Import pandas as pd\n\nDf = pd.read_csv('a.csv')\nPrint(f'{df.shape}')";
+        let expected = "import pandas as pd\n\ndf = pd.read_csv('a.csv')\nprint(f'{df.shape}')";
         assert_eq!(sanitize_generated_code(bad), expected);
     }
 
@@ -322,15 +322,15 @@ mod tests {
 
     #[test]
     fn test_sanitize_globals_reflection() {
-        let bad = "model = globals().get('model')\ndf2 = globals()['df2']\nif 'model' in globals(): pass";
-        let expected = "model = model\ndf2 = df2\nif 'model' in dir(): pass";
+        let bad = "model = globals().get('model')\ndf = globals()['df']\nif 'model' in globals(): pass";
+        let expected = "model = model\ndf = df\nif 'model' in dir(): pass";
         assert_eq!(sanitize_generated_code(bad), expected);
     }
 
     #[test]
     fn test_sanitize_locals_reflection() {
-        let bad = "model = locals().get('model')\ndf2 = locals()['df2']\nif 'model' in locals(): pass";
-        let expected = "model = model\ndf2 = df2\nif 'model' in dir(): pass";
+        let bad = "model = locals().get('model')\ndf = locals()['df']\nif 'model' in locals(): pass";
+        let expected = "model = model\ndf = df\nif 'model' in dir(): pass";
         assert_eq!(sanitize_generated_code(bad), expected);
     }
 

@@ -423,9 +423,7 @@ class JupyterKernelAdapter:
                 raise RuntimeError(f"PROFILE_TOO_LARGE: {error}") from error
             raise RuntimeError(f"PROFILE_FAILED: DataFrame profiling failed ({type(error).__name__}): {error}") from error
 
-    def get_preview(self, limit: int = 10, offset: int = 0, df_name: str = "df") -> Optional[dict[str, Any]]:
-        if df_name != "df":
-            return None
+    def get_preview(self, limit: int = 10, offset: int = 0) -> Optional[dict[str, Any]]:
         try:
             expression = (
                 "{'shape': [int(df.shape[0]), int(df.shape[1])], 'columns': [str(c) for c in df.columns], "

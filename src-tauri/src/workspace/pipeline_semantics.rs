@@ -10,7 +10,7 @@
 //! berdasarkan konteks instruksi pengguna (misal: "setelah drop_irrelevant", "print dataset").
 //!
 //! ### Hirarki Urutan Standar ML (Two-Zone Precedence, Prioritas 0 s/d 12):
-//! - **0: DataIngestion** -> `load_data`, `merge_data` (Harus selalu langkah pertama)
+//! - **0: DataIngestion** -> `load_data` (Harus selalu langkah pertama)
 //! - **1: StatelessCleaning** -> Pembersihan data stateless, drop kolom ID/konstan (`drop_columns`, `clean_text`)
 //! - **2: DataSplitting** -> Pemisahan label index data latih & uji (`split_data`, `data_splitting`)
 //! - **3: StatefulCleaning** -> Imputasi `missing_values`, `outlier_handling` (fit HANYA pada baris train)
@@ -29,7 +29,7 @@ use crate::models::PlannedStep;
 /// Angka lebih kecil menandakan langkah yang harus dieksekusi lebih awal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum StepCategoryRank {
-    /// Rank 0: Pemuatan Dataset Utama (`load_data`, `merge_data`)
+    /// Rank 0: Pemuatan Dataset Utama (`load_data`)
     DataIngestion = 0,
     /// Rank 1: Pembersihan Data Stateless / Drop Kolom (`drop_columns`, `clean_text`)
     StatelessCleaning = 1,
@@ -59,7 +59,7 @@ impl StepCategoryRank {
     /// Menentukan Rank berdasarkan kata kunci `step_type` bawaan.
     pub(crate) fn from_step_type(step_type: &str) -> Self {
         match step_type.trim().to_lowercase().as_str() {
-            "load_data" | "merge_data" => Self::DataIngestion,
+            "load_data" => Self::DataIngestion,
             "drop_columns" | "drop_irrelevant" | "clean_text" => Self::StatelessCleaning,
             "split_data" | "data_splitting" => Self::DataSplitting,
             "imputation" | "outlier_handling" | "missing_values" => Self::StatefulCleaning,
@@ -193,9 +193,7 @@ pub(crate) fn find_anchor_position(existing_steps: &[PlannedStep], text_context:
                 let matches = name_lower.contains(clean_target)
                     || type_lower.contains(clean_target)
                     || (clean_target.contains("load")
-                        && (type_lower == "load_data" || name_lower.contains("import")))
-                    || (clean_target.contains("merge")
-                        && (type_lower == "merge_data" || name_lower.contains("gabung")));
+                        && (type_lower == "load_data" || name_lower.contains("import")));
 
                 if matches {
                     return Some(idx + 1); // Sisipkan tepat SETELAH step target
@@ -230,9 +228,7 @@ pub(crate) fn find_anchor_position(existing_steps: &[PlannedStep], text_context:
                 let matches = name_lower.contains(clean_target)
                     || type_lower.contains(clean_target)
                     || (clean_target.contains("load")
-                        && (type_lower == "load_data" || name_lower.contains("import")))
-                    || (clean_target.contains("merge")
-                        && (type_lower == "merge_data" || name_lower.contains("gabung")));
+                        && (type_lower == "load_data" || name_lower.contains("import")));
 
                 if matches {
                     return Some(idx); // Sisipkan tepat SEBELUM step target
@@ -249,7 +245,7 @@ pub(crate) fn find_anchor_position(existing_steps: &[PlannedStep], text_context:
 /// Menghitung indeks posisi 0-based terbaik untuk menyisipkan `new_step_type` ke dalam daftar `existing_steps`.
 ///
 /// **Keunggulan:**
-/// 1. Menjamin langkah tidak pernah mendahului pemuatan data (`load_data` / `merge_data`).
+/// 1. Menjamin langkah tidak pernah mendahului pemuatan data (`load_data`).
 /// 2. Mendukung deteksi acuan eksplisit (misal: "setelah drop_irrelevant").
 /// 3. Otomatis menyesuaikan posisi custom step berbasis kata kunci konteks (misal: `drop` dimasukkan ke fase cleaning).
 #[allow(dead_code)]

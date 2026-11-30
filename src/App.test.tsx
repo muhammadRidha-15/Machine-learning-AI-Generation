@@ -31,7 +31,6 @@ const storeStateMock = vi.hoisted(() => ({
   interviewPhase: 'idle',
   objectiveSpec: null as object | null,
   csvPath: null as string | null,
-  secondaryFiles: [],
   interpretObjective: vi.fn(),
   resetPipeline: vi.fn(),
   uploadCSV: vi.fn(),

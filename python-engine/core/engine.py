@@ -106,10 +106,10 @@ class ExecutionEngine:
         except ValueError:
             return None
 
-    def get_session_preview(self, session_id: str, limit: int = 10, offset: int = 0, df_name: str = "df") -> Optional[dict]:
+    def get_session_preview(self, session_id: str, limit: int = 10, offset: int = 0) -> Optional[dict]:
         """Get DataFrame preview from active session."""
         try:
-            return self.session_manager.get_df_preview(session_id, limit=limit, offset=offset, df_name=df_name)
+            return self.session_manager.get_df_preview(session_id, limit=limit, offset=offset)
         except ValueError:
             return None
 

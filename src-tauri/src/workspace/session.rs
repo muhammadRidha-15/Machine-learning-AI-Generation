@@ -14,7 +14,6 @@ use crate::models::{ColumnAdvisorResult, DatasetProfile, ObjectiveSpec, SessionI
 struct SessionState {
     source_csv: Option<String>,
     current_csv: Option<String>,
-    secondary_csvs: Vec<String>,
     python_session_id: Option<String>,
     dataset_profile: Option<DatasetProfile>,
     current_session: Option<SessionInfo>,
@@ -39,7 +38,6 @@ impl WorkspaceSession {
             state: std::sync::Arc::new(Mutex::new(SessionState {
                 source_csv: None,
                 current_csv: None,
-                secondary_csvs: Vec::new(),
                 python_session_id: None,
                 dataset_profile: None,
                 current_session: None,
@@ -79,23 +77,6 @@ impl WorkspaceSession {
     pub(crate) fn require_csv_path(&self) -> Result<String, String> {
         self.get_csv_path()?
             .ok_or_else(|| "Belum ada CSV yang diload".to_string())
-    }
-
-    pub(crate) fn set_secondary_csvs(&self, paths: Vec<String>) -> Result<(), String> {
-        self.with_state(|s| { s.secondary_csvs = paths; })
-    }
-
-    pub(crate) fn get_secondary_csvs(&self) -> Result<Vec<String>, String> {
-        self.with_state(|s| s.secondary_csvs.clone())
-    }
-
-    #[allow(dead_code)]
-    pub(crate) fn add_secondary_csv(&self, path: String) -> Result<(), String> {
-        self.with_state(|s| {
-            if !s.secondary_csvs.contains(&path) {
-                s.secondary_csvs.push(path);
-            }
-        })
     }
 
     // ── Python Session ID ────────────────────────────────────
@@ -398,7 +379,6 @@ impl WorkspaceSession {
         self.with_state(|s| {
             s.source_csv = Some(csv_path.clone());
             s.current_csv = Some(csv_path);
-            s.secondary_csvs = Vec::new();
             s.python_session_id = python_sid;
             s.dataset_profile = Some(profile);
             s.current_session = Some(session);
@@ -423,7 +403,6 @@ impl WorkspaceSession {
         self.with_state(|s| {
             s.source_csv = Some(csv_path.clone());
             s.current_csv = Some(csv_path);
-            s.secondary_csvs = Vec::new();
             s.python_session_id = python_sid;
             s.dataset_profile = profile;
             s.current_session = Some(session);
@@ -511,54 +490,13 @@ impl WorkspaceSession {
         self.with_state(|s| s.target_column.clone())
     }
 
-    // ── Secondary CSV & Load Script Helpers ───────────────────
-
-    /// Ensures secondary dataset profiles are populated for all secondary CSVs.
-    /// Fetches profiles via sidecar client if missing and updates stored profile atomically.
-    pub(crate) async fn ensure_secondary_profiles(
-        &self,
-        sidecar: &crate::sidecar::client::PythonSidecarClient,
-    ) -> Result<DatasetProfile, String> {
-        let mut profile = self.require_dataset_profile()?;
-        let sec_files = self.get_secondary_csvs().unwrap_or_default();
-        if !sec_files.is_empty() {
-            let mut sec_map: serde_json::Map<String, serde_json::Value> = match profile.secondary_profiles {
-                Some(serde_json::Value::Object(map)) => map,
-                _ => serde_json::Map::new(),
-            };
-
-            for (idx, sec_path) in sec_files.iter().enumerate() {
-                let var_name = format!("df{}", idx + 2);
-                if !sec_map.contains_key(&var_name) {
-                    if let Ok(raw_prof) = sidecar.profile_dataset(sec_path).await {
-                        sec_map.insert(var_name, raw_prof);
-                    }
-                }
-            }
-            profile.secondary_profiles = Some(serde_json::Value::Object(sec_map));
-            self.set_dataset_profile(Some(profile.clone()))?;
-        }
-        Ok(profile)
-    }
-
-    /// Generates standard load_data python script for primary and secondary CSVs.
+    /// Generates the standard load_data Python script for the primary CSV.
     pub(crate) fn build_load_data_script(&self) -> Result<String, String> {
-        let csv_path = self.require_csv_path()?;
-        let sec_files = self.get_secondary_csvs().unwrap_or_default();
-        let clean_primary = csv_path.replace('\\', "/");
-        let mut script = format!(
+        let csv_path = self.require_csv_path()?.replace('\\', "/");
+        Ok(format!(
             "import pandas as pd\n\ndf = pd.read_csv(r\"{}\")\nprint(f\"Dataset berhasil di-load: {{df.shape[0]}} baris, {{df.shape[1]}} kolom\")",
-            clean_primary
-        );
-        for (idx, sec_path) in sec_files.iter().enumerate() {
-            let var_name = format!("df{}", idx + 2);
-            let clean_sec = sec_path.replace('\\', "/");
-            script.push_str(&format!(
-                "\n{} = pd.read_csv(r\"{}\")\nprint(f\"Dataset sekunder ({}) berhasil di-load: {{{}.shape[0]}} baris, {{{}.shape[1]}} kolom\")",
-                var_name, clean_sec, var_name, var_name, var_name
-            ));
-        }
-        Ok(script)
+            csv_path
+        ))
     }
 
     // ── Objective Spec ───────────────────────────────────────
@@ -603,7 +541,6 @@ impl WorkspaceSession {
         self.with_state(|s| {
             s.source_csv = None;
             s.current_csv = None;
-            s.secondary_csvs = Vec::new();
             s.python_session_id = None;
             s.dataset_profile = None;
             s.current_session = None;
@@ -635,7 +572,6 @@ mod tests {
             sample: serde_json::json!([{"a": "1", "b": "2.0"}]),
             problem_type: Some("classification".into()),
             target_candidates: vec!["b".into()],
-            secondary_profiles: None,
         }
     }
 
@@ -817,15 +753,12 @@ mod tests {
     fn reset_clears_everything() {
         let ws = WorkspaceSession::new();
         ws.store_upload("d.csv".into(), Some("sid".into()), fake_profile(), fake_session()).unwrap();
-        ws.set_secondary_csvs(vec!["sec1.csv".into(), "sec2.csv".into()]).unwrap();
         ws.add_token_usage(100, 50).unwrap();
 
-        assert_eq!(ws.get_secondary_csvs().unwrap().len(), 2);
 
         ws.reset().unwrap();
 
         assert!(ws.get_csv_path().unwrap().is_none());
-        assert!(ws.get_secondary_csvs().unwrap().is_empty());
         assert!(ws.get_python_session_id().unwrap().is_none());
         assert!(ws.get_dataset_profile().unwrap().is_none());
         assert!(ws.get_current_session().unwrap().is_none());
@@ -833,15 +766,13 @@ mod tests {
     }
 
     #[test]
-    fn build_load_data_script_includes_primary_and_secondary() {
+    fn build_load_data_script_reads_only_primary_csv() {
         let ws = WorkspaceSession::new();
         ws.set_csv_path("C:\\data\\main.csv".into()).unwrap();
-        ws.set_secondary_csvs(vec!["C:\\data\\sec1.csv".into(), "C:\\data\\sec2.csv".into()]).unwrap();
 
         let script = ws.build_load_data_script().unwrap();
-        assert!(script.contains("df = pd.read_csv(r\"C:/data/main.csv\")"));
-        assert!(script.contains("df2 = pd.read_csv(r\"C:/data/sec1.csv\")"));
-        assert!(script.contains("df3 = pd.read_csv(r\"C:/data/sec2.csv\")"));
+        let reads: Vec<_> = script.lines().filter(|line| line.contains("pd.read_csv")).collect();
+        assert_eq!(reads, ["df = pd.read_csv(r\"C:/data/main.csv\")"]);
     }
 
     #[test]

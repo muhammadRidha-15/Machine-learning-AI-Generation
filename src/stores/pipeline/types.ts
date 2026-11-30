@@ -18,7 +18,6 @@ import type {
   RecommendedAlgorithm,
   DatasetAlgorithmCandidate,
   CustomStepAnalysisResult,
-  SecondaryFile,
   ObjectiveSpec,
 } from '../../types'
 import type {
@@ -51,9 +50,6 @@ export interface DatasetSlice {
   datasetProfile: DatasetProfile | null
   datasetAccessMode: DatasetAccessMode | null
   isDatasetAccessModalOpen: boolean
-  secondaryFiles: SecondaryFile[]
-  selectedPreviewVar: string
-  setSelectedPreviewVar: (varName: string) => void
   targetColumn: string | null
   targetColumns: string[]
   objective: string
@@ -76,9 +72,6 @@ export interface DatasetSlice {
   resetWorkspaceState: () => void
   saveDatasetAccessMode: (mode: DatasetAccessMode) => Promise<void>
   setDatasetAccessModalOpen: (open: boolean) => void
-  addSecondaryFile: (filePath: string, config?: Partial<SecondaryFile>) => void
-  updateSecondaryFile: (filePath: string, config: Partial<SecondaryFile>) => void
-  removeSecondaryFile: (filePath: string) => void
   interpretObjective: (objective: string) => Promise<void>
   buildPreviewPlan: (spec?: ObjectiveSpec) => Promise<void>
   confirmPreviewPlan: () => Promise<void>

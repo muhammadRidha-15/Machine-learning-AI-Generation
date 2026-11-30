@@ -1,9 +1,3 @@
-export interface SecondaryFile {
-  filePath: string
-  fileName: string
-  varName: string
-}
-
 export interface LabelTransform {
   transform_type: 'binary_threshold' | 'mapping' | 'none'
   column: string
@@ -44,14 +38,12 @@ export interface DatasetProfile {
   sample: Record<string, unknown>[]
   problem_type: 'classification' | 'regression' | 'clustering' | null
   target_candidates: string[]
-  secondary_profiles?: Record<string, DatasetProfile>
 }
 
 // ─── Pipeline ─────────────────────────────────────────────────────────────
 
 export type StepType =
   | 'load_data'
-  | 'merge_data'
   | 'drop_irrelevant'
   | 'missing_values'
   | 'missing_numeric'

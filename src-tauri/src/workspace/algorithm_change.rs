@@ -149,7 +149,6 @@ pub(crate) async fn apply(
     staged.session.set_csv_path(source.clone())?;
     staged.session.set_dataset_profile(Some(profile.clone()))?;
     staged.session.set_objective_spec(spec.clone())?;
-    let secondary = state.session.get_secondary_csvs()?;
     let mut steps = prepare_pipeline(
         app,
         PipelinePlanRequest {
@@ -163,7 +162,6 @@ pub(crate) async fn apply(
             training_mode: Some(mode),
             multi_model_candidates: Some(candidates),
             user_overrode_warning: false,
-            secondary_files: Some(secondary),
         },
         &staged,
         false,

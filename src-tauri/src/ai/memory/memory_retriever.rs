@@ -258,7 +258,6 @@ mod tests {
             sample: serde_json::Value::Null,
             problem_type: Some("classification".into()),
             target_candidates: vec![],
-            secondary_profiles: None,
         };
 
         let sim = dataset_profile_cosine_similarity(&p1, &p1);

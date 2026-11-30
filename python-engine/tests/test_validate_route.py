@@ -48,7 +48,6 @@ def test_parameter_literals_require_recognized_unique_binding():
 
 def test_local_proof_for_merge_drop_balance_and_no_safe_outlier():
     cases = [
-        ("merge_data", "import pandas as pd\nmerged = pd.merge(left, right, how='left')", {"how": "left"}),
         ("drop_irrelevant", "from pandas import DataFrame\nclean = DataFrame.drop(df, columns=['identifier'])", {"columns": ["identifier"]}),
         ("class_balancing", "from sklearn.utils import resample\nbalanced = resample(df, n_samples=20, replace=True)", {"n_samples": 20, "replace": True}),
     ]

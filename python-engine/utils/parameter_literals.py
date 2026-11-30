@@ -31,7 +31,6 @@ OWNERS = {
         "sklearn.feature_extraction.text.CountVectorizer": {"max_features"},
     },
     "dimensionality_reduction": {"sklearn.decomposition.PCA": {"n_components"}},
-    "merge_data": {"pandas.merge": {"how"}},
     "class_balancing": {"sklearn.utils.resample": {"replace", "n_samples"}},
     # Arbitrary outlier comparisons are not proof.
     "outlier_removal": {},

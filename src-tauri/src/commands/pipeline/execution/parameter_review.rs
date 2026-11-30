@@ -31,7 +31,6 @@ fn fields(canonical: &str) -> ContractFields {
         "feature_selection" => &[("k", "number"), ("threshold", "number")],
         "feature_engineering" => &[("max_features", "number")],
         "dimensionality_reduction" => &[("n_components", "number")],
-        "merge_data" => &[("how", "select")],
         "drop_irrelevant" => &[("columns", "list")],
         "class_balancing" => &[("replace", "boolean"), ("n_samples", "number")],
         // No reliable binding for script-defined outlier cutoffs.

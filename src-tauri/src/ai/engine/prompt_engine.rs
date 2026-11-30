@@ -116,7 +116,6 @@ pub(crate) fn read_preprocessing_guide(step_type: &str) -> String {
         "class_balancing" => "class-balancing-guide.md",
         "split_data" | "train_test_data" | "data_splitting_leakage" | "train_test_split" => "data-splitting-leakage-guide.md",
         "datetime_text" => "datetime-text-guide.md",
-        "merge_data" => "merge-data-guide.md",
         "safe_execution" => "safe-execution-guide.md",
         _ => "preprocessing-guide.md",
     };

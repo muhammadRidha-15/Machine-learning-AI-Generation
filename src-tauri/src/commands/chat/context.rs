@@ -549,7 +549,6 @@ mod tests {
             sample: serde_json::json!({}),
             problem_type: Some("classification".to_string()),
             target_candidates: vec!["col_b".to_string()],
-            secondary_profiles: None,
         };
 
         let input_pass1 = ContextAssemblyInput {
@@ -584,7 +583,6 @@ mod tests {
             sample: serde_json::json!({}),
             problem_type: Some("regression".to_string()),
             target_candidates: vec![],
-            secondary_profiles: None,
         };
         let input_pass2 = ContextAssemblyInput {
             message: "Explain features",
@@ -663,7 +661,6 @@ mod tests {
             sample: serde_json::json!({}),
             problem_type: Some("classification".to_string()),
             target_candidates: vec![],
-            secondary_profiles: None,
         };
 
         let memory = vec![("mem_key".to_string(), "mem_val".to_string())];

@@ -42,9 +42,6 @@ impl DatasetAccessMode {
         let mut filtered = profile.clone();
         if self == Self::StructureOnly {
             filtered.sample = serde_json::Value::Null;
-            if let Some(secondary) = filtered.secondary_profiles.as_mut() {
-                strip_sample_values(secondary);
-            }
         }
         filtered
     }
@@ -61,24 +58,6 @@ impl DatasetAccessMode {
             }
         }
         filtered
-    }
-}
-
-/// Recursively removes `sample` keys from arbitrary stored secondary profiles.
-fn strip_sample_values(value: &mut serde_json::Value) {
-    match value {
-        serde_json::Value::Object(map) => {
-            map.remove("sample");
-            for nested in map.values_mut() {
-                strip_sample_values(nested);
-            }
-        }
-        serde_json::Value::Array(items) => {
-            for item in items {
-                strip_sample_values(item);
-            }
-        }
-        _ => {}
     }
 }
 
@@ -123,7 +102,6 @@ pub(crate) mod test_support {
             sample: serde_json::json!([{ "umur": SAMPLE_SENTINEL }]),
             problem_type: Some("classification".into()),
             target_candidates: vec!["target".into()],
-            secondary_profiles: None,
         }
     }
 }
@@ -134,7 +112,6 @@ mod tests {
 
     const SAMPLE_SENTINEL: &str = "SAMPLE_ROW_SENTINEL_932";
     const TOP_VALUE_SENTINEL: &str = "TOP_VALUE_SENTINEL_932";
-    const SECONDARY_SENTINEL: &str = "SECONDARY_SAMPLE_SENTINEL_932";
 
     fn profile() -> DatasetProfile {
         DatasetProfile {
@@ -149,12 +126,6 @@ mod tests {
             sample: serde_json::json!([{ "a": SAMPLE_SENTINEL, "b": "x" }]),
             problem_type: Some("classification".into()),
             target_candidates: vec!["target".into()],
-            secondary_profiles: Some(serde_json::json!({
-                "df2": {
-                    "sample": [{ "value": SECONDARY_SENTINEL }],
-                    "columns": ["value"],
-                }
-            })),
         }
     }
 
@@ -188,10 +159,9 @@ mod tests {
     }
 
     #[test]
-    fn structure_only_profile_json_removes_sample_and_recursive_secondary_sample() {
+    fn structure_only_profile_json_removes_sample() {
         let json = profile_json_for_prompt(DatasetAccessMode::StructureOnly, &profile());
         assert!(!json.contains(SAMPLE_SENTINEL));
-        assert!(!json.contains(SECONDARY_SENTINEL));
         assert!(!json.contains("\"sample\""));
         assert!(json.contains("target"));
     }
@@ -200,7 +170,6 @@ mod tests {
     fn sample_data_profile_json_preserves_current_payload() {
         let json = profile_json_for_prompt(DatasetAccessMode::SampleData, &profile());
         assert!(json.contains(SAMPLE_SENTINEL));
-        assert!(json.contains(SECONDARY_SENTINEL));
     }
 
     #[test]

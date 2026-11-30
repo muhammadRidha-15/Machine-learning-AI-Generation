@@ -13,8 +13,6 @@ pub(crate) fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::project_close_guard::cancel_close_guard,
         // Pipeline commands
         crate::commands::pipeline::upload::cmd_upload_csv,
-        crate::commands::pipeline::upload::cmd_profile_secondary_csv,
-        crate::commands::pipeline::upload::cmd_sync_secondary_csvs,
         crate::commands::pipeline::interview::cmd_interview_chat,
         crate::commands::pipeline::objective::cmd_interpret_objective,
         crate::commands::pipeline::objective::cmd_finalize_objective,

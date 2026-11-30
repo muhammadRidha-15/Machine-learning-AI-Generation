@@ -21,7 +21,6 @@ const storeState = {
   replaceActiveProject: vi.fn(),
   loadSession: vi.fn(),
   uploadCSV: vi.fn(),
-  addSecondaryFile: vi.fn(),
   clearError: vi.fn(),
   isLoading: false,
   loadingMessage: null as string | null,
