@@ -12,8 +12,6 @@ vi.mock('../../shared/utils/tauri', () => ({
 
 import { usePipelineStore } from '../../stores/pipeline'
 import { DatasetAccessConsentModal } from './DatasetAccessConsentModal'
-import { DatasetAccessSettingsSection } from './DatasetAccessSettingsSection'
-import type { SettingsPanelHandle } from '../settings/settings.types'
 
 const profile: DatasetProfile = {
   shape: [3, 2],
@@ -144,26 +142,5 @@ describe('dataset access store', () => {
     })
     expect(usePipelineStore.getState().datasetAccessMode).toBeNull()
     expect(usePipelineStore.getState().isDatasetAccessModalOpen).toBe(true)
-  })
-})
-
-describe('DatasetAccessSettingsSection', () => {
-  it('marks a changed mode dirty and saves it through the shared action', async () => {
-    const onDirtyChange = vi.fn()
-    const ref = { current: null as SettingsPanelHandle | null }
-    usePipelineStore.setState({ datasetProfile: profile, datasetAccessMode: 'structure_only' })
-
-    render(<DatasetAccessSettingsSection ref={ref} onDirtyChange={onDirtyChange} />)
-
-    fireEvent.click(screen.getByRole('radio', { name: /Izinkan contoh data/i }))
-    await waitFor(() => expect(onDirtyChange).toHaveBeenCalledWith(true))
-
-    await act(async () => {
-      const result = await ref.current?.save()
-      expect(result).toEqual({ success: true })
-    })
-
-    expect(invokeMock).toHaveBeenCalledWith('cmd_set_dataset_access_mode', { mode: 'sample_data' })
-    expect(usePipelineStore.getState().datasetAccessMode).toBe('sample_data')
   })
 })

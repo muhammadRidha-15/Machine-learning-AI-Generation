@@ -7,7 +7,6 @@ from core.visualizer import (
     plot_roc_curve,
     plot_precision_recall_curve,
     plot_feature_importance,
-    plot_residuals,
     generate_evaluation_plots,
 )
 
@@ -77,16 +76,6 @@ def test_plot_feature_importance():
     assert len(plt.get_fignums()) == 0
 
 
-def test_plot_residuals():
-    plt.close("all")
-    y_true = [10.0, 20.0, 30.0, 40.0, 50.0]
-    y_pred = [10.5, 19.5, 31.0, 39.0, 50.2]
-    result = plot_residuals(y_true, y_pred)
-
-    assert isinstance(result, str)
-    assert result.startswith("data:image/png;base64,")
-    assert len(plt.get_fignums()) == 0
-
 
 def test_generate_evaluation_plots():
     plt.close("all")
@@ -98,7 +87,6 @@ def test_generate_evaluation_plots():
     importances = [0.6, 0.4]
 
     clf_plots = generate_evaluation_plots(
-        problem_type="classification",
         y_true=y_true,
         y_pred=y_pred,
         y_score=y_score,
@@ -109,19 +97,6 @@ def test_generate_evaluation_plots():
     assert "roc_curve" in clf_plots
     assert "precision_recall_curve" in clf_plots
     assert "feature_importance" in clf_plots
-
-    # Regression
-    y_true_reg = [1.0, 2.0, 3.0]
-    y_pred_reg = [1.1, 1.9, 3.0]
-    reg_plots = generate_evaluation_plots(
-        problem_type="regression",
-        y_true=y_true_reg,
-        y_pred=y_pred_reg,
-        feature_names=features,
-        importances=importances,
-    )
-    assert "residuals" in reg_plots
-    assert "feature_importance" in reg_plots
     assert len(plt.get_fignums()) == 0
 
 
@@ -160,19 +135,10 @@ def test_router_endpoints():
     assert resp.status_code == 200
     assert resp.json()["image"].startswith("data:image/png;base64,")
 
-    # 5. Residuals endpoint
-    resp = client.post(
-        "/plots/residuals",
-        json={"y_true": [1.0, 2.0], "y_pred": [1.1, 1.9]},
-    )
-    assert resp.status_code == 200
-    assert resp.json()["image"].startswith("data:image/png;base64,")
-
-    # 6. Evaluate endpoint
+    # 5. Evaluate endpoint
     resp = client.post(
         "/plots/evaluate",
         json={
-            "problem_type": "classification",
             "y_true": [0, 1, 0, 1],
             "y_pred": [0, 1, 0, 0],
             "y_score": [0.1, 0.9, 0.2, 0.4],

@@ -6,7 +6,6 @@ from core.visualizer import (
     plot_confusion_matrix,
     plot_feature_importance,
     plot_precision_recall_curve,
-    plot_residuals,
     plot_roc_curve,
 )
 from models.visualizer_schemas import (
@@ -14,7 +13,6 @@ from models.visualizer_schemas import (
     EvaluatePlotsRequest,
     FeatureImportanceRequest,
     PrecisionRecallRequest,
-    ResidualsRequest,
     RocCurveRequest,
 )
 
@@ -82,27 +80,12 @@ async def feature_importance_endpoint(request: FeatureImportanceRequest):
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.post("/residuals")
-async def residuals_endpoint(request: ResidualsRequest):
-    try:
-        image = await run_in_threadpool(
-            plot_residuals,
-            y_true=request.y_true,
-            y_pred=request.y_pred,
-            title=request.title or "Residuals Plot",
-        )
-        return {"plot": image, "image": image}
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-
 @router.post("/evaluate")
 @router.post("/all")
 async def evaluate_plots_endpoint(request: EvaluatePlotsRequest):
     try:
         plots = await run_in_threadpool(
             generate_evaluation_plots,
-            problem_type=request.problem_type,
             y_true=request.y_true,
             y_pred=request.y_pred,
             y_score=request.y_score,

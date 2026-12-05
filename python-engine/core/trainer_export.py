@@ -56,15 +56,11 @@ def _format_transformer_init(step_obj: Any) -> Tuple[str, str, str]:
 def generate_standalone_pipeline_code(
     pipeline: Pipeline,
     target_column: str,
-    problem_type: str,
     numeric_cols: List[str],
     categorical_cols: List[str],
     test_size: float = 0.2,
     label_encoder: Optional[LabelEncoder] = None,
 ) -> str:
-    norm_prob = (problem_type or "").lower()
-    is_classif = "classif" in norm_prob
-
     raw_model = pipeline.named_steps.get("model")
     if raw_model is None:
         return ""
@@ -109,27 +105,19 @@ def generate_standalone_pipeline_code(
         transformers.append(("cat", cat_pipeline, categorical_cols))
 """ if cat_steps_code else ""
 
-    if is_classif:
-        metrics_imports = "from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score"
-        metrics_block = """    print(f"Accuracy  : {accuracy_score(y_test, preds):.4f}")
+    metrics_imports = "from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score"
+    metrics_block = """    print(f"Accuracy  : {accuracy_score(y_test, preds):.4f}")
     print(f"Precision : {precision_score(y_test, preds, average='weighted', zero_division=0):.4f}")
     print(f"Recall    : {recall_score(y_test, preds, average='weighted', zero_division=0):.4f}")
     print(f"F1-Score  : {f1_score(y_test, preds, average='weighted', zero_division=0):.4f}")"""
-    else:
-        metrics_imports = "from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error"
-        metrics_block = """    import math
-    print(f"R2-Score : {r2_score(y_test, preds):.4f}")
-    print(f"MAE      : {mean_absolute_error(y_test, preds):.4f}")
-    print(f"MSE      : {mean_squared_error(y_test, preds):.4f}")
-    print(f"RMSE     : {math.sqrt(mean_squared_error(y_test, preds)):.4f}")"""
 
     label_encode_block = """
     from sklearn.preprocessing import LabelEncoder
     le = LabelEncoder()
     y = le.fit_transform(y.astype(str))
-""" if (is_classif and label_encoder is not None) else ""
+""" if label_encoder is not None else ""
 
-    stratify_line = "stratify=y" if is_classif else "stratify=None"
+    stratify_line = "stratify=y"
 
     return f'''"""
 Machine Learning Pipeline Script

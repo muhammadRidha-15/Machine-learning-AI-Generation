@@ -55,6 +55,7 @@ class ExecuteStepResponse(BaseModel):
     execution_time_ms: int = 0
     plots: list[str] = Field(default_factory=list)
     new_profile: Optional[dict[str, Any]] = None
+    runtime_summary: Optional[dict[str, Any]] = None
     execution_output: Optional[JupyterExecutionOutput] = None
     rollback: Optional[dict[str, bool]] = None
     error_code: Optional[str] = None

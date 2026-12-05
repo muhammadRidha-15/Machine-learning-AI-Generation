@@ -27,7 +27,7 @@ export function PlotVisualizer({
           Belum ada plot visualisasi
         </h4>
         <p className="text-xs text-[var(--color-text-tertiary)] mt-1">
-          Grafik seperti Confusion Matrix, ROC Curve, atau Residuals akan muncul setelah evaluasi.
+          Grafik seperti Confusion Matrix, ROC Curve, dan Feature Importance akan muncul setelah evaluasi.
         </p>
       </div>
     )

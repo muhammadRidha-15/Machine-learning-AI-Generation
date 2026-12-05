@@ -54,7 +54,7 @@ impl Database {
         let _ = conn.execute("ALTER TABLE failure_memory ADD COLUMN error_message TEXT", []);
 
         // Pipeline metadata is nullable for sessions created before this migration.
-        for column in ["reason", "technique_reason", "recommended_technique"] {
+        for column in ["reason", "technique_reason", "recommended_technique", "runtime_summary", "last_error"] {
             let exists: bool = conn.query_row(
                 "SELECT EXISTS(SELECT 1 FROM pragma_table_info('pipeline_steps') WHERE name = ?1)",
                 [column],
@@ -109,7 +109,7 @@ mod tests {
         }
         {
             let db = Database::open(&path)?;
-            db.conn.execute_batch("INSERT INTO pipeline_steps (id, step_type) VALUES ('step', 'training'), ('plot', 'plot_residuals');")?;
+            db.conn.execute_batch("INSERT INTO pipeline_steps (id, step_type) VALUES ('step', 'training'), ('plot', 'plot_confusion_matrix');")?;
             let legacy = db.get_step_parameters("step")?.remove(0);
             assert_eq!((legacy.source, legacy.ignored), (ParameterSource::Ai, false));
             let mut user = legacy.clone();

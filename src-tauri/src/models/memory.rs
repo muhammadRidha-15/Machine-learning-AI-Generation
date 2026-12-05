@@ -54,7 +54,7 @@ pub struct EpisodicMemoryRecord {
     /// JSON array ringkasan step yang telah dieksekusi.
     pub steps_taken: String,
     pub final_accuracy: Option<f64>,
-    /// Nama metrik yang digunakan (contoh: "f1_score", "rmse", "silhouette").
+    /// Nama metrik yang digunakan (contoh: "f1_score", "accuracy").
     pub final_score_metric: Option<String>,
     pub user_feedback: Option<String>,
 }

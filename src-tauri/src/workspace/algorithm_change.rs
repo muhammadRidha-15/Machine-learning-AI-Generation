@@ -46,18 +46,9 @@ pub(crate) fn normalize_strategy(
         .ok_or("Pilih algoritma terlebih dahulu.")?;
     let mode = spec.training_mode.take().unwrap_or_else(|| "single".into());
     let mut candidates = spec.multi_model_candidates.take().unwrap_or_default();
-    let clustering = matches!(
-        active.problem_type.to_lowercase().as_str(),
-        "clustering" | "unsupervised"
-    );
     if mode != "single" && mode != "multi" {
         return Err("Strategi training tidak valid.".into());
     }
-    let mode = if clustering {
-        "single".to_string()
-    } else {
-        mode
-    };
     candidates = candidates
         .into_iter()
         .map(|s| s.trim().to_string())
@@ -115,10 +106,6 @@ pub(crate) async fn apply(
         .clone()
         .ok_or("Strategi training tidak valid.")?;
     let candidates = spec.multi_model_candidates.clone().unwrap_or_default();
-    let clustering = matches!(
-        active.problem_type.to_lowercase().as_str(),
-        "clustering" | "unsupervised"
-    );
     if strategy_matches(&active, &spec) {
         return Ok(AlgorithmChangeResult {
             spec: active,
@@ -152,11 +139,7 @@ pub(crate) async fn apply(
     let mut steps = prepare_pipeline(
         app,
         PipelinePlanRequest {
-            target_columns: if clustering {
-                vec![]
-            } else {
-                vec![spec.target_column.clone()]
-            },
+            target_columns: vec![spec.target_column.clone()],
             objective: spec.objective_text.clone(),
             algorithm: algorithm.clone(),
             training_mode: Some(mode),
@@ -196,7 +179,7 @@ pub(crate) async fn apply(
         .python_client
         .create_session(
             &source,
-            (!clustering && !spec.target_column.is_empty()).then_some(spec.target_column.as_str()),
+            (!spec.target_column.is_empty()).then_some(spec.target_column.as_str()),
         )
         .await
         .map_err(|e| format!("Gagal menyiapkan kernel pengganti: {e}. Coba Ubah lagi."))?;

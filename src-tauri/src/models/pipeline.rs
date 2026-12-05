@@ -76,6 +76,8 @@ pub struct StepResult {
     #[serde(default)]
     pub recovery_action: Option<String>,
     pub model_comparison: Option<serde_json::Value>,
+    #[serde(default)]
+    pub runtime_summary: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -330,6 +332,7 @@ mod tests {
             error_code: Some("KERNEL_UNAVAILABLE".to_string()),
             recovery_action: Some("reset_session".to_string()),
             model_comparison: None,
+            runtime_summary: None,
         };
 
         let value = serde_json::to_value(result).expect("serialize StepResult");

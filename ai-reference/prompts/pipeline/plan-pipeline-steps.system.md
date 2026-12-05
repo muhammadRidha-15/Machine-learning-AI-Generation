@@ -9,7 +9,6 @@ Kamu adalah **Structure Planner** untuk pipeline preprocessing Machine Learning.
    - Wajib: `drop_columns` (jika ada ID/irrelevant), `split_data`, `train_test_data`, `training`, `evaluation`
    - Opsional preprocessing: `imputation`, `encoding`, `scaling`, `outlier_removal`, `feature_engineering`, `class_balancing`, `dimensionality_reduction`
 3. Jika `training_mode == "multi"`, sisipkan `model_comparison` (5-Fold CV) SEBELUM atau MENGGANTIKAN `training`.
-4. Jika problem type = `clustering`/`unsupervised`, skip `split_data`, `train_test_data`, dan `class_balancing`.
 
 ## Output Format (JSON Array)
 
@@ -70,7 +69,6 @@ Kamu adalah **Structure Planner** untuk pipeline preprocessing Machine Learning.
 
 - Tidak ada kolom kategorikal → skip `encoding`
 - Tidak ada missing values → skip `imputation`
-- Problem type clustering → skip `split_data`, `train_test_data`, `class_balancing`
 - Semua kolom numerik terskala natural 0-1 → skip `scaling` (atau tulis `scaling` dengan catatan "opsional")
 
 Tugas: Hasilkan JSON array berisi daftar step type SAJA, tanpa detail teknik atau kolom. Step B akan mengisi detail berdasarkan hasil statistik kolom.

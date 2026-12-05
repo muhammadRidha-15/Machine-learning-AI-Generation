@@ -216,7 +216,6 @@ pub async fn cmd_finalize_session(
                 if let Some(metrics) = last_tr.get("metrics") {
                     final_acc = metrics
                         .get("accuracy")
-                        .or_else(|| metrics.get("r2"))
                         .or_else(|| metrics.get("f1"))
                         .or_else(|| metrics.get("val_accuracy"))
                         .or_else(|| metrics.get("roc_auc"))

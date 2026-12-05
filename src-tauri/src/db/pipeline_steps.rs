@@ -157,6 +157,52 @@ impl Database {
         )
     }
 
+    /// Store the runtime summary from a successful step and clear the failure tail.
+    /// A missing or non-object summary clears the stored summary instead of keeping stale data.
+    pub(crate) fn save_step_runtime_summary(
+        &self,
+        step_id: &str,
+        summary: Option<&serde_json::Value>,
+    ) -> Result<()> {
+        let encoded = match summary.filter(|value| value.is_object()) {
+            Some(value) => Some(serde_json::to_string(value).map_err(|error| {
+                rusqlite::Error::ToSqlConversionFailure(Box::new(error))
+            })?),
+            None => None,
+        };
+        self.conn.execute(
+            "UPDATE pipeline_steps SET runtime_summary = ?1, last_error = NULL WHERE id = ?2",
+            params![encoded, step_id],
+        )?;
+        Ok(())
+    }
+
+    /// Store the tail of the failure stderr. A failed step has no valid runtime state.
+    pub(crate) fn save_step_last_error(&self, step_id: &str, error: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE pipeline_steps SET last_error = ?1, runtime_summary = NULL WHERE id = ?2",
+            params![error, step_id],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn get_step_runtime_summary(&self, step_id: &str) -> Result<Option<serde_json::Value>> {
+        let raw: Option<String> = self.conn.query_row(
+            "SELECT runtime_summary FROM pipeline_steps WHERE id = ?1",
+            params![step_id],
+            |row| row.get(0),
+        )?;
+        raw.as_deref().map(|value| read_json(value, 0)).transpose()
+    }
+
+    pub(crate) fn get_step_last_error(&self, step_id: &str) -> Result<Option<String>> {
+        self.conn.query_row(
+            "SELECT last_error FROM pipeline_steps WHERE id = ?1",
+            params![step_id],
+            |row| row.get(0),
+        )
+    }
+
     pub(crate) fn delete_step_and_reorder(&self, session_id: &str, step_id: &str) -> Result<()> {
         let step_order: i32 = self.conn.query_row(
             "SELECT step_order FROM pipeline_steps WHERE id = ?1 AND session_id = ?2",
@@ -245,9 +291,9 @@ impl Database {
         )
     }
 
-    pub(crate) fn get_executed_steps_history(&self, session_id: &str, current_step_order: i32) -> Result<Vec<(String, String, String, Option<String>)>> {
+    pub(crate) fn get_executed_steps_history(&self, session_id: &str, current_step_order: i32) -> Result<Vec<(String, String, String, Option<String>, Option<String>)>> {
         let mut stmt = self.conn.prepare(
-            "SELECT step_name, step_type, status, generated_script
+            "SELECT step_name, step_type, status, generated_script, runtime_summary
              FROM pipeline_steps
              WHERE session_id = ?1 AND step_order < ?2
              ORDER BY step_order ASC",
@@ -259,6 +305,7 @@ impl Database {
                 row.get(1)?,
                 row.get(2)?,
                 row.get(3)?,
+                row.get(4)?,
             ))
         })?;
 

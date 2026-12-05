@@ -5,10 +5,11 @@ Seams under test:
 - build_profile(df) -> dict: canonical profiling from DataFrame
 - profile_from_csv(path) -> dict | None: profiling from CSV path
 - suggest_target_columns(df) -> list[str]: target column heuristics
-- detect_problem_type(df) -> str | None: classification vs regression
+- detect_problem_type(df) -> str | None: klasifikasi vs bukan
 """
 
 import os
+import json
 import tempfile
 import pandas as pd
 import numpy as np
@@ -18,7 +19,14 @@ import pytest
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from core.profiling import build_profile, profile_from_csv, suggest_target_columns, detect_problem_type, analyze_columns
+from core.profiling import (
+    build_profile,
+    build_runtime_summary,
+    profile_from_csv,
+    suggest_target_columns,
+    detect_problem_type,
+    analyze_columns,
+)
 
 
 # ── Fixtures ──────────────────────────────────────────────
@@ -35,8 +43,8 @@ def simple_df():
 
 
 @pytest.fixture
-def regression_df():
-    """DataFrame with high-cardinality numeric target (regression)."""
+def continuous_target_df():
+    """DataFrame with high-cardinality numeric target (kontinu, bukan klasifikasi)."""
     return pd.DataFrame({
         "feature_a": range(100),
         "feature_b": [x * 0.5 for x in range(100)],
@@ -99,9 +107,9 @@ class TestDetectProblemType:
         result = detect_problem_type(simple_df)
         assert result == "classification"
 
-    def test_regression_high_cardinality(self, regression_df):
-        result = detect_problem_type(regression_df)
-        assert result == "regression"
+    def test_high_cardinality_target_is_not_classification(self, continuous_target_df):
+        result = detect_problem_type(continuous_target_df)
+        assert result is None
 
     def test_empty_dataframe_returns_none(self):
         df = pd.DataFrame({"target": pd.Series([], dtype=int)})
@@ -153,8 +161,8 @@ class TestBuildProfile:
         assert "target" in profile["numeric_cols"]
         assert "name" in profile["categorical_cols"]
 
-    def test_sample_has_max_5_rows(self, regression_df):
-        profile = build_profile(regression_df)
+    def test_sample_has_max_5_rows(self, continuous_target_df):
+        profile = build_profile(continuous_target_df)
         assert len(profile["sample"]) == 5
 
     def test_sample_values_are_strings(self, simple_df):
@@ -180,6 +188,110 @@ class TestBuildProfile:
         profile = build_profile(simple_df)
         for v in profile["dtypes"].values():
             assert isinstance(v, str)
+
+
+# ── build_profile: large-dataset cost rules ───────────────
+
+
+class TestBuildProfileCostRules:
+    def test_mid_size_dataset_skips_text_unique_counts(self):
+        rows = 60_000
+        df = pd.DataFrame({
+            "num": np.arange(rows, dtype=np.int32),
+            "text": [f"v{i}" for i in range(rows)],
+        })
+        profile = build_profile(df)
+        assert "num" in profile["unique_counts"]
+        assert "text" not in profile["unique_counts"]
+        assert "estimated" not in profile
+
+    def test_large_dataset_uses_sample_statistics(self):
+        rows = 1_000_001
+        rng = np.random.default_rng(0)
+        feature = rng.random(rows, dtype=np.float32)
+        feature[rng.random(rows) < 0.1] = np.nan
+        df = pd.DataFrame({
+            "feature": feature,
+            "constant": np.zeros(rows, dtype=np.int8),
+            "identity": np.arange(rows, dtype=np.int32),
+        })
+
+        profile = build_profile(df)
+        sample = df.sample(n=50_000, random_state=42)
+
+        assert profile["estimated"] is True
+        assert profile["shape"] == [rows, 3]
+        assert profile["missing_ratio"]["feature"] == round(
+            float(sample["feature"].isnull().mean()), 4
+        )
+        # identity is unique in the full frame, so this can only come from the sample.
+        assert profile["unique_counts"]["identity"] == int(sample["identity"].nunique())
+        assert len(profile["sample"]) == 5
+
+
+# ── build_runtime_summary ────────────────────────────────
+
+
+class TestBuildRuntimeSummary:
+    def test_small_profile_summary_is_not_estimated(self, simple_df):
+        profile = build_profile(simple_df)
+        summary = build_runtime_summary(profile)
+
+        assert "estimated" not in profile
+        assert summary["estimated"] is False
+        assert summary["shape"] == [5, 3]
+        assert summary["columns"] == ["age", "name", "target"]
+
+    def test_summary_propagates_estimated_flag(self):
+        profile = {
+            "shape": [2_000_000, 1],
+            "columns": ["a"],
+            "dtypes": {"a": "int64"},
+            "missing_ratio": {"a": 0.0},
+            "unique_counts": {"a": 1},
+            "sample": [{"a": "1"}],
+            "estimated": True,
+        }
+        summary = build_runtime_summary(profile)
+        assert summary["estimated"] is True
+
+    def test_summary_bounds_columns_and_bytes(self):
+        columns = [f"column_{i:03d}" for i in range(200)]
+        profile = {
+            "shape": [100, 200],
+            "columns": columns,
+            "dtypes": {c: "int64" for c in columns},
+            "missing_ratio": {c: 0.0 for c in columns},
+            "unique_counts": {c: 10 for c in columns},
+            "sample": [{c: "1" for c in columns} for _ in range(5)],
+        }
+        summary = build_runtime_summary(profile)
+
+        assert len(summary["columns"]) <= 80
+        assert len(json.dumps(summary).encode("utf-8")) <= 64 * 1024
+        assert set(summary["dtypes"]) <= set(summary["columns"])
+        assert set(summary["missing_ratio"]) <= set(summary["columns"])
+
+    def test_summary_truncates_long_values_to_60_chars(self):
+        long_value = "x" * 100
+        profile = {
+            "shape": [1, 1],
+            "columns": ["text"],
+            "dtypes": {"text": "object"},
+            "missing_ratio": {"text": 0.0},
+            "unique_counts": {"text": 1},
+            "sample": [{"text": long_value}],
+        }
+        summary = build_runtime_summary(profile)
+
+        assert summary["head"][0]["text"] == long_value[:60]
+        assert len(summary["head"][0]["text"]) == 60
+
+    def test_summary_head_capped_and_not_whole_frame(self):
+        df = pd.DataFrame({"value": range(100)})
+        summary = build_runtime_summary(build_profile(df))
+
+        assert len(summary["head"]) == 5
 
 
 # ── profile_from_csv ──────────────────────────────────────

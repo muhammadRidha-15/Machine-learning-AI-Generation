@@ -10,10 +10,10 @@ OWNERS = {
     "training": {
         f"sklearn.ensemble.{name}": {"max_depth", "n_estimators", "max_features"}
         | ({"learning_rate"} if name.startswith("GradientBoosting") else set())
-        for name in ("RandomForestClassifier", "RandomForestRegressor", "GradientBoostingClassifier", "GradientBoostingRegressor")
+        for name in ("RandomForestClassifier", "GradientBoostingClassifier")
     } | {
         f"sklearn.tree.{name}": {"max_depth", "max_features"}
-        for name in ("DecisionTreeClassifier", "DecisionTreeRegressor")
+        for name in ("DecisionTreeClassifier",)
     },
     "split_data": {"sklearn.model_selection.train_test_split": {"test_size"}},
     "missing_values": {"sklearn.impute.SimpleImputer": {"strategy"}},

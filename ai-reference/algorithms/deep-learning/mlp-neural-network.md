@@ -1,20 +1,19 @@
 ---
 id: algorithm.deep-learning.mlp
-version: 1
+version: 2
 owner: system
 ---
 
 # Multi-Layer Perceptron (MLP) / Neural Network
 
 ## Overview
-MLP is a feedforward neural network with one or more hidden layers of neurons. Each neuron applies a non-linear activation function (ReLU, tanh) to a weighted sum of inputs. Capable of learning complex non-linear relationships. Sklearn provides `MLPClassifier` and `MLPRegressor` — no GPU required, suitable for small to medium datasets.
+MLP is a feedforward neural network with one or more hidden layers of neurons. Each neuron applies a non-linear activation function (ReLU, tanh) to a weighted sum of inputs. Capable of learning complex non-linear relationships. Sklearn provides `MLPClassifier` — no GPU required, suitable for small to medium datasets.
 
 ## Variants
 
 | Variant | Class | Task |
 |---|---|---|
 | MLP Classifier | `sklearn.neural_network.MLPClassifier` | Classification (binary / multiclass) |
-| MLP Regressor | `sklearn.neural_network.MLPRegressor` | Regression (continuous target) |
 
 ## When to Use
 - Complex non-linear relationships that simpler models (linear, tree-based) cannot capture.
@@ -108,63 +107,6 @@ print("\n=== RESULTS_JSON ===")
 print(json.dumps(results, default=str))
 ```
 
-### MLP Regressor — Basic Training & Evaluation
-
-```python
-import warnings
-warnings.filterwarnings('ignore')
-import pandas as pd
-import numpy as np
-from sklearn.model_selection import train_test_split
-from sklearn.neural_network import MLPRegressor
-from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
-import json
-
-X = df.drop(columns=[target_col])
-y = df[target_col]
-
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=42
-)
-
-model = MLPRegressor(
-    hidden_layer_sizes=(100, 50),
-    activation='relu',
-    solver='adam',
-    alpha=0.001,
-    max_iter=500,
-    early_stopping=True,
-    validation_fraction=0.1,
-    random_state=42
-)
-model.fit(X_train, y_train)
-
-y_pred = model.predict(X_test)
-
-mse = mean_squared_error(y_test, y_pred)
-rmse = np.sqrt(mse)
-mae = mean_absolute_error(y_test, y_pred)
-r2 = r2_score(y_test, y_pred)
-
-print(f"R2 Score: {r2:.4f}")
-print(f"RMSE: {rmse:.4f}")
-print(f"MAE: {mae:.4f}")
-print(f"Training iterations: {model.n_iter_}")
-print(f"Final training loss: {model.loss_:.6f}")
-
-results = {
-    "algorithm": "MLP Regressor",
-    "r2_score": round(r2, 4),
-    "rmse": round(rmse, 4),
-    "mae": round(mae, 4),
-    "hidden_layers": "(100, 50)",
-    "n_iterations": model.n_iter_,
-    "final_loss": round(model.loss_, 6)
-}
-print("\n=== RESULTS_JSON ===")
-print(json.dumps(results, default=str))
-```
-
 ## Evaluation Metrics
 
 ### Classification
@@ -172,11 +114,6 @@ print(json.dumps(results, default=str))
 - **Precision / Recall / F1-Score**: Required for imbalanced data.
 - **Confusion Matrix**: Error pattern per class.
 - **Training Loss Curve**: Monitor `model.loss_curve_` for convergence behavior.
-
-### Regression
-- **R2 Score**: Primary metric.
-- **RMSE / MAE**: Error in target units.
-- **Training Loss**: `model.loss_` — should decrease and stabilize.
 
 ## Common Pitfalls
 1. **Not scaling features** — MLP REQUIRES scaled features. Without scaling, activations saturate and the model fails to learn. ALWAYS StandardScaler.

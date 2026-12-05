@@ -57,33 +57,6 @@ fn extract_metrics_from_stdout(stdout: &str) -> Option<serde_json::Value> {
         }
     }
 
-    // R2-Score / R2
-    if let Ok(re) = Regex::new(r"(?i)\bR2(?:-Score)?(?:\s*\([^\)]*\))?\s*:\s*([\d\.]+)") {
-        if let Some(caps) = re.captures(stdout) {
-            if let Ok(val) = caps[1].parse::<f64>() {
-                map.insert("r2".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
-            }
-        }
-    }
-
-    // MAE
-    if let Ok(re) = Regex::new(r"(?i)\bMAE\s*:\s*([\d\.]+)") {
-        if let Some(caps) = re.captures(stdout) {
-            if let Ok(val) = caps[1].parse::<f64>() {
-                map.insert("mae".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
-            }
-        }
-    }
-
-    // RMSE
-    if let Ok(re) = Regex::new(r"(?i)\bRMSE\s*:\s*([\d\.]+)") {
-        if let Some(caps) = re.captures(stdout) {
-            if let Ok(val) = caps[1].parse::<f64>() {
-                map.insert("rmse".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
-            }
-        }
-    }
-
     // ROC AUC
     if let Ok(re) = Regex::new(r"(?i)\bROC[_\s]*AUC[^\:\n]*:\s*([\d\.]+)") {
         if let Some(caps) = re.captures(stdout) {
@@ -125,6 +98,7 @@ fn build_run_step_user_prompt(
     target_column: &str,
     step_history: &str,
     candidate_spec: &str,
+    runtime_state: &str,
 ) -> Result<String, String> {
     render_prompt(
         "pipeline/run-step.user.md",
@@ -135,9 +109,201 @@ fn build_run_step_user_prompt(
             ("target_column", target_column.to_string()),
             ("step_history", step_history.to_string()),
             ("candidate_spec", candidate_spec.to_string()),
+            ("runtime_state", runtime_state.to_string()),
         ],
     )
 }
+
+const RUNTIME_DELTA_MAX_LINES: usize = 40;
+const RUNTIME_DELTA_MAX_BYTES: usize = 2048;
+const RUNTIME_DELTA_TRUNCATED: &str = "… (dipotong)";
+const MISSING_CHANGE_THRESHOLD: f64 = 0.01;
+const STDERR_TAIL_MAX_BYTES: usize = 2048;
+
+fn profile_runtime_snapshot(profile: &DatasetProfile) -> serde_json::Value {
+    serde_json::json!({
+        "shape": profile.shape.clone(),
+        "columns": profile.columns.clone(),
+        "dtypes": profile.dtypes.clone(),
+        "missing_ratio": profile.missing_ratio.clone(),
+    })
+}
+
+fn json_shape(value: &serde_json::Value) -> Option<(i64, i64)> {
+    let shape = value.get("shape")?.as_array()?;
+    Some((shape.first()?.as_i64()?, shape.get(1)?.as_i64()?))
+}
+
+fn json_string_list(value: &serde_json::Value, key: &str) -> Vec<String> {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_array)
+        .map(|items| items.iter().filter_map(|item| item.as_str().map(str::to_owned)).collect())
+        .unwrap_or_default()
+}
+
+fn json_string_map(value: &serde_json::Value, key: &str) -> std::collections::BTreeMap<String, String> {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_object)
+        .map(|map| {
+            map.iter()
+                .map(|(name, item)| {
+                    let rendered = item.as_str().map(str::to_owned).unwrap_or_else(|| item.to_string());
+                    (name.clone(), rendered)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn json_number_map(value: &serde_json::Value, key: &str) -> std::collections::BTreeMap<String, f64> {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_object)
+        .map(|map| map.iter().filter_map(|(name, item)| item.as_f64().map(|number| (name.clone(), number))).collect())
+        .unwrap_or_default()
+}
+
+fn describe_runtime_changes(baseline: &serde_json::Value, current: &serde_json::Value) -> Vec<String> {
+    let mut lines = Vec::new();
+
+    if let (Some((base_rows, base_cols)), Some((rows, cols))) = (json_shape(baseline), json_shape(current)) {
+        if base_rows != rows || base_cols != cols {
+            lines.push(format!(
+                "Shape: {base_rows} -> {rows} baris, {base_cols} -> {cols} kolom"
+            ));
+        }
+    }
+
+    let base_columns = json_string_list(baseline, "columns");
+    let columns = json_string_list(current, "columns");
+    let added: Vec<&str> = columns.iter().map(String::as_str).filter(|name| !base_columns.iter().any(|base| base.as_str() == *name)).collect();
+    let removed: Vec<&str> = base_columns.iter().map(String::as_str).filter(|name| !columns.iter().any(|current| current.as_str() == *name)).collect();
+    if !added.is_empty() {
+        lines.push(format!("Kolom baru: {}", added.join(", ")));
+    }
+    if !removed.is_empty() {
+        lines.push(format!("Kolom hilang: {}", removed.join(", ")));
+    }
+
+    let base_dtypes = json_string_map(baseline, "dtypes");
+    let dtypes = json_string_map(current, "dtypes");
+    let dtype_changes: Vec<String> = dtypes
+        .iter()
+        .filter_map(|(name, dtype)| base_dtypes.get(name).filter(|base| *base != dtype).map(|base| format!("{name} ({base} -> {dtype})")))
+        .collect();
+    if !dtype_changes.is_empty() {
+        lines.push(format!("Dtype berubah: {}", dtype_changes.join(", ")));
+    }
+
+    let base_missing = json_number_map(baseline, "missing_ratio");
+    let missing = json_number_map(current, "missing_ratio");
+    let missing_changes: Vec<String> = missing
+        .iter()
+        .filter_map(|(name, ratio)| {
+            let baseline_ratio = *base_missing.get(name)?;
+            ((ratio - baseline_ratio).abs() >= MISSING_CHANGE_THRESHOLD)
+                .then(|| format!("{name} {baseline_ratio:.2} -> {ratio:.2}"))
+        })
+        .collect();
+    if !missing_changes.is_empty() {
+        lines.push(format!("Missing berubah: {}", missing_changes.join(", ")));
+    }
+
+    if current.get("estimated").and_then(serde_json::Value::as_bool) == Some(true) {
+        lines.push("Catatan: statistik diestimasi dari sampel (estimated=true).".to_string());
+    }
+
+    lines
+}
+
+fn truncate_text_bytes(text: &str, max_bytes: usize) -> String {
+    if text.len() <= max_bytes {
+        return text.to_string();
+    }
+    let marker = RUNTIME_DELTA_TRUNCATED;
+    let budget = max_bytes.saturating_sub(marker.len());
+    let mut end = budget.min(text.len());
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}{}", &text[..end], marker)
+}
+
+fn clamp_runtime_state(lines: Vec<String>) -> String {
+    let mut lines = lines;
+    if lines.len() > RUNTIME_DELTA_MAX_LINES {
+        lines.truncate(RUNTIME_DELTA_MAX_LINES - 1);
+        lines.push(RUNTIME_DELTA_TRUNCATED.to_string());
+    }
+    truncate_text_bytes(&lines.join("\n"), RUNTIME_DELTA_MAX_BYTES)
+}
+
+/// Build the `runtime_state` prompt block from executed-step summaries.
+/// Empty when no step has produced a runtime summary yet.
+fn build_runtime_state(profile: &DatasetProfile, summaries: &[serde_json::Value]) -> String {
+    let Some(current) = summaries.last() else { return String::new(); };
+
+    let mut lines = vec!["Actual runtime dataset state (kondisi df setelah step sebelumnya):".to_string()];
+    if let Some((rows, cols)) = json_shape(current) {
+        lines.push(format!("Shape aktual: {rows} baris x {cols} kolom"));
+    }
+    let columns = json_string_list(current, "columns");
+    if !columns.is_empty() {
+        lines.push(format!("Kolom aktual ({}): {}", columns.len(), columns.join(", ")));
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    let mut push_changes = |heading: &str, changes: Vec<String>, lines: &mut Vec<String>| {
+        let changes: Vec<String> = changes.into_iter().filter(|change| seen.insert(change.clone())).collect();
+        if !changes.is_empty() {
+            lines.push(format!("{heading}:"));
+            lines.extend(changes.into_iter().map(|change| format!("- {change}")));
+        }
+    };
+
+    push_changes(
+        "Perubahan sejak profil awal",
+        describe_runtime_changes(&profile_runtime_snapshot(profile), current),
+        &mut lines,
+    );
+    if let Some(previous) = summaries.len().checked_sub(2).map(|index| &summaries[index]) {
+        push_changes(
+            "Perubahan sejak step sukses terakhir",
+            describe_runtime_changes(previous, current),
+            &mut lines,
+        );
+    }
+
+    clamp_runtime_state(lines)
+}
+
+/// Keep the last non-empty stderr lines for the regenerate prompt, capped at 2 KB.
+fn stderr_tail(stderr: &str) -> String {
+    let lines: Vec<&str> = stderr
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let tail = lines.iter().rev().take(3).rev().copied().collect::<Vec<_>>().join("\n");
+    truncate_text_bytes(&tail, STDERR_TAIL_MAX_BYTES)
+}
+
+fn persist_step_runtime_state(
+    db: &crate::db::Database,
+    step_id: &str,
+    success: bool,
+    exec_raw: &serde_json::Value,
+    stderr: &str,
+) -> rusqlite::Result<()> {
+    if success {
+        db.save_step_runtime_summary(step_id, exec_raw.get("runtime_summary"))
+    } else {
+        db.save_step_last_error(step_id, &stderr_tail(stderr))
+    }
+}
+
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ScriptOrigin { Template, Ai, System, User }
@@ -225,23 +391,30 @@ async fn generate_step_code(
         .or_else(|| profile.target_candidates.first().cloned())
         .unwrap_or_else(|| profile.columns.last().cloned().unwrap_or_default());
 
-    let step_history_text = {
+    let (step_history_text, runtime_state_text) = {
         let db = state.db()?;
         if let Some(session) = state.session.get_current_session()? {
             if let Ok(order) = db.get_step_order(step_id) {
                 if let Ok(history) = db.get_executed_steps_history(&session.id, order) {
-                    history.iter().enumerate().map(|(i, (name, stype, _status, script))| {
+                    let text = history.iter().enumerate().map(|(i, (name, stype, _status, script, _runtime))| {
                         let script_text = script.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()).unwrap_or("# (no script generated)");
                         format!("# STEP {}: {} ({})\n{}", i + 1, name, stype, script_text)
-                    }).collect::<Vec<_>>().join("\n\n")
+                    }).collect::<Vec<_>>().join("\n\n");
+                    let summaries: Vec<serde_json::Value> = history
+                        .iter()
+                        .filter(|(_, _, status, _, _)| status == "success")
+                        .filter_map(|(_, _, _, _, runtime)| runtime.as_deref())
+                        .filter_map(|raw| serde_json::from_str(raw).ok())
+                        .collect();
+                    (text, build_runtime_state(profile, &summaries))
                 } else {
-                    "Belum ada step sebelumnya.".to_string()
+                    ("Belum ada step sebelumnya.".to_string(), String::new())
                 }
             } else {
-                "Belum ada step sebelumnya.".to_string()
+                ("Belum ada step sebelumnya.".to_string(), String::new())
             }
         } else {
-            "Belum ada step sebelumnya.".to_string()
+            ("Belum ada step sebelumnya.".to_string(), String::new())
         }
     };
 
@@ -275,22 +448,10 @@ async fn generate_step_code(
         };
 
         let candidates = candidates.unwrap_or_else(|| {
-            if profile.problem_type.as_deref() == Some("regression") {
-                vec![
-                    "Random Forest Regressor".to_string(),
-                    "Ridge Regression".to_string(),
-                    "Gradient Boosting Regressor".to_string(),
-                ]
-            } else {
-                vec![
-                    "Random Forest Classifier".to_string(),
-                    "Logistic Regression".to_string(),
-                    "Gradient Boosting Classifier".to_string(),
-                ]
-            }
+            crate::workspace::task_registry::default_candidates(profile.problem_type.as_deref())
         });
 
-        let compact_spec = generate_compact_candidate_spec(&candidates, profile.problem_type.as_deref());
+        let compact_spec = generate_compact_candidate_spec(&candidates);
         (compact_spec.clone(), compact_spec)
     } else if step_type == "training" {
         let algo_name = {
@@ -302,7 +463,7 @@ async fn generate_step_code(
             }
         }.unwrap_or_else(|| "Random Forest".to_string());
 
-        let guide = read_algorithm_guide(&algo_name, profile.problem_type.as_deref());
+        let guide = read_algorithm_guide(&algo_name);
         (guide, String::new())
     } else {
         (String::new(), String::new())
@@ -321,6 +482,7 @@ async fn generate_step_code(
         &target_col_name,
         &step_history_text,
         &candidate_spec_for_user,
+        &runtime_state_text,
     )?;
 
     let router = {
@@ -504,7 +666,6 @@ fn process_execution_metrics(
     if (step_type == "training" || step_type == "evaluation") && success {
         if let Some(metrics) = exec_raw.get("metrics") {
             let score = metrics.get("accuracy")
-                .or_else(|| metrics.get("r2"))
                 .or_else(|| metrics.get("f1"))
                 .or_else(|| metrics.get("val_accuracy"))
                 .or_else(|| metrics.get("roc_auc"))
@@ -572,6 +733,7 @@ fn map_sidecar_execution_result(
         error_code: exec_raw.get("error_code").and_then(serde_json::Value::as_str).map(str::to_owned),
         recovery_action: exec_raw.get("recovery_action").and_then(serde_json::Value::as_str).map(str::to_owned),
         model_comparison: exec_raw.get("model_comparison").cloned(),
+        runtime_summary: exec_raw.get("runtime_summary").filter(|value| !value.is_null()).cloned(),
     }
 }
 
@@ -813,6 +975,7 @@ pub async fn cmd_run_step(
                 error_code: None,
                 recovery_action: None,
                 model_comparison: None,
+                runtime_summary: None,
             });
         }
     };
@@ -837,6 +1000,10 @@ pub async fn cmd_run_step(
     result.downstream_invalidated = restore_input && success;
     if restore_input {
         result.allow_automatic_repair = false;
+    }
+
+    if let Err(persist_error) = persist_step_runtime_state(&*state.db()?, &step_id, success, &exec_raw, &result.stderr) {
+        eprintln!("[execution] Warning: Failed to persist runtime state: {persist_error}");
     }
 
     let terminal_event = crate::diagnostics::models::DiagnosticsUiEvent {
@@ -953,6 +1120,7 @@ mod tests {
             "target",
             "Belum ada step sebelumnya.",
             "",
+            "",
         )
         .expect("structure prompt");
         let sample = build_run_step_user_prompt(
@@ -961,6 +1129,7 @@ mod tests {
             "training",
             "target",
             "Belum ada step sebelumnya.",
+            "",
             "",
         )
         .expect("sample prompt");
@@ -1006,6 +1175,186 @@ mod tests {
         assert_eq!(result.recovery_action.as_deref(), Some("retry"));
         assert_eq!(result.rollback, Some(serde_json::json!({"df_restored": true, "artifacts_restored": true})));
         assert_eq!(result.execution_output, Some(serde_json::json!({"diagnostics": {"states": ["busy", "idle"]}})));
+    }
+
+    fn runtime_profile(shape: Vec<i64>, columns: &[&str], dtypes: serde_json::Value, missing_ratio: serde_json::Value) -> DatasetProfile {
+        DatasetProfile {
+            shape,
+            columns: columns.iter().map(|column| column.to_string()).collect(),
+            dtypes,
+            missing_values: serde_json::json!({}),
+            missing_ratio,
+            numeric_cols: vec![],
+            categorical_cols: vec![],
+            unique_counts: serde_json::json!({}),
+            sample: serde_json::json!([]),
+            problem_type: Some("classification".into()),
+            target_candidates: vec!["target".into()],
+        }
+    }
+
+    #[test]
+    fn runtime_delta_reports_shape_columns_dtype_and_missing_changes() {
+        let profile = runtime_profile(
+            vec![1000, 2],
+            &["a", "b"],
+            serde_json::json!({"a": "int64", "b": "object"}),
+            serde_json::json!({"a": 0.0, "b": 0.2}),
+        );
+        let summary = serde_json::json!({
+            "shape": [990, 3],
+            "columns": ["a", "c", "total"],
+            "dtypes": {"a": "float64", "c": "int64", "total": "float64"},
+            "missing_ratio": {"a": 0.5, "c": 0.05},
+            "estimated": false,
+        });
+
+        let text = build_runtime_state(&profile, &[summary]);
+
+        assert!(text.contains("1000 -> 990 baris, 2 -> 3 kolom"), "{text}");
+        assert!(text.contains("Kolom baru: c, total"), "{text}");
+        assert!(text.contains("Kolom hilang: b"), "{text}");
+        assert!(text.contains("Dtype berubah: a (int64 -> float64)"), "{text}");
+        assert!(text.contains("Missing berubah: a 0.00 -> 0.50"), "{text}");
+    }
+
+    #[test]
+    fn runtime_delta_compares_latest_summary_with_previous_success() {
+        let profile = runtime_profile(
+            vec![1000, 2],
+            &["a", "b"],
+            serde_json::json!({"a": "int64", "b": "int64"}),
+            serde_json::json!({}),
+        );
+        let first = serde_json::json!({
+            "shape": [1000, 3],
+            "columns": ["a", "b", "c"],
+            "dtypes": {"a": "int64", "b": "int64", "c": "int64"},
+            "missing_ratio": {},
+        });
+        let second = serde_json::json!({
+            "shape": [1000, 2],
+            "columns": ["a", "b"],
+            "dtypes": {"a": "int64", "b": "int64"},
+            "missing_ratio": {},
+        });
+
+        let text = build_runtime_state(&profile, &[first, second]);
+
+        assert!(text.contains("Perubahan sejak step sukses terakhir"), "{text}");
+        assert!(text.contains("Kolom hilang: c"), "{text}");
+        assert!(!text.contains("Perubahan sejak profil awal"), "{text}");
+    }
+
+    #[test]
+    fn runtime_delta_is_empty_without_history_and_marks_estimated() {
+        let profile = runtime_profile(vec![10, 1], &["a"], serde_json::json!({"a": "int64"}), serde_json::json!({}));
+        assert_eq!(build_runtime_state(&profile, &[]), "");
+
+        let estimated = serde_json::json!({
+            "shape": [2000000, 1],
+            "columns": ["a"],
+            "dtypes": {"a": "int64"},
+            "missing_ratio": {},
+            "estimated": true,
+        });
+        let text = build_runtime_state(&profile, &[estimated]);
+        assert!(text.contains("estimated=true"), "{text}");
+    }
+
+    #[test]
+    fn runtime_delta_tolerates_missing_optional_keys() {
+        let profile = runtime_profile(vec![5, 1], &["a"], serde_json::json!({"a": "int64"}), serde_json::json!({"a": 0.0}));
+        // Python omits `estimated` when false and may omit n_unique/dtypes/missing_ratio keys.
+        let summary = serde_json::json!({"shape": [5, 1], "columns": ["a"]});
+
+        let text = build_runtime_state(&profile, &[summary]);
+
+        assert!(text.contains("Shape aktual: 5 baris x 1 kolom"), "{text}");
+        assert!(!text.contains("estimated=true"), "{text}");
+        assert!(!text.contains("Dtype berubah"), "{text}");
+        assert!(!text.contains("Missing berubah"), "{text}");
+    }
+
+    #[test]
+    fn runtime_delta_caps_lines_and_bytes() {
+        let lines = clamp_runtime_state((0..100).map(|index| format!("baris {index}")).collect());
+        assert!(lines.lines().count() <= RUNTIME_DELTA_MAX_LINES, "{}", lines.lines().count());
+        assert!(lines.ends_with(RUNTIME_DELTA_TRUNCATED));
+
+        let huge = clamp_runtime_state(vec!["x".repeat(10_000)]);
+        assert!(huge.len() <= RUNTIME_DELTA_MAX_BYTES, "{}", huge.len());
+    }
+
+    #[test]
+    fn stderr_tail_keeps_last_three_non_empty_lines_and_caps_bytes() {
+        assert_eq!(stderr_tail("Traceback\n\nline1\nline2\nline3\nValueError: boom\n"), "line2\nline3\nValueError: boom");
+        assert_eq!(stderr_tail("a\nb\nc\nd\n"), "b\nc\nd");
+        let huge = stderr_tail(&format!("start\n{}\n", "x".repeat(10_000)));
+        assert!(huge.len() <= STDERR_TAIL_MAX_BYTES, "{}", huge.len());
+    }
+
+    #[test]
+    fn runtime_summary_saved_only_on_success_and_last_error_on_failure() -> rusqlite::Result<()> {
+        use crate::db::Database;
+
+        let db = Database::open(std::path::Path::new(":memory:"))?;
+        db.conn.execute("INSERT INTO pipeline_steps (id) VALUES ('step')", [])?;
+
+        persist_step_runtime_state(
+            &db,
+            "step",
+            true,
+            &serde_json::json!({"runtime_summary": {"shape": [4, 2]}}),
+            "stderr should be ignored on success",
+        )?;
+        assert_eq!(
+            db.get_step_runtime_summary("step")?,
+            Some(serde_json::json!({"shape": [4, 2]}))
+        );
+        assert_eq!(db.get_step_last_error("step")?, None);
+
+        persist_step_runtime_state(
+            &db,
+            "step",
+            false,
+            &serde_json::json!({"runtime_summary": {"shape": [4, 2]}}),
+            "Traceback\nline1\nline2\nValueError: boom\n",
+        )?;
+        assert_eq!(db.get_step_runtime_summary("step")?, None);
+        assert_eq!(db.get_step_last_error("step")?.as_deref(), Some("line1\nline2\nValueError: boom"));
+        Ok(())
+    }
+
+    #[test]
+    fn run_step_prompt_renders_runtime_state_and_stays_valid_without_it() {
+        let profile = runtime_profile(vec![10, 2], &["a", "b"], serde_json::json!({"a": "int64", "b": "int64"}), serde_json::json!({}));
+
+        let with_state = build_run_step_user_prompt(
+            DatasetAccessMode::SampleData,
+            &profile,
+            "scaling",
+            "target",
+            "Belum ada step sebelumnya.",
+            "",
+            "Actual runtime dataset state:\nShape aktual: 9 baris x 3 kolom",
+        )
+        .expect("prompt with runtime state");
+        assert!(with_state.contains("Shape aktual: 9 baris x 3 kolom"));
+        assert!(!with_state.contains("{{runtime_state}}"));
+
+        let without_state = build_run_step_user_prompt(
+            DatasetAccessMode::SampleData,
+            &profile,
+            "scaling",
+            "target",
+            "Belum ada step sebelumnya.",
+            "",
+            "",
+        )
+        .expect("prompt without runtime state");
+        assert!(!without_state.contains("{{runtime_state}}"));
+        assert!(without_state.contains("Dataset profile:"));
     }
 }
 

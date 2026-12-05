@@ -581,7 +581,7 @@ mod tests {
             categorical_cols: vec![],
             unique_counts: serde_json::json!({}),
             sample: serde_json::json!({}),
-            problem_type: Some("regression".to_string()),
+            problem_type: Some("classification".to_string()),
             target_candidates: vec![],
         };
         let input_pass2 = ContextAssemblyInput {

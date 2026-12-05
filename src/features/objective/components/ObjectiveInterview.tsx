@@ -117,9 +117,6 @@ export function ObjectiveInterview() {
         setQuickReply(response.suggested_quick_reply)
       }
       if (response.is_complete && response.spec) {
-        if (['clustering', 'unsupervised'].includes(response.spec.problem_type.toLowerCase())) {
-          response.spec = { ...response.spec, training_mode: 'single', multi_model_candidates: [] }
-        }
         await finalizeObjectiveSpec(response.spec)
         if (!isCurrent()) return
         setChatHistory(completedHistory.map((message) => ({

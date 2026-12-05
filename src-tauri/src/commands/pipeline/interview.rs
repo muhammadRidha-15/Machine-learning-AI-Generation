@@ -142,7 +142,7 @@ Dataset memiliki 100 baris.
 
     #[test]
     fn parses_legacy_json_response() {
-        let raw = r#"{"reply":"Selesai","is_complete":true,"suggested_quick_reply":"Setuju","spec":{"objective_text":"Prediksi","problem_type":"regression","target_column":"quality"}}"#;
+        let raw = r#"{"reply":"Selesai","is_complete":true,"suggested_quick_reply":"Setuju","spec":{"objective_text":"Prediksi","problem_type":"classification","target_column":"quality"}}"#;
         let (reply, meta) = parse_markdown_and_meta(raw);
         assert_eq!(reply, "Selesai");
         assert!(meta.is_complete);

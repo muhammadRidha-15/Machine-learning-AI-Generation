@@ -27,33 +27,12 @@ impl AlgorithmDomainService {
             0
         };
 
-        let raw_candidates: Vec<(&str, &str, i64)> = match problem_type.as_str() {
-            "regression" => vec![
-                ("Random Forest Regressor", "Sangat tangguh untuk data tabular. Tahan terhadap outlier dan tidak peka skala.", 88),
-                ("XGBoost Regressor", "Akurasi tinggi pada data kontinu kompleks. Optimal memodelkan hubungan non-linier.", 85),
-                ("Decision Tree Regressor", "Model berbasis aturan sederhana yang mudah diinterpretasikan untuk regresi.", 74),
-                ("Linear Regression", "Model linier baseline cepat dan ringan untuk pola hubungan garis lurus.", 78),
-                ("Support Vector Regressor (SVR)", "Efektif pada dataset berdimensi tinggi, namun membutuhkan scaling fitur yang ketat.", 65),
-            ],
-            "clustering" | "unsupervised" => vec![
-                ("K-Means Clustering", "Algoritma klastering efisien untuk membagi data ke dalam kelompok terpisah.", 88),
-                ("Hierarchical Clustering", "Membangun hierarki klaster berbentuk dendrogram tanpa perlu menentukan k di awal.", 76),
-                ("DBSCAN", "Klaster berbasis kerapatan data, efektif menemukan bentuk klaster sembarang dan mendeteksi noise.", 72),
-                ("Gaussian Mixture Models (GMM)", "Klaster probabilistik berbasis distribusi Gaussian untuk klaster berbentuk elips.", 68),
-            ],
-            "anomaly_detection" | "anomaly" => vec![
-                ("Isolation Forest", "Mendeteksi pencilan (anomaly) secara efisien dengan mengisolasi poin data langka.", 92),
-            ],
-            _ => vec![
-                ("Random Forest", "Sangat seimbang untuk klasifikasi data tabular. Performa stabil tanpa butuh scaling berlebih.", 90),
-                ("XGBoost / LightGBM", "Performa sangat tinggi untuk data kelas terstruktur.", 86),
-                ("Decision Tree", "Pohon keputusan mudah dipahami dan visual untuk memahami aturan klasifikasi.", 76),
-                ("Logistic Regression", "Model baseline linier yang cepat, efisien, dan memberikan probabilitas kelas.", 75),
-                ("Support Vector Machine (SVM)", "Bagus untuk batas keputusan linier/non-linier kompleks, sensitif terhadap skala fitur.", 66),
-                ("K-Nearest Neighbor (KNN)", "Sederhana berdasarkan kedekatan tetangga, namun sensitif terhadap skala dan data besar.", 58),
-                ("Naive Bayes", "Klasifikasi probabilistik sangat cepat untuk baseline awal.", 54),
-            ],
-        };
+        let raw_candidates: Vec<(&str, &str, i64)> =
+            crate::workspace::task_registry::for_problem_type(Some(problem_type.as_str()))
+                .algorithm_candidates
+                .iter()
+                .map(|c| (c.name, c.explanation, c.score))
+                .collect();
 
         let pref_clean = preferred_algo.unwrap_or("").to_lowercase();
 
@@ -78,7 +57,7 @@ impl AlgorithmDomainService {
                     } else if num_rows > 1000 {
                         if name.contains("Random Forest") || name.contains("XGBoost") {
                             score += 5;
-                        } else if name.contains("KNN") || name.contains("Hierarchical") {
+                        } else if name.contains("KNN") {
                             score -= 12;
                         }
                     }
@@ -87,7 +66,7 @@ impl AlgorithmDomainService {
                     if high_cardinality_count > 0 {
                         if name.contains("Random Forest") || name.contains("XGBoost") {
                             score += 3;
-                        } else if name.contains("Linear") || name.contains("SVM") || name.contains("SVR") {
+                        } else if name.contains("Logistic") || name.contains("SVM") {
                             score -= 7;
                         }
                     }
@@ -102,7 +81,7 @@ impl AlgorithmDomainService {
                     }
 
                     // Categorical feature ratio adjustment
-                    if num_categoricals > num_numerics && (name.contains("SVM") || name.contains("SVR")) {
+                    if num_categoricals > num_numerics && name.contains("SVM") {
                         score -= 5;
                     }
 

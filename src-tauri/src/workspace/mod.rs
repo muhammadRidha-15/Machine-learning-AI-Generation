@@ -7,6 +7,7 @@ pub(crate) mod project_file_store;
 pub(crate) mod project_import;
 pub(crate) mod project_schema_registry;
 pub(crate) mod session;
+pub(crate) mod task_registry;
 pub(crate) mod algorithm_change;
 pub(crate) mod pipeline_preview;
 pub(crate) mod close_guard;

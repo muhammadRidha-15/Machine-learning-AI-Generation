@@ -126,13 +126,6 @@ describe('algorithm draft transaction', () => {
     expect(usePipelineStore.getState().algorithm).toBe('Random Forest')
   })
 
-  it('retains clustering as single-model strategy', () => {
-    usePipelineStore.setState({ objectiveSpec: { ...spec, problem_type: 'clustering', target_column: '', algorithm: 'K-Means Clustering', training_mode: 'single' }, algorithm: 'K-Means Clustering' })
-    renderCard()
-    expect(screen.queryByRole('button', { name: 'Multi-Model' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Ubah' })).toBeDisabled()
-  })
-
   it('disables duplicate submits and draft edits while apply is pending', async () => {
     let resolve!: (value: unknown) => void
     invoke.mockResolvedValueOnce(context).mockImplementationOnce(() => new Promise(r => { resolve = r }))

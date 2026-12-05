@@ -1,13 +1,8 @@
 // filepath: src/types/algorithms.ts
 
-export type AlgorithmCategory =
-  | 'classification'
-  | 'regression'
-  | 'clustering'
-  | 'anomaly_detection'
+export type AlgorithmCategory = 'classification'
 
 export type AlgorithmType =
-  // Classification
   | 'knn'
   | 'naive_bayes'
   | 'decision_tree'
@@ -16,20 +11,6 @@ export type AlgorithmType =
   | 'svm'
   | 'xgboost'
   | 'mlp_classifier'
-  // Regression
-  | 'linear_regression'
-  | 'decision_tree_regressor'
-  | 'random_forest_regressor'
-  | 'svr'
-  | 'xgboost_regressor'
-  | 'mlp_regressor'
-  // Clustering
-  | 'kmeans'
-  | 'hierarchical'
-  | 'dbscan'
-  | 'gmm'
-  // Anomaly Detection
-  | 'isolation_forest'
 
 export interface AlgorithmMetadata {
   id: AlgorithmType
@@ -44,7 +25,6 @@ export interface AlgorithmMetadata {
 }
 
 export const ALGORITHMS: Record<AlgorithmType, AlgorithmMetadata> = {
-  // ─── Classification ──────────────────────────────────────────────────────────
   knn: {
     id: 'knn',
     name: 'K-Nearest Neighbor (KNN)',
@@ -133,134 +113,6 @@ export const ALGORITHMS: Record<AlgorithmType, AlgorithmMetadata> = {
     handlesCategoricalNatively: false,
     availability: 'stable',
   },
-
-  // ─── Regression ─────────────────────────────────────────────────────────────
-  linear_regression: {
-    id: 'linear_regression',
-    name: 'Linear Regression',
-    category: 'regression',
-    description: 'Regresi linier klasik dengan regularisasi (Ridge/Lasso). Interpratabel untuk estimasi tren linier.',
-    icon: 'LineChart',
-    sklearnClass: 'sklearn.linear_model.LinearRegression',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  decision_tree_regressor: {
-    id: 'decision_tree_regressor',
-    name: 'Decision Tree Regressor',
-    category: 'regression',
-    description: 'Pohon keputusan untuk target kontinuitas numerik.',
-    icon: 'GitFork',
-    sklearnClass: 'sklearn.tree.DecisionTreeRegressor',
-    requiresScaling: false,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  random_forest_regressor: {
-    id: 'random_forest_regressor',
-    name: 'Random Forest Regressor',
-    category: 'regression',
-    description: 'Ensemble pohon regresi dengan estimasi nilai kontinu yang stabil dan tahan terhadap outlier.',
-    icon: 'TreeDeciduous',
-    sklearnClass: 'sklearn.ensemble.RandomForestRegressor',
-    requiresScaling: false,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  svr: {
-    id: 'svr',
-    name: 'Support Vector Regressor (SVR)',
-    category: 'regression',
-    description: 'Regresi berbasis margin epsilon-insensitive untuk fungsi kontinu non-linier.',
-    icon: 'Activity',
-    sklearnClass: 'sklearn.svm.SVR',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  xgboost_regressor: {
-    id: 'xgboost_regressor',
-    name: 'XGBoost Regressor',
-    category: 'regression',
-    description: 'Gradient boosting regressor presisi tinggi untuk data tabular.',
-    icon: 'Zap',
-    sklearnClass: 'xgboost.XGBRegressor',
-    requiresScaling: false,
-    handlesCategoricalNatively: true,
-    availability: 'stable',
-  },
-  mlp_regressor: {
-    id: 'mlp_regressor',
-    name: 'Neural Network (MLP Regressor)',
-    category: 'regression',
-    description: 'Multi-Layer Perceptron regressor untuk pemodelan non-linier kompleks pada target kuantitatif kontinu.',
-    icon: 'BrainCircuit',
-    sklearnClass: 'sklearn.neural_network.MLPRegressor',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-
-  // ─── Clustering ─────────────────────────────────────────────────────────────
-  kmeans: {
-    id: 'kmeans',
-    name: 'K-Means Clustering',
-    category: 'clustering',
-    description: 'Pengelompokan data berbasis jarak Euclidean ke k-centroid terdekat.',
-    icon: 'Circles',
-    sklearnClass: 'sklearn.cluster.KMeans',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  hierarchical: {
-    id: 'hierarchical',
-    name: 'Hierarchical Clustering',
-    category: 'clustering',
-    description: 'Clustering hirarkis agglomerative berbentuk pohon dendrogram.',
-    icon: 'GitMerge',
-    sklearnClass: 'sklearn.cluster.AgglomerativeClustering',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  dbscan: {
-    id: 'dbscan',
-    name: 'DBSCAN',
-    category: 'clustering',
-    description: 'Clustering berbasis kepadatan (density-based) untuk menemukan klaster acak dan mendeteksi noise.',
-    icon: 'ScatterPlot',
-    sklearnClass: 'sklearn.cluster.DBSCAN',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  gmm: {
-    id: 'gmm',
-    name: 'Gaussian Mixture Models (GMM)',
-    category: 'clustering',
-    description: 'Probabilistic soft clustering dengan campuran distribusi Gaussian.',
-    icon: 'Layers',
-    sklearnClass: 'sklearn.mixture.GaussianMixture',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-
-  // ─── Anomaly Detection ───────────────────────────────────────────────────────
-  isolation_forest: {
-    id: 'isolation_forest',
-    name: 'Isolation Forest',
-    category: 'anomaly_detection',
-    description: 'Deteksi anomali/pencilan unsupervised berbasis isolasi acak.',
-    icon: 'AlertTriangle',
-    sklearnClass: 'sklearn.ensemble.IsolationForest',
-    requiresScaling: false,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-
 }
 
 export function getAlgorithmMetadata(idOrName: string): AlgorithmMetadata | undefined {

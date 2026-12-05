@@ -1,12 +1,11 @@
 // filepath: src/features/training/components/MetricCard.tsx
-import { LuTarget, LuTrendingUp, LuActivity, LuPercent, LuScale } from 'react-icons/lu'
+import { LuTarget, LuTrendingUp, LuActivity } from 'react-icons/lu'
 
 export interface MetricCardProps {
   name: string
   keyName: string
   value: number | string | null | undefined
   description?: string
-  problemType?: 'classification' | 'regression' | string
 }
 
 export function MetricCard({
@@ -14,7 +13,6 @@ export function MetricCard({
   keyName,
   value,
   description,
-  problemType = 'classification',
 }: MetricCardProps) {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return null
@@ -24,7 +22,7 @@ export function MetricCard({
   const isNumeric = !Number.isNaN(numVal)
 
   // Determine standard score range formatting
-  const isPercentageMetric = ['accuracy', 'precision', 'recall', 'f1', 'r2', 'roc_auc'].includes(
+  const isPercentageMetric = ['accuracy', 'precision', 'recall', 'f1', 'f1_score', 'roc_auc'].includes(
     keyName.toLowerCase()
   )
 
@@ -61,13 +59,6 @@ export function MetricCard({
       case 'f1':
       case 'f1_score':
         return <LuActivity className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-      case 'r2':
-      case 'r2_score':
-        return <LuPercent className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-      case 'mae':
-      case 'mse':
-      case 'rmse':
-        return <LuScale className="w-4 h-4 text-rose-600 dark:text-rose-400" />
       default:
         return <LuActivity className="w-4 h-4 text-[var(--color-text-tertiary)]" />
     }
@@ -79,10 +70,6 @@ export function MetricCard({
     recall: 'Proporsi sampel positif asli yang berhasil terdeteksi model.',
     f1: 'Harmonic mean antara Precision dan Recall (keseimbangan klasifikasi).',
     roc_auc: 'Kemampuan model membedakan antar kelas (Area Under ROC Curve).',
-    r2: `Koefisien determinasi; proporsi varians target (${problemType}) yang dijelaskan model.`,
-    mae: 'Rata-rata kesalahan mutlak antara nilai sebenarnya dan prediksi.',
-    mse: 'Rata-rata kuadrat kesalahan; sensitif terhadap akumulasi outlier.',
-    rmse: 'Akar dari rata-rata kuadrat kesalahan (skala sama dengan target).',
   }
 
   const tooltipText = description || defaultDescriptions[keyName.toLowerCase()] || `${name} score`

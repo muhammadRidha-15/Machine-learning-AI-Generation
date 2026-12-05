@@ -9,20 +9,16 @@ use crate::ai::parser::extract_json;
 use crate::ai::prompt_engine::render_prompt;
 use crate::ai::router::TaskType;
 use crate::workspace::pipeline_semantics::resolve_optimal_step_position_with_context;
+use crate::workspace::task_registry;
 
 use uuid::Uuid;
 
 // ─── Plot Step Catalog ─────────────────────────────────────────────────────
 //
-// Single source of truth untuk semua step visualisasi.
-// Tambah entry baru di sini jika ada plot type baru — tidak perlu ubah logic lain.
+// Katalog plot hidup di `workspace/task_registry.rs` (satu sumber per jenis tugas).
 
-struct PlotStepDef {
-    step_type: &'static str,
-    step_name: &'static str,
-    reason: &'static str,
-    technique: &'static str,
-    technique_reason: &'static str,
+fn plot_steps_for(problem_type: &str) -> &'static [task_registry::PlotStepDef] {
+    task_registry::for_problem_type(Some(problem_type)).plot_steps
 }
 
 /// Memeriksa apakah library step relevan dengan profil dataset secara rule-based (zero AI call).
@@ -52,80 +48,7 @@ fn is_library_step_relevant(lib_step: &ProceduralSnippet, profile: &DatasetProfi
     true
 }
 
-const PLOT_STEPS_CLASSIFICATION: &[PlotStepDef] = &[
-    PlotStepDef {
-        step_type: "plot_confusion_matrix",
-        step_name: "Visualisasi Matriks Konfusi (Confusion Matrix)",
-        reason: "Memvisualisasikan matriks konfusi untuk mengevaluasi klasifikasi tepat vs salah per kategori target.",
-        technique: "confusion matrix heatmap",
-        technique_reason: "Heatmap matriks konfusi menunjukkan distribusi prediksi benar dan salah secara intuitif.",
-    },
-    PlotStepDef {
-        step_type: "plot_roc_curve",
-        step_name: "Visualisasi Kurva ROC (Receiver Operating Characteristic)",
-        reason: "Memvisualisasikan trade-off antara True Positive Rate dan False Positive Rate.",
-        technique: "ROC AUC curve plot",
-        technique_reason: "ROC curve mengukur kemampuan model membedakan kelas positif dan negatif secara visual.",
-    },
-    PlotStepDef {
-        step_type: "plot_feature_importance",
-        step_name: "Visualisasi Feature Importance",
-        reason: "Menampilkan grafik kontribusi relatif setiap fitur terhadap keputusan model klasifikasi.",
-        technique: "feature importance bar chart",
-        technique_reason: "Bar chart feature importance membantu interpretasi model dan seleksi fitur lebih lanjut.",
-    },
-];
-
-const PLOT_STEPS_REGRESSION: &[PlotStepDef] = &[
-    PlotStepDef {
-        step_type: "plot_residuals",
-        step_name: "Visualisasi Analisis Residual (Residuals Plot)",
-        reason: "Memvisualisasikan sebaran residual error untuk mendeteksi heteroskedastisitas atau pola eror model regresi.",
-        technique: "residuals scatter plot",
-        technique_reason: "Residual plot mengungkap apakah error model tersebar acak (ideal) atau mengikuti pola tertentu.",
-    },
-    PlotStepDef {
-        step_type: "plot_prediction_vs_actual",
-        step_name: "Visualisasi Prediksi vs Nilai Aktual",
-        reason: "Memvisualisasikan korelasi antara nilai aktual dan hasil prediksi model regresi.",
-        technique: "prediction vs actual plot",
-        technique_reason: "Scatter plot prediksi vs aktual menunjukkan seberapa dekat prediksi model dengan nilai nyata.",
-    },
-    PlotStepDef {
-        step_type: "plot_feature_importance",
-        step_name: "Visualisasi Feature Importance",
-        reason: "Menampilkan grafik kontribusi relatif setiap fitur terhadap model regresi.",
-        technique: "feature importance bar chart",
-        technique_reason: "Bar chart feature importance membantu interpretasi model dan validasi relevansi fitur regresi.",
-    },
-];
-
-const PLOT_STEPS_CLUSTERING: &[PlotStepDef] = &[
-    PlotStepDef {
-        step_type: "plot_cluster_scatter",
-        step_name: "Visualisasi Sebaran Klaster (Cluster Scatter Plot)",
-        reason: "Memvisualisasikan distribusi dan pemisahan klaster hasil pengelompokan data.",
-        technique: "cluster 2D projection scatter plot",
-        technique_reason: "Scatter plot proyeksi 2D (PCA/t-SNE) memperlihatkan batas dan kerapatan antar klaster.",
-    },
-    PlotStepDef {
-        step_type: "plot_silhouette",
-        step_name: "Visualisasi Analisis Silhouette",
-        reason: "Mengukur seberapa mirip suatu objek dengan klasternya sendiri dibandingkan dengan klaster lain.",
-        technique: "silhouette score analysis plot",
-        technique_reason: "Silhouette plot membantu mengevaluasi kualitas pemisahan klaster dan mendeteksi klaster tumpang tindih.",
-    },
-];
-
-fn plot_steps_for(problem_type: &str) -> &'static [PlotStepDef] {
-    match problem_type.to_lowercase().as_str() {
-        "regression" => PLOT_STEPS_REGRESSION,
-        "clustering" | "unsupervised" => PLOT_STEPS_CLUSTERING,
-        _ => PLOT_STEPS_CLASSIFICATION,
-    }
-}
-
-fn make_plot_step(def: &PlotStepDef, order: i32) -> PlannedStep {
+fn make_plot_step(def: &task_registry::PlotStepDef, order: i32) -> PlannedStep {
     PlannedStep {
         id: Uuid::new_v4().to_string(),
         step_type: def.step_type.to_string(),
@@ -166,10 +89,7 @@ fn ensure_recommended_technique(step_type: &str, ai_value: Option<String>) -> Op
         "training" => Some("scikit-learn fit".to_string()),
         "evaluation" => Some("evaluation metrics & plots".to_string()),
         "datetime_text" => Some("datetime parts".to_string()),
-        _ => PLOT_STEPS_CLASSIFICATION.iter()
-            .chain(PLOT_STEPS_REGRESSION.iter())
-            .chain(PLOT_STEPS_CLUSTERING.iter())
-            .find(|d| d.step_type == step_type)
+        _ => task_registry::find_plot_step(step_type)
             .map(|d| d.technique.to_string()),
     }
 }
@@ -194,10 +114,7 @@ fn ensure_technique_reason(step_type: &str, ai_value: Option<String>) -> Option<
         "data_splitting_leakage" | "train_test_split" => Some("Split dan train-only fitting mencegah data leakage saat evaluasi model.".to_string()),
         "training" => Some("Melatih model machine learning pada dataset fitur yang telah dipreproses.".to_string()),
         "evaluation" => Some("Menghitung metrik kuantitatif dan membuat visualisasi plot evaluasi performa model.".to_string()),
-        _ => PLOT_STEPS_CLASSIFICATION.iter()
-            .chain(PLOT_STEPS_REGRESSION.iter())
-            .chain(PLOT_STEPS_CLUSTERING.iter())
-            .find(|d| d.step_type == step_type)
+        _ => task_registry::find_plot_step(step_type)
             .map(|d| d.technique_reason.to_string()),
     }
 }
@@ -206,12 +123,10 @@ fn resolve_planning_target(
     profile: &DatasetProfile,
     session: &crate::workspace::session::WorkspaceSession,
     target_columns: Vec<String>,
-) -> Result<(Vec<String>, bool), String> {
+) -> Result<Vec<String>, String> {
     let mut resolved_targets = target_columns;
-    let prob_type = profile.problem_type.as_deref().unwrap_or("classification").to_lowercase();
-    let is_clustering = prob_type == "clustering" || prob_type == "unsupervised";
 
-    if resolved_targets.is_empty() && !is_clustering {
+    if resolved_targets.is_empty() {
         if let Ok(Some(existing_target)) = session.get_target_column() {
             if !existing_target.is_empty() {
                 resolved_targets.push(existing_target);
@@ -224,14 +139,11 @@ fn resolve_planning_target(
         }
     }
 
-    if is_clustering {
-        resolved_targets.clear();
-        let _ = session.set_target_column(String::new());
-    } else if let Some(target_col) = resolved_targets.first() {
+    if let Some(target_col) = resolved_targets.first() {
         let _ = session.set_target_column(target_col.clone());
     }
 
-    Ok((resolved_targets, is_clustering))
+    Ok(resolved_targets)
 }
 
 struct PlanningStrategy<'a> {
@@ -351,8 +263,8 @@ pub(crate) fn is_supported_pipeline_step(step_type: &str) -> bool {
     !step_type.eq_ignore_ascii_case("download_model") && !step_type.eq_ignore_ascii_case("merge_data")
 }
 
-fn enforce_training_strategy(steps: &mut Vec<PlannedStep>, is_clustering: bool, mode: &str, algorithm: &str) {
-    steps.retain(|step| if is_clustering || mode != "multi" {
+fn enforce_training_strategy(steps: &mut Vec<PlannedStep>, mode: &str, algorithm: &str) {
+    steps.retain(|step| if mode != "multi" {
         step.step_type != "model_comparison"
     } else { step.step_type != "training" && step.step_type != "model_training" });
     for (idx, step) in steps.iter_mut().enumerate() {
@@ -369,7 +281,6 @@ fn enforce_training_strategy(steps: &mut Vec<PlannedStep>, is_clustering: bool, 
 fn ensure_required_pipeline_steps(
     planned_steps: &mut Vec<PlannedStep>,
     profile: &DatasetProfile,
-    is_clustering: bool,
     algorithm: &str,
     load_script: String,
     training_mode: &str,
@@ -381,7 +292,7 @@ fn ensure_required_pipeline_steps(
     let has_comparison = planned_steps.iter().any(|s| s.step_type == "model_comparison");
     let has_eval = planned_steps.iter().any(|s| s.step_type == "evaluation");
 
-    if !has_split_data && !is_clustering {
+    if !has_split_data {
         let optimal_pos = resolve_optimal_step_position_with_context(planned_steps, "split_data", None, None);
         planned_steps.insert(optimal_pos, PlannedStep {
             id: Uuid::new_v4().to_string(),
@@ -399,7 +310,7 @@ fn ensure_required_pipeline_steps(
         });
     }
 
-    if !has_train_test_data && !is_clustering {
+    if !has_train_test_data {
         let optimal_pos = resolve_optimal_step_position_with_context(planned_steps, "train_test_data", None, None);
         planned_steps.insert(optimal_pos, PlannedStep {
             id: Uuid::new_v4().to_string(),
@@ -418,7 +329,7 @@ fn ensure_required_pipeline_steps(
     }
 
     if training_mode == "multi" {
-        if !has_comparison && !is_clustering {
+        if !has_comparison {
             let optimal_pos = resolve_optimal_step_position_with_context(planned_steps, "model_comparison", None, None);
             planned_steps.insert(optimal_pos, PlannedStep {
                 id: Uuid::new_v4().to_string(),
@@ -461,38 +372,19 @@ fn ensure_required_pipeline_steps(
         }
     } else if !has_training {
         let alg_name = if algorithm.trim().is_empty() || algorithm == "Tidak Spesifik" {
-            if is_clustering {
-                "K-Means Clustering".to_string()
-            } else {
-                "random_forest".to_string()
-            }
+            "random_forest".to_string()
         } else {
             algorithm.to_string()
-        };
-        let step_title = if is_clustering {
-            "Pemodelan Klastering Unsupervised".to_string()
-        } else {
-            "Pelatihan Model Machine Learning".to_string()
-        };
-        let step_reason = if is_clustering {
-            format!("Menerapkan algoritma {} untuk segmentasi klaster data.", alg_name)
-        } else {
-            format!("Melatih algoritma {} pada data pelatihan yang sudah ter-preprocess.", alg_name)
-        };
-        let step_tech_reason = if is_clustering {
-            "Algoritma klastering diproses pada seluruh fitur dataset yang telah dipreproses.".to_string()
-        } else {
-            "Algoritma terpilih diproses pada subset data latih (X_train, y_train).".to_string()
         };
         planned_steps.push(PlannedStep {
             id: Uuid::new_v4().to_string(),
             step_type: "training".to_string(),
-            step_name: step_title,
+            step_name: "Pelatihan Model Machine Learning".to_string(),
             step_order: (planned_steps.len() + 1) as i32,
-            reason: step_reason,
+            reason: format!("Melatih algoritma {} pada data pelatihan yang sudah ter-preprocess.", alg_name),
             user_decision: None,
             recommended_technique: Some(alg_name),
-            technique_reason: Some(step_tech_reason),
+            technique_reason: Some("Algoritma terpilih diproses pada subset data latih (X_train, y_train).".to_string()),
             generated_script: None,
             parameters: None,
             memory_used: None,
@@ -501,29 +393,14 @@ fn ensure_required_pipeline_steps(
     }
 
     if !has_eval {
-        let eval_name = if is_clustering {
-            "Evaluasi Klaster (Silhouette & Davies-Bouldin)".to_string()
-        } else {
-            "Evaluasi Metrik & Visualisasi Performa Model".to_string()
-        };
-        let eval_reason = if is_clustering {
-            "Menghitung metrik kohesi dan separasi klaster (Silhouette score, Calinski-Harabasz).".to_string()
-        } else {
-            "Menghitung metrik kuantitatif dan membuat plot visualisasi (Confusion Matrix / Residuals, Feature Importance).".to_string()
-        };
-        let eval_tech = if is_clustering {
-            "clustering metrics & silhouette analysis".to_string()
-        } else {
-            "metrics & diagnostic plots".to_string()
-        };
         planned_steps.push(PlannedStep {
             id: Uuid::new_v4().to_string(),
             step_type: "evaluation".to_string(),
-            step_name: eval_name,
+            step_name: "Evaluasi Metrik & Visualisasi Performa Model".to_string(),
             step_order: (planned_steps.len() + 1) as i32,
-            reason: eval_reason,
+            reason: "Menghitung metrik kuantitatif dan membuat plot visualisasi (Confusion Matrix, ROC, Feature Importance).".to_string(),
             user_decision: None,
-            recommended_technique: Some(eval_tech),
+            recommended_technique: Some("metrics & diagnostic plots".to_string()),
             technique_reason: Some("Evaluasi holistik dengan grafik visual dan metrik presisi.".to_string()),
             generated_script: None,
             parameters: None,
@@ -692,7 +569,7 @@ pub(crate) async fn prepare_pipeline(
 
     let profile = state.session.require_dataset_profile()?;
     let dataset_access_mode = state.session.require_dataset_access_mode()?;
-    let (resolved_targets, is_clustering) = resolve_planning_target(&profile, &state.session, target_columns)?;
+    let resolved_targets = resolve_planning_target(&profile, &state.session, target_columns)?;
 
     // Get column advisor results from session (lazy fetch with fallback)
     let primary_target = resolved_targets.first().map(|s| s.as_str());
@@ -712,21 +589,7 @@ pub(crate) async fn prepare_pipeline(
     let training_mode = training_mode.as_deref().unwrap_or("single");
     let resolved_candidates: Vec<String> = match &multi_model_candidates {
         Some(cands) if !cands.is_empty() => cands.clone(),
-        _ => {
-            if profile.problem_type.as_deref() == Some("regression") {
-                vec![
-                    "Random Forest Regressor".to_string(),
-                    "Ridge Regression".to_string(),
-                    "Gradient Boosting Regressor".to_string(),
-                ]
-            } else {
-                vec![
-                    "Random Forest Classifier".to_string(),
-                    "Logistic Regression".to_string(),
-                    "Gradient Boosting Classifier".to_string(),
-                ]
-            }
-        }
+        _ => task_registry::default_candidates(profile.problem_type.as_deref()),
     };
     let multi_model_list = resolved_candidates.join(", ");
     let strategy = PlanningStrategy { algorithm: &algorithm, mode: training_mode, candidates: &multi_model_list };
@@ -848,7 +711,6 @@ pub(crate) async fn prepare_pipeline(
     ensure_required_pipeline_steps(
         &mut planned_steps,
         &profile,
-        is_clustering,
         &algorithm,
         load_script,
         training_mode,
@@ -858,7 +720,7 @@ pub(crate) async fn prepare_pipeline(
     // Procedural Library Snippets
     inject_validated_library_steps(&state.db, &mut planned_steps, &profile);
     planned_steps.retain(|step| is_supported_pipeline_step(&step.step_type));
-    enforce_training_strategy(&mut planned_steps, is_clustering, training_mode, &algorithm);
+    enforce_training_strategy(&mut planned_steps, training_mode, &algorithm);
 
     emit_planning_progress(
         &app,
@@ -1006,8 +868,8 @@ mod tests {
         for mode in ["single", "multi"] {
             let mut steps = vec![wrong_training.clone(), old_comparison.clone()];
             let candidates = vec!["Random Forest".into(), "Logistic Regression".into()];
-            ensure_required_pipeline_steps(&mut steps, &profile(), false, "Random Forest", String::new(), mode, &candidates);
-            enforce_training_strategy(&mut steps, false, mode, "Random Forest");
+            ensure_required_pipeline_steps(&mut steps, &profile(), "Random Forest", String::new(), mode, &candidates);
+            enforce_training_strategy(&mut steps, mode, "Random Forest");
             if mode == "single" {
                 let training = steps.iter().find(|s| s.step_type == "training").expect("training");
                 assert_eq!(training.recommended_technique.as_deref(), Some("Random Forest"));
@@ -1039,7 +901,7 @@ mod tests {
             target_candidates: vec![],
         };
         let mut steps = Vec::new();
-        ensure_required_pipeline_steps(&mut steps, &profile, false, "random_forest", String::new(), "single", &[]);
+        ensure_required_pipeline_steps(&mut steps, &profile, "random_forest", String::new(), "single", &[]);
         assert!(steps.iter().any(|step| step.step_type == "training"));
         assert!(steps.iter().any(|step| step.step_type == "evaluation"));
         assert!(steps.iter().all(|step| is_supported_pipeline_step(&step.step_type)));

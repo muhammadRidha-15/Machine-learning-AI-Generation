@@ -61,7 +61,7 @@ export const createSessionSlice: StateCreator<
       const restored = await tauriInvoke<SessionRestorePayload>('cmd_load_session', { sessionId })
       if (get().projectGeneration !== generation) return false
       const objective = restored.objective ?? null
-      // Clustering projects persist an empty target column, which must fall back
+      // Older projects may persist an empty target column, which must fall back
       // to the dataset's first candidate instead of restoring as "".
       const initialTarget =
         objective?.target_column || restored.dataset_profile?.target_candidates?.[0] || null

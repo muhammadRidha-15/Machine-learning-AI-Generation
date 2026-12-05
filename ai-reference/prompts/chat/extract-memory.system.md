@@ -9,7 +9,7 @@ Your job is to extract ONLY important, long-term relevant facts about the user a
 
 IMPORTANT FACTS TO EXTRACT:
 1. User Identity & Name (e.g. key: "user_name", value: "Ridha", type: "user_preference")
-2. ML Problem / Goal (e.g. key: "user_goal", value: "Prediksi nilai ujian akhir murid (regresi)", type: "conversation_snippet")
+2. ML Problem / Goal (e.g. key: "user_goal", value: "Prediksi kelulusan murid (klasifikasi)", type: "conversation_snippet")
 3. Dataset Characteristics or Domain (e.g. key: "dataset_domain", value: "Data performa akademik siswa", type: "dataset_context")
 4. Specific Constraints / Preferences (e.g. key: "user_preference", value: "Lebih suka model ensemble seperti XGBoost", type: "user_preference")
 5. Target Column mentions (e.g. key: "target_column", value: "final_score", type: "dataset_context")

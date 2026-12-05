@@ -36,7 +36,7 @@ export interface DatasetProfile {
   categorical_cols: string[]
   unique_counts: Record<string, number>
   sample: Record<string, unknown>[]
-  problem_type: 'classification' | 'regression' | 'clustering' | null
+  problem_type: 'classification' | null
   target_candidates: string[]
 }
 
@@ -67,8 +67,6 @@ export type StepType =
   | 'plot_confusion_matrix'
   | 'plot_roc_curve'
   | 'plot_pr_curve'
-  | 'plot_residuals'
-  | 'plot_prediction_vs_actual'
   | 'plot_feature_importance'
   | 'custom'
 
@@ -130,6 +128,7 @@ export interface StepResult {
   recovery_action?: 'retry' | 'reset_session' | null
   model_id?: string
   model_comparison?: ModelComparisonItem[]
+  runtime_summary?: unknown
 }
 
 export interface Step {
@@ -206,7 +205,7 @@ export interface DatasetAlgorithmCandidate {
 export interface Session {
   id: string
   dataset_name: string
-  problem_type: 'classification' | 'regression' | 'clustering' | null
+  problem_type: 'classification' | null
   algorithm: string | null
   algorithm_mode: 'auto' | 'manual' | null
   status: 'active' | 'completed' | 'abandoned'
@@ -303,7 +302,7 @@ export interface TokenUsage {
 
 // ─── M2.5 Objective ───────────────────────────────────────────────────────
 
-export type GoalMode = 'specific' | 'whole_data' | 'multi'
+export type GoalMode = 'specific' | 'multi'
 
 export interface ObjectiveResult {
   target_columns: string[]
@@ -351,8 +350,8 @@ export const STEP_TECHNIQUES = {
   categorical_encoding: ['one-hot encoding', 'ordinal encoding', 'frequency encoding', 'rare category grouping'],
   scaling: ['StandardScaler', 'MinMaxScaler', 'RobustScaler', 'Normalizer'],
   scaling_normalization: ['StandardScaler', 'MinMaxScaler', 'RobustScaler', 'Normalizer'],
-  outlier_removal: ['IQR method', 'Z-score', 'Isolation Forest', 'LOF'],
-  outlier: ['IQR method', 'Z-score', 'Isolation Forest', 'LOF'],
+  outlier_removal: ['IQR method', 'Z-score'],
+  outlier: ['IQR method', 'Z-score'],
   feature_engineering: ['datetime features', 'ratio features', 'binning', 'log transform', 'interaction features'],
   feature_selection: ['SelectKBest', 'RFE', 'variance threshold', 'correlation filter'],
   dimensionality_reduction: ['PCA', 'TruncatedSVD', 'IncrementalPCA'],
@@ -362,8 +361,6 @@ export const STEP_TECHNIQUES = {
   plot_confusion_matrix: ['confusion matrix heatmap'],
   plot_roc_curve: ['ROC AUC curve plot'],
   plot_pr_curve: ['precision recall curve plot'],
-  plot_residuals: ['residuals scatter plot'],
-  plot_prediction_vs_actual: ['prediction vs actual plot'],
   plot_feature_importance: ['feature importance bar chart'],
 } as const satisfies Partial<Record<StepType, readonly string[]>>
 
@@ -380,8 +377,6 @@ export const PLOT_STEP_TYPES = new Set<StepType>([
   'plot_confusion_matrix',
   'plot_roc_curve',
   'plot_pr_curve',
-  'plot_residuals',
-  'plot_prediction_vs_actual',
   'plot_feature_importance',
 ] as const)
 
@@ -390,8 +385,6 @@ export type PlotStepType = Extract<
   | 'plot_confusion_matrix'
   | 'plot_roc_curve'
   | 'plot_pr_curve'
-  | 'plot_residuals'
-  | 'plot_prediction_vs_actual'
   | 'plot_feature_importance'
 >
 

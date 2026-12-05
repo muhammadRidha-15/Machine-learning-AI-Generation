@@ -1,6 +1,6 @@
 ---
 id: pipeline.plan-pipeline.system
-version: 2
+version: 3
 owner: system
 ---
 
@@ -93,7 +93,6 @@ OUTLIER DECISION:
 - Add outlier_removal only for numeric-heavy datasets where outliers likely affect model.
 - Use IQR capping/winsorization for skewed tabular data; prefer capping over deleting rows.
 - Use z-score only for roughly normal numeric distributions.
-- Use IsolationForest only for medium-sized numeric data and anomaly-style objectives.
 - Avoid aggressive outlier removal for classification where rare cases may be valid signal.
 
 CLASS BALANCING DECISION:
@@ -106,7 +105,6 @@ CLASS BALANCING DECISION:
 FEATURE SELECTION DECISION:
 - Add when many features, high-cardinality encoding, or noisy columns are likely.
 - Numeric classification: mutual_info_classif or SelectKBest.
-- Regression: mutual_info_regression or SelectKBest/f_regression.
 - Tree-based model: model-based feature importance can be used after baseline.
 - Do not add feature_selection for small/simple datasets unless there are many encoded features.
 

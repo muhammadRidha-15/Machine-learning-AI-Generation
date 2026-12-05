@@ -57,6 +57,7 @@ fn build_regenerate_user_prompt(
     technique: &str,
     existing_script: &str,
     parameters: &str,
+    error_context: &str,
 ) -> Result<String, String> {
     render_prompt(
         "pipeline/regenerate-step.user.md",
@@ -66,6 +67,7 @@ fn build_regenerate_user_prompt(
             ("technique", technique.to_string()),
             ("existing_script", existing_script.to_string()),
             ("parameters", parameters.to_string()),
+            ("error_context", error_context.to_string()),
         ],
     )
 }
@@ -437,13 +439,14 @@ pub async fn cmd_regenerate_step(
     let dataset_access_mode = state.session.require_dataset_access_mode()?;
 
     use crate::models::step_parameters::ParameterPolicy;
-    let (existing_script, stored_parameters, policy) = {
+    let (existing_script, stored_parameters, policy, last_error) = {
         let db = state.db()?;
         let policy = db.get_parameter_policy(&step_id)
             .map_err(|e| format!("Step tidak ditemukan: {e}"))?;
         let script = db.get_step_script(&step_id).map_err(|e| e.to_string())?.unwrap_or_default();
         let params = db.get_step_parameters(&step_id).map_err(|e| e.to_string())?;
-        (script, params, policy)
+        let last_error = db.get_step_last_error(&step_id).ok().flatten();
+        (script, params, policy, last_error)
     };
 
     let system_prompt = render_step_prompt("pipeline/regenerate-step.system.md", &step_type, &[])?;
@@ -453,6 +456,11 @@ pub async fn cmd_regenerate_step(
         .map(|p| serde_json::to_string_pretty(p).unwrap_or_default())
         .unwrap_or_default();
 
+    let error_context = last_error
+        .as_deref()
+        .map(|error| format!("Kegagalan eksekusi terakhir (stderr ringkas):\n{error}"))
+        .unwrap_or_default();
+
     let user_prompt = build_regenerate_user_prompt(
         dataset_access_mode,
         &profile,
@@ -460,6 +468,7 @@ pub async fn cmd_regenerate_step(
         &technique,
         &existing_script,
         &params_str,
+        &error_context,
     )?;
 
     let router = {
@@ -542,6 +551,7 @@ mod tests {
                 "StandardScaler",
                 "df['umur'] = 0",
                 "{}",
+                "",
             )
             .expect("regenerate"),
         ];
@@ -557,6 +567,38 @@ mod tests {
             .iter()
             .all(|prompt| !prompt.contains(SAMPLE_SENTINEL)));
         assert!(sample_prompt.contains(SAMPLE_SENTINEL));
+    }
+
+    #[test]
+    fn regenerate_prompt_includes_error_context_only_when_present() {
+        let profile = profile_with_sample_sentinel();
+        let error = "Kegagalan eksekusi terakhir (stderr ringkas):\nline2\nValueError: boom";
+        let with_error = build_regenerate_user_prompt(
+            DatasetAccessMode::SampleData,
+            &profile,
+            "scaling",
+            "StandardScaler",
+            "df['x'] = 1",
+            "{}",
+            error,
+        )
+        .expect("prompt with error");
+        assert!(with_error.contains("ValueError: boom"), "{with_error}");
+        assert!(!with_error.contains("{{error_context}}"));
+
+        let without_error = build_regenerate_user_prompt(
+            DatasetAccessMode::SampleData,
+            &profile,
+            "scaling",
+            "StandardScaler",
+            "df['x'] = 1",
+            "{}",
+            "",
+        )
+        .expect("prompt without error");
+        assert!(!without_error.contains("{{error_context}}"));
+        assert!(!without_error.contains("Kegagalan eksekusi terakhir"));
+        assert!(without_error.contains("Dataset profile:"));
     }
 
     #[test]

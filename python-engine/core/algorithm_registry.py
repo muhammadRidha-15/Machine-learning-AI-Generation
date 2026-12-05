@@ -1,37 +1,33 @@
-from typing import Dict, Any, Optional, Type, List
+from typing import Dict, Any, Optional, Type
 import inspect
 
-from sklearn.linear_model import LogisticRegression, LinearRegression, Ridge, Lasso, ElasticNet
+from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import (
     RandomForestClassifier, GradientBoostingClassifier, AdaBoostClassifier, ExtraTreesClassifier,
-    RandomForestRegressor, GradientBoostingRegressor, IsolationForest
 )
-from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
-from sklearn.svm import SVC, SVR
-from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.svm import SVC
+from sklearn.neighbors import KNeighborsClassifier
 from sklearn.naive_bayes import GaussianNB
-from sklearn.cluster import KMeans, MiniBatchKMeans, DBSCAN, AgglomerativeClustering
-from sklearn.mixture import GaussianMixture
-from sklearn.neural_network import MLPClassifier, MLPRegressor
+from sklearn.neural_network import MLPClassifier
 
 # Optional 3rd-party libraries
 try:
-    from xgboost import XGBClassifier, XGBRegressor
+    from xgboost import XGBClassifier
 except ImportError:
     XGBClassifier = None
-    XGBRegressor = None
 
 try:
-    from lightgbm import LGBMClassifier, LGBMRegressor
+    from lightgbm import LGBMClassifier
 except ImportError:
     LGBMClassifier = None
-    LGBMRegressor = None
 
 try:
-    from catboost import CatBoostClassifier, CatBoostRegressor
+    from catboost import CatBoostClassifier
 except ImportError:
     CatBoostClassifier = None
-    CatBoostRegressor = None
+
+from core.task_types import lookup as lookup_task
 
 
 def normalize_name(name: str) -> str:
@@ -68,84 +64,28 @@ _CLASSIFICATION_MAP: Dict[str, Optional[Type]] = {
     "catboost": CatBoostClassifier,
 }
 
-_REGRESSION_MAP: Dict[str, Optional[Type]] = {
-    "linearregression": LinearRegression,
-    "randomforestregressor": RandomForestRegressor,
-    "randomforest": RandomForestRegressor,
-    "decisiontreeregressor": DecisionTreeRegressor,
-    "decisiontree": DecisionTreeRegressor,
-    "gradientboostingregressor": GradientBoostingRegressor,
-    "gradientboosting": GradientBoostingRegressor,
-    "svr": SVR,
-    "supportvectorregressor": SVR,
-    "kneighborsregressor": KNeighborsRegressor,
-    "knn": KNeighborsRegressor,
-    "ridge": Ridge,
-    "lasso": Lasso,
-    "elasticnet": ElasticNet,
-    "xgbregressor": XGBRegressor,
-    "xgboostregressor": XGBRegressor,
-    "xgboost": XGBRegressor,
-    "xgboostlightgbm": XGBRegressor,
-    "lgbmregressor": LGBMRegressor,
-    "lightgbmregressor": LGBMRegressor,
-    "lightgbm": LGBMRegressor,
-    "catboostregressor": CatBoostRegressor,
-    "catboost": CatBoostRegressor,
-}
-
-_CLUSTERING_MAP: Dict[str, Optional[Type]] = {
-    "kmeans": KMeans,
-    "kmeansclustering": KMeans,
-    "minibatchkmeans": MiniBatchKMeans,
-    "dbscan": DBSCAN,
-    "dbscanclustering": DBSCAN,
-    "gaussianmixture": GaussianMixture,
-    "gmm": GaussianMixture,
-    "agglomerativeclustering": AgglomerativeClustering,
-    "hierarchicalclustering": AgglomerativeClustering,
-    "hierarchical": AgglomerativeClustering,
-}
-
-_ANOMALY_MAP: Dict[str, Optional[Type]] = {
-    "isolationforest": IsolationForest,
-    "isolationforestanomaly": IsolationForest,
-}
-
 _DEEP_LEARNING_MAP: Dict[str, Optional[Type]] = {
     "mlpclassifier": MLPClassifier,
     "mlp": MLPClassifier,
     "mlpneuralnetwork": MLPClassifier,
     "neuralnetwork": MLPClassifier,
-    "mlpregressor": MLPRegressor,
+}
+
+MODEL_MAPS: Dict[str, Dict[str, Optional[Type]]] = {
+    "classification": _CLASSIFICATION_MAP,
+    "deep_learning": _DEEP_LEARNING_MAP,
 }
 
 
 def get_model_class(problem_type: str, algorithm: str) -> Type:
-    norm_prob = (problem_type or "").lower()
     norm_alg = normalize_name(algorithm)
+    task = lookup_task(problem_type)
 
-    maps_to_search = []
-    if norm_prob in ("clustering", "unsupervised"):
-        maps_to_search = [_CLUSTERING_MAP, _ANOMALY_MAP]
-    elif norm_prob in ("anomaly_detection", "anomaly"):
-        maps_to_search = [_ANOMALY_MAP, _CLUSTERING_MAP]
-    elif norm_prob == "classification":
-        maps_to_search = [_CLASSIFICATION_MAP, _DEEP_LEARNING_MAP]
-    elif norm_prob == "regression":
-        maps_to_search = [_REGRESSION_MAP, _DEEP_LEARNING_MAP]
-
-    for m in maps_to_search:
-        val = m.get(norm_alg)
-        if val is not None:
-            return val
-
-    # Global fallback across all maps if problem_type mismatched or unspecified
-    all_maps = [_CLUSTERING_MAP, _ANOMALY_MAP, _CLASSIFICATION_MAP, _REGRESSION_MAP, _DEEP_LEARNING_MAP]
-    for m in all_maps:
-        val = m.get(norm_alg)
-        if val is not None:
-            return val
+    # Jenis tugas tak dikenal tidak jatuh ke katalog klasifikasi.
+    for map_name in (task.model_maps if task else ()):
+        model_cls = MODEL_MAPS.get(map_name, {}).get(norm_alg)
+        if model_cls is not None:
+            return model_cls
 
     raise ValueError(f"Unsupported algorithm '{algorithm}' for problem type '{problem_type}'.")
 
@@ -166,7 +106,7 @@ def get_model_import_info(model) -> tuple:
 
 def create_model(model_cls: Type, hyperparams: Optional[Dict[str, Any]] = None):
     params: Dict[str, Any] = {}
-    
+
     sig = inspect.signature(model_cls.__init__)
     if "random_state" in sig.parameters:
         params["random_state"] = 42
@@ -183,7 +123,4 @@ def create_model(model_cls: Type, hyperparams: Optional[Dict[str, Any]] = None):
         return model_cls(**params)
     except TypeError:
         params.pop("random_state", None)
-        try:
-            return model_cls(**params)
-        except TypeError as e:
-            raise ValueError(f"Invalid parameters for {model_cls.__name__}: {e}")
+    return model_cls(**params)

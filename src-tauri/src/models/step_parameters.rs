@@ -152,7 +152,7 @@ mod tests {
         ] {
             assert_eq!(parameter_policy(kind), ParameterPolicy::Tracked, "{kind}");
         }
-        for kind in ["load_data", "plot_residuals"] {
+        for kind in ["load_data", "plot_confusion_matrix"] {
             assert_eq!(parameter_policy(kind), ParameterPolicy::None, "{kind}");
         }
         assert_eq!(parameter_policy("custom"), ParameterPolicy::Optional);

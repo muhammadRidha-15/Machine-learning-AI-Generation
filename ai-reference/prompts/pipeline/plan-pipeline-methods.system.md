@@ -110,16 +110,16 @@ Kamu adalah **Method Alignment Specialist**. Tugasmu mengambil daftar `step_type
   {
     "step_type": "model_comparison",
     "step_name": "Perbandingan Multi-Model (5-Fold CV)",
-    "reason": "Evaluasi Ridge, Random Forest Regressor, Gradient Boosting Regressor via StratifiedKFold.",
-    "recommended_technique": "5-Fold CV: Ridge, RandomForestRegressor, GradientBoostingRegressor",
-    "technique_reason": "Cross-validation empiris memilih model terbaik berdasarkan r2 score, zero leakage via pipeline per fold.",
+    "reason": "Evaluasi Random Forest Classifier, Logistic Regression, Gradient Boosting Classifier via StratifiedKFold.",
+    "recommended_technique": "5-Fold CV: RandomForestClassifier, LogisticRegression, GradientBoostingClassifier",
+    "technique_reason": "Cross-validation empiris memilih model terbaik berdasarkan f1_weighted, zero leakage via pipeline per fold.",
     "columns_affected": []
   },
   {
     "step_type": "evaluation",
     "step_name": "Evaluasi Metrik & Visualisasi",
-    "reason": "Hitung r2, MSE, MAE, plot Residuals dan Prediction vs Actual.",
-    "recommended_technique": "regression metrics & diagnostic plots",
+    "reason": "Hitung accuracy, precision, recall, f1, plot Confusion Matrix, ROC, dan Feature Importance.",
+    "recommended_technique": "classification metrics & diagnostic plots",
     "technique_reason": "Evaluasi holistik dengan grafik visual dan metrik presisi.",
     "columns_affected": []
   }
@@ -140,7 +140,7 @@ Kamu adalah **Method Alignment Specialist**. Tugasmu mengambil daftar `step_type
 ❌ Buruk: "Kolom age perlu imputasi karena ada missing values."
 ✅ Baik: "Kolom 'age' memiliki missing_ratio=0.15 dan skewness=2.3, maka gunakan Median Imputation sesuai panduan (median robust untuk distribusi skewed)."
 
-❌ Buruk: "Scaling diperlukan untuk model regresi."
+❌ Buruk: "Scaling diperlukan untuk model."
 ✅ Baik: "Kolom 'age' memiliki outlier_ratio=0.12 (>0.05) dan skewness=2.3, maka gunakan RobustScaler. Kolom 'income' memiliki outlier_ratio=0.02 (<0.05) dan distribusi normal, maka gunakan StandardScaler."
 
 Tugas: Hasilkan JSON array berisi `PlannedStep` lengkap dengan teknik spesifik, kolom terlibat, dan alasan berbasis data statistik aktual.

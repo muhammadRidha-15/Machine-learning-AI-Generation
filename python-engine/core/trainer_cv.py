@@ -19,10 +19,13 @@ from core.trainer_diagnostics import (
     compute_evaluation_metrics,
 )
 from core.trainer_export import generate_standalone_pipeline_code
+from core import task_types
 
+# Nilai turunan dari task_types; dipertahankan sebagai nama publik untuk kompatibilitas.
 DEFAULT_CANDIDATES = {
-    "regression": ["Ridge", "Random Forest Regressor", "Gradient Boosting Regressor"],
-    "classification": ["Logistic Regression", "Random Forest Classifier", "Gradient Boosting Classifier"]
+    task.id: list(task.candidates)
+    for task in task_types.TASK_TYPES
+    if task.candidates
 }
 
 
@@ -51,24 +54,15 @@ def compare_and_train_models(
     if len(df) < 4:
         raise ValueError("Dataset must contain at least 4 valid samples for training.")
 
-    norm_prob = (problem_type or "").lower()
-    is_classification = norm_prob in ("classification", "binary_classification", "multiclass_classification")
+    task_types.ensure_classification(problem_type)
 
     y_raw = df[target_column]
     drop_cols = [target_column] + [c for c in ["split_set"] if c in df.columns]
     drop_cols += [c for c in df.columns if c.lower() == "id" or c.lower().endswith("_id")]
     X = df.drop(columns=[c for c in drop_cols if c in df.columns])
 
-    label_encoder: Optional[LabelEncoder] = None
-    if is_classification:
-        label_encoder = LabelEncoder()
-        y: np.ndarray = np.asarray(label_encoder.fit_transform(y_raw.astype(str)))
-    else:
-        y_series = cast(pd.Series, pd.to_numeric(y_raw, errors="coerce"))
-        valid_mask = y_series.notna()
-        X, y = X.loc[valid_mask], np.asarray(y_series.dropna().to_numpy())
-        if len(y) < 4:
-            raise ValueError(f"Target column '{target_column}' contains insufficient numeric samples for training.")
+    label_encoder = LabelEncoder()
+    y: np.ndarray = np.asarray(label_encoder.fit_transform(y_raw.astype(str)))
 
     if X.shape[1] == 0:
         raise ValueError("No feature columns available for model training.")
@@ -78,7 +72,7 @@ def compare_and_train_models(
             X[col] = X[col].apply(lambda v: str(v) if pd.notna(v) else np.nan)
 
     test_size = test_size if 0.0 < test_size < 1.0 else 0.2
-    stratify = y if (is_classification and len(np.unique(y)) > 1 and int(np.min(np.unique(y, return_counts=True)[1])) >= 2) else None
+    stratify = y if (len(np.unique(y)) > 1 and int(np.min(np.unique(y, return_counts=True)[1])) >= 2) else None
 
     X_train, X_test, y_train, y_test = cast(
         Tuple[pd.DataFrame, pd.DataFrame, np.ndarray, np.ndarray],
@@ -91,18 +85,12 @@ def compare_and_train_models(
     if len(X_train) < effective_cv_folds:
         effective_cv_folds = max(2, len(X_train) // 2)
 
-    if is_classification:
-        _, class_counts = np.unique(y_train, return_counts=True)
-        min_class_count = int(np.min(class_counts)) if len(class_counts) > 0 else 0
-        cv = StratifiedKFold(n_splits=effective_cv_folds, shuffle=True, random_state=42) if (min_class_count >= effective_cv_folds and len(class_counts) > 1) else KFold(n_splits=effective_cv_folds, shuffle=True, random_state=42)
-        scoring = "f1_weighted" if len(np.unique(y_train)) > 2 else "accuracy"
-    else:
-        cv = KFold(n_splits=effective_cv_folds, shuffle=True, random_state=42)
-        scoring = "r2"
+    _, class_counts = np.unique(y_train, return_counts=True)
+    min_class_count = int(np.min(class_counts)) if len(class_counts) > 0 else 0
+    cv = StratifiedKFold(n_splits=effective_cv_folds, shuffle=True, random_state=42) if (min_class_count >= effective_cv_folds and len(class_counts) > 1) else KFold(n_splits=effective_cv_folds, shuffle=True, random_state=42)
+    scoring = "f1_weighted" if len(np.unique(y_train)) > 2 else "accuracy"
 
-    candidates = candidate_algorithms if candidate_algorithms and len(candidate_algorithms) > 0 else (
-        DEFAULT_CANDIDATES.get("classification" if is_classification else "regression", ["Random Forest"])
-    )
+    candidates = candidate_algorithms if candidate_algorithms and len(candidate_algorithms) > 0 else task_types.default_candidates(problem_type)
 
     comparison_results: List[Dict[str, Any]] = []
     best_score, best_algo, best_pipeline = -float("inf"), None, None
@@ -144,14 +132,14 @@ def compare_and_train_models(
 
     metrics, cm, roc_auc = compute_evaluation_metrics(
         pipeline=best_pipeline, X_test=X_test, y_test=y_test, preds=preds,
-        is_classification=is_classification, cv_score=best_score, cv_metric=scoring,
+        cv_score=best_score, cv_metric=scoring,
     )
     quality_warnings = generate_quality_warnings(
-        problem_type=problem_type, X=X, y=y, y_test=y_test, metrics=metrics,
+        X=X, y=y, y_test=y_test, metrics=metrics,
         cv_score=best_score if best_score > -float("inf") else None,
     )
     export_script = generate_standalone_pipeline_code(
-        pipeline=best_pipeline, target_column=target_column, problem_type=problem_type,
+        pipeline=best_pipeline, target_column=target_column,
         numeric_cols=numeric_cols, categorical_cols=categorical_cols,
         test_size=test_size, label_encoder=label_encoder,
     )

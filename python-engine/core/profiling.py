@@ -5,10 +5,22 @@ Single source of truth for DataFrame profiling, target detection, and problem ty
 All callers (routers, kernel, session_manager) use this module instead of duplicating profiling logic.
 """
 
+import json
 import warnings
 import pandas as pd
 import numpy as np
 from typing import Optional
+
+
+_FULL_UNIQUE_MAX_ROWS = 50_000
+_SAMPLED_PROFILE_MIN_ROWS = 1_000_000
+_PROFILE_SAMPLE_SIZE = 50_000
+_PROFILE_SAMPLE_SEED = 42
+
+_RUNTIME_SUMMARY_MAX_BYTES = 64 * 1024
+_RUNTIME_SUMMARY_MAX_COLUMNS = 80
+_RUNTIME_SUMMARY_HEAD_ROWS = 5
+_RUNTIME_SUMMARY_CELL_MAX_CHARS = 60
 
 
 def read_csv_robust(csv_path: str) -> pd.DataFrame:
@@ -68,7 +80,12 @@ def suggest_target_columns(df: pd.DataFrame) -> list[str]:
 
 
 def detect_problem_type(df: pd.DataFrame) -> Optional[str]:
-    """Infer classification vs regression from target column cardinality."""
+    """Infer whether the target column looks like a classification label.
+
+    Returns ``"classification"`` when the target has low cardinality, otherwise
+    ``None``. Aplikasi hanya mendukung klasifikasi, jadi target kontinu tidak
+    dipetakan ke jenis tugas lain.
+    """
     target_candidates = suggest_target_columns(df)
     if not target_candidates:
         return None
@@ -79,7 +96,7 @@ def detect_problem_type(df: pd.DataFrame) -> Optional[str]:
         return None
     if n_unique <= 20 or (n_unique / n_rows) < 0.05:
         return "classification"
-    return "regression"
+    return None
 
 
 def build_profile(df: pd.DataFrame) -> dict:
@@ -88,18 +105,39 @@ def build_profile(df: pd.DataFrame) -> dict:
 
     This is the single canonical profiling function — all endpoints
     and kernel metadata calls should delegate here.
+
+    Cost rules for large datasets:
+    - <= 50k rows: full row-wise statistics.
+    - 50k..1M rows: full statistics, but uniqueness is skipped for text
+      columns (object/category/string) because it costs O(rows) each.
+    - > 1M rows: missing_ratio and unique_counts come from a fixed 50k
+      sample; shape, columns, dtypes and sample stay from the full frame.
     """
-    missing_dict = df.isnull().sum().to_dict()
-    missing_values = {str(k): int(v) for k, v in missing_dict.items()}
     total = len(df)
+    estimated = total > _SAMPLED_PROFILE_MIN_ROWS
+    stats_df = (
+        df.sample(n=_PROFILE_SAMPLE_SIZE, random_state=_PROFILE_SAMPLE_SEED)
+        if estimated
+        else df
+    )
+    stats_total = len(stats_df)
+
+    missing_dict = stats_df.isnull().sum().to_dict()
+    missing_values = {str(k): int(v) for k, v in missing_dict.items()}
     missing_ratio = {
-        str(k): round(float(v) / total, 4) if total > 0 else 0.0
+        str(k): round(float(v) / stats_total, 4) if stats_total > 0 else 0.0
         for k, v in missing_dict.items()
     }
-    uniques = df.nunique().to_dict()
+
+    if total <= _FULL_UNIQUE_MAX_ROWS or estimated:
+        uniques = stats_df.nunique().to_dict()
+    else:
+        uniques = stats_df.select_dtypes(
+            exclude=["object", "category", "string"]
+        ).nunique().to_dict()
     unique_counts = {str(k): int(v) for k, v in uniques.items()}
 
-    return {
+    profile = {
         "shape": [int(df.shape[0]), int(df.shape[1])],
         "columns": [str(c) for c in df.columns],
         "dtypes": {str(k): str(v) for k, v in df.dtypes.to_dict().items()},
@@ -112,6 +150,78 @@ def build_profile(df: pd.DataFrame) -> dict:
         "problem_type": detect_problem_type(df),
         "target_candidates": suggest_target_columns(df),
     }
+    if estimated:
+        profile["estimated"] = True
+    return profile
+
+
+def _runtime_summary_exceeds_limits(summary: dict) -> bool:
+    if len(summary["columns"]) > _RUNTIME_SUMMARY_MAX_COLUMNS:
+        return True
+    payload = json.dumps(summary, ensure_ascii=False, allow_nan=False, default=str)
+    return len(payload.encode("utf-8")) > _RUNTIME_SUMMARY_MAX_BYTES
+
+
+def build_runtime_summary(profile: dict) -> dict:
+    """
+    Project a profile dict into the bounded runtime summary contract.
+
+    Pure function: no DataFrame access and no extra kernel round-trip.
+    Degradation order when limits are exceeded is fixed — drop n_unique,
+    shrink head (5 -> 2 -> 1 -> 0), then truncate columns — so the JSON is
+    never cut mid-structure.
+    """
+    all_columns = [str(c) for c in (profile.get("columns") or [])]
+    shape = list(profile.get("shape") or [0, len(all_columns)])
+    dtypes = {str(k): str(v) for k, v in (profile.get("dtypes") or {}).items()}
+    missing_ratio = {
+        str(k): float(v)
+        for k, v in (profile.get("missing_ratio") or {}).items()
+    }
+    n_unique = {
+        str(k): int(v) for k, v in (profile.get("unique_counts") or {}).items()
+    }
+    head = [
+        {
+            str(k): str(v)[:_RUNTIME_SUMMARY_CELL_MAX_CHARS]
+            for k, v in row.items()
+        }
+        for row in (profile.get("sample") or [])[:_RUNTIME_SUMMARY_HEAD_ROWS]
+    ]
+    estimated = bool(profile.get("estimated", False))
+
+    def project(columns: list[str], rows: list[dict], uniques: dict) -> dict:
+        return {
+            "shape": [int(shape[0]), int(shape[1])],
+            "columns": list(columns),
+            "dtypes": {c: dtypes[c] for c in columns if c in dtypes},
+            "missing_ratio": {
+                c: missing_ratio[c] for c in columns if c in missing_ratio
+            },
+            "n_unique": {c: uniques[c] for c in columns if c in uniques},
+            "head": [
+                {c: row[c] for c in columns if c in row} for row in rows
+            ],
+            "estimated": estimated,
+        }
+
+    summary = project(all_columns, head, n_unique)
+    if not _runtime_summary_exceeds_limits(summary):
+        return summary
+
+    summary = project(all_columns, head, {})
+    for head_rows in (2, 1, 0):
+        if not _runtime_summary_exceeds_limits(summary):
+            return summary
+        summary = project(all_columns, head[:head_rows], {})
+
+    for column_count in range(
+        min(len(all_columns), _RUNTIME_SUMMARY_MAX_COLUMNS), -1, -1
+    ):
+        candidate = project(all_columns[:column_count], [], {})
+        if not _runtime_summary_exceeds_limits(candidate):
+            return candidate
+    return project([], [], {})
 
 
 def profile_from_csv(csv_path: str) -> Optional[dict]:

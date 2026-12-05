@@ -12,6 +12,7 @@ from .execution_policy import ExecutionPolicy
 from .jupyter_observability import log_kernel_event
 from .diagnostics_context import emit
 from .stateful_execution import StatefulExecutionAdapter
+from .profiling import build_runtime_summary
 from utils.validator import validate_script
 
 
@@ -83,7 +84,11 @@ class SessionManager:
             if target_column and not adapter.target_column:
                 adapter.set_target_column(target_column)
             result = adapter.execute(code)
-            result["new_profile"] = adapter.get_metadata() if result.get("success") else None
+            profile = adapter.get_metadata() if result.get("success") else None
+            result["new_profile"] = profile
+            result["runtime_summary"] = (
+                build_runtime_summary(profile) if profile else None
+            )
             return result
         finally:
             lock.release()

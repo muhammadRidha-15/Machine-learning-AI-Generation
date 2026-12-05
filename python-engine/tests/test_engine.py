@@ -62,6 +62,18 @@ def test_engine_execute_session_step_success(engine, sample_csv):
     assert result["new_profile"] is not None
     assert "age_doubled" in result["new_profile"]["columns"]
     assert result["new_profile"]["shape"] == [5, 4]
+    assert result["runtime_summary"] is not None
+    assert result["runtime_summary"]["shape"] == [5, 4]
+    assert result["runtime_summary"]["estimated"] is False
+    assert "age_doubled" in result["runtime_summary"]["head"][0]
+
+
+def test_engine_runtime_summary_is_null_on_failed_execution(engine, sample_csv):
+    session_id, _ = engine.create_session(sample_csv)
+
+    result = engine.execute_session_step(session_id, "import os\nos.system('echo hacked')")
+    assert result["success"] is False
+    assert result["runtime_summary"] is None
 
 
 def test_engine_normalizes_jupyter_recovery_without_adapter_details():
@@ -128,6 +140,9 @@ def test_engine_execute_sandbox_step_success(engine, sample_csv):
     assert result["output_csv_path"] is not None
     assert result["new_profile"] is not None
     assert "score_scaled" in result["new_profile"]["columns"]
+    assert result["runtime_summary"] is not None
+    assert result["runtime_summary"]["shape"] == result["new_profile"]["shape"]
+    assert "score_scaled" in result["runtime_summary"]["columns"]
 
 
 def test_engine_execute_sandbox_step_unsafe(engine, sample_csv):

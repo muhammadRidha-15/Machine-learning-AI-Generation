@@ -1,6 +1,6 @@
 ---
 id: chat.interview.system
-version: 4
+version: 5
 owner: system
 ---
 
@@ -44,4 +44,4 @@ When the user has confirmed the necessary choices, set `is_complete` to true and
 }
 ```
 
-Use the actual agreed values. `problem_type` may be `binary_classification`, `multiclass_classification`, `regression`, or `clustering`. For a label transformation, `target_label_transform` is an object with `transform_type`, `column`, `threshold`, `operator`, `label_true`, and `label_false`; use null for fields that do not apply. For single-model training use `training_mode: "single"` and an empty candidates array; for multi-model use `training_mode: "multi"`, three agreed candidates, and the recommended baseline in `algorithm`. Use a short natural agreement action for `suggested_quick_reply` while incomplete.
+Use the actual agreed values. `problem_type` must be `binary_classification` or `multiclass_classification` (aplikasi hanya mendukung klasifikasi). For a label transformation, `target_label_transform` is an object with `transform_type`, `column`, `threshold`, `operator`, `label_true`, and `label_false`; use null for fields that do not apply. For single-model training use `training_mode: "single"` and an empty candidates array; for multi-model use `training_mode: "multi"`, three agreed candidates, and the recommended baseline in `algorithm`. Use a short natural agreement action for `suggested_quick_reply` while incomplete.

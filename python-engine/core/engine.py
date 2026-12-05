@@ -9,7 +9,7 @@ from core.session_manager import session_manager, SessionManager
 from utils.executor import run_in_sandbox
 from utils.validator import validate_script
 from .diagnostics_context import emit
-from core.profiling import profile_from_csv
+from core.profiling import build_runtime_summary, profile_from_csv
 
 
 class ExecutionEngine:
@@ -30,7 +30,7 @@ class ExecutionEngine:
         Validate script safety and execute step statefully in persistent Python kernel.
 
         Returns:
-            Dict containing success, stdout, stderr, execution_time_ms, new_profile
+            Dict containing success, stdout, stderr, execution_time_ms, new_profile, runtime_summary
         """
         result = self.session_manager.execute_step(session_id, code, target_column)
         return self._normalize_session_result(result)
@@ -67,7 +67,7 @@ class ExecutionEngine:
         Validate script safety and execute step statelessly in subprocess sandbox.
 
         Returns:
-            Dict containing success, stdout, stderr, output_csv_path, new_profile, execution_time_ms
+            Dict containing success, stdout, stderr, output_csv_path, new_profile, runtime_summary, execution_time_ms
         """
         validation = validate_script(script)
         if not validation.is_safe:
@@ -78,17 +78,22 @@ class ExecutionEngine:
                 "stderr": f"Unsafe script: {validation.reason}",
                 "output_csv_path": None,
                 "new_profile": None,
+                "runtime_summary": None,
                 "execution_time_ms": 0,
             }
 
         result = run_in_sandbox(script=script, csv_path=csv_path, timeout=timeout)
 
         new_profile = None
+        runtime_summary = None
         if result.success and result.output_csv_path:
             try:
                 new_profile = profile_from_csv(result.output_csv_path)
+                if new_profile:
+                    runtime_summary = build_runtime_summary(new_profile)
             except Exception:
                 new_profile = None
+                runtime_summary = None
 
         return {
             "success": result.success,
@@ -96,6 +101,7 @@ class ExecutionEngine:
             "stderr": result.stderr,
             "output_csv_path": result.output_csv_path,
             "new_profile": new_profile,
+            "runtime_summary": runtime_summary,
             "execution_time_ms": result.duration_ms,
         }
 
@@ -144,6 +150,7 @@ class ExecutionEngine:
             "execution_time_ms": int(result.get("execution_time_ms", 0)),
             "plots": plots,
             "new_profile": result.get("new_profile"),
+            "runtime_summary": result.get("runtime_summary"),
             "execution_output": result.get("execution_output"),
             "rollback": result.get("rollback"),
             "error_code": error_code if isinstance(error_code, str) else None,

@@ -1,11 +1,13 @@
 ---
 id: pipeline.regenerate-step.user
-version: 1
+version: 2
 owner: user
 ---
 
 Dataset profile:
 {{profile_json}}
+
+{{error_context}}
 
 Task: Generate Python preprocessing code for step type:
 {{step_type}}

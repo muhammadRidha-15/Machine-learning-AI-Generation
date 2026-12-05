@@ -33,7 +33,6 @@ from models.visualizer_schemas import (
     EvaluatePlotsRequest,
     FeatureImportanceRequest,
     PrecisionRecallRequest,
-    ResidualsRequest,
     RocCurveRequest,
 )
 
@@ -66,11 +65,10 @@ __all__ = [
     "PackageActionResponse",
     # Training (1)
     "TrainRequest",
-    # Visualizer (6)
+    # Visualizer (5)
     "ConfusionMatrixRequest",
     "RocCurveRequest",
     "PrecisionRecallRequest",
     "FeatureImportanceRequest",
-    "ResidualsRequest",
     "EvaluatePlotsRequest",
 ]

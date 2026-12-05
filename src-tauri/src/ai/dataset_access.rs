@@ -14,12 +14,14 @@ pub(crate) const DATASET_ACCESS_MODE_REQUIRED: &str =
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum DatasetAccessMode {
-    /// Metadata only: no sample rows and no categorical top values.
-    #[default]
+    /// Legacy only: how old projects stored "metadata-only" before column review existed.
+    /// Kept so stored "structure_only" values still parse; new projects never select it.
     StructureOnly,
-    /// Current profiling payload, including the already limited sample rows.
+    /// Legacy only: how old projects stored "allow sample data" before column review existed.
+    /// Kept so stored "sample_data" values still parse; new projects never select it.
     SampleData,
     /// Explicit column review created a project-scoped CSV.
+    #[default]
     ReviewedColumns,
 }
 
@@ -191,13 +193,21 @@ mod tests {
     }
 
     #[test]
-    fn default_mode_is_structure_only_and_round_trips_snake_case() {
+    fn default_mode_is_reviewed_columns_and_legacy_modes_round_trip_snake_case() {
         assert_eq!(
             DatasetAccessMode::default(),
-            DatasetAccessMode::StructureOnly
+            DatasetAccessMode::ReviewedColumns
         );
         assert_eq!(DatasetAccessMode::StructureOnly.as_str(), "structure_only");
         assert_eq!(DatasetAccessMode::SampleData.as_str(), "sample_data");
+        assert_eq!(
+            DatasetAccessMode::ReviewedColumns.as_str(),
+            "reviewed_columns"
+        );
+        assert_eq!(
+            DatasetAccessMode::from_str("structure_only"),
+            Some(DatasetAccessMode::StructureOnly)
+        );
         assert_eq!(
             DatasetAccessMode::from_str("sample_data"),
             Some(DatasetAccessMode::SampleData)
@@ -206,6 +216,10 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&DatasetAccessMode::SampleData).unwrap(),
             "\"sample_data\""
+        );
+        assert_eq!(
+            serde_json::to_string(&DatasetAccessMode::ReviewedColumns).unwrap(),
+            "\"reviewed_columns\""
         );
     }
 }

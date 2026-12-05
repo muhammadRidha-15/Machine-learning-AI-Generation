@@ -7,7 +7,6 @@ export function PipelineHeaderActions() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const targetColumn = usePipelineStore((s) => s.targetColumn)
   const targetColumns = usePipelineStore((s) => s.targetColumns)
-  const goalMode = usePipelineStore((s) => s.goalMode)
   const objective = usePipelineStore((s) => s.objective)
   const plannedSteps = usePipelineStore((s) => s.plannedSteps)
   const planPipeline = usePipelineStore((s) => s.planPipeline)
@@ -31,9 +30,7 @@ export function PipelineHeaderActions() {
   const [isWarningModalOpen, setIsWarningModalOpen] = useState(false)
 
   const effectiveTargets =
-    goalMode === 'whole_data' || datasetProfile?.problem_type === 'clustering'
-      ? []
-      : targetColumns.length > 0
+    targetColumns.length > 0
       ? targetColumns
       : targetColumn
       ? [targetColumn]

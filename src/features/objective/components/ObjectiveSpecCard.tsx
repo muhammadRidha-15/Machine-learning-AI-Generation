@@ -31,13 +31,13 @@ export function ObjectiveSpecCard({ spec, onEdit, onConfirm, isConfirmLoading = 
     void state.buildPreviewPlan({ ...draft.activeSpec, algorithm: draft.draft.algorithm,
       training_mode: draft.draft.mode, multi_model_candidates: [...draft.draft.candidates] })
   }
-  const options = getAlgorithmOptions(draft.activeSpec, state.algorithmRecommendation, state.datasetAlgorithmCandidates, draft.isClustering, draft.isRegression)
+  const options = getAlgorithmOptions(draft.activeSpec, state.algorithmRecommendation, state.datasetAlgorithmCandidates, draft.taskType)
   return (
     <Card className="mt-3 flex min-w-0 flex-col gap-3 border-primary bg-ground p-4">
       <ObjectiveSpecHeader spec={draft.activeSpec} currentDisplayAlgo={draft.activeAlgorithm || 'Belum dipilih'} />
       {!isLocked && <>
         <TrainingStrategy mode={draft.draft.mode} algorithm={draft.draft.algorithm} candidates={draft.draft.candidates}
-          clustering={draft.isClustering} regression={draft.isRegression} disabled={draft.busy || draft.modalOpen}
+          taskType={draft.taskType} disabled={draft.busy || draft.modalOpen}
           onMode={mode => draft.edit({ mode })} onCandidates={candidates => draft.edit({ candidates })} />
         <AlgorithmSelectionGrid scoredAlgorithms={options} selectedAlgorithm={draft.draft.algorithm}
           currentDisplayAlgo={draft.activeAlgorithm} onSelectAlgorithm={algorithm => draft.edit({ algorithm })}

@@ -134,7 +134,7 @@ describe('ObjectiveInterview', () => {
 
     await act(async () => finish({
       reply: 'Hasil akhir', is_complete: true,
-      spec: { objective_text: 'Prediksi', problem_type: 'regression', target_column: 'nilai' },
+      spec: { objective_text: 'Prediksi', problem_type: 'classification', target_column: 'nilai' },
     }))
     expect(finalizeObjectiveSpec).not.toHaveBeenCalled()
     expect(mockSetChatHistory).not.toHaveBeenCalled()
@@ -145,7 +145,7 @@ describe('ObjectiveInterview', () => {
       .mockResolvedValueOnce({ reply: 'Pertanyaan lanjutan', is_complete: false })
       .mockResolvedValueOnce({
         reply: 'Hasil akhir', is_complete: true,
-        spec: { objective_text: 'Prediksi', problem_type: 'regression', target_column: 'nilai' },
+        spec: { objective_text: 'Prediksi', problem_type: 'classification', target_column: 'nilai' },
       })
     render(<ObjectiveInterview />)
     const input = screen.getByPlaceholderText(/Ketik jawaban/)
@@ -181,7 +181,7 @@ describe('ObjectiveInterview', () => {
 
   it.each(['failed', 'switched'])('does not confirm a plan when planning %s', async (outcome) => {
     vi.mocked(sendInterviewMessage).mockResolvedValue({ reply: 'Ready', is_complete: true,
-      spec: { objective_text: 'Predict', problem_type: 'regression', target_column: 'target' } })
+      spec: { objective_text: 'Predict', problem_type: 'classification', target_column: 'target' } })
     mockBuildPreviewPlan.mockImplementation(async () => {
       mockPlanningState.previewPlan = [{ id: 'preview' }]
       if (outcome === 'failed') mockPlanningState.planningPreviewError = 'Provider unavailable'

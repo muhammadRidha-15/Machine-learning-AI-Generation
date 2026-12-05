@@ -10,7 +10,6 @@ export interface ResultViewProps {
 
 export function ResultView({ result, onAskAI, onExport }: ResultViewProps) {
   const algorithm = usePipelineStore((s) => s.algorithm)
-  const goalMode = usePipelineStore((s) => s.goalMode)
   const targetColumn = usePipelineStore((s) => s.targetColumn)
   const sendChat = usePipelineStore((s) => s.sendChat)
 
@@ -25,7 +24,7 @@ export function ResultView({ result, onAskAI, onExport }: ResultViewProps) {
   // Fallback demo metrics if no result is provided directly
   const displayResult: ModelTrainingResult = result || {
     algorithm: algorithm || 'Random Forest Classifier',
-    problem_type: goalMode || 'classification',
+    problem_type: 'classification',
     target_column: targetColumn || 'target',
     metrics: {
       accuracy: 0.945,
