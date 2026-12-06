@@ -217,7 +217,16 @@ impl PythonSidecarClient {
         let url = format!("{}/validate", self.base_url);
         let resp = self.client.post(&url).json(&serde_json::json!({"template": template, "code": code})).send().await?.error_for_status()?;
         let body: Value = resp.json().await?;
-        if !body.get("valid").and_then(Value::as_bool).unwrap_or(false) { return Err(anyhow::anyhow!("Sidecar validation rejected: {}", body)); }
+        if !body.get("valid").and_then(Value::as_bool).unwrap_or(false) {
+            let detail = body.get("reasons").and_then(Value::as_array).map(|reasons| {
+                reasons.iter()
+                    .filter_map(|reason| reason.get("message").and_then(Value::as_str))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            }).unwrap_or_default();
+            if detail.is_empty() { return Err(anyhow::anyhow!("Sidecar validation rejected: {}", body)); }
+            return Err(anyhow::anyhow!("{detail}"));
+        }
         Ok(body)
     }
 

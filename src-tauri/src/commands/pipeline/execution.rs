@@ -516,7 +516,7 @@ async fn generate_step_code(
 async fn validate_generated_script(state: &AppState, code: &str) -> Result<(), String> {
     if code.trim().is_empty() { return Err("Skrip AI kosong.".into()); }
     state.python_client.validate_script("", code).await
-        .map(|_| ()).map_err(|_| "Validasi skrip AI gagal.".into())
+        .map(|_| ()).map_err(|error| format!("Validasi skrip AI gagal: {error}"))
 }
 
 fn run_parameter_candidates(
