@@ -132,6 +132,8 @@ Kamu adalah **Method Alignment Specialist**. Tugasmu mengambil daftar `step_type
 - **WAJIB** rujuk aturan dari Master Method Selection Guide untuk justifikasi teknik (field `technique_reason`).
 - Jika step type tidak memerlukan kolom spesifik (`split_data`, `train_test_data`, `training`, `evaluation`), set `columns_affected: []`.
 - Untuk step `imputation`, `encoding`, `scaling`, `outlier_removal`: WAJIB sebutkan kolom yang terlibat dan teknik per kolom.
+- Untuk step `text_cleaning`: WAJIB sebut kolom teks (`columns_affected`) dan teknik pembersihan spesifik (mis. `lowercase + regex HTML/URL + stopword Indonesia lokal`, `deduplicate=true`), dengan alasan yang mengutip `avg_words`, `unique_ratio`, dan/atau `empty_ratio` kolom teks.
+- Untuk step `text_vectorization`: WAJIB sebut kolom teks (`columns_affected`) dan teknik spesifik (`TfidfVectorizer` atau `CountVectorizer`, `max_features` default 2000 maks 5000, `ngram_range`, `min_df`), dengan alasan berbasis `avg_words`, `unique_ratio`, dan `empty_ratio` kolom teks. Sebutkan bahwa `fit` hanya pada `split_set == 'train'`.
 - Untuk step `model_comparison`: sebutkan kandidat model sesuai problem type (Regression: Ridge/RF/GB, Classification: LogisticReg/RF/GB).
 - Gunakan Bahasa Indonesia untuk semua field teks (`step_name`, `reason`, `technique_reason`).
 

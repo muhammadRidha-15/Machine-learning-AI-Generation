@@ -225,6 +225,14 @@ pub(crate) const BUILTIN_STEPS: &[BuiltinStepDef] = &[
         technique_reason: Some("Menghapus kolom ID, konstan, duplikat, atau leakage membuat fitur lebih bersih."),
     },
     BuiltinStepDef {
+        step_type: "text_cleaning",
+        display_name: "Pembersihan Teks Bebas",
+        phase: StepPhase::PreSplit,
+        description: "Membersihkan teks bebas stateless: lowercase, HTML/URL/mention/hashtag, emoji, whitespace, duplikat; target tidak diubah.",
+        default_technique: Some("text normalization & cleaning"),
+        technique_reason: Some("Normalisasi teks stateless sebelum split membuat fitur teks konsisten tanpa menyentuh target."),
+    },
+    BuiltinStepDef {
         step_type: "split_data",
         display_name: "Pemisahan Label Index Data Latih & Uji (Split Data)",
         phase: StepPhase::PreSplit,
@@ -263,6 +271,14 @@ pub(crate) const BUILTIN_STEPS: &[BuiltinStepDef] = &[
         description: "Membuat fitur baru informatif dari kolom yang tersedia tanpa bocor ke target.",
         default_technique: Some("datetime features"),
         technique_reason: Some("Feature engineering membuat sinyal baru dari kolom yang sudah ada tanpa mengubah target."),
+    },
+    BuiltinStepDef {
+        step_type: "text_vectorization",
+        display_name: "Vektorisasi Teks (TF-IDF)",
+        phase: StepPhase::PostSplitFeature,
+        description: "Mengubah kolom teks menjadi fitur numerik TF-IDF/CountVectorizer, fit hanya pada `split_set == 'train'`, `max_features` default 2000 (maks 5000).",
+        default_technique: Some("TF-IDF vectorization"),
+        technique_reason: Some("TF-IDF menangkap kata informatif dengan vocabulary dari data latih saja; max_features membatasi dimensi fitur."),
     },
     BuiltinStepDef {
         step_type: "feature_selection",
@@ -816,5 +832,77 @@ mod tests {
         let frozen = format_catalog_index(&entries, CatalogMode::FrozenBenchmark);
         assert!(frozen.contains("imputation | post_split_feature |"));
         assert!(!frozen.contains("currency_parse"));
+    }
+
+    #[test]
+    fn text_steps_are_builtin_entries_with_canonical_phases_and_alias() {
+        assert_eq!(
+            lookup_builtin("clean_text").map(|def| def.step_type),
+            Some("text_cleaning")
+        );
+        assert_eq!(lookup_builtin("text_cleaning").map(|def| def.phase), Some(StepPhase::PreSplit));
+        assert_eq!(
+            lookup_builtin("text_vectorization").map(|def| def.phase),
+            Some(StepPhase::PostSplitFeature)
+        );
+        assert_eq!(resolve_phase("clean_text", None, &[]), StepPhase::PreSplit);
+        assert_eq!(resolve_phase("text_cleaning", None, &[]), StepPhase::PreSplit);
+        assert_eq!(
+            resolve_phase("text_vectorization", Some("pre_split"), &[]),
+            StepPhase::PostSplitFeature
+        );
+
+        let index = format_catalog_index(&builtin_catalog_entries(), CatalogMode::Interactive);
+        assert!(index.contains("text_cleaning | pre_split |"));
+        assert!(index.contains("text_vectorization | post_split_feature |"));
+    }
+
+    #[test]
+    fn enforce_pipeline_structure_ranks_text_cleaning_before_split_and_vectorization_after() {
+        let mut steps = vec![
+            step("load_data", "Load"),
+            step("split_data", "Split"),
+            step("text_cleaning", "Bersihkan Teks"),
+            step("train_test_data", "TT"),
+            step("text_vectorization", "TF-IDF"),
+            step("training", "Train"),
+        ];
+
+        let warnings = enforce_pipeline_structure(&mut steps, &HashMap::new(), &[]);
+        let order: Vec<&str> = steps.iter().map(|s| s.step_type.as_str()).collect();
+        assert_eq!(
+            order,
+            vec![
+                "load_data",
+                "text_cleaning",
+                "split_data",
+                "text_vectorization",
+                "train_test_data",
+                "training",
+            ]
+        );
+        assert!(warnings
+            .iter()
+            .any(|w| w.contains("text_cleaning") && w.contains("sebelum split_data")));
+    }
+
+    #[test]
+    fn text_vectorization_before_split_moves_with_anti_leakage_warning() {
+        let mut steps = vec![
+            step("load_data", "Load"),
+            step("text_vectorization", "TF-IDF"),
+            step("split_data", "Split"),
+            step("training", "Train"),
+        ];
+
+        let warnings = enforce_pipeline_structure(&mut steps, &HashMap::new(), &[]);
+        let order: Vec<&str> = steps.iter().map(|s| s.step_type.as_str()).collect();
+        assert_eq!(
+            order,
+            vec!["load_data", "split_data", "text_vectorization", "training"]
+        );
+        assert!(warnings
+            .iter()
+            .any(|w| w.contains("Anti-leakage") && w.contains("text_vectorization")));
     }
 }

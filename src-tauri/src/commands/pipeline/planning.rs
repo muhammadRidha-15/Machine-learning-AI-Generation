@@ -169,6 +169,8 @@ fn build_step_a_prompts(
         "num_columns": profile.shape.get(1).copied().unwrap_or(0),
         "numeric_columns_count": profile.numeric_cols.len(),
         "categorical_columns_count": profile.categorical_cols.len(),
+        "text_columns_count": profile.text_cols.len(),
+        "text_cols": profile.text_cols.clone(),
         "problem_type": profile.problem_type.as_deref().unwrap_or("classification"),
         "has_missing_values": profile.missing_values.as_object().map_or(false, |m| !m.is_empty()),
     });
@@ -223,6 +225,8 @@ fn build_step_b_prompts(
     let profile_summary = serde_json::json!({
         "num_rows": profile.shape.get(0).copied().unwrap_or(0),
         "num_columns": profile.shape.get(1).copied().unwrap_or(0),
+        "text_columns_count": profile.text_cols.len(),
+        "text_cols": profile.text_cols.clone(),
         "problem_type": profile.problem_type.as_deref().unwrap_or("classification"),
     });
 
@@ -1062,6 +1066,51 @@ mod tests {
         assert!(!is_supported_pipeline_step(" DOWNLOAD_MODEL "));
         assert!(!is_supported_pipeline_step(" MERGE_DATA "));
         assert!(is_supported_pipeline_step("custom"));
+    }
+
+    #[test]
+    fn text_cols_are_visible_to_both_planning_prompts_and_do_not_force_text_steps() {
+        let text_profile = serde_json::from_value(serde_json::json!({
+            "shape": [200, 3], "columns": ["review", "x", "target"],
+            "dtypes": {"review": "text"},
+            "missing_values": {}, "missing_ratio": {},
+            "numeric_cols": ["x"], "categorical_cols": [], "unique_counts": {}, "sample": [],
+            "text_cols": ["review"], "problem_type": "classification", "target_candidates": ["target"]
+        }))
+        .expect("profile with text");
+        let strategy = PlanningStrategy { algorithm: "Random Forest", mode: "single", candidates: "" };
+        let index = format_catalog_index(&builtin_catalog_entries(), step_catalog::CatalogMode::Interactive);
+
+        let (system_a, user_a) = build_step_a_prompts(
+            &text_profile, &["target".into()], "Analisis sentimen ulasan", &strategy,
+            DatasetAccessMode::SampleData, &index,
+        )
+        .expect("step a prompts");
+        assert!(user_a.contains("text_cols"));
+        assert!(user_a.contains("\"review\""));
+        assert!(user_a.contains("text_cleaning | pre_split |"));
+        assert!(user_a.contains("text_vectorization | post_split_feature |"));
+        assert!(system_a.contains("text_cleaning") && system_a.contains("text_vectorization"));
+
+        let (system_b, user_b) = build_step_b_prompts(
+            &[], &[], &text_profile, &["target".into()], "Analisis sentimen ulasan", &strategy,
+            DatasetAccessMode::SampleData,
+        )
+        .expect("step b prompts");
+        assert!(user_b.contains("text_cols"));
+        assert!(user_b.contains("\"review\""));
+        assert!(system_b.contains("text_cleaning") && system_b.contains("text_vectorization"));
+
+        // Pemilihan langkah teks tetap milik planner, bukan pemaksaan deterministik.
+        let mut steps = Vec::new();
+        ensure_required_pipeline_steps(&mut steps, &text_profile, "Random Forest", String::new(), "single", &[]);
+        assert!(steps.iter().all(|s| s.step_type != "text_cleaning" && s.step_type != "text_vectorization"));
+
+        let mut steps_without_text = Vec::new();
+        ensure_required_pipeline_steps(&mut steps_without_text, &profile(), "Random Forest", String::new(), "single", &[]);
+        assert!(steps_without_text
+            .iter()
+            .all(|s| s.step_type != "text_cleaning" && s.step_type != "text_vectorization"));
     }
 
     #[test]

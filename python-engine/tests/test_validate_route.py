@@ -55,3 +55,19 @@ def test_local_proof_for_merge_drop_balance_and_no_safe_outlier():
         assert literals(step, code, *expected).json() == expected
     assert literals("drop_irrelevant", "clean = df.drop(columns=['identifier'])", "columns").json() == {}
     assert literals("outlier_removal", "clean = filter_rows(threshold=3)", "threshold").json() == {}
+
+
+def test_local_proof_for_text_vectorization_and_conservative_text_cleaning():
+    code = (
+        "from sklearn.feature_extraction.text import TfidfVectorizer\n"
+        "vec = TfidfVectorizer(max_features=2000, min_df=2, lowercase=True, stop_words='english')\n"
+    )
+    assert literals(
+        "text_vectorization", code, "max_features", "min_df", "lowercase", "stop_words"
+    ).json() == {
+        "max_features": 2000,
+        "min_df": 2,
+        "lowercase": True,
+        "stop_words": "english",
+    }
+    assert literals("text_cleaning", "df['review'] = df['review'].str.lower()", "lowercase").json() == {}

@@ -115,6 +115,8 @@ pub(crate) fn read_preprocessing_guide(step_type: &str) -> String {
         "dimensionality_reduction" => "dimensionality-reduction-guide.md",
         "class_balancing" => "class-balancing-guide.md",
         "split_data" | "train_test_data" => "data-splitting-leakage-guide.md",
+        "text_cleaning" => "text-cleaning-guide.md",
+        "text_vectorization" => "text-vectorization-guide.md",
         "datetime_text" => "datetime-text-guide.md",
         "safe_execution" => "safe-execution-guide.md",
         _ => "preprocessing-guide.md",
@@ -373,6 +375,19 @@ mod tests {
         assert_eq!(guide_name_missing, guide_name_imputation);
         assert!(guide_name_scaling.is_empty() || !guide_name_scaling.is_empty());
         assert_eq!(guide_name_dynamic, read_preprocessing_guide("preprocessing"));
+    }
+
+    #[test]
+    fn test_read_preprocessing_guide_resolves_text_steps() {
+        let cleaning = read_preprocessing_guide("text_cleaning");
+        assert!(!cleaning.is_empty(), "guide text_cleaning wajib ditemukan");
+        assert!(cleaning.contains("lowercase"));
+        assert!(cleaning.contains("stopword"));
+
+        let vectorization = read_preprocessing_guide("text_vectorization");
+        assert!(!vectorization.is_empty(), "guide text_vectorization wajib ditemukan");
+        assert!(vectorization.contains("TfidfVectorizer"));
+        assert!(vectorization.contains("split_set"));
     }
 
     #[test]

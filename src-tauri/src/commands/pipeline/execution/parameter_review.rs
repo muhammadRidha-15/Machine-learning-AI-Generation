@@ -33,6 +33,20 @@ fn fields(canonical: &str) -> ContractFields {
         "dimensionality_reduction" => &[("n_components", "number")],
         "drop_columns" | "drop_irrelevant" => &[("columns", "list")],
         "class_balancing" => &[("replace", "boolean"), ("n_samples", "number")],
+        "text_cleaning" => &[
+            ("lowercase", "boolean"),
+            ("remove_stopwords", "boolean"),
+            ("stopword_language", "select"),
+            ("deduplicate", "boolean"),
+        ],
+        "text_vectorization" => &[
+            ("max_features", "number"),
+            ("ngram_min", "number"),
+            ("ngram_max", "number"),
+            ("min_df", "number"),
+            ("lowercase", "boolean"),
+            ("stop_words", "select"),
+        ],
         // No reliable binding for script-defined outlier cutoffs.
         _ => &[],
     }
@@ -96,6 +110,9 @@ fn candidates(
                             .map(str::to_owned)
                             .into(),
                     ),
+                    "stopword_language" | "stop_words" => {
+                        Some(["none", "english", "indonesian"].map(str::to_owned).into())
+                    }
                     _ => None,
                 },
                 min: None,
@@ -293,5 +310,30 @@ mod tests {
         assert_eq!(selected.len(), 1);
         assert_eq!(selected[0].key, "n_estimators");
         assert_eq!(selected[0].source, ParameterSource::Script);
+    }
+
+    #[test]
+    fn text_steps_expose_reviewable_parameter_fields() {
+        assert_eq!(
+            tracked_step_kind("text_cleaning"),
+            Some("text_cleaning"),
+            "text_cleaning wajib tracked"
+        );
+        assert_eq!(fields("text_cleaning").len(), 4);
+
+        let literals = BTreeMap::from([
+            ("max_features".into(), serde_json::json!(2000)),
+            ("ngram_min".into(), serde_json::json!(1)),
+            ("ngram_max".into(), serde_json::json!(2)),
+            ("min_df".into(), serde_json::json!(2)),
+            ("lowercase".into(), serde_json::json!(true)),
+            ("stop_words".into(), serde_json::json!("indonesian")),
+        ]);
+        let items = candidates(fields("text_vectorization"), &literals, &[]);
+        assert_eq!(items.len(), 6);
+        assert!(items
+            .iter()
+            .any(|(metadata, parameter)| metadata.name == "max_features"
+                && parameter.value == serde_json::json!(2000)));
     }
 }

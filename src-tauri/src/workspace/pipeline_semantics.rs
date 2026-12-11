@@ -512,4 +512,49 @@ mod tests {
         assert!(warnings.iter().any(|w| w.contains("load_data")));
         assert!(warnings.iter().any(|w| w.contains("sebelum pelatihan model")));
     }
+
+    #[test]
+    fn text_steps_resolve_to_pre_split_and_post_split_feature_zones() {
+        let steps = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("drop_columns", "Drop ID Columns", 1),
+            make_step("split_data", "Split Data", 2),
+            make_step("imputation", "Median Imputer", 3),
+            make_step("training", "Pelatihan Model", 4),
+            make_step("evaluation", "Evaluasi Model", 5),
+        ];
+
+        // text_cleaning stateless -> sebelum split_data
+        assert_eq!(resolve_optimal_step_position(&steps, "text_cleaning"), 2);
+        // text_vectorization stateful -> setelah split_data/imputation, sebelum training
+        assert_eq!(resolve_optimal_step_position(&steps, "text_vectorization"), 4);
+    }
+
+    #[test]
+    fn validate_pipeline_order_accepts_text_steps_and_flags_vectorization_before_split() {
+        let valid = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("text_cleaning", "Bersihkan Teks", 1),
+            make_step("split_data", "Split Data", 2),
+            make_step("text_vectorization", "TF-IDF", 3),
+            make_step("train_test_data", "Train Test Data", 4),
+            make_step("training", "Pelatihan Model", 5),
+            make_step("evaluation", "Evaluasi Model", 6),
+        ];
+        assert!(
+            validate_pipeline_order(&valid).is_empty(),
+            "urutan teks sah tidak boleh menghasilkan warning"
+        );
+
+        let leaky = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("text_vectorization", "TF-IDF", 1),
+            make_step("split_data", "Split Data", 2),
+            make_step("training", "Pelatihan Model", 3),
+        ];
+        let warnings = validate_pipeline_order(&leaky);
+        assert!(warnings
+            .iter()
+            .any(|w| w.contains("TF-IDF") && w.contains("data leakage")));
+    }
 }

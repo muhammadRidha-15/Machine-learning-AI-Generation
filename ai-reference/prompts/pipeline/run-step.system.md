@@ -61,6 +61,18 @@ SAFETY & BEST PRACTICE RULES:
   - Before encoding, inspect `unique_counts` in the dataset profile for each categorical column:
   - For columns with `unique_counts <= 10`: use `One-Hot Encoding` (`pd.get_dummies` or `OneHotEncoder`).
   - For columns with `unique_counts > 10` (e.g. Airline, City, High-cardinality nominals): use `Target Encoding` (e.g., `mean_map = df.groupby(col)[target_column].mean(); df[col] = df[col].map(mean_map).fillna(df[target_column].mean())`) or `Frequency Encoding` (`freq_map = df[col].value_counts(normalize=True); df[col] = df[col].map(freq_map)`). NEVER apply One-Hot Encoding to columns with `unique_counts > 10` to avoid dimension explosion.
+- TEXT CLEANING STEP (`text_cleaning`, stateless `pre_split`):
+  - Bersihkan hanya kolom teks bebas (`text_cols` / `columns_affected`) baris-per-baris sebelum `split_data`; JANGAN hapus atau ubah target column dan JANGAN hapus `split_set` bila sudah ada.
+  - Terapkan lowercase dan regex pandas (`.str.replace(..., regex=True)`) untuk HTML tags/URL/mention (`@user`)/hashtag, hapus karakter non-teks/emoji, lalu normalisasi whitespace (`" ".join(text.split())`). JANGAN `import re` (bukan modul yang diizinkan).
+  - Isi teks kosong/NaN dengan `fillna("")`; `deduplicate=True` hanya boleh membuang baris duplikat teks, bukan baris target.
+  - Stopword Indonesia WAJIB memakai daftar lokal eksplisit (`STOPWORDS_ID = {...}`); JANGAN kirim `stop_words='indonesian'` ke scikit-learn.
+- TEXT VECTORIZATION STEP (`text_vectorization`, stateful `post_split_feature`):
+  - WAJIB `is_train = df['split_set'] == 'train'`; `vectorizer.fit(df.loc[is_train, text_col].fillna(""))` lalu `vectorizer.transform(df[text_col].fillna(""))` untuk seluruh baris. JANGAN `fit` pada seluruh `df`.
+  - Gunakan `TfidfVectorizer` atau `CountVectorizer` dengan `max_features` default 2000 dan maksimum 5000, `ngram_range=(ngram_min, ngram_max)`, `min_df`, dan `lowercase`.
+  - `stop_words` menerima `None`, `'english'` bawaan scikit-learn, atau daftar stopword Indonesia lokal; JANGAN `stop_words='indonesian'` mentah.
+  - Beri prefix kolom hasil yang aman (`tfidf_<token>` atau `tfidf_<kolom>_<token>`) dan cegah bentrok nama kolom lama.
+  - Setelah vektorisasi, kolom teks mentah boleh dibuang, tetapi target column dan `split_set` WAJIB tetap ada.
+  - DILARANG One-Hot Encoding / `pd.get_dummies` pada kolom teks mentah.
 - When selecting feature columns (e.g. `num_cols = df.select_dtypes(...)` or dropping columns), ALWAYS explicitly exclude `target_column`, ID columns, and secondary target columns.
 - For encoding steps: apply encoding ONLY to feature columns, NEVER to target or secondary target columns. Filter out target and auxiliary columns before encoding.
 - For scaling steps: apply scaling ONLY to original numeric feature columns. NEVER scale 0/1 binary dummy columns, target, or ID columns.
@@ -91,6 +103,13 @@ SAFETY & BEST PRACTICE RULES:
   - For `plot_pr_curve`: Generate Precision-Recall curve using `precision_recall_curve`. Plot Recall vs Precision and `plt.tight_layout()`.
   - For `plot_feature_importance`: If `model` has `feature_importances_` or `coef_`, plot horizontal bar chart `plt.barh(...)` of top feature importances sorted descending.
   - In all `plot_*` steps, REUSE the existing `model`, `X_train`, `X_test`, `y_train`, `y_test` variables safely. Matplotlib figures are automatically captured by the engine.
+- INLINE DIAGNOSTIC PLOTS (INTERACTIVE PREPROCESSING):
+  - Steps with informative visual impact MAY emit AT MOST ONE compact chart with `matplotlib`/`seaborn`: `outlier_removal` (before/after distribution or boxplot), `class_balancing` (samples per class before/after balancing), `scaling` (before/after distribution or range of 4–6 representative numeric features), `dimensionality_reduction` (explained variance ratio scree/cumulative plot), `text_cleaning` (word-length distribution before/after), `text_vectorization` (top-15 TF-IDF features/words), and an AI-created `candidate` step when a diagnostic chart clarifies its transformation.
+  - Mechanic steps MUST NOT create charts: `load_data`, `drop_columns`, `split_data`, `train_test_data`.
+  - Plotting code MUST be READ-ONLY: never modify `df`, `model`, existing columns, rows, or variables consumed by later steps.
+  - For steps in the `post_split_feature` phase (after `split_data`), charts MUST plot only training rows via `plot_df = df[df['split_set'] == 'train']`; never visualize `test` statistics (anti-leakage).
+  - End every chart with `plt.tight_layout(); plt.show(); plt.close()`.
+  - Use only allowlisted libraries: `matplotlib`, `seaborn`, `pandas`, `numpy`.
 - For OneHotEncoder and categorical encoders: NEVER pass target column `df[target_col]` or `y` as a second argument to `fit_transform()`. ALWAYS call `encoder.fit_transform(df[cat_cols])` with ONLY 1 argument (the features DataFrame).
 - For scalers (StandardScaler, RobustScaler, MinMaxScaler): call `scaler.fit_transform(df[num_cols])` with 1 argument.
 - AFTER ANY TRANSFORMATION: verify target column still exists in df. If using pd.get_dummies or ColumnTransformer, reconstruct df by concatenating transformed features + original target column.

@@ -177,5 +177,59 @@ Jika `training_mode == "single"`:
 
 ---
 
+## J. Text Cleaning & Text Vectorization (Free Text Columns)
+
+> Berlaku hanya bila profil dataset memiliki `text_cols` tidak kosong. Kolom teks bebas dikenali profiler dengan `dtypes = "text"` dan agregat `avg_chars`, `avg_words`, `unique_ratio`, `empty_ratio`.
+
+### Text Cleaning (`text_cleaning`, stateless `pre_split`)
+
+- **Normalisasi Dasar (selalu)**
+  - Kondisi: setiap kolom pada `text_cols`
+  - Alasan: lowercase, hapus HTML/URL/mention/hashtag/emoji, dan rapikan whitespace membuat vocabulary konsisten tanpa menyentuh target.
+
+- **Stopword Removal Bahasa Indonesia/Inggris**
+  - Kondisi: `avg_words ≥ 5` DAN bahasa teks dominan Indonesia atau Inggris
+  - Alasan: kata fungsi frekuensi tinggi tidak membedakan kelas; daftar stopword Indonesia harus lokal (scikit-learn tidak menyediakan `indonesian`).
+
+- **Deduplikasi Teks (`deduplicate`)**
+  - Kondisi: `unique_ratio < 0.6` DAN `avg_words ≥ 3` (teks panjang berulang, mis. ulasan duplikat)
+  - Alasan: baris teks identik menambah bobot palsu pada TF-IDF; hindari deduplikasi untuk teks pendek karena bisa membuang banyak baris.
+
+- **Tanpa Stemming (default)**
+  - Kondisi: seluruh dataset
+  - Alasan: stemming Indonesia agresif dan menambah dependency; default aman adalah tanpa stemming.
+
+### Text Vectorization (`text_vectorization`, stateful `post_split_feature`)
+
+- **TF-IDF (`TfidfVectorizer`)**
+  - Kondisi: `avg_words ≥ 3` DAN `unique_ratio ≥ 0.3`
+  - Alasan: pembobotan IDF menurunkan kata umum dan menyorot kata pembeda kelas; default utama untuk teks bebas.
+
+- **CountVectorizer**
+  - Kondisi: `avg_words < 3` ATAU `empty_ratio ≥ 0.2` (teks sangat pendek/sparse)
+  - Alasan: frekuensi mentah cukup ketika dokumen hampir tidak memiliki konteks kata.
+
+- **`max_features`**
+  - Kondisi: default `2000`; naik ke `3000`–`5000` hanya bila `avg_words ≥ 20` DAN jumlah baris besar; turun ke `500`–`1000` (minimum `100`) bila baris < 1000
+  - Alasan: membatasi dimensi fitur agar model tetap cepat dan tidak overfit. Batas keras `5000`.
+
+- **`ngram_range = (ngram_min, ngram_max)`**
+  - Kondisi: `(1, 2)` bila `avg_words ≥ 5` DAN `unique_ratio ≥ 0.4`; selain itu `(1, 1)`
+  - Alasan: bigram menangkap negasi/frasa ("tidak bagus") tetapi menggandakan dimensi; teks pendek cukup unigram.
+
+- **`min_df`**
+  - Kondisi: `2` bila jumlah baris ≥ 500; `1` untuk dataset kecil
+  - Alasan: membuang token yang hanya muncul sekali (noise) pada dataset besar.
+
+- **`stop_words`**
+  - Kondisi: `none` bila `avg_words < 5`; `indonesian` (daftar lokal) atau `english` bila `avg_words ≥ 5`
+  - Alasan: stopword harus cocok bahasa teks; daftar Indonesia disediakan lokal dan tidak diteruskan mentah ke `TfidfVectorizer`.
+
+- **Kontrak Anti-Leakage**
+  - Kondisi: seluruh vektorisasi
+  - Alasan: `fit` hanya pada `df['split_set'] == 'train'`, lalu `transform` seluruh baris; vocabulary data uji tidak boleh masuk. One-Hot Encoding / `pd.get_dummies` pada kolom teks mentah dilarang.
+
+---
+
 **Catatan Akhir:**
 Panduan ini dibaca oleh AI Step B (Method Alignment) setelah AI Step A menentukan daftar step type. Setiap rekomendasi HARUS mengutip nilai statistik spesifik dari `ColumnAdvisorResult` sebagai justifikasi (misal: "Kolom 'age' memiliki skewness=2.3 dan outlier_ratio=0.12, maka gunakan RobustScaler").

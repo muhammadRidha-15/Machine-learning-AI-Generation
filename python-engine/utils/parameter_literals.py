@@ -30,6 +30,16 @@ OWNERS = {
         "sklearn.feature_extraction.text.TfidfVectorizer": {"max_features"},
         "sklearn.feature_extraction.text.CountVectorizer": {"max_features"},
     },
+    "text_vectorization": {
+        "sklearn.feature_extraction.text.TfidfVectorizer": {
+            "max_features", "min_df", "lowercase", "stop_words",
+        },
+        "sklearn.feature_extraction.text.CountVectorizer": {
+            "max_features", "min_df", "lowercase", "stop_words",
+        },
+    },
+    # Arbitrary regex/string cleaning steps have no single sklearn constructor owner.
+    "text_cleaning": {},
     "dimensionality_reduction": {"sklearn.decomposition.PCA": {"n_components"}},
     "class_balancing": {"sklearn.utils.resample": {"replace", "n_samples"}},
     # Arbitrary outlier comparisons are not proof.

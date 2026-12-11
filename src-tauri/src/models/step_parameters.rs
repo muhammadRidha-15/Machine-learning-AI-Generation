@@ -49,6 +49,8 @@ pub(crate) fn tracked_step_kind(step_type: &str) -> Option<&'static str> {
         "dimensionality_reduction" => "dimensionality_reduction",
         "drop_columns" => "drop_columns",
         "class_balancing" => "class_balancing",
+        "text_cleaning" => "text_cleaning",
+        "text_vectorization" => "text_vectorization",
         _ => return None,
     })
 }
@@ -155,6 +157,8 @@ mod tests {
             "feature_selection",
             "feature_engineering",
             "dimensionality_reduction",
+            "text_cleaning",
+            "text_vectorization",
         ] {
             assert_eq!(parameter_policy(kind), ParameterPolicy::Tracked, "{kind}");
         }
@@ -163,5 +167,55 @@ mod tests {
         }
         assert_eq!(parameter_policy("custom"), ParameterPolicy::Optional);
         assert_eq!(parameter_policy("currency_normalize"), ParameterPolicy::Optional);
+    }
+
+    fn parameter(key: &str, param_type: &str, value: Value) -> StepParameter {
+        let mut parameter: StepParameter = serde_json::from_value(json!({
+            "key": key, "label": key, "description": "", "param_type": param_type,
+            "value": value, "default": value,
+        }))
+        .expect("parameter");
+        if param_type == "select" {
+            parameter.options = Some(vec!["none".into(), "english".into(), "indonesian".into()]);
+        }
+        parameter
+    }
+
+    #[test]
+    fn validates_text_cleaning_parameter_contract() {
+        let valid = vec![
+            parameter("lowercase", "boolean", json!(true)),
+            parameter("remove_stopwords", "boolean", json!(true)),
+            parameter("stopword_language", "select", json!("indonesian")),
+            parameter("deduplicate", "boolean", json!(false)),
+        ];
+        assert!(validate_parameters(&valid).is_ok());
+
+        let bad_select = vec![parameter("stopword_language", "select", json!("japanese"))];
+        assert!(validate_parameters(&bad_select).is_err());
+
+        let bad_type = vec![parameter("lowercase", "boolean", json!("yes"))];
+        assert!(validate_parameters(&bad_type).is_err());
+    }
+
+    #[test]
+    fn validates_text_vectorization_parameter_contract_and_ranges() {
+        let valid = vec![
+            parameter("max_features", "number", json!(2000)),
+            parameter("ngram_min", "number", json!(1)),
+            parameter("ngram_max", "number", json!(2)),
+            parameter("min_df", "number", json!(2)),
+            parameter("lowercase", "boolean", json!(true)),
+            parameter("stop_words", "select", json!("none")),
+        ];
+        assert!(validate_parameters(&valid).is_ok());
+
+        let mut out_of_range = parameter("max_features", "number", json!(6000));
+        out_of_range.min = Some(100.0);
+        out_of_range.max = Some(5000.0);
+        assert!(validate_parameters(&[out_of_range]).is_err());
+
+        let bad_select = vec![parameter("stop_words", "select", json!("indonesian_raw"))];
+        assert!(validate_parameters(&bad_select).is_err());
     }
 }

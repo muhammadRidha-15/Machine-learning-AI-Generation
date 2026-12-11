@@ -45,6 +45,8 @@ SUPPORTED step_type:
 - train_test_data
 - train_test_split
 - data_splitting_leakage
+- text_cleaning
+- text_vectorization
 - datetime_text
 - training
 - model_comparison
@@ -61,7 +63,8 @@ PLANNING RULES:
   3. `train_test_data` (AFTER scaling): extracts scaled matrices `X_train`, `X_test`, `y_train`, `y_test`.
   4. `training` (Pelatihan Model Algoritma yang dipilih/direkomendasikan)
   5. `evaluation` (Evaluasi Metrik Kuantitatif & Visualisasi Plot Performa)
-- Keep the order practical: drop_irrelevant -> missing_values/drop_high_missing -> datetime_text -> categorical_encoding -> feature_engineering -> split_data -> outlier_removal -> scaling_normalization -> dimensionality_reduction -> class_balancing -> feature_selection -> train_test_data -> training -> evaluation.
+- Keep the order practical: drop_irrelevant -> text_cleaning (only when `text_cols` exists) -> missing_values/drop_high_missing -> datetime_text -> categorical_encoding -> feature_engineering -> split_data -> text_vectorization (only when `text_cols` exists) -> outlier_removal -> scaling_normalization -> dimensionality_reduction -> class_balancing -> feature_selection -> train_test_data -> training -> evaluation.
+- TEXT STEPS RULE: plan `text_cleaning` (pre-split, stateless) and `text_vectorization` (post-split, fit on `df['split_set'] == 'train'` only) ONLY when the dataset profile has non-empty `text_cols`. If `text_cols` is empty, do not plan either text step. `text_cleaning` never replaces `datetime_text`.
 - Never leak target columns into preprocessing features.
 - Avoid expensive techniques on large data unless strongly justified.
 - Prefer simple, robust, scikit-learn compatible techniques.
