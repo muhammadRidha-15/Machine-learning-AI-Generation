@@ -836,6 +836,10 @@ mod tests {
             has_high_cardinality: Some(false),
             recommended_encoder: Some("OneHotEncoder".into()),
             encoder_reason: None,
+            avg_chars: None,
+            avg_words: None,
+            unique_ratio: None,
+            empty_ratio: None,
             recommended_imputer: None,
             imputer_reason: None,
         }];
@@ -896,7 +900,8 @@ mod tests {
         let profile = DatasetProfile {
             shape: vec![10, 2], columns: vec![], dtypes: serde_json::json!({}),
             missing_values: serde_json::json!({}), missing_ratio: serde_json::json!({}),
-            numeric_cols: vec![], categorical_cols: vec![], unique_counts: serde_json::json!({}),
+            numeric_cols: vec![], categorical_cols: vec![], text_cols: vec![],
+            unique_counts: serde_json::json!({}),
             sample: serde_json::json!([]), problem_type: Some("classification".into()),
             target_candidates: vec![],
         };

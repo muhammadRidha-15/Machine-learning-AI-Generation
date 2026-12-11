@@ -656,6 +656,7 @@ mod tests {
             missing_ratio: json!({}),
             numeric_cols: vec![],
             categorical_cols: vec![],
+            text_cols: vec![],
             unique_counts: json!({}),
             sample: json!([]),
             problem_type: None,

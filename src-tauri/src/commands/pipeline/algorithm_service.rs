@@ -134,6 +134,7 @@ mod tests {
             missing_ratio: serde_json::json!({}),
             numeric_cols: vec!["f1".into(), "f2".into(), "f3".into()],
             categorical_cols: vec![],
+            text_cols: vec![],
             unique_counts: serde_json::json!({"target": 2}),
             sample: serde_json::json!([]),
             problem_type: Some("classification".into()),

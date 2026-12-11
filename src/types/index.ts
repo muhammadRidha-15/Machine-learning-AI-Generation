@@ -34,6 +34,7 @@ export interface DatasetProfile {
   missing_ratio: Record<string, number>
   numeric_cols: string[]
   categorical_cols: string[]
+  text_cols: string[]
   unique_counts: Record<string, number>
   sample: Record<string, unknown>[]
   problem_type: 'classification' | null

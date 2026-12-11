@@ -42,6 +42,15 @@ export function DatasetProfile() {
     .filter(([, v]) => v > 0)
     .sort((a, b) => b[1] - a[1])
 
+  const stats: { label: string; value: string | number }[] = [
+    { label: 'Baris', value: profile.shape[0].toLocaleString() },
+    { label: 'Kolom', value: profile.shape[1] },
+    { label: 'Numerik', value: profile.numeric_cols.length },
+    { label: 'Kategorikal', value: profile.categorical_cols.length },
+  ]
+  const textColsCount = profile.text_cols?.length ?? 0
+  if (textColsCount > 0) stats.push({ label: 'Teks', value: textColsCount })
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       {/* Stats grid */}
@@ -50,12 +59,7 @@ export function DatasetProfile() {
         gridTemplateColumns: 'repeat(2, 1fr)',
         gap: '8px',
       }}>
-        {[
-          { label: 'Baris', value: profile.shape[0].toLocaleString() },
-          { label: 'Kolom', value: profile.shape[1] },
-          { label: 'Numerik', value: profile.numeric_cols.length },
-          { label: 'Kategorikal', value: profile.categorical_cols.length },
-        ].map(stat => (
+        {stats.map(stat => (
           <div key={stat.label} style={{
             backgroundColor: 'var(--color-surface)',
             border: '1px solid var(--color-border)',

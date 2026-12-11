@@ -26,6 +26,10 @@ from core.profiling import (
     suggest_target_columns,
     detect_problem_type,
     analyze_columns,
+    _is_text_column,
+    TEXT_AVG_WORDS_THRESHOLD,
+    TEXT_UNIQUE_RATIO_THRESHOLD,
+    TEXT_COLUMN_NAME_KEYWORDS,
 )
 
 
@@ -130,8 +134,8 @@ class TestBuildProfile:
         profile = build_profile(simple_df)
         expected_keys = {
             "shape", "columns", "dtypes", "missing_values", "missing_ratio",
-            "numeric_cols", "categorical_cols", "unique_counts", "sample",
-            "problem_type", "target_candidates",
+            "numeric_cols", "categorical_cols", "text_cols", "unique_counts",
+            "sample", "problem_type", "target_candidates",
         }
         assert expected_keys == set(profile.keys())
 
@@ -494,3 +498,154 @@ class TestAnalyzeColumns:
         serialized = json.dumps(results, allow_nan=False)
         assert "NaN" not in serialized
         assert "Infinity" not in serialized
+
+
+# ── TICK-944: text column detection ───────────────────────
+
+
+def _long_reviews(n: int) -> list[str]:
+    return [f"Produk ini bagus sekali dan nomor {i}" for i in range(n)]
+
+
+class TestTextColumnDetection:
+    def test_long_review_detected_as_text(self):
+        df = pd.DataFrame({
+            "review": _long_reviews(20),
+            "target": [i % 2 for i in range(20)],
+        })
+        profile = build_profile(df)
+
+        assert profile["text_cols"] == ["review"]
+        assert "review" not in profile["categorical_cols"]
+        assert profile["dtypes"]["review"] == "text"
+
+        results = analyze_columns(df, target_column="target")
+        col = results[0]
+        assert col["column"] == "review"
+        assert col["dtype"] == "text"
+        assert col["avg_chars"] > 0
+        assert col["avg_words"] >= TEXT_AVG_WORDS_THRESHOLD
+        assert col["unique_ratio"] == 1.0
+        assert col["empty_ratio"] == 0.0
+        assert "top_values" not in col
+        assert "recommended_encoder" not in col
+        json.dumps(results, allow_nan=False)
+
+    def test_short_categories_and_short_target_stay_categorical(self):
+        df = pd.DataFrame({
+            "sentiment": ["positive", "negative", "neutral", "positive", "negative"],
+            "city": ["A", "B", "C", "A", "B"],
+        })
+        profile = build_profile(df)
+
+        assert profile["text_cols"] == []
+        assert set(profile["categorical_cols"]) == {"sentiment", "city"}
+
+        results = {c["column"]: c for c in analyze_columns(df)}
+        assert results["sentiment"]["dtype"] == "categorical"
+        assert results["city"]["dtype"] == "categorical"
+
+    def test_non_string_and_identifier_columns_are_not_text(self):
+        df = pd.DataFrame({
+            "age": [20, 30, 40, 50],
+            "flag": [True, False, True, False],
+            "review_date": ["2024-01-01", "2024-01-02", "2024-01-03", "2024-01-04"],
+            "review_id": ["r1", "r2", "r3", "r4"],
+        })
+        profile = build_profile(df)
+
+        assert profile["text_cols"] == []
+        results = {c["column"]: c for c in analyze_columns(df)}
+        assert results["age"]["dtype"] == "numeric"
+        assert results["review_date"]["dtype"] == "datetime"
+        assert results["review_id"]["dtype"] == "id"
+
+    def test_whole_word_name_matching_not_substring(self):
+        df = pd.DataFrame({
+            "review": ["ok", "bad", "great", "fine"],
+            "user_review": ["ok", "bad", "great", "fine"],
+            "reviewText": ["ok", "bad", "great", "fine"],
+            "product_name": ["apple", "banana", "cherry", "durian"],
+            "context": ["a", "b", "c", "d"],
+            "postage": ["a", "b", "c", "d"],
+            "contention": ["a", "b", "c", "d"],
+        })
+        profile = build_profile(df)
+
+        assert set(profile["text_cols"]) == {"review", "user_review", "reviewText"}
+        for name in ("product_name", "context", "postage", "contention"):
+            assert name in profile["categorical_cols"]
+
+    def test_thresholds_match_named_constants(self):
+        assert TEXT_AVG_WORDS_THRESHOLD == 3.0
+        assert TEXT_UNIQUE_RATIO_THRESHOLD == 0.3
+        assert "review" in TEXT_COLUMN_NAME_KEYWORDS
+        assert "ulasan" in TEXT_COLUMN_NAME_KEYWORDS
+
+    def test_exactly_at_thresholds_is_text(self):
+        # 10 rows, every value has 3 words, only 3 distinct values -> 0.3 ratio.
+        values = ["a a a", "b b b", "c c c"]
+        df = pd.DataFrame({"notes": values + values + values + [values[0]]})
+
+        results = {c["column"]: c for c in analyze_columns(df)}
+        col = results["notes"]
+        assert col["avg_words"] == TEXT_AVG_WORDS_THRESHOLD
+        assert col["unique_ratio"] == TEXT_UNIQUE_RATIO_THRESHOLD
+        assert col["dtype"] == "text"
+
+    def test_below_avg_words_threshold_with_full_uniqueness_is_categorical(self):
+        series = pd.Series([f"a{i} b{i}" for i in range(10)])
+        is_text, metrics = _is_text_column("notes", series)
+
+        assert metrics["avg_words"] < TEXT_AVG_WORDS_THRESHOLD
+        assert metrics["unique_ratio"] == 1.0
+        assert is_text is False
+        assert analyze_columns(pd.DataFrame({"notes": series}))[0]["dtype"] == "categorical"
+
+    def test_below_unique_ratio_threshold_is_categorical(self):
+        values = ["a a a", "b b b"]
+        series = pd.Series([values[i % 2] for i in range(10)])
+        is_text, metrics = _is_text_column("notes", series)
+
+        assert metrics["avg_words"] >= TEXT_AVG_WORDS_THRESHOLD
+        assert metrics["unique_ratio"] < TEXT_UNIQUE_RATIO_THRESHOLD
+        assert is_text is False
+        assert analyze_columns(pd.DataFrame({"notes": series}))[0]["dtype"] == "categorical"
+
+    def test_empty_and_whitespace_values_reported_in_empty_ratio(self):
+        df = pd.DataFrame({
+            "komentar": ["", "   ", None, "sangat bagus sekali"],
+        })
+        results = analyze_columns(df)
+        col = results[0]
+
+        assert col["dtype"] == "text"
+        assert col["empty_ratio"] == 0.75
+        assert col["avg_words"] == 3.0
+        json.dumps(results, allow_nan=False)
+
+    def test_all_null_text_column_is_strict_json_safe(self):
+        df = pd.DataFrame({"komentar": [None, None, None]})
+        results = analyze_columns(df)
+        col = results[0]
+
+        assert col["dtype"] == "text"
+        assert col["empty_ratio"] == 1.0
+        assert col["avg_chars"] == 0.0
+        assert col["avg_words"] == 0.0
+        assert col["unique_ratio"] == 0.0
+        assert col["recommended_imputer"] == "constant_empty"
+        json.dumps(results, allow_nan=False)
+
+    def test_build_profile_and_analyze_columns_agree(self):
+        df = pd.DataFrame({
+            "review": _long_reviews(10),
+            "city": ["A", "B"] * 5,
+            "age": list(range(10)),
+        })
+        profile = build_profile(df)
+        advisor = {c["column"]: c["dtype"] for c in analyze_columns(df)}
+
+        assert set(profile["text_cols"]) == {
+            name for name, dtype in advisor.items() if dtype == "text"
+        }

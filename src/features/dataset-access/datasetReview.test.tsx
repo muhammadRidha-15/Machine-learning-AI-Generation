@@ -17,7 +17,7 @@ const header = { columns: ['email', 'age', 'label'], fingerprint: 'file-version'
 const profile: DatasetProfile = {
   shape: [2, 1], columns: ['age'], dtypes: { age: 'int64' },
   missing_values: { age: 0 }, missing_ratio: { age: 0 }, numeric_cols: ['age'],
-  categorical_cols: [], unique_counts: { age: 2 }, sample: [{ age: 20 }],
+  categorical_cols: [], text_cols: [], unique_counts: { age: 2 }, sample: [{ age: 20 }],
   problem_type: 'classification', target_candidates: ['age'],
 }
 

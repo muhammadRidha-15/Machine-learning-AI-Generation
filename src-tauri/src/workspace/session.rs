@@ -240,6 +240,7 @@ impl WorkspaceSession {
             }
 
             let is_numeric = profile.numeric_cols.contains(col);
+            let is_text = profile.text_cols.contains(col);
             let null_count = profile
                 .missing_values
                 .get(col)
@@ -295,6 +296,50 @@ impl WorkspaceSession {
                     has_high_cardinality: None,
                     recommended_encoder: None,
                     encoder_reason: None,
+                    avg_chars: None,
+                    avg_words: None,
+                    unique_ratio: None,
+                    empty_ratio: None,
+                    recommended_imputer,
+                    imputer_reason,
+                });
+            } else if is_text {
+                let (recommended_imputer, imputer_reason) = if missing_ratio == 0.0 {
+                    (None, Some("No missing values".to_string()))
+                } else {
+                    (
+                        Some("constant_empty".to_string()),
+                        Some("Missing values in free-text column".to_string()),
+                    )
+                };
+
+                results.push(ColumnAdvisorResult {
+                    column: col.clone(),
+                    dtype: "text".to_string(),
+                    null_count,
+                    missing_ratio,
+                    mean: None,
+                    median: None,
+                    std: None,
+                    min: None,
+                    max: None,
+                    range: None,
+                    skewness: None,
+                    outlier_ratio: None,
+                    distribution: None,
+                    recommended_scaler: None,
+                    scaler_reason: None,
+                    needs_outlier_removal: None,
+                    outlier_reason: None,
+                    cardinality: None,
+                    top_values: None,
+                    has_high_cardinality: None,
+                    recommended_encoder: None,
+                    encoder_reason: None,
+                    avg_chars: None,
+                    avg_words: None,
+                    unique_ratio: None,
+                    empty_ratio: None,
                     recommended_imputer,
                     imputer_reason,
                 });
@@ -358,6 +403,10 @@ impl WorkspaceSession {
                     has_high_cardinality: Some(cardinality > 10),
                     recommended_encoder,
                     encoder_reason,
+                    avg_chars: None,
+                    avg_words: None,
+                    unique_ratio: None,
+                    empty_ratio: None,
                     recommended_imputer,
                     imputer_reason,
                 });
@@ -558,6 +607,7 @@ mod tests {
             missing_ratio: serde_json::json!({"a": 0.0, "b": 0.02}),
             numeric_cols: vec!["a".into(), "b".into()],
             categorical_cols: vec![],
+            text_cols: vec![],
             unique_counts: serde_json::json!({"a": 100, "b": 98}),
             sample: serde_json::json!([{"a": "1", "b": "2.0"}]),
             problem_type: Some("classification".into()),

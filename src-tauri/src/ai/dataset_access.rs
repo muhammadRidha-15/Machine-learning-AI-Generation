@@ -104,6 +104,7 @@ pub(crate) mod test_support {
             missing_ratio: serde_json::json!({"umur": 0.0}),
             numeric_cols: vec!["umur".into()],
             categorical_cols: vec![],
+            text_cols: vec![],
             unique_counts: serde_json::json!({"umur": 100}),
             sample: serde_json::json!([{ "umur": SAMPLE_SENTINEL }]),
             problem_type: Some("classification".into()),
@@ -128,6 +129,7 @@ mod tests {
             missing_ratio: serde_json::json!({"a": 0.0}),
             numeric_cols: vec!["a".into()],
             categorical_cols: vec!["b".into()],
+            text_cols: vec![],
             unique_counts: serde_json::json!({"b": 2}),
             sample: serde_json::json!([{ "a": SAMPLE_SENTINEL, "b": "x" }]),
             problem_type: Some("classification".into()),
@@ -159,6 +161,10 @@ mod tests {
             has_high_cardinality: Some(false),
             recommended_encoder: Some("OneHotEncoder".into()),
             encoder_reason: None,
+            avg_chars: None,
+            avg_words: None,
+            unique_ratio: None,
+            empty_ratio: None,
             recommended_imputer: None,
             imputer_reason: None,
         }]
@@ -190,6 +196,97 @@ mod tests {
     fn sample_data_advisor_json_preserves_top_values() {
         let json = column_advisor_json_for_prompt(DatasetAccessMode::SampleData, &advisor());
         assert!(json.contains(TOP_VALUE_SENTINEL));
+    }
+
+    const TEXT_SAMPLE_SENTINEL: &str = "TEXT_RAW_ROW_SENTINEL_944";
+
+    fn text_profile() -> DatasetProfile {
+        DatasetProfile {
+            shape: vec![100, 2],
+            columns: vec!["review".into(), "target".into()],
+            dtypes: serde_json::json!({"review": "text"}),
+            missing_values: serde_json::json!({"review": 0}),
+            missing_ratio: serde_json::json!({"review": 0.0}),
+            numeric_cols: vec![],
+            categorical_cols: vec![],
+            text_cols: vec!["review".into()],
+            unique_counts: serde_json::json!({}),
+            sample: serde_json::json!([{ "review": TEXT_SAMPLE_SENTINEL }]),
+            problem_type: Some("classification".into()),
+            target_candidates: vec!["target".into()],
+        }
+    }
+
+    fn text_advisor() -> Vec<ColumnAdvisorResult> {
+        vec![ColumnAdvisorResult {
+            column: "review".into(),
+            dtype: "text".into(),
+            null_count: 0,
+            missing_ratio: 0.0,
+            mean: None,
+            median: None,
+            std: None,
+            min: None,
+            max: None,
+            range: None,
+            skewness: None,
+            outlier_ratio: None,
+            distribution: None,
+            recommended_scaler: None,
+            scaler_reason: None,
+            needs_outlier_removal: None,
+            outlier_reason: None,
+            cardinality: None,
+            top_values: Some(vec![serde_json::json!(TEXT_SAMPLE_SENTINEL)]),
+            has_high_cardinality: None,
+            recommended_encoder: None,
+            encoder_reason: None,
+            avg_chars: Some(42.5),
+            avg_words: Some(8.0),
+            unique_ratio: Some(0.95),
+            empty_ratio: Some(0.01),
+            recommended_imputer: None,
+            imputer_reason: Some("No missing values".into()),
+        }]
+    }
+
+    #[test]
+    fn legacy_profile_json_without_text_cols_deserializes_to_empty_vec() {
+        let parsed: DatasetProfile = serde_json::from_value(serde_json::json!({
+            "shape": [1, 1],
+            "columns": ["a"],
+            "dtypes": {},
+            "missing_values": {},
+            "missing_ratio": {},
+            "numeric_cols": [],
+            "categorical_cols": [],
+            "unique_counts": {},
+            "sample": [],
+            "problem_type": null,
+            "target_candidates": [],
+        }))
+        .expect("legacy profile without text_cols");
+
+        assert_eq!(parsed.text_cols, Vec::<String>::new());
+    }
+
+    #[test]
+    fn structure_only_text_payload_keeps_aggregates_and_hides_raw_text() {
+        let profile_json =
+            profile_json_for_prompt(DatasetAccessMode::StructureOnly, &text_profile());
+        assert!(!profile_json.contains(TEXT_SAMPLE_SENTINEL));
+        assert!(!profile_json.contains("\"sample\""));
+        assert!(profile_json.contains("\"text_cols\""));
+        assert!(profile_json.contains("review"));
+
+        let advisor_json =
+            column_advisor_json_for_prompt(DatasetAccessMode::StructureOnly, &text_advisor());
+        assert!(!advisor_json.contains(TEXT_SAMPLE_SENTINEL));
+        assert!(!advisor_json.contains("top_values"));
+        assert!(advisor_json.contains("\"dtype\": \"text\""));
+        for key in ["avg_chars", "avg_words", "unique_ratio", "empty_ratio"] {
+            assert!(advisor_json.contains(key), "missing text aggregate: {key}");
+        }
     }
 
     #[test]

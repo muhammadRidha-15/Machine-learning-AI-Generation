@@ -6,6 +6,7 @@ All callers (routers, kernel, session_manager) use this module instead of duplic
 """
 
 import json
+import re
 import warnings
 import pandas as pd
 import numpy as np
@@ -16,6 +17,15 @@ _FULL_UNIQUE_MAX_ROWS = 50_000
 _SAMPLED_PROFILE_MIN_ROWS = 1_000_000
 _PROFILE_SAMPLE_SIZE = 50_000
 _PROFILE_SAMPLE_SEED = 42
+
+# Free-text detection heuristics (local, no AI).
+TEXT_COLUMN_NAME_KEYWORDS = frozenset({
+    "review", "ulasan", "komentar", "comment", "feedback", "text",
+    "deskripsi", "caption", "content", "tweet", "post",
+})
+TEXT_AVG_WORDS_THRESHOLD = 3.0
+TEXT_UNIQUE_RATIO_THRESHOLD = 0.3
+_TEXT_DETECTION_SAMPLE_SIZE = 10_000
 
 _RUNTIME_SUMMARY_MAX_BYTES = 64 * 1024
 _RUNTIME_SUMMARY_MAX_COLUMNS = 80
@@ -58,6 +68,109 @@ def _safe_float(val, fallback: float = 0.0) -> float:
         return f
     except (ValueError, TypeError, OverflowError):
         return fallback
+
+
+def _tokenize_column_name(col_name: str) -> list[str]:
+    """Split a column name into lowercase word tokens (camelCase aware)."""
+    normalized = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(col_name))
+    return re.findall(r"[a-z0-9]+", normalized.lower())
+
+
+def _is_identifier_name(col_name: str) -> bool:
+    """Return True when the column name looks like an identifier column."""
+    tokens = _tokenize_column_name(col_name)
+    return any(token in ("id", "uuid") for token in tokens)
+
+
+def _is_string_candidate(col_data: pd.Series) -> bool:
+    """Return True for object/string/category columns that can hold free text."""
+    if pd.api.types.is_numeric_dtype(col_data):
+        return False
+    if pd.api.types.is_bool_dtype(col_data):
+        return False
+    if pd.api.types.is_datetime64_any_dtype(col_data):
+        return False
+    return (
+        col_data.dtype == object
+        or isinstance(col_data.dtype, pd.CategoricalDtype)
+        or pd.api.types.is_string_dtype(col_data)
+    )
+
+
+def _is_datetime_string_series(non_null_data: pd.Series) -> bool:
+    """Return True when the head of a string series parses as datetimes."""
+    if len(non_null_data) == 0:
+        return False
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            pd.to_datetime(non_null_data.head(10), errors="raise")
+        return True
+    except Exception:
+        return False
+
+
+def _compute_text_metrics(col_data: pd.Series) -> dict[str, float]:
+    """Compute aggregate text metrics without exposing raw samples."""
+    series = col_data
+    if len(series) > _FULL_UNIQUE_MAX_ROWS:
+        sample_size = min(len(series), _TEXT_DETECTION_SAMPLE_SIZE)
+        series = series.sample(n=sample_size, random_state=_PROFILE_SAMPLE_SEED)
+
+    total_rows = len(series)
+    if total_rows == 0:
+        return {
+            "avg_chars": 0.0,
+            "avg_words": 0.0,
+            "unique_ratio": 0.0,
+            "empty_ratio": 0.0,
+        }
+
+    null_count = int(series.isnull().sum())
+    stripped = series.dropna().astype(str).str.strip()
+    empty_str_count = int((stripped == "").sum())
+    empty_ratio = round(
+        _safe_float((null_count + empty_str_count) / total_rows, 0.0), 4
+    )
+
+    non_empty = stripped[stripped != ""]
+    if len(non_empty) > 0:
+        avg_chars = round(_safe_float(non_empty.str.len().mean(), 0.0), 4)
+        avg_words = round(_safe_float(non_empty.str.split().str.len().mean(), 0.0), 4)
+        unique_ratio = round(_safe_float(non_empty.nunique() / len(non_empty), 0.0), 4)
+    else:
+        avg_chars = 0.0
+        avg_words = 0.0
+        unique_ratio = 0.0
+
+    return {
+        "avg_chars": avg_chars,
+        "avg_words": avg_words,
+        "unique_ratio": unique_ratio,
+        "empty_ratio": empty_ratio,
+    }
+
+
+def _is_text_column(
+    col_name: str, col_data: pd.Series
+) -> tuple[bool, dict[str, float]]:
+    """Decide whether a column is free text, returning its aggregate metrics."""
+    if not _is_string_candidate(col_data) or _is_identifier_name(col_name):
+        return (False, {})
+
+    if _is_datetime_string_series(col_data.dropna()):
+        return (False, {})
+
+    metrics = _compute_text_metrics(col_data)
+    rule_name = any(
+        token in TEXT_COLUMN_NAME_KEYWORDS
+        for token in _tokenize_column_name(col_name)
+    )
+    rule_content = (
+        metrics["avg_words"] >= TEXT_AVG_WORDS_THRESHOLD
+        and metrics["unique_ratio"] >= TEXT_UNIQUE_RATIO_THRESHOLD
+    )
+    return (rule_name or rule_content, metrics)
 
 
 def suggest_target_columns(df: pd.DataFrame) -> list[str]:
@@ -137,14 +250,31 @@ def build_profile(df: pd.DataFrame) -> dict:
         ).nunique().to_dict()
     unique_counts = {str(k): int(v) for k, v in uniques.items()}
 
+    # Free-text detection stays local: name keywords or content shape.
+    # Metrics are computed on `stats_df` so large datasets stay bounded.
+    text_cols = [
+        str(col)
+        for col in df.columns
+        if _is_text_column(str(col), stats_df[col])[0]
+    ]
+    text_col_set = set(text_cols)
+
     profile = {
         "shape": [int(df.shape[0]), int(df.shape[1])],
         "columns": [str(c) for c in df.columns],
-        "dtypes": {str(k): str(v) for k, v in df.dtypes.to_dict().items()},
+        "dtypes": {
+            str(k): ("text" if str(k) in text_col_set else str(v))
+            for k, v in df.dtypes.to_dict().items()
+        },
         "missing_values": missing_values,
         "missing_ratio": missing_ratio,
         "numeric_cols": [str(c) for c in df.select_dtypes(include="number").columns],
-        "categorical_cols": [str(c) for c in df.select_dtypes(include="object").columns],
+        "categorical_cols": [
+            str(c)
+            for c in df.select_dtypes(include="object").columns
+            if str(c) not in text_col_set
+        ],
+        "text_cols": text_cols,
         "unique_counts": unique_counts,
         "sample": df.head(5).fillna("").astype(str).to_dict(orient="records"),
         "problem_type": detect_problem_type(df),
@@ -275,15 +405,10 @@ def analyze_columns(df: pd.DataFrame, target_column: Optional[str] = None) -> li
         # Detect datetime
         is_datetime = pd.api.types.is_datetime64_any_dtype(col_data)
         if not is_datetime and col_data.dtype == object and len(non_null_data) > 0:
-            try:
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore", UserWarning)
-                    pd.to_datetime(non_null_data.head(10), errors='raise')
-                is_datetime = True
-            except Exception:
-                pass
+            is_datetime = _is_datetime_string_series(non_null_data)
         
-        # Assign dtype
+        # Assign dtype (order: id -> datetime -> numeric -> text -> categorical)
+        text_metrics: dict[str, float] = {}
         if is_identifier:
             dtype = "id"
         elif is_datetime:
@@ -291,7 +416,8 @@ def analyze_columns(df: pd.DataFrame, target_column: Optional[str] = None) -> li
         elif pd.api.types.is_numeric_dtype(col_data):
             dtype = "numeric"
         else:
-            dtype = "categorical"
+            detected_text, text_metrics = _is_text_column(col_str, col_data)
+            dtype = "text" if detected_text else "categorical"
         
         analysis = {
             "column": col_str,
@@ -406,6 +532,21 @@ def analyze_columns(df: pd.DataFrame, target_column: Optional[str] = None) -> li
             analysis["needs_outlier_removal"] = needs_outlier_removal
             analysis["outlier_reason"] = outlier_reason
         
+        # Free-text analysis (aggregates only, no raw samples, no encoder)
+        elif dtype == "text":
+            for key in ("avg_chars", "avg_words", "unique_ratio", "empty_ratio"):
+                analysis[key] = round(_safe_float(text_metrics.get(key, 0.0), 0.0), 4)
+
+            if missing_ratio == 0:
+                recommended_imputer = None
+                imputer_reason = "No missing values"
+            else:
+                recommended_imputer = "constant_empty"
+                imputer_reason = f"Missing={missing_ratio*100:.1f}%, free-text column"
+
+            analysis["recommended_imputer"] = recommended_imputer
+            analysis["imputer_reason"] = imputer_reason
+
         # Categorical analysis
         elif dtype == "categorical":
             cardinality = int(col_data.nunique(dropna=True))  # type: ignore

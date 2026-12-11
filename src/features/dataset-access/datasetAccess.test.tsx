@@ -21,6 +21,7 @@ const profile: DatasetProfile = {
   missing_ratio: { umur: 0, label: 0 },
   numeric_cols: ['umur'],
   categorical_cols: ['label'],
+  text_cols: [],
   unique_counts: { umur: 3, label: 2 },
   sample: [{ umur: 20, label: 'ya' }],
   problem_type: 'classification',
