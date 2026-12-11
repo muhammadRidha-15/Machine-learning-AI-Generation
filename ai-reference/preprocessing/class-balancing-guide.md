@@ -66,6 +66,18 @@ model.fit(X_train, y_train)
 ### SMOTE (Synthetic Minority Oversampling)
 Generates synthetic samples for the minority class based on k-nearest neighbors. Valid only on numerical features.
 
+`imblearn` (`imbalanced-learn`) is part of the default catalog and ships with the app. If it is
+missing, fall back to `sklearn.utils.resample` instead of `pip install`:
+
+```python
+from sklearn.utils import resample
+
+minority = train_df[train_df[target_col] == minority_label]
+majority = train_df[train_df[target_col] != minority_label]
+minority_upsampled = resample(minority, replace=True, n_samples=len(majority), random_state=42)
+train_df = pd.concat([majority, minority_upsampled]).sample(frac=1, random_state=42)
+```
+
 ```python
 from imblearn.over_sampling import SMOTE
 import numpy as np

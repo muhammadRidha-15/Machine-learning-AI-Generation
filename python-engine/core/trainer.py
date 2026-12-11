@@ -34,77 +34,17 @@ SCALE_SENSITIVE_MODELS = (
 DEFAULT_TEXT_MAX_FEATURES = 2000
 MAX_TEXT_MAX_FEATURES = 5000
 
-# scikit-learn hanya mengenal "english" sebagai stopword bawaan; daftar Bahasa
-# Indonesia disimpan lokal agar tidak bergantung pada paket eksternal.
-INDONESIAN_STOPWORDS: Tuple[str, ...] = (
-    "ada", "adalah", "adanya", "adapun", "agar", "akan", "aku", "amat", "anda",
-    "antara", "apa", "apabila", "apakah", "apalagi", "atas", "atau", "awal",
-    "bagai", "bagaimana", "bagi", "bagian", "bahkan", "bahwa", "baik", "banyak",
-    "baru", "bawah", "beberapa", "begini", "begitu", "belakang", "belum", "benar",
-    "berada", "berakhir", "berapa", "berarti", "beri", "berikan", "berikut",
-    "berikutnya", "berkata", "bermacam", "bersama", "bertanya", "berupa", "besar",
-    "betul", "biasa", "biasanya", "bila", "bisa", "boleh", "buat", "bukan",
-    "cara", "cukup", "cuma", "dahulu", "dalam", "dan", "dapat", "dari",
-    "daripada", "datang", "dekat", "demi", "demikian", "dengan", "depan", "di",
-    "dia", "diantara", "diberi", "diberikan", "dibuat", "digunakan", "dijawab",
-    "dijelaskan", "dikatakan", "dikerjakan", "diketahui", "dilakukan", "dilihat",
-    "dimaksud", "dimaksudkan", "diminta", "dimulai", "dini", "dipastikan",
-    "diperkirakan", "diperlukan", "diri", "dirinya", "disampaikan", "disebut",
-    "disebutkan", "disini", "ditambahkan", "ditanya", "ditanyakan", "ditegaskan",
-    "ditujukan", "ditunjukkan", "dituturkan", "diucapkan", "diungkapkan", "dua",
-    "dulu", "empat", "entah", "guna", "gunakan", "hal", "hampir", "hanya",
-    "hari", "harus", "harusnya", "hendak", "hingga", "ia", "ialah", "ibu",
-    "ikut", "ingat", "ingin", "ini", "itu", "jadi", "jadilah", "jadinya",
-    "jangan", "jauh", "jawab", "jawaban", "jelas", "jelaskan", "jika", "juga",
-    "jumlah", "justru", "kala", "kalau", "kalian", "kami", "kamu", "kan",
-    "kapan", "karena", "karenanya", "kasus", "kata", "katakan", "katanya", "ke",
-    "keadaan", "kebetulan", "kecil", "kedua", "keduanya", "keinginan", "kelamaan",
-    "kelihatan", "keluar", "kembali", "kemudian", "kemungkinan", "kenapa",
-    "kepada", "kepadanya", "keseluruhan", "ketika", "khususnya", "kini", "kira",
-    "kiranya", "kita", "kok", "kurang", "lagi", "lain", "lainnya", "lalu",
-    "lama", "lamanya", "lanjut", "lebih", "lewat", "lima", "luar", "macam",
-    "maka", "makin", "malah", "mampu", "mana", "manakala", "masa", "masalah",
-    "masih", "masing", "mau", "maupun", "melainkan", "melakukan", "melalui",
-    "melihat", "memang", "memastikan", "memberi", "memberikan", "membuat",
-    "memerlukan", "meminta", "memisalkan", "memperkirakan", "mempersiapkan",
-    "memproses", "memulai", "memungkinkan", "menambahkan", "menandaskan",
-    "menanti", "menantikan", "menanya", "menanyakan", "mendapat", "mendapatkan",
-    "mendatang", "mendatangkan", "menegaskan", "mengakhiri", "mengapa",
-    "mengatakan", "mengenai", "mengerjakan", "mengetahui", "menggunakan",
-    "menghendaki", "mengingat", "menginginkan", "mengira", "mengucapkan",
-    "mengungkapkan", "menjadi", "menjawab", "menjelaskan", "menuju", "menunjuk",
-    "menunjukkan", "menurut", "menuturkan", "menyampaikan", "menyangkut",
-    "menyatakan", "menyebutkan", "menyeluruh", "menyiapkan", "merasa", "mereka",
-    "merupakan", "meski", "meskipun", "meyakini", "minta", "mirip", "misal",
-    "misalkan", "misalnya", "mula", "mulai", "mulanya", "mungkin", "nah",
-    "namun", "nanti", "nantinya", "nyaris", "nyatanya", "oleh", "pada",
-    "padahal", "padanya", "paling", "panjang", "pantas", "para", "pasti",
-    "penting", "pentingnya", "perlu", "pernah", "persoalan", "pertama",
-    "pertanyaan", "pihak", "pula", "pun", "punya", "rasa", "rasanya", "rupa",
-    "rupanya", "saat", "saja", "saling", "sama", "sambil", "sampai",
-    "sampaikan", "sana", "sangat", "satu", "saya", "sebab", "sebabnya",
-    "sebagai", "sebagaimana", "sebagainya", "sebagian", "sebaiknya",
-    "sebaliknya", "sebanyak", "sebelum", "sebelumnya", "sebenarnya", "seberapa",
-    "sebesar", "sebuah", "sebut", "secara", "sedang", "sedangkan", "sedemikian",
-    "sedikit", "segala", "segalanya", "segera", "seharusnya", "sehingga",
-    "sejak", "sejauh", "sejumlah", "sekadar", "sekali", "sekalian",
-    "sekaligus", "sekalipun", "sekarang", "sekitar", "selain", "selaku",
-    "selalu", "selama", "selanjutnya", "seluruh", "seluruhnya", "semacam",
-    "semakin", "semasa", "semata", "sementara", "sempat", "semua", "semuanya",
-    "semula", "sendiri", "sendirian", "seolah", "seorang", "sepanjang",
-    "seperti", "sepertinya", "sering", "serta", "serupa", "sesaat", "sesama",
-    "sesuatu", "sesudah", "setelah", "setempat", "setengah", "seterusnya",
-    "setiap", "setidaknya", "setinggi", "sewaktu", "siap", "siapa", "sini",
-    "soal", "suatu", "sudah", "supaya", "tadi", "tahu", "tahun", "tak",
-    "tambah", "tampak", "tanpa", "tanya", "tapi", "telah", "tempat", "tengah",
-    "tentang", "tentu", "tepat", "terakhir", "terasa", "terbanyak",
-    "terdahulu", "terdapat", "terdiri", "terhadap", "terjadi", "terkira",
-    "terlalu", "terlebih", "terlihat", "termasuk", "ternyata", "tersebut",
-    "tertentu", "terus", "terutama", "tetap", "tetapi", "tiap", "tiba",
-    "tidak", "tiga", "tinggi", "tunjuk", "turut", "tutur", "ucap", "ujar",
-    "umum", "umumnya", "ungkap", "untuk", "usah", "usai", "wah", "walau",
-    "walaupun", "waktu", "ya", "yaitu", "yakin", "yakni", "yang",
-)
+# scikit-learn hanya mengenal "english" sebagai stopword bawaan. Stopword Bahasa
+# Indonesia diambil dari paket `stopwordsiso` (offline) saat dibutuhkan.
+def _indonesian_stopwords() -> List[str]:
+    try:
+        import stopwordsiso
+    except ImportError as exc:
+        raise ValueError(
+            "stop_words='indonesian' memerlukan paket 'stopwordsiso'. "
+            "Pasang paket itu lewat Library Manager, atau gunakan 'english'/'none'."
+        ) from exc
+    return sorted(stopwordsiso.stopwords("id"))
 
 
 def is_scale_sensitive(model_cls: Type) -> bool:
@@ -157,7 +97,7 @@ def _resolve_text_params(text_params: Optional[Dict[str, Any]]) -> Dict[str, Any
         elif normalized == "english":
             stop_words = "english"
         elif normalized == "indonesian":
-            stop_words = list(INDONESIAN_STOPWORDS)
+            stop_words = _indonesian_stopwords()
         else:
             raise ValueError(
                 "stop_words hanya mendukung None, 'none', 'english', atau 'indonesian'."
@@ -354,7 +294,7 @@ def train_model(
 
 __all__ = [
     "SCALE_SENSITIVE_MODELS", "DEFAULT_CANDIDATES",
-    "DEFAULT_TEXT_MAX_FEATURES", "MAX_TEXT_MAX_FEATURES", "INDONESIAN_STOPWORDS",
+    "DEFAULT_TEXT_MAX_FEATURES", "MAX_TEXT_MAX_FEATURES",
     "is_scale_sensitive", "_build_preprocessor", "_resolve_text_params",
     "_split_feature_columns",
     "train_model", "compare_and_train_models",

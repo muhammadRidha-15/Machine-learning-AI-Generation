@@ -49,22 +49,22 @@ menggunakan TF-IDF atau CountVectorizer, dengan `fit` hanya pada baris data lati
 4. **JANGAN** `fit`/`fit_transform` pada seluruh `df`.
 5. **DILARANG** One-Hot Encoding / `pd.get_dummies` pada kolom teks mentah.
 
-## Stopword Indonesia (daftar lokal eksplisit)
+## Stopword (deteksi bahasa, tanpa daftar mentah)
 
-scikit-learn tidak menyediakan `stop_words='indonesian'`. Gunakan daftar lokal berikut
-di dalam skrip; jangan meneruskan `"indonesian"` mentah ke `TfidfVectorizer`.
+Jangan mengasumsikan bahasa. Deteksi dari sampel kolom, lalu ambil stopword dari library
+yang terpasang; **jangan** meneruskan `"indonesian"` mentah ke `TfidfVectorizer`.
 
 ```python
-STOPWORDS_ID = {
-    "ada", "adalah", "adanya", "agar", "akan", "aku", "anda", "antara", "apa", "apakah",
-    "atas", "atau", "bagi", "bahwa", "banyak", "bisa", "cara", "dalam", "dan", "dapat",
-    "dari", "dengan", "di", "dia", "ini", "itu", "jadi", "jika", "juga", "karena", "kata",
-    "ke", "kini", "kita", "lagi", "lebih", "mereka", "mungkin", "pada", "para", "saja",
-    "sangat", "saya", "sebagai", "sebuah", "sudah", "tahun", "tidak", "untuk", "yang"
-}
+try:
+    import stopwordsiso
+    resolved_stop_words = sorted(stopwordsiso.stopwords("id"))  # sesuai bahasa terdeteksi
+except ImportError:
+    from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
+    resolved_stop_words = list(ENGLISH_STOP_WORDS)
 ```
 
-Stopword Inggris boleh memakai `from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS`.
+Bila `stopwordsiso` belum terpasang, fallback `ENGLISH_STOP_WORDS` hanya cocok untuk teks
+Inggris; untuk bahasa lain gunakan `None` dan sebutkan alternatifnya ke user lewat Library Manager.
 
 ## Code Example (TF-IDF, train-only fit)
 
@@ -78,21 +78,19 @@ max_features = 2000
 ngram_min, ngram_max = 1, 2
 min_df = 2
 lowercase = True
-stop_words = "none"  # "none" | "english" | "indonesian"
-
-# Salin STOPWORDS_ID dari bagian di atas.
-STOPWORDS_ID = {"ada", "adalah", "agar", "akan", "aku", "anda", "antara", "apa", "apakah",
-                "atas", "atau", "bagi", "bahwa", "banyak", "bisa", "dalam", "dan", "dari",
-                "dengan", "di", "dia", "ini", "itu", "jadi", "jika", "juga", "karena",
-                "kata", "ke", "kini", "kita", "lagi", "lebih", "mereka", "mungkin", "pada",
-                "para", "saja", "sangat", "saya", "sebagai", "sudah", "tahun", "tidak",
-                "untuk", "yang"}
+stop_words = "none"  # "none" | "english" | "indonesian" (bahasa terdeteksi)
 
 resolved_stop_words = None
-if stop_words == "indonesian":
-    resolved_stop_words = sorted(STOPWORDS_ID)
-elif stop_words == "english":
-    resolved_stop_words = list(ENGLISH_STOP_WORDS)
+if stop_words != "none":
+    stopword_code = {"english": "en", "indonesian": "id"}.get(stop_words, stop_words)
+    try:
+        import stopwordsiso
+        resolved_stop_words = sorted(stopwordsiso.stopwords(stopword_code))
+    except ImportError:
+        if stopword_code == "en":
+            resolved_stop_words = list(ENGLISH_STOP_WORDS)
+        else:
+            print("stopwordsiso belum terpasang; lanjut tanpa stopword (pasang lewat Library Manager).")
 
 max_features = max(100, min(int(max_features), 5000))
 min_df = max(1, int(min_df))
@@ -154,7 +152,7 @@ plt.close()
 
 - **`fit` pada seluruh data**: kebocoran vocabulary data uji; selalu `fit` pada `split_set == 'train'`.
 - **Tanpa `max_features`**: ribuan kolom sparse, lambat dan rawan overfit; batas keras 5000.
-- **`stop_words='indonesian'`**: error/bukan opsi scikit-learn; gunakan daftar lokal.
+- **`stop_words='indonesian'`**: bukan opsi scikit-learn; ambil stopword dari `stopwordsiso` atau `ENGLISH_STOP_WORDS`.
 - **One-Hot pada teks mentah**: dimensi meledak dan makna kata hilang; dilarang.
 - **Teks kosong/NaN**: selalu `astype("string").fillna("")` sebelum fit/transform.
 - **Menghapus target/split_set**: target dan `split_set` wajib tetap ada setelah vektorisasi.

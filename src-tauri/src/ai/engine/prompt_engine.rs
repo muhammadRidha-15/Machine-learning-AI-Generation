@@ -48,6 +48,13 @@ pub(crate) fn render_step_prompt_with_memory(
         vars.push(("algorithm_context", String::new()));
     }
 
+    let has_available_libraries = extra_vars
+        .iter()
+        .any(|(k, _)| *k == "available_libraries");
+    if !has_available_libraries {
+        vars.push(("available_libraries", String::new()));
+    }
+
     for (k, v) in extra_vars {
         vars.push((*k, v.clone()));
     }
@@ -430,6 +437,25 @@ mod tests {
         let content = read_algorithm_guide("Random Forest");
         assert!(!content.is_empty());
         assert!(content.contains("Random Forest"));
+    }
+
+    #[test]
+    fn test_run_step_prompt_injects_available_libraries() {
+        let rendered = render_step_prompt_with_memory(
+            "pipeline/run-step.system.md",
+            "text_cleaning",
+            &[(
+                "available_libraries",
+                "core (selalu tersedia): pandas, sklearn\n- stopwordsiso [steps: text_cleaning]"
+                    .to_string(),
+            )],
+            "",
+        )
+        .expect("run-step.system.md should render");
+
+        assert!(rendered.contains("stopwordsiso [steps: text_cleaning]"));
+        assert!(!rendered.contains("{{available_libraries}}"));
+        assert!(!rendered.contains("Use only standard ML libraries"));
     }
 
     #[test]

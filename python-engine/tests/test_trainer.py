@@ -1,4 +1,5 @@
 import os
+import sys
 import tempfile
 import joblib
 import pandas as pd
@@ -18,7 +19,6 @@ from core.trainer import (
     _split_feature_columns,
     DEFAULT_TEXT_MAX_FEATURES,
     MAX_TEXT_MAX_FEATURES,
-    INDONESIAN_STOPWORDS,
 )
 from core.algorithm_registry import get_model_import_info
 
@@ -616,10 +616,7 @@ def test_text_invalid_params_rejected():
         _resolve_text_params({"stop_words": "french"})
 
 
-def test_text_indonesian_stopwords_local_list(review_dataset_csv):
-    assert isinstance(INDONESIAN_STOPWORDS, tuple)
-    assert "yang" in INDONESIAN_STOPWORDS and "dan" in INDONESIAN_STOPWORDS
-
+def test_text_indonesian_stopwords_uses_stopwordsiso(review_dataset_csv):
     resolved = _resolve_text_params({"stop_words": "indonesian"})
     assert isinstance(resolved["stop_words"], list)
     assert "yang" in resolved["stop_words"]
@@ -638,6 +635,12 @@ def test_text_indonesian_stopwords_local_list(review_dataset_csv):
     assert "yang" not in vectorizer.vocabulary_
     assert "dan" not in vectorizer.vocabulary_
     assert "bagus" in vectorizer.vocabulary_
+
+
+def test_text_indonesian_stopwords_without_package_raises_clear_error(monkeypatch):
+    monkeypatch.setitem(sys.modules, "stopwordsiso", None)
+    with pytest.raises(ValueError, match="stopwordsiso"):
+        _resolve_text_params({"stop_words": "indonesian"})
 
 
 @pytest.mark.parametrize("algorithm", ["LogisticRegression", "RandomForestClassifier", "GaussianNB"])

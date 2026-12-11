@@ -1,15 +1,14 @@
 import ast
 
+from utils.library_catalog import allowed_import_names
+
 FORBIDDEN_IMPORTS = {
     "os", "sys", "subprocess", "shutil", "socket",
     "requests", "urllib", "http", "ftplib", "smtplib",
     "pickle", "marshal", "builtins", "importlib",
 }
 
-ALLOWED_IMPORTS = {
-    "pandas", "numpy", "sklearn", "matplotlib", "seaborn", "scipy",
-    "math", "json", "warnings",
-}
+ALLOWED_IMPORTS = allowed_import_names()
 
 # Calls that read or execute arbitrary code, plus namespace reflection that
 # would hand out `__builtins__` by string key. `getattr`/`setattr` stay

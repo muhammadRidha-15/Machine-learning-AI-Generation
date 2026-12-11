@@ -139,6 +139,9 @@ async fn mixed_steps_select_template_first_and_persist_fallback_before_execution
         ("/execute/step", json!({"success":true})),
         ("/health", json!({})),
         ("/packages/list", packages()),
+        // First AI generation also resolves the available-libraries prompt hint.
+        ("/health", json!({})),
+        ("/packages/list", packages()),
         ("/validate", json!({"valid":true})),
         ("/execute/step", json!({"success":true})),
         ("/health", json!({})),
@@ -469,6 +472,9 @@ async fn template_failure_blocks_repair_and_cached_rejection_skips_template_look
         ("/validate", json!({"valid":true})),
         ("/execute/step", json!({"success":false})),
         ("/validate", json!({"valid":false})),
+        // AI generation resolves the available-libraries prompt hint first.
+        ("/health", json!({})),
+        ("/packages/list", packages()),
         ("/validate", json!({"valid":true})),
         ("/execute/step", json!({"success":true})),
     ]);
@@ -518,7 +524,7 @@ async fn template_failure_blocks_repair_and_cached_rejection_skips_template_look
     assert!(step_execution_succeeded(
         &run_prepared(&state, "scaling", &step).await
     ));
-    assert_eq!(sidecar_requests.join().unwrap()[4]["script"], "x = 5");
+    assert_eq!(sidecar_requests.join().unwrap()[6]["script"], "x = 5");
     assert_eq!(requests.join().unwrap().len(), 1);
     let db = state.db().unwrap();
     let row: (String, i64) = db

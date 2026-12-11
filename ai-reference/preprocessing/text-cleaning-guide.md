@@ -39,149 +39,54 @@ Terapkan berurutan pada setiap kolom teks:
 > **WAJIB:** kolom target tidak boleh dihapus, di-rename, di-lowercase, atau difilter oleh step ini.
 > `split_set` (bila sudah ada) juga tidak boleh dihapus.
 
-## Stopword Indonesia (daftar lokal eksplisit)
+## Stopword (deteksi bahasa, tanpa daftar mentah)
 
-scikit-learn **tidak** menyediakan `stop_words='indonesian'`. Gunakan daftar lokal berikut
-di dalam skrip; jangan meneruskan `"indonesian"` mentah ke `TfidfVectorizer`/`CountVectorizer`.
+Jangan mengasumsikan bahasa teks. Deteksi dari sampel kolom (`sample`, `avg_words`, bahasa dominan),
+lalu ambil stopword dari library yang terpasang:
+
+- `stopwordsiso` (default terpasang, offline): `stopwordsiso.stopwords("id")`, `("en")`, atau list kode bahasa.
+- Bila `stopwordsiso` tidak terpasang: `from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS`
+  hanya untuk teks Inggris, selain itu tanpa stopword.
+- **JANGAN** meneruskan `stop_words="indonesian"` ke scikit-learn; itu bukan opsi bawaannya.
 
 ```python
-STOPWORDS_ID = {
-    "ada", "adalah", "adanya", "adapun", "agak", "agaknya", "agar", "akan", "akankah",
-    "akhirnya", "aku", "akulah", "amat", "amatlah", "anda", "andalah", "antar", "antara",
-    "antaranya", "apa", "apaan", "apabila", "apakah", "apalagi", "apatah", "artinya",
-    "asal", "asalkan", "atas", "atau", "ataukah", "ataupun", "awal", "awalnya", "bagai",
-    "bagaikan", "bagaimana", "bagaimanakah", "bagaimanapun", "bagi", "bahkan", "bahwa",
-    "bahwasanya", "baik", "bakal", "bakalan", "balik", "banyak", "bapak", "baru", "bawah",
-    "beberapa", "begini", "beginian", "beginikah", "beginilah", "begitu", "begitukah",
-    "begitulah", "begitupun", "belum", "belumlah", "benar", "benarkah", "benarlah",
-    "berada", "berakhir", "berakhirlah", "berakhirnya", "berapa", "berapakah", "berapalah",
-    "berapapun", "berarti", "berawal", "berbagai", "berdatangan", "beri", "berikan",
-    "berikut", "berikutnya", "berjumlah", "berkali-kali", "berkata", "berkehendak",
-    "berkeinginan", "berkenaan", "berlainan", "berlalu", "berlangsung", "berlebihan",
-    "bermacam", "bermacam-macam", "bersama", "bersiap", "bersiapkah", "bersiapnya",
-    "bertemu", "berturut", "berturut-turut", "bertutur", "berujar", "berupa", "besar",
-    "betul", "betulkah", "biasa", "biasanya", "bila", "bilakah", "bisa", "bisakah",
-    "boleh", "bolehkah", "bolehlah", "buat", "bukan", "bukankah", "bukanlah", "bukannya",
-    "bulan", "bung", "cara", "caranya", "cukup", "cukupkah", "cukuplah", "cuma", "dahulu",
-    "dalam", "dan", "dapat", "dari", "daripada", "datang", "dekat", "demi", "demikian",
-    "demikianlah", "dengan", "depan", "di", "dia", "diakhiri", "diakhirinya", "diakhiri",
-    "diakhirkah", "diakhirkah", "diantara", "diantaranya", "dibawah", "diberi", "diberikan",
-    "diberikannya", "dibuat", "dibuatnya", "didapat", "didatangkan", "digunakan",
-    "diibaratkan", "diibaratkannya", "diingat", "diingatkan", "diinginkan", "dijawab",
-    "dijelaskan", "dijelaskannya", "dikenal", "dikerjakan", "diketahui", "diketahuinya",
-    "dikira", "dilakukan", "dilalui", "dilihat", "dimaksud", "dimaksudkan", "dimaksudkannya",
-    "dimaksudnya", "diminta", "dimintai", "dimisalkan", "dimulai", "dimulailah",
-    "dimulainya", "dimungkinkan", "dini", "dipastikan", "diperbuat", "diperbuatnya",
-    "dipergunakan", "diperkirakan", "diperlihatkan", "diperlukan", "diperlukannya",
-    "dipersoalkan", "dipertanyakan", "dipunyai", "diri", "dirinya", "disampaikan",
-    "disebut", "disebutkan", "disebutkannya", "disini", "disinilah", "ditambahkan",
-    "ditandaskan", "ditanya", "ditanyai", "ditanyakan", "ditegaskan", "ditujukan",
-    "ditunjuk", "ditunjuki", "ditunjukkan", "ditunjukkannya", "ditunjuknya", "dituturkan",
-    "dituturkannya", "diucapkan", "diucapkannya", "diungkapkan", "dong", "dua", "dulu",
-    "empat", "enggak", "enggaknya", "entah", "entahlah", "guna", "gunakan", "hal", "hampir",
-    "hanya", "hanyalah", "hari", "harus", "haruslah", "harusnya", "hendak", "hendaklah",
-    "hendaknya", "hingga", "ia", "ialah", "ibarat", "ibaratkan", "ibaratnya", "ibu",
-    "ikut", "ingat", "ingat-ingat", "ingin", "inginkah", "inginkan", "ini", "inikah",
-    "inilah", "itu", "itukah", "itulah", "jadi", "jadilah", "jadinya", "jangan",
-    "jangankan", "janganlah", "jauh", "jawab", "jawaban", "jawabnya", "jelas", "jelaskan",
-    "jelaslah", "jelasnya", "jika", "jikalau", "juga", "jumlah", "jumlahnya", "justru",
-    "kala", "kalau", "kalakah", "kalalah", "kalaupun", "kali", "kalian", "kami", "kamilah",
-    "kamu", "kamulah", "kan", "kapan", "kapankah", "kapanpun", "karena", "karenanya",
-    "kasus", "kata", "katakan", "katakanlah", "katanya", "ke", "keadaan", "kebetulan",
-    "kecil", "kedua", "keduanya", "keinginan", "kelamaan", "kelihatan", "kelihatannya",
-    "kelima", "keluar", "kembali", "kemudian", "kemungkinan", "kemungkinannya", "kenapa",
-    "kepada", "kepadanya", "kesampaian", "keseluruhan", "keseluruhannya", "keterlaluan",
-    "ketika", "khususnya", "kini", "kinilah", "kira", "kira-kira", "kiranya", "kita",
-    "kitalah", "kok", "kurang", "lagi", "lagian", "lah", "lain", "lainnya", "lalu",
-    "lama", "lamanya", "lanjut", "lanjutnya", "lebih", "lewat", "lima", "luar", "macam",
-    "maka", "makanya", "makin", "malah", "malahan", "mampu", "mampukah", "mana", "manakala",
-    "manalagi", "masa", "masalah", "masalahnya", "masih", "masihkah", "masing", "masing-masing",
-    "mau", "maupun", "melainkan", "melakukan", "melalui", "melihat", "melihatnya", "memang",
-    "memastikan", "memberi", "memberikan", "membuat", "memerlukan", "memihak", "meminta",
-    "memintakan", "memisalkan", "memperbuat", "mempergunakan", "memperkirakan", "memperlihatkan",
-    "mempunyai", "memulai", "memungkinkan", "menaiki", "menambahkan", "menandaskan",
-    "menanti", "menanti-nanti", "menantikan", "menanya", "menanyai", "menanyakan",
-    "mendapat", "mendapatkan", "mendatang", "mendatangi", "mendatangkan", "menegaskan",
-    "mengakhiri", "mengapa", "mengatakan", "mengatakannya", "mengenai", "mengerjakan",
-    "mengetahui", "menggunakan", "menghendaki", "mengibaratkan", "mengibaratkannya",
-    "mengingat", "mengingatkan", "menginginkan", "mengira", "mengucapkan", "mengucapkannya",
-    "mengungkapkan", "menjadi", "menjawab", "menjelaskan", "menuju", "menunjuk",
-    "menunjuki", "menunjukkan", "menunjuknya", "menurut", "menurutnya", "menyampaikan",
-    "menyangkut", "menyatakan", "menyebutkan", "menyeluruh", "menyiapkan", "merasa",
-    "mereka", "merekalah", "merupakan", "meski", "meskipun", "meyakini", "meyakinkan",
-    "minta", "mirip", "misal", "misalkan", "misalnya", "mula", "mulai", "mulailah",
-    "mulanya", "mungkin", "mungkinkah", "nah", "naik", "namun", "nanti", "nantinya",
-    "nyaris", "nyatanya", "oleh", "olehnya", "pada", "padahal", "padanya", "pak",
-    "paling", "panjang", "para", "pasti", "pastilah", "penting", "pentingnya", "per",
-    "percuma", "perlu", "perlukah", "perlunya", "pernah", "persoalan", "pertama",
-    "pertama-tama", "pertanyaan", "pertanyakan", "pihak", "pihaknya", "pukul", "pula",
-    "pun", "punya", "rasa", "rasanya", "rata", "rupanya", "saat", "saatnya", "saja",
-    "sajalah", "saling", "sama", "sama-sama", "sambil", "sampai", "sampai-sampai",
-    "sampaikan", "sana", "sangat", "sangatlah", "satu", "saya", "sayalah", "se",
-    "sebab", "sebabnya", "sebagai", "sebagaimana", "sebagainya", "sebagian", "sebaik",
-    "sebaiknya", "sebaliknya", "sebanyak", "sebegini", "sebegitu", "sebelum",
-    "sebelumnya", "sebenarnya", "seberapa", "sebesar", "sebetulnya", "sebisa", "secara",
-    "sedang", "sedangkan", "sedemikian", "sedikit", "sedikitnya", "segala", "segalanya",
-    "segera", "seharusnya", "sehingga", "seingat", "sejak", "sejauh", "sejenak",
-    "sejumlah", "sekadar", "sekadarnya", "sekali", "sekali-kali", "sekalian", "sekaligus",
-    "sekalipun", "sekarang", "sekecil", "seketika", "sekiranya", "sekitar", "sekitarnya",
-    "sekurang-kurangnya", "sekurangnya", "sela", "selain", "selaku", "selalu", "selama",
-    "selama-lamanya", "selamanya", "selanjutnya", "seluruh", "seluruhnya", "semacam",
-    "semakin", "semampu", "semampunya", "semasa", "semasih", "semata", "semata-mata",
-    "semaunya", "sementara", "semisal", "semisalnya", "sempat", "semua", "semuanya",
-    "semula", "sendiri", "sendirian", "sendirinya", "seolah", "seolah-olah", "seorang",
-    "sepanjang", "sepantasnya", "sepantasnyalah", "seperlunya", "seperti", "sepertinya",
-    "sepihak", "sering", "seringnya", "serta", "serupa", "sesaat", "sesama", "sesampai",
-    "sesegera", "sesekali", "seseorang", "sesuatu", "sesuatunya", "sesudah", "sesudahnya",
-    "setelah", "setempat", "setengah", "seterusnya", "setiap", "setiba", "setibanya",
-    "setidak-tidaknya", "setidaknya", "setinggi", "seusai", "sewaktu", "siap", "siapa",
-    "siapakah", "siapapun", "sini", "sinilah", "soal", "soalnya", "suatu", "sudah",
-    "sudahkah", "sudahlah", "supaya", "tadi", "tadinya", "tahu", "tahun", "tak", "tambah",
-    "tambahnya", "tampak", "tampaknya", "tandas", "tandasnya", "tanpa", "tanya",
-    "tanyakan", "tanyanya", "tapi", "tegas", "tegasnya", "telah", "tempat", "tengah",
-    "tentang", "tentu", "tentulah", "tentunya", "tepat", "terakhir", "terasa", "terbanyak",
-    "terdahulu", "terdapat", "terdiri", "terhadap", "terhadapnya", "teringat",
-    "teringat-ingat", "terjadi", "terjadilah", "terjadinya", "terkira", "terlalu",
-    "terlebih", "terlihat", "termasuk", "ternyata", "tersampaikan", "tersebut",
-    "tersebutlah", "tertentu", "tertuju", "terus", "terutama", "tetap", "tetapi",
-    "tiap", "tiba", "tiba-tiba", "tidak", "tidakkah", "tidaklah", "tiga", "tinggi", "toh",
-    "tunjuk", "turut", "tutur", "tuturnya", "ucap", "ucapnya", "ujar", "ujarnya", "umum",
-    "umumnya", "ungkap", "ungkapnya", "untuk", "usah", "usai", "waduh", "wah", "wahai",
-    "waktu", "waktunya", "walau", "walaupun", "wong", "yaitu", "yakin", "yakni", "yang",
-    "ya", "yaitu"
-}
+try:
+    import stopwordsiso
+    stopwords = stopwordsiso.stopwords("id")  # ganti sesuai bahasa terdeteksi
+except ImportError:
+    from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
+    stopwords = set(ENGLISH_STOP_WORDS)
 ```
 
-Stopword Inggris: gunakan `from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS`
-(daftar bawaan scikit-learn), lalu `set(ENGLISH_STOP_WORDS)`.
+Opsional (sebutkan ke user bila dipakai):
+
+- `Sastrawi` (`PySastrawi`, default terpasang): stemming ringan hanya untuk teks Indonesia dan dataset
+  kecil/menengah. `from Sastrawi.Stemmer.StemmerFactory import StemmerFactory`.
+- `emoji` (opsional, pasang lewat Library Manager): hapus emoji sebelum regex bila kolom sarat emoji.
+  `import emoji; text = text.map(emoji.replace_emoji)`.
 
 ## Code Example
 
 ```python
 import pandas as pd
-from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 
 text_cols = ["review"]
 lowercase = True
 remove_stopwords = True
-stopword_language = "indonesian"  # "none" | "english" | "indonesian"
+stopword_language = "none"  # "none" | "english" | "indonesian" (bahasa terdeteksi)
 deduplicate = False
 target_col = "sentiment"
 
-# Salin daftar STOPWORDS_ID dari bagian di atas.
-STOPWORDS_ID = {"ada", "adalah", "agar", "akan", "aku", "anda", "antara", "apa", "apakah",
-                "atas", "atau", "bagi", "bahwa", "banyak", "bisa", "dalam", "dan", "dari",
-                "dengan", "di", "dia", "ini", "itu", "jadi", "jika", "juga", "karena",
-                "kata", "ke", "kini", "kita", "lagi", "lebih", "mereka", "mungkin", "pada",
-                "para", "saja", "sangat", "saya", "sebagai", "sudah", "tahun", "tidak",
-                "untuk", "yang"}
-
-if stopword_language == "indonesian":
-    stopwords = STOPWORDS_ID
-elif stopword_language == "english":
-    stopwords = set(ENGLISH_STOP_WORDS)
-else:
-    stopwords = set()
+stopword_code = {"english": "en", "indonesian": "id"}.get(stopword_language)
+stopwords = set()
+if stopword_code:
+    try:
+        import stopwordsiso
+        stopwords = stopwordsiso.stopwords(stopword_code)
+    except ImportError:
+        if stopword_code == "en":
+            from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
+            stopwords = set(ENGLISH_STOP_WORDS)
 
 for col in [c for c in text_cols if c in df.columns and c != target_col]:
     text = df[col].astype("string").fillna("")
@@ -214,7 +119,7 @@ print(f"Target '{target_col}' tetap ada: {target_col in df.columns}")
 |---|---|---|---|
 | `lowercase` | boolean | `true` | Turunkan semua huruf ke kecil. |
 | `remove_stopwords` | boolean | `false` | Hapus stopword sesuai `stopword_language`. |
-| `stopword_language` | select | `"none"` | `none` / `english` / `indonesian` (daftar lokal). |
+| `stopword_language` | select | `"none"` | `none` / `english` / `indonesian`; dijalankan lewat `stopwordsiso` sesuai bahasa terdeteksi. |
 | `deduplicate` | boolean | `false` | Buang baris dengan teks identik; target tidak dihapus. |
 
 ## Optional Diagnostic Plot (maks. 1 grafik)
@@ -244,8 +149,8 @@ plt.close()
 ## Risks and Pitfalls
 
 - **Menghapus target**: step ini tidak boleh `drop`/rename/lowercase kolom target.
-- **`stop_words='indonesian'` mentah**: bukan opsi scikit-learn; gunakan daftar lokal di atas.
-- **Stemming agresif**: menambah dependency dan dapat merusak makna; default tanpa stemming.
+- **`stop_words='indonesian'` mentah**: bukan opsi scikit-learn; ambil stopword dari `stopwordsiso` (atau `ENGLISH_STOP_WORDS` untuk teks Inggris).
+- **Stemming agresif**: `Sastrawi` hanya untuk teks Indonesia dan dataset kecil/menengah; default tanpa stemming.
 - **Deduplikasi berlebihan**: pada teks pendek (`avg_words < 3`) bisa membuang banyak baris.
 - **Mengosongkan baris**: `fillna("")` menjaga baris & target tetap utuh untuk split berikutnya.
 - **Urutan salah**: `text_cleaning` harus `pre_split`; jangan letakkan setelah `split_data`.

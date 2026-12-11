@@ -23,6 +23,7 @@ struct SessionState {
     token_usage: TokenUsage,
     column_advisor: Option<Vec<ColumnAdvisorResult>>,
     dataset_access_mode: Option<DatasetAccessMode>,
+    available_libraries: Option<String>,
 }
 
 /// Deep domain kernel that owns all mutable session state.
@@ -47,6 +48,7 @@ impl WorkspaceSession {
                 token_usage: TokenUsage::default(),
                 column_advisor: None,
                 dataset_access_mode: None,
+                available_libraries: None,
             })),
         }
     }
@@ -416,6 +418,20 @@ impl WorkspaceSession {
         results
     }
 
+    // ── Available Libraries (prompt hint cache) ──────────────
+
+    pub(crate) fn get_available_libraries(&self) -> Result<Option<String>, String> {
+        self.with_state(|s| s.available_libraries.clone())
+    }
+
+    pub(crate) fn set_available_libraries(&self, text: String) -> Result<(), String> {
+        self.with_state(|s| s.available_libraries = Some(text))
+    }
+
+    pub(crate) fn clear_available_libraries(&self) -> Result<(), String> {
+        self.with_state(|s| s.available_libraries = None)
+    }
+
     // ── Composite: Store upload state ────────────────────────
 
     #[cfg(test)]
@@ -450,6 +466,7 @@ impl WorkspaceSession {
             s.target_column = None;
             s.last_training_result = None;
             s.dataset_access_mode = dataset_access_mode;
+            s.available_libraries = None;
         })
     }
 
@@ -589,6 +606,7 @@ impl WorkspaceSession {
             s.token_usage.reset();
             s.column_advisor = None;
             s.dataset_access_mode = None;
+            s.available_libraries = None;
         })
     }
 }

@@ -10,6 +10,7 @@ use crate::ai::memory_retriever::{format_memories_for_prompt, retrieve_relevant_
 use crate::ai::router::{FailedProviderCalls, TaskType};
 use crate::models::pipeline::StepProvenance;
 
+pub(crate) mod available_libraries;
 mod generation;
 mod parameter_review;
 mod rerun;
@@ -478,10 +479,14 @@ async fn generate_step_code(
         (String::new(), String::new())
     };
 
+    let available_libraries = available_libraries::resolve_available_libraries(state).await;
     let system_prompt = render_step_prompt_with_memory(
         "pipeline/run-step.system.md",
         step_type,
-        &[("algorithm_context", algorithm_context)],
+        &[
+            ("algorithm_context", algorithm_context),
+            ("available_libraries", available_libraries),
+        ],
         &memory_text,
     )?;
     let user_prompt = build_run_step_user_prompt(

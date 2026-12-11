@@ -28,6 +28,21 @@ def test_requirements_pin_required_boosting_packages():
     }.issubset(dependencies)
 
 
+def test_requirements_pin_catalog_default_packages():
+    requirements = Path(__file__).resolve().parents[1] / "requirements.txt"
+    dependencies = {
+        line.strip()
+        for line in requirements.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.startswith("#")
+    }
+
+    assert {
+        "imbalanced-learn==0.14.2",
+        "stopwordsiso==0.7.1",
+        "PySastrawi==1.2.1",
+    }.issubset(dependencies)
+
+
 def test_list_packages():
     response = client.post("/packages/list")
     assert response.status_code == 200
@@ -45,6 +60,12 @@ def test_list_packages():
 
     optional_names = {p["name"].lower() for p in packages if p["is_optional"]}
     assert {"xgboost", "lightgbm", "catboost", "prophet", "statsmodels", "scikit-surprise"}.isdisjoint(optional_names)
+
+    by_name = {p["name"].lower(): p for p in packages}
+    assert by_name["scikit-learn"]["import_name"] == "sklearn"
+    assert by_name["imbalanced-learn"]["import_name"] == "imblearn"
+    assert by_name["imbalanced-learn"]["steps"] == ["class_balancing"]
+    assert "text_cleaning" in by_name["stopwordsiso"]["steps"]
 
 
 @pytest.mark.parametrize("package_name", ["xgboost", "lightgbm", "catboost", "XGBoost==2.1.1"])

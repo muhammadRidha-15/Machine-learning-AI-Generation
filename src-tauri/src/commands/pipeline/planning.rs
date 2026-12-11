@@ -200,6 +200,7 @@ fn build_step_b_prompts(
     user_objective: &str,
     strategy: &PlanningStrategy<'_>,
     dataset_access_mode: DatasetAccessMode,
+    available_libraries: &str,
 ) -> Result<(String, String), String> {
     let profile = dataset_access_mode.profile_for_prompt(profile);
     let guide_path = std::path::Path::new("ai-reference/preprocessing/method-selection-guide.md");
@@ -232,7 +233,10 @@ fn build_step_b_prompts(
 
     let system_prompt = render_prompt(
         "pipeline/plan-pipeline-methods.system.md",
-        &[("skill_reference", skill_reference)],
+        &[
+            ("skill_reference", skill_reference),
+            ("available_libraries", available_libraries.to_string()),
+        ],
     )?;
     let user_prompt = render_prompt(
         "pipeline/plan-pipeline-methods.user.md",
@@ -774,7 +778,21 @@ pub(crate) async fn prepare_pipeline(
         "AI sedang menyelaraskan parameter teknis card pipeline...",
     );
 
-    let (system_b, user_b) = build_step_b_prompts(&step_list_raw, &column_advisor, &profile, &resolved_targets, &objective, &strategy, dataset_access_mode)?;
+    let available_libraries =
+        crate::commands::pipeline::execution::available_libraries::resolve_available_libraries(
+            state,
+        )
+        .await;
+    let (system_b, user_b) = build_step_b_prompts(
+        &step_list_raw,
+        &column_advisor,
+        &profile,
+        &resolved_targets,
+        &objective,
+        &strategy,
+        dataset_access_mode,
+        &available_libraries,
+    )?;
     let ai_response_b = router.route(TaskType::CodeGeneration, &user_b, &system_b)
         .await
         .map_err(|e| format!("Step B AI error: {}", e))?;
@@ -954,7 +972,7 @@ mod tests {
             let strategy = PlanningStrategy { algorithm: "Random Forest", mode, candidates: "Random Forest, Logistic Regression" };
             let index = format_catalog_index(&builtin_catalog_entries(), step_catalog::CatalogMode::Interactive);
             let (_, structure) = build_step_a_prompts(&profile(), &["target".into()], objective, &strategy, DatasetAccessMode::SampleData, &index).expect("structure");
-            let (_, methods) = build_step_b_prompts(&[], &[], &profile(), &["target".into()], objective, &strategy, DatasetAccessMode::SampleData).expect("methods");
+            let (_, methods) = build_step_b_prompts(&[], &[], &profile(), &["target".into()], objective, &strategy, DatasetAccessMode::SampleData, "").expect("methods");
             for prompt in [structure, methods] {
                 assert!(prompt.contains("Algoritma single: Random Forest"));
                 assert!(prompt.contains("Kandidat multi: Random Forest, Logistic Regression"));
@@ -999,11 +1017,11 @@ mod tests {
         let strategy = PlanningStrategy { algorithm: "Random Forest", mode: "single", candidates: "" };
         let (_, structure) = build_step_b_prompts(
             &[], &advisor, &profile(), &["target".into()], "Prediksi", &strategy,
-            DatasetAccessMode::StructureOnly,
+            DatasetAccessMode::StructureOnly, "",
         ).expect("structure");
         let (_, sample) = build_step_b_prompts(
             &[], &advisor, &profile(), &["target".into()], "Prediksi", &strategy,
-            DatasetAccessMode::SampleData,
+            DatasetAccessMode::SampleData, "",
         ).expect("sample");
         assert!(!structure.contains("TOP_VALUE_SENTINEL_932"));
         assert!(sample.contains("TOP_VALUE_SENTINEL_932"));
@@ -1095,8 +1113,11 @@ mod tests {
         let (system_b, user_b) = build_step_b_prompts(
             &[], &[], &text_profile, &["target".into()], "Analisis sentimen ulasan", &strategy,
             DatasetAccessMode::SampleData,
+            "core (selalu tersedia): pandas\n- imblearn [steps: class_balancing]",
         )
         .expect("step b prompts");
+        assert!(system_b.contains("imblearn [steps: class_balancing]"));
+        assert!(!system_b.contains("{{available_libraries}}"));
         assert!(user_b.contains("text_cols"));
         assert!(user_b.contains("\"review\""));
         assert!(system_b.contains("text_cleaning") && system_b.contains("text_vectorization"));

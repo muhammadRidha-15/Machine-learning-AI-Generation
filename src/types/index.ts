@@ -426,6 +426,10 @@ export interface PackageItem {
   is_required: boolean
   is_optional: boolean
   status: 'installed' | 'missing' | string
+  /** Top-level Python import name from the curated catalog (absent for custom packages). */
+  import_name?: string
+  /** Pipeline steps this library is relevant to (absent/empty when always applicable). */
+  steps?: string[]
 }
 
 export interface PackageListResponse {
