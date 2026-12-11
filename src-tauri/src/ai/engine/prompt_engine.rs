@@ -86,7 +86,8 @@ pub(crate) fn render_template(template: &str, vars: &[(&str, String)]) -> String
 
 /// Resolve specialized skill reference content by `step_type`.
 pub(crate) fn read_skill(step_type: &str) -> String {
-    let filename = if step_type == "evaluation" || step_type == "model_qa" {
+    let canonical = crate::workspace::step_catalog::canonicalize_step_type(step_type);
+    let filename = if canonical == "evaluation" || canonical == "model_qa" {
         "specialized-model-qa.md"
     } else {
         "engineering-ai-engineer.md"
@@ -103,18 +104,17 @@ pub(crate) fn read_skill(step_type: &str) -> String {
 
 /// Resolve domain preprocessing guide content by `step_type`.
 pub(crate) fn read_preprocessing_guide(step_type: &str) -> String {
-    let filename = match step_type {
-        "missing_values" | "missing_numeric" | "missing_categorical" | "drop_high_missing" => {
-            "missing-values-guide.md"
-        }
-        "encoding" | "categorical_encoding" => "categorical-encoding-guide.md",
-        "scaling" | "scaling_normalization" => "scaling-normalization-guide.md",
-        "outlier" | "outlier_removal" => "outlier-handling-guide.md",
+    let canonical = crate::workspace::step_catalog::canonicalize_step_type(step_type);
+    let filename = match canonical.as_str() {
+        "imputation" | "drop_high_missing" => "missing-values-guide.md",
+        "encoding" => "categorical-encoding-guide.md",
+        "scaling" => "scaling-normalization-guide.md",
+        "outlier_removal" => "outlier-handling-guide.md",
         "feature_engineering" => "feature-engineering-guide.md",
         "feature_selection" => "feature-selection-guide.md",
         "dimensionality_reduction" => "dimensionality-reduction-guide.md",
         "class_balancing" => "class-balancing-guide.md",
-        "split_data" | "train_test_data" | "data_splitting_leakage" | "train_test_split" => "data-splitting-leakage-guide.md",
+        "split_data" | "train_test_data" => "data-splitting-leakage-guide.md",
         "datetime_text" => "datetime-text-guide.md",
         "safe_execution" => "safe-execution-guide.md",
         _ => "preprocessing-guide.md",
@@ -367,9 +367,12 @@ mod tests {
     #[test]
     fn test_read_preprocessing_guide_mapping() {
         let guide_name_missing = read_preprocessing_guide("missing_values");
+        let guide_name_imputation = read_preprocessing_guide("imputation");
         let guide_name_scaling = read_preprocessing_guide("scaling");
-        assert!(guide_name_missing.is_empty() || guide_name_missing.len() > 0);
-        assert!(guide_name_scaling.is_empty() || guide_name_scaling.len() > 0);
+        let guide_name_dynamic = read_preprocessing_guide("currency_normalize");
+        assert_eq!(guide_name_missing, guide_name_imputation);
+        assert!(guide_name_scaling.is_empty() || !guide_name_scaling.is_empty());
+        assert_eq!(guide_name_dynamic, read_preprocessing_guide("preprocessing"));
     }
 
     #[test]

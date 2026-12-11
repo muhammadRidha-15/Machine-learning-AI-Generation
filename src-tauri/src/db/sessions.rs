@@ -2,7 +2,7 @@
 
 use super::connection::Database;
 use crate::ai::DatasetAccessMode;
-use crate::models::{ProjectStep, SessionInfo};
+use crate::models::{ProjectSessionCatalogStep, ProjectStep, SessionInfo};
 use rusqlite::{params, Result};
 
 impl Database {
@@ -58,6 +58,7 @@ impl Database {
         algorithm: Option<&str>,
         dataset_access_mode: Option<DatasetAccessMode>,
         steps: &[ProjectStep],
+        session_step_catalog: &[ProjectSessionCatalogStep],
     ) -> Result<()> {
         let transaction = self.conn.transaction()?;
         transaction.execute(
@@ -84,11 +85,17 @@ impl Database {
                 super::pipeline_steps::insert_step_parameters(&transaction, &step.id, parameters)?;
             }
         }
+        // Pulihkan katalog lokal sesi dari arsip .mlflow tanpa pernah mempromosikan ke global.
+        super::step_catalog::restore_session_catalog_in_tx(&transaction, session_id, session_step_catalog)?;
         transaction.commit()
     }
 
     pub(crate) fn discard_restored_project_session(&mut self, session_id: &str) -> Result<()> {
         let transaction = self.conn.transaction()?;
+        transaction.execute(
+            "DELETE FROM session_step_catalog WHERE session_id = ?1",
+            params![session_id],
+        )?;
         transaction.execute(
             "DELETE FROM step_parameters WHERE step_id IN (SELECT id FROM pipeline_steps WHERE session_id = ?1)",
             params![session_id],

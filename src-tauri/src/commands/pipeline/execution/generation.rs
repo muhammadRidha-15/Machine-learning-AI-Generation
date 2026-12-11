@@ -35,11 +35,12 @@ pub(super) async fn try_template(
         capabilities.push("sklearn".into());
     }
     let available: Vec<_> = capabilities.iter().map(String::as_str).collect();
+    let canonical_step = crate::workspace::step_catalog::canonicalize_step_type(step_type);
     let (template, params) = {
         let db = state.db()?;
         let selected = retrieve_step_template(
             &db,
-            step_type,
+            &canonical_step,
             problem_type.unwrap_or_default(),
             FEATURE_VERSION,
             &available,

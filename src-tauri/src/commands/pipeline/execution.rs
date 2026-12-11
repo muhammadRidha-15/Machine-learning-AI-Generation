@@ -84,6 +84,15 @@ fn extract_metrics_from_stdout(stdout: &str) -> Option<serde_json::Value> {
         }
     }
 
+    // Majority-class baseline score (jika dicetak oleh skrip evaluasi)
+    if let Ok(re) = Regex::new(r"(?i)\b(?:Majority[\s_]*Class[\s_]*)?Baseline(?:[\s_]*Score)?\s*[:=]\s*([\d\.]+)") {
+        if let Some(caps) = re.captures(stdout) {
+            if let Ok(val) = caps[1].parse::<f64>() {
+                map.insert("baseline_score".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
+            }
+        }
+    }
+
     if map.is_empty() {
         None
     } else {
@@ -644,9 +653,11 @@ async fn reconcile_executed_parameters(
 fn process_execution_metrics(
     state: &AppState,
     exec_raw: &mut serde_json::Value,
+    step_id: &str,
     step_type: &str,
     success: bool,
 ) {
+    let canonical_step = crate::workspace::step_catalog::canonicalize_step_type(step_type);
     if exec_raw.get("metrics").is_none() || exec_raw["metrics"].is_null() {
         if let Some(stdout_str) = exec_raw["stdout"].as_str() {
             if let Some(parsed_metrics) = extract_metrics_from_stdout(stdout_str) {
@@ -657,23 +668,31 @@ fn process_execution_metrics(
         }
     }
 
-    if step_type == "training" || step_type == "evaluation" {
+    if canonical_step == "training" || canonical_step == "evaluation" {
         if let Err(sess_err) = state.session.set_last_training_result(exec_raw.clone()) {
             eprintln!("[execution] Warning: Failed to cache last training result in session: {}", sess_err);
         }
     }
 
-    if (step_type == "training" || step_type == "evaluation") && success {
+    if (canonical_step == "training" || canonical_step == "evaluation") && success {
         if let Some(metrics) = exec_raw.get("metrics") {
+            // `sessions.final_accuracy` tetap semantik accuracy-first (bukan f1_weighted).
             let score = metrics.get("accuracy")
-                .or_else(|| metrics.get("f1"))
                 .or_else(|| metrics.get("val_accuracy"))
+                .or_else(|| metrics.get("f1_weighted"))
+                .or_else(|| metrics.get("f1"))
                 .or_else(|| metrics.get("roc_auc"))
                 .and_then(|v| v.as_f64());
 
-            if let Some(acc) = score {
-                if let Ok(Some(session)) = state.session.get_current_session() {
-                    if let Ok(db) = state.db() {
+            if let Ok(db) = state.db() {
+                if canonical_step == "evaluation" {
+                    let eval_payload = serde_json::json!({ "metrics": metrics });
+                    if let Err(db_err) = db.save_step_execution_output(step_id, &eval_payload) {
+                        eprintln!("[execution] Warning: Failed to persist evaluation output: {}", db_err);
+                    }
+                }
+                if let Some(acc) = score {
+                    if let Ok(Some(session)) = state.session.get_current_session() {
                         if let Err(db_err) = db.update_session_accuracy(&session.id, acc) {
                             eprintln!("[execution] Warning: Failed to update session accuracy: {}", db_err);
                         }
@@ -986,7 +1005,7 @@ pub async fn cmd_run_step(
     if !success {
         crate::diagnostics::record_failure(crate::diagnostics::models::Operation::StepExecution, crate::diagnostics::models::Stage::Execution, Some(context.request_id), Some(context.execution_id));
     }
-    process_execution_metrics(&state, &mut exec_raw, &step_type, success);
+    process_execution_metrics(&state, &mut exec_raw, &step_id, &step_type, success);
 
     let mut result = map_sidecar_execution_result(
         &exec_raw,

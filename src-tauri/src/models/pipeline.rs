@@ -47,6 +47,10 @@ pub struct RawPlannedStep {
     pub recommended_technique: Option<String>,
     pub technique_reason: Option<String>,
     pub columns_affected: Option<Vec<String>>,
+    #[serde(default)]
+    pub phase: Option<String>,
+    #[serde(default)]
+    pub catalog_description: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

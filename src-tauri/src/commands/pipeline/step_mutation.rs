@@ -11,7 +11,7 @@ use crate::models::{
     StepParameter,
 };
 use crate::state::AppState;
-use crate::workspace::resolve_optimal_step_position_with_context;
+use crate::workspace::resolve_optimal_step_position_with_catalog;
 use tauri::{Emitter, State};
 
 use uuid::Uuid;
@@ -107,21 +107,26 @@ pub async fn cmd_insert_step(
     if !super::planning::is_supported_pipeline_step(&step_type) {
         return Err(format!("Jenis langkah tidak didukung: {step_type}"));
     }
+    let step_type = crate::workspace::step_catalog::canonicalize_step_type(&step_type);
 
     let session = get_or_create_active_session(&state)?;
 
     let db = state.db()?;
     let existing_steps = db.get_session_steps(&session.id).unwrap_or_default();
+    let catalog_entries = db
+        .list_visible_step_catalog(Some(&session.id), state.catalog_mode)
+        .unwrap_or_default();
 
     let min_pos = i32::from(existing_steps.iter().any(|s| s.step_type == "load_data"));
     let safe_target_position = if step_type == "load_data" {
         0
     } else if target_position < min_pos {
-        resolve_optimal_step_position_with_context(
+        resolve_optimal_step_position_with_catalog(
             &existing_steps,
             &step_type,
             Some(&step_name),
             reason.as_deref(),
+            &catalog_entries,
         ) as i32
     } else {
         target_position

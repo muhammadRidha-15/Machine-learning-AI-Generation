@@ -209,7 +209,7 @@ mod tests {
         assert_eq!(planned[0].technique_reason.as_deref(), Some("Robust to outliers"));
         assert_eq!(planned[0].recommended_technique.as_deref(), Some("RobustScaler"));
         let exported = db.get_project_steps("new-session").expect("export steps");
-        db.restore_project_session("restored", "data.csv", "data.csv", None, None, None, &exported).expect("restore project");
+        db.restore_project_session("restored", "data.csv", "data.csv", None, None, None, &exported, &[]).expect("restore project");
         let restored = db.get_session_steps("restored").expect("load restored step");
         assert_eq!(restored[0].reason, "Normalize features");
         assert_eq!(restored[0].technique_reason.as_deref(), Some("Robust to outliers"));

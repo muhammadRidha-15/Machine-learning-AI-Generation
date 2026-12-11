@@ -15,6 +15,7 @@ use crate::workspace::project_archive::{
 use crate::workspace::project_file_store::{ProjectFileFingerprint, TargetInspectionResult};
 use crate::workspace::project_import::import_project_from_archive;
 use crate::workspace::project_schema_registry::ProjectValidationError;
+use crate::workspace::step_catalog::CatalogMode;
 use serde::Serialize;
 use sha2::Digest;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -59,7 +60,7 @@ pub async fn prepare_project_archive(
     let dataset_path = state.session.require_source_csv()?;
     let objective = state.session.get_objective_spec()?;
     let dataset_access_mode = state.session.get_dataset_access_mode()?;
-    let (algorithm, steps) = {
+    let (algorithm, steps, session_step_catalog) = {
         let db = state.db()?;
         let details = db
             .get_session_details(&session.id)
@@ -67,7 +68,10 @@ pub async fn prepare_project_archive(
         let steps: Vec<crate::models::ProjectStep> = db
             .get_project_steps(&session.id)
             .map_err(|error| error.to_string())?;
-        (details.and_then(|detail| detail.2), steps)
+        let session_step_catalog = db
+            .collect_export_session_catalog(&session.id, &steps)
+            .map_err(|error| error.to_string())?;
+        (details.and_then(|detail| detail.2), steps, session_step_catalog)
     };
     let execution_manifest = capture_replay_manifest(&state, &dataset_path, &steps).await;
     let training_started = state.db()?.training_started(&session.id)?;
@@ -89,6 +93,7 @@ pub async fn prepare_project_archive(
                     source_path_hint: &dataset_path,
                     algorithm,
                     dataset_access_mode,
+                    session_step_catalog,
                     objective,
                     steps,
                     execution_manifest,
@@ -216,8 +221,9 @@ pub async fn cmd_finalize_session(
                 if let Some(metrics) = last_tr.get("metrics") {
                     final_acc = metrics
                         .get("accuracy")
-                        .or_else(|| metrics.get("f1"))
                         .or_else(|| metrics.get("val_accuracy"))
+                        .or_else(|| metrics.get("f1_weighted"))
+                        .or_else(|| metrics.get("f1"))
                         .or_else(|| metrics.get("roc_auc"))
                         .and_then(|v| v.as_f64());
                 }
@@ -251,53 +257,72 @@ pub async fn cmd_finalize_session(
         (steps_json, final_acc, algo, approved_steps)
     };
 
-    let db = state.db()?;
-    let id = db
-        .save_episodic_memory(
-            &session.id,
-            &session.dataset_name,
-            Some(&dataset_hash),
-            &profile_json,
-            profile.problem_type.as_deref().unwrap_or("classification"),
-            algorithm.as_deref(),
-            &steps_json,
-            final_accuracy,
-            Some("accuracy"),
-        )
-        .map_err(|e| format!("Gagal menyimpan episodic memory: {}", e))?;
+    let id = {
+        let db = state.db()?;
+        let id = db
+            .save_episodic_memory(
+                &session.id,
+                &session.dataset_name,
+                Some(&dataset_hash),
+                &profile_json,
+                profile.problem_type.as_deref().unwrap_or("classification"),
+                algorithm.as_deref(),
+                &steps_json,
+                final_accuracy,
+                Some("accuracy"),
+            )
+            .map_err(|e| format!("Gagal menyimpan episodic memory: {}", e))?;
 
-    for step in approved_steps {
-        if let Some(script) = step.generated_script {
-            if !script.trim().is_empty() {
-                let is_user_created =
-                    step.step_type == "custom" || step.step_type == "custom_transformation";
+        for step in approved_steps {
+            if let Some(script) = step.generated_script {
+                if !script.trim().is_empty() {
+                    let is_user_created = step.step_type == "custom"
+                        || step.step_type == "custom_transformation";
 
-                let input = crate::models::SaveCustomStepInput {
-                    step_type: step.step_type.clone(),
-                    step_name: step.step_name.clone(),
-                    python_script: script,
-                    trigger_condition: step.reason.clone(),
-                    dataset_pattern: None,
-                    score_improvement: final_accuracy.unwrap_or(0.01),
-                    session_id: session.id.clone(),
-                    is_user_created,
-                    is_library_validated: false,
-                    validation_reasoning: None,
-                };
-                if let Err(save_err) =
-                    crate::ai::self_learning::save_user_step_on_improvement(&db, &input)
-                {
-                    eprintln!(
-                        "[export] Warning: Failed to save user step to library on improvement: {}",
-                        save_err
-                    );
+                    let input = crate::models::SaveCustomStepInput {
+                        step_type: step.step_type.clone(),
+                        step_name: step.step_name.clone(),
+                        python_script: script,
+                        trigger_condition: step.reason.clone(),
+                        dataset_pattern: None,
+                        score_improvement: final_accuracy.unwrap_or(0.01),
+                        session_id: session.id.clone(),
+                        is_user_created,
+                        is_library_validated: false,
+                        validation_reasoning: None,
+                    };
+                    if let Err(save_err) =
+                        crate::ai::self_learning::save_user_step_on_improvement(&db, &input)
+                    {
+                        eprintln!(
+                            "[export] Warning: Failed to save user step to library on improvement: {}",
+                            save_err
+                        );
+                    }
                 }
             }
         }
-    }
+
+        id
+    };
 
     let _ = user_feedback;
     let _ = notes;
+
+    // Promosi otomatis fail-closed kandidat sesi yang lolos seluruh gerbang kualitas.
+    // Kegagalan promosi hanya dicatat sebagai warning dan tidak menggagalkan finalisasi.
+    if state.catalog_mode == CatalogMode::Interactive {
+        let promoted = crate::workspace::step_catalog_service::promote_eligible_session_candidates(
+            &state,
+            &session.id,
+        )
+        .await;
+        if promoted > 0 {
+            eprintln!(
+                "[export] {promoted} kandidat step sesi dipromosikan ke katalog global saat finalisasi."
+            );
+        }
+    }
 
     Ok(id)
 }
@@ -322,7 +347,7 @@ pub async fn cmd_export_project(
     let dataset_path = state.session.require_source_csv()?;
     let objective = state.session.get_objective_spec()?;
     let dataset_access_mode = state.session.get_dataset_access_mode()?;
-    let (algorithm, steps) = {
+    let (algorithm, steps, session_step_catalog) = {
         let db = state.db()?;
         let details = db
             .get_session_details(&session.id)
@@ -331,7 +356,10 @@ pub async fn cmd_export_project(
         let steps: Vec<crate::models::ProjectStep> = db
             .get_project_steps(&session.id)
             .map_err(|error| error.to_string())?;
-        (algorithm, steps)
+        let session_step_catalog = db
+            .collect_export_session_catalog(&session.id, &steps)
+            .map_err(|error| error.to_string())?;
+        (algorithm, steps, session_step_catalog)
     };
     let execution_manifest = capture_replay_manifest(&state, &dataset_path, &steps).await;
     let training_started = state.db()?.training_started(&session.id)?;
@@ -350,6 +378,7 @@ pub async fn cmd_export_project(
                     source_path_hint: &dataset_path,
                     algorithm,
                     dataset_access_mode,
+                    session_step_catalog,
                     objective,
                     steps: steps.to_vec(),
                     execution_manifest,
@@ -554,6 +583,7 @@ mod tests {
             source_path_hint: "C:/old-session/source.csv",
             algorithm: Some("logistic_regression".to_string()),
             dataset_access_mode: Some(crate::ai::DatasetAccessMode::SampleData),
+            session_step_catalog: Vec::new(),
             objective: Some(ObjectiveSpec { objective_text: "Classify the target".to_string(), problem_type: "classification".to_string(), target_column: "target".to_string(), target_label_transform: None, algorithm: Some("logistic_regression".to_string()), notes: None, training_mode: None, multi_model_candidates: None }),
             steps: project_steps(),
             execution_manifest: json!({

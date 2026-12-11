@@ -35,6 +35,67 @@ fn read_json<T: serde::de::DeserializeOwned>(value: &str, column: usize) -> Resu
     })
 }
 
+/// Status + skrip + output JSON terakhir dari satu `step_type` pada sebuah sesi.
+pub(crate) struct StepExecutionSummary {
+    pub status: String,
+    pub generated_script: Option<String>,
+    pub execution_output: Option<serde_json::Value>,
+}
+
+impl Database {
+    /// Menyimpan ringkasan JSON evaluasi pada `pipeline_steps.execution_output` untuk gerbang kualitas.
+    pub(crate) fn save_step_execution_output(
+        &self,
+        step_id: &str,
+        output: &serde_json::Value,
+    ) -> Result<()> {
+        let encoded = serde_json::to_string(output)
+            .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+        self.conn.execute(
+            "UPDATE pipeline_steps SET execution_output = ?1 WHERE id = ?2",
+            params![encoded, step_id],
+        )?;
+        Ok(())
+    }
+
+    /// Membaca status dan `execution_output` step berdasarkan `step_type` kanonik pada sesi tertentu.
+    pub(crate) fn get_step_execution_summary_by_type(
+        &self,
+        session_id: &str,
+        step_type: &str,
+    ) -> Result<Option<StepExecutionSummary>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT status, generated_script, execution_output, step_type
+             FROM pipeline_steps
+             WHERE session_id = ?1
+             ORDER BY step_order DESC",
+        )?;
+        let target = crate::workspace::step_catalog::canonicalize_step_type(step_type);
+        let rows = stmt.query_map(params![session_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        })?;
+        for row in rows {
+            let (status, script, raw_output, raw_type) = row?;
+            if crate::workspace::step_catalog::canonicalize_step_type(&raw_type) == target {
+                let parsed = raw_output
+                    .as_deref()
+                    .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok());
+                return Ok(Some(StepExecutionSummary {
+                    status,
+                    generated_script: script,
+                    execution_output: parsed,
+                }));
+            }
+        }
+        Ok(None)
+    }
+}
+
 impl Database {
     pub(crate) fn create_pipeline_steps(&self, session_id: &str, steps: &[PlannedStep]) -> Result<()> {
         for step in steps {

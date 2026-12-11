@@ -43,9 +43,27 @@ export interface DatasetProfile {
 
 // ─── Pipeline ─────────────────────────────────────────────────────────────
 
-export type StepType =
+export type StepPhase = 'pre_split' | 'post_split_feature' | 'post_training'
+
+export type StepCatalogOrigin = 'builtin' | 'custom' | 'candidate' | 'promoted_snapshot'
+
+export interface StepCatalogEntry {
+  step_type: StepType
+  display_name: string
+  phase: StepPhase
+  description: string
+  default_technique?: string | null
+  origin: StepCatalogOrigin
+  status: string
+  usage_count: number
+}
+
+export type BuiltInStepType =
   | 'load_data'
+  | 'drop_columns'
   | 'drop_irrelevant'
+  | 'split_data'
+  | 'imputation'
   | 'missing_values'
   | 'missing_numeric'
   | 'missing_categorical'
@@ -60,16 +78,20 @@ export type StepType =
   | 'feature_selection'
   | 'dimensionality_reduction'
   | 'class_balancing'
+  | 'train_test_data'
   | 'data_splitting_leakage'
   | 'datetime_text'
   | 'train_test_split'
   | 'training'
+  | 'model_comparison'
   | 'evaluation'
   | 'plot_confusion_matrix'
   | 'plot_roc_curve'
   | 'plot_pr_curve'
   | 'plot_feature_importance'
   | 'custom'
+
+export type StepType = BuiltInStepType | (string & {})
 
 export type StepStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped'
 
@@ -342,7 +364,9 @@ export interface RegenerateResult {
  * Uses const assertion + satisfies for maximum type safety
  */
 export const STEP_TECHNIQUES = {
+  drop_columns: ['drop ID columns', 'drop constant columns', 'drop duplicate columns', 'drop leakage columns'],
   drop_irrelevant: ['drop ID columns', 'drop constant columns', 'drop duplicate columns', 'drop leakage columns'],
+  imputation: ['median imputation', 'mean imputation', 'mode imputation', 'KNN imputer', 'drop rows', 'forward fill'],
   missing_values: ['median imputation', 'mean imputation', 'KNN imputer', 'drop rows', 'forward fill'],
   missing_numeric: ['median imputation', 'mean imputation', 'KNN imputer', 'drop rows'],
   missing_categorical: ['mode imputation', 'constant fill', 'drop rows'],
@@ -363,7 +387,7 @@ export const STEP_TECHNIQUES = {
   plot_roc_curve: ['ROC AUC curve plot'],
   plot_pr_curve: ['precision recall curve plot'],
   plot_feature_importance: ['feature importance bar chart'],
-} as const satisfies Partial<Record<StepType, readonly string[]>>
+} as const satisfies Partial<Record<BuiltInStepType, readonly string[]>>
 
 /** Step types that have technique selectors */
 export type StepTypeWithTechniques = keyof typeof STEP_TECHNIQUES
@@ -382,7 +406,7 @@ export const PLOT_STEP_TYPES = new Set<StepType>([
 ] as const)
 
 export type PlotStepType = Extract<
-  StepType,
+  BuiltInStepType,
   | 'plot_confusion_matrix'
   | 'plot_roc_curve'
   | 'plot_pr_curve'

@@ -26,7 +26,8 @@ pub use pipeline::{
 pub use project::{
     EngineCompatibility, ProjectArtifact, ProjectDataset, ProjectImportResult, ProjectManifest,
     ProjectReplayState, ProjectSchemaCompatibility, ProjectSchemaValidation, ProjectSession,
-    ProjectStep, ProjectValidationFailure, EXECUTION_MANIFEST_VERSION, PROJECT_SCHEMA_VERSION,
+    ProjectSessionCatalogStep, ProjectStep, ProjectValidationFailure, EXECUTION_MANIFEST_VERSION,
+    PROJECT_SCHEMA_VERSION,
 };
 pub(crate) use project_persistence::{
     schema_contract, validate_schema_contract, DiscardPreparedArchiveArgs, DiscardPreparedArchiveDto,

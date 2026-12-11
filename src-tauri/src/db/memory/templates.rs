@@ -38,7 +38,7 @@ const COLUMNS: &str = "id, step_type, version, status, code_template, params_sch
 const FIND_STEP_TEMPLATE: &str = "
     WITH active AS (
         SELECT id, version, capabilities FROM pipeline_templates
-        WHERE step_type = ?1 AND status = 'active'
+        WHERE step_type IN (SELECT value FROM json_each(?1)) AND status = 'active'
     ), best AS (
         SELECT t.id, t.version
         FROM active AS t
@@ -125,10 +125,13 @@ impl Database {
         feature_version: &str,
         available_capabilities_json: &str,
     ) -> Result<(Option<(i64, i64)>, bool)> {
+        let keys = crate::workspace::step_catalog::step_type_lookup_keys(step_type);
+        let keys_json = serde_json::to_string(&keys)
+            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
         self.conn.query_row(
             FIND_STEP_TEMPLATE,
             params![
-                step_type,
+                keys_json,
                 problem_type,
                 feature_version,
                 available_capabilities_json,
@@ -177,9 +180,10 @@ mod tests {
         db.conn.execute_batch(crate::db::schema::CREATE_INDEXES)?;
         let mut stmt = db.conn.prepare(&format!("EXPLAIN QUERY PLAN {FIND_STEP_TEMPLATE}"))?;
         let plan = stmt
-            .query_map(params!["scaling", "classification", "v1", "[]", f64::MAX], |row| {
-                row.get::<_, String>(3)
-            })?
+            .query_map(
+                params!["[\"scaling\"]", "classification", "v1", "[]", f64::MAX],
+                |row| row.get::<_, String>(3),
+            )?
             .collect::<Result<Vec<_>>>()?
             .join("\n");
         assert!(plan.contains("idx_templates_step_status") || plan.contains("idx_templates_one_active"), "{plan}");

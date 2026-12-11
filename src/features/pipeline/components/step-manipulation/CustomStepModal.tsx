@@ -1,244 +1,215 @@
-import { useState, useId } from 'react'
-import { LuX, LuSparkles } from 'react-icons/lu'
+import { useEffect, useState } from 'react'
+import { LuSparkles } from 'react-icons/lu'
+import { Badge, Button, Input, Modal, Select } from '../../../../shared/components/ui'
+import { tauriInvoke } from '../../../../shared/utils/tauri'
 import { usePipelineStore } from '../../../../stores/pipeline'
-import { useFocusTrap } from '../../../../shared/hooks/useFocusTrap'
+import type { StepCatalogEntry, StepPhase } from '../../../../types'
 
 interface CustomStepModalProps {
   onClose: () => void
   targetPosition?: number
 }
 
+type InsertMode = 'catalog' | 'custom' | 'ai_generate'
+
+const PHASE_LABELS: Record<StepPhase, string> = {
+  pre_split: 'Pre-Split',
+  post_split_feature: 'Post-Split Feature',
+  post_training: 'Post-Training',
+}
+
 export function CustomStepModal({ onClose, targetPosition }: CustomStepModalProps) {
   const [name, setName] = useState('')
-  const [mode, setMode] = useState<'custom' | 'ai_generate'>('custom')
+  const [mode, setMode] = useState<InsertMode>('catalog')
   const [prompt, setPrompt] = useState('')
+  const [catalog, setCatalog] = useState<StepCatalogEntry[]>([])
+  const [selectedStepType, setSelectedStepType] = useState('')
+  const [catalogLoaded, setCatalogLoaded] = useState(false)
+
   const addCustomStep = usePipelineStore((s) => s.addCustomStep)
+  const insertStep = usePipelineStore((s) => s.insertStep)
+  const plannedStepsLength = usePipelineStore((s) => s.plannedSteps.length)
   const isLoading = usePipelineStore((s) => s.isLoading)
-  const titleId = useId()
 
-  const dialogRef = useFocusTrap<HTMLDivElement>({
-    isOpen: true,
-    onClose,
-    closeOnEscape: !isLoading,
-  })
+  useEffect(() => {
+    let active = true
+    tauriInvoke<StepCatalogEntry[]>('cmd_list_step_catalog')
+      .then((entries) => {
+        if (!active) return
+        const insertable = entries.filter((entry) => entry.step_type !== 'load_data')
+        setCatalog(insertable)
+        if (insertable.length > 0) {
+          setSelectedStepType(insertable[0].step_type)
+          setName((prev) => prev || insertable[0].display_name)
+        } else {
+          setMode('custom')
+        }
+      })
+      .catch(() => {
+        if (!active) return
+        setCatalog([])
+        setMode('custom')
+      })
+      .finally(() => {
+        if (active) setCatalogLoaded(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name.trim() || isLoading) return
-    if (mode === 'ai_generate' && !prompt.trim()) return
+  const selectedEntry = catalog.find((entry) => entry.step_type === selectedStepType) ?? null
 
-    await addCustomStep(name.trim(), mode, prompt.trim(), targetPosition)
+  const handleSelectCatalogStep = (nextType: string) => {
+    const previousEntry = selectedEntry
+    setSelectedStepType(nextType)
+    const nextEntry = catalog.find((entry) => entry.step_type === nextType)
+    if (nextEntry && (!name.trim() || name === previousEntry?.display_name)) {
+      setName(nextEntry.display_name)
+    }
+  }
+
+  const canSubmit =
+    !isLoading &&
+    Boolean(name.trim()) &&
+    (mode === 'catalog'
+      ? Boolean(selectedEntry)
+      : mode === 'ai_generate'
+        ? Boolean(prompt.trim())
+        : true)
+
+  const handleConfirm = async () => {
+    if (!canSubmit) return
+    if (mode === 'catalog' && selectedEntry) {
+      const pos = typeof targetPosition === 'number' ? targetPosition : plannedStepsLength
+      await insertStep({
+        step_type: selectedEntry.step_type,
+        step_name: name.trim(),
+        target_position: pos,
+        reason: selectedEntry.description,
+      })
+      onClose()
+      return
+    }
+
+    await addCustomStep(
+      name.trim(),
+      mode === 'ai_generate' ? 'ai_generate' : 'custom',
+      prompt.trim(),
+      targetPosition,
+    )
     onClose()
   }
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 1000,
-        padding: '16px',
-      }}
-    >
-      {/* Backdrop overlay */}
-      <div
-        aria-hidden="true"
-        onClick={isLoading ? undefined : onClose}
-        style={{
-          position: 'fixed',
-          inset: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.5)',
-        }}
-      />
+    <Modal isOpen onClose={onClose} size="sm" closeOnEscape={!isLoading} closeOnBackdropClick={!isLoading}>
+      <Modal.Header>
+        <Modal.Title>Sisipkan Langkah Pipeline</Modal.Title>
+        <Modal.CloseButton aria-label="Tutup dialog tambah step" />
+      </Modal.Header>
 
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          position: 'relative',
-          zIndex: 1,
-          backgroundColor: 'var(--color-surface)',
-          border: '1px solid var(--color-border)',
-          borderRadius: 'var(--radius-lg)',
-          padding: '24px',
-          width: '100%',
-          maxWidth: '440px',
-          boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)',
-          outline: 'none',
-        }}
-      >
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '20px',
-        }}>
-          <h3 id={titleId} style={{
-            fontSize: '16px',
-            fontWeight: 600,
-            color: 'var(--color-text-primary)',
-            margin: 0,
-          }}>
-            Tambah Step Kustom
-          </h3>
-          <button
-            onClick={onClose}
-            aria-label="Tutup dialog tambah step"
-            style={{
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              color: 'var(--color-text-tertiary)',
-              padding: '4px',
-              borderRadius: 'var(--radius-sm)',
-              display: 'flex',
-            }}
+      <Modal.Body className="flex flex-col gap-4">
+        <div>
+          <label className="block text-sm font-medium text-text-secondary mb-1.5">
+            Sumber Langkah
+          </label>
+          <Select
+            aria-label="Sumber Langkah"
+            value={mode}
+            onChange={(e) => setMode(e.target.value as InsertMode)}
           >
-            <LuX size={18} />
-          </button>
+            {catalog.length > 0 && <option value="catalog">Dari Katalog Step</option>}
+            <option value="custom">Custom (Kode Manual)</option>
+            <option value="ai_generate">AI Generate Kode</option>
+          </Select>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        {mode === 'catalog' && catalog.length > 0 && (
           <div>
-            <label style={{
-              display: 'block',
-              fontSize: '14px',
-              fontWeight: 500,
-              color: 'var(--color-text-secondary)',
-              marginBottom: '6px',
-            }}>
-              Nama Step
+            <label className="block text-sm font-medium text-text-secondary mb-1.5">
+              Jenis Step Katalog
             </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Contoh: Custom Feature Extraction"
-              autoFocus
-              style={{
-                width: '100%',
-                padding: '10px 12px',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--color-border)',
-                backgroundColor: 'var(--color-background)',
-                color: 'var(--color-text-primary)',
-                fontSize: '14px',
-                outline: 'none',
-                boxSizing: 'border-box',
-              }}
+            <Select
+              aria-label="Jenis Step Katalog"
+              value={selectedStepType}
+              onChange={(e) => handleSelectCatalogStep(e.target.value)}
+            >
+              {catalog.map((entry) => (
+                <option key={entry.step_type} value={entry.step_type}>
+                  {entry.display_name} ({entry.step_type})
+                </option>
+              ))}
+            </Select>
+            {selectedEntry && (
+              <div className="mt-2 rounded-md border border-border bg-ground px-3 py-2 text-xs text-text-secondary flex flex-col gap-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <Badge variant="neutral" size="sm">
+                    {PHASE_LABELS[selectedEntry.phase]}
+                  </Badge>
+                  <Badge
+                    variant={
+                      selectedEntry.origin === 'builtin'
+                        ? 'primary'
+                        : selectedEntry.origin === 'custom'
+                          ? 'success'
+                          : 'warning'
+                    }
+                    size="sm"
+                  >
+                    {selectedEntry.origin === 'builtin'
+                      ? 'Built-in'
+                      : selectedEntry.origin === 'custom'
+                        ? 'Promoted'
+                        : 'Kandidat Sesi'}
+                  </Badge>
+                </div>
+                <p className="m-0 leading-relaxed">{selectedEntry.description}</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div>
+          <label className="block text-sm font-medium text-text-secondary mb-1.5">
+            Nama Step
+          </label>
+          <Input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={
+              catalogLoaded && mode === 'catalog'
+                ? 'Nama tampilan step'
+                : 'Contoh: Custom Feature Extraction'
+            }
+            autoFocus
+          />
+        </div>
+
+        {mode === 'ai_generate' && (
+          <div>
+            <label className="flex items-center gap-1.5 text-sm font-medium text-primary mb-1.5">
+              <LuSparkles size={14} /> Instruksi untuk AI
+            </label>
+            <textarea
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="Deskripsikan apa yang ingin dilakukan oleh kode ini (misal: 'Hapus baris yang mengandung nilai ekstrem pada kolom age')..."
+              rows={3}
+              className="w-full rounded-md border border-border bg-ground px-3 py-2 text-sm text-text-primary outline-none focus:border-primary focus:ring-1 focus:ring-primary resize-y font-inherit"
             />
           </div>
+        )}
+      </Modal.Body>
 
-          <div>
-            <label style={{
-              display: 'block',
-              fontSize: '14px',
-              fontWeight: 500,
-              color: 'var(--color-text-secondary)',
-              marginBottom: '6px',
-            }}>
-              Tipe Pembuatan Step
-            </label>
-            <select
-              value={mode}
-              onChange={(e) => setMode(e.target.value as 'custom' | 'ai_generate')}
-              style={{
-                width: '100%',
-                padding: '10px 12px',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--color-border)',
-                backgroundColor: 'var(--color-background)',
-                color: 'var(--color-text-primary)',
-                fontSize: '14px',
-                outline: 'none',
-                boxSizing: 'border-box',
-              }}
-            >
-              <option value="custom">Custom (Kode Manual)</option>
-              <option value="ai_generate">AI Generate Kode</option>
-            </select>
-          </div>
-
-          {mode === 'ai_generate' && (
-            <div>
-              <label style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontSize: '14px',
-                fontWeight: 500,
-                color: 'var(--color-primary)',
-                marginBottom: '6px',
-              }}>
-                <LuSparkles size={14} /> Instruksi untuk AI
-              </label>
-              <textarea
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder="Deskripsikan apa yang ingin dilakukan oleh kode ini (misal: 'Hapus baris yang mengandung nilai ekstrem pada kolom age')..."
-                rows={3}
-                style={{
-                  width: '100%',
-                  padding: '10px 12px',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border)',
-                  backgroundColor: 'var(--color-background)',
-                  color: 'var(--color-text-primary)',
-                  fontSize: '14px',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                  resize: 'vertical',
-                  fontFamily: 'inherit',
-                }}
-              />
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-            <button
-              type="button"
-              onClick={onClose}
-              style={{
-                flex: 1,
-                padding: '10px',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--color-border)',
-                backgroundColor: 'transparent',
-                color: 'var(--color-text-secondary)',
-                fontSize: '14px',
-                fontWeight: 500,
-                cursor: 'pointer',
-              }}
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={!name.trim() || (mode === 'ai_generate' && !prompt.trim()) || isLoading}
-              style={{
-                flex: 1,
-                padding: '10px',
-                borderRadius: 'var(--radius-md)',
-                border: 'none',
-                backgroundColor: name.trim() && (mode !== 'ai_generate' || prompt.trim()) && !isLoading ? 'var(--color-primary)' : 'var(--color-border)',
-                color: '#ffffff',
-                fontSize: '14px',
-                fontWeight: 500,
-                cursor: name.trim() && (mode !== 'ai_generate' || prompt.trim()) && !isLoading ? 'pointer' : 'not-allowed',
-              }}
-            >
-              {isLoading ? 'Memproses...' : mode === 'ai_generate' ? 'Generate & Tambahkan' : 'Tambahkan'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      <Modal.Footer className="gap-2">
+        <Button variant="outline" onClick={onClose} disabled={isLoading}>
+          Batal
+        </Button>
+        <Button variant="primary" onClick={handleConfirm} disabled={!canSubmit} isLoading={isLoading}>
+          {mode === 'ai_generate' ? 'Generate & Tambahkan' : 'Tambahkan'}
+        </Button>
+      </Modal.Footer>
+    </Modal>
   )
 }

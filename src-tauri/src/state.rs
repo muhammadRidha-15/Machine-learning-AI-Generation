@@ -6,6 +6,7 @@ use crate::sidecar::client::PythonSidecarClient;
 use crate::workspace::close_guard::CloseGuardRegistry;
 use crate::workspace::project_artifact_store::ProjectArtifactStore;
 use crate::workspace::project_file_store::ProjectFileStore;
+use crate::workspace::step_catalog::CatalogMode;
 use crate::workspace::WorkspaceSession;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -19,6 +20,7 @@ pub struct AppState {
     pub artifact_store: Arc<ProjectArtifactStore>,
     pub project_file_store: Arc<ProjectFileStore>,
     pub close_guard: Arc<Mutex<CloseGuardRegistry>>,
+    pub catalog_mode: CatalogMode,
     workspace_operation: Arc<tokio::sync::Mutex<()>>,
 }
 
@@ -41,8 +43,15 @@ impl AppState {
             artifact_store: Arc::new(ProjectArtifactStore::new(artifact_root)?),
             project_file_store: Arc::new(ProjectFileStore::new()),
             close_guard: Arc::new(Mutex::new(CloseGuardRegistry::new())),
+            catalog_mode: CatalogMode::Interactive,
             workspace_operation: Arc::new(tokio::sync::Mutex::new(())),
         })
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn with_catalog_mode(mut self, mode: CatalogMode) -> Self {
+        self.catalog_mode = mode;
+        self
     }
 
     pub(crate) fn db(&self) -> Result<std::sync::MutexGuard<'_, Database>, String> {

@@ -36,24 +36,26 @@ pub(crate) enum ParameterPolicy {
 }
 
 pub(crate) fn tracked_step_kind(step_type: &str) -> Option<&'static str> {
-    Some(match step_type {
-        "training" | "model_training" | "model_comparison" => "training",
-        "split_data" | "train_test_data" | "train_test_split" | "data_splitting_leakage" => "split_data",
-        "missing_values" | "missing_numeric" | "missing_categorical" => "missing_values",
-        "encoding" | "categorical_encoding" => "encoding",
-        "scaling" | "scaling_normalization" => "scaling",
-        "outlier_removal" | "outlier" => "outlier_removal",
+    let canonical = crate::workspace::step_catalog::canonicalize_step_type(step_type);
+    Some(match canonical.as_str() {
+        "training" | "model_comparison" => "training",
+        "split_data" | "train_test_data" => "split_data",
+        "imputation" => "imputation",
+        "encoding" => "encoding",
+        "scaling" => "scaling",
+        "outlier_removal" => "outlier_removal",
         "feature_engineering" | "datetime_text" => "feature_engineering",
         "feature_selection" => "feature_selection",
         "dimensionality_reduction" => "dimensionality_reduction",
-        "drop_irrelevant" => "drop_irrelevant",
+        "drop_columns" => "drop_columns",
         "class_balancing" => "class_balancing",
         _ => return None,
     })
 }
 
 pub(crate) fn parameter_policy(step_type: &str) -> ParameterPolicy {
-    match step_type {
+    let canonical = crate::workspace::step_catalog::canonicalize_step_type(step_type);
+    match canonical.as_str() {
         "load_data" => ParameterPolicy::None,
         kind if kind.starts_with("plot_") => ParameterPolicy::None,
         kind if tracked_step_kind(kind).is_some() => ParameterPolicy::Tracked,
@@ -144,6 +146,10 @@ mod tests {
         for kind in [
             "training",
             "split_data",
+            "imputation",
+            "missing_values",
+            "drop_columns",
+            "drop_irrelevant",
             "scaling",
             "encoding",
             "feature_selection",
@@ -156,5 +162,6 @@ mod tests {
             assert_eq!(parameter_policy(kind), ParameterPolicy::None, "{kind}");
         }
         assert_eq!(parameter_policy("custom"), ParameterPolicy::Optional);
+        assert_eq!(parameter_policy("currency_normalize"), ParameterPolicy::Optional);
     }
 }

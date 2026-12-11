@@ -111,6 +111,22 @@ fn evaluation_in_a_separate_database_is_not_visible() -> Result<()> {
 }
 
 #[test]
+fn legacy_pipeline_template_alias_is_found_for_canonical_and_alias_lookup() -> Result<()> {
+    let db = database()?;
+    let legacy = active(&db, "missing_values", "[]")?;
+    verified(&db, &legacy, "classification", "v1", Some(0.9))?;
+
+    let by_canonical =
+        retrieve_step_template(&db, "imputation", "classification", "v1", &[])?;
+    assert_eq!(by_canonical, matched(&legacy));
+
+    let by_alias =
+        retrieve_step_template(&db, "missing_values", "classification", "v1", &[])?;
+    assert_eq!(by_alias, matched(&legacy));
+    Ok(())
+}
+
+#[test]
 fn ranks_distinct_candidates_by_score_then_version() -> Result<()> {
     let db = database()?;
     let older = db.insert_template("scaling", "pass", "{}", "[]")?;

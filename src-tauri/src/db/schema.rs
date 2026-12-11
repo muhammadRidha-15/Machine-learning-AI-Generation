@@ -69,6 +69,29 @@ CREATE TABLE IF NOT EXISTS step_parameter_review_selections (
     PRIMARY KEY (step_id, script_hash)
 );
 
+CREATE TABLE IF NOT EXISTS custom_step_catalog (
+    step_type         TEXT PRIMARY KEY,
+    display_name      TEXT NOT NULL,
+    phase             TEXT NOT NULL CHECK (phase IN ('pre_split', 'post_split_feature', 'post_training')),
+    description       TEXT NOT NULL,
+    default_technique TEXT,
+    status            TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')),
+    usage_count       INTEGER NOT NULL DEFAULT 1,
+    created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS session_step_catalog (
+    session_id        TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    step_type         TEXT NOT NULL,
+    display_name      TEXT NOT NULL,
+    phase             TEXT NOT NULL CHECK (phase IN ('pre_split', 'post_split_feature', 'post_training')),
+    description       TEXT NOT NULL,
+    default_technique TEXT,
+    origin            TEXT NOT NULL DEFAULT 'candidate' CHECK (origin IN ('candidate', 'promoted_snapshot')),
+    PRIMARY KEY (session_id, step_type)
+);
+
 -- ─── Core: Chat ───────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS chat_history (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -275,4 +298,8 @@ CREATE INDEX IF NOT EXISTS idx_chat_context_type
     ON chat_context_memory(context_type);
 CREATE INDEX IF NOT EXISTS idx_chat_context_key
     ON chat_context_memory(context_key);
+CREATE INDEX IF NOT EXISTS idx_custom_step_catalog_status
+    ON custom_step_catalog(status);
+CREATE INDEX IF NOT EXISTS idx_session_step_catalog_session
+    ON session_step_catalog(session_id);
 ";

@@ -1,6 +1,7 @@
 import { useEffect, useState, forwardRef, useImperativeHandle, useRef } from 'react'
 import { usePipelineStore } from '../../../../stores/pipeline'
 import { SettingsPanelHandle } from '../../settings.types'
+import { StepCatalogSection } from './StepCatalogSection'
 import { LuBrain } from 'react-icons/lu'
 import {
   IoCodeSlashOutline,
@@ -309,6 +310,9 @@ export const MemorySettingsSection = forwardRef<SettingsPanelHandle, MemorySetti
           <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>Chat Context</div>
         </div>
       </div>
+
+      {/* Katalog Jenis Step (builtin + kustom + kandidat sesi) */}
+      <StepCatalogSection />
 
       {/* Kontrol Hapus Memori */}
       <div
