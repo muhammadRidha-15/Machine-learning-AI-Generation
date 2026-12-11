@@ -1,9 +1,10 @@
 // filepath: src/features/training/components/SidebarPlotPreview.tsx
 import { useState } from 'react'
-import { LuMaximize2, LuX, LuSparkles, LuActivity } from 'react-icons/lu'
+import { LuActivity, LuMaximize2, LuSparkles } from 'react-icons/lu'
 import { usePipelineStore } from '../../../stores/pipeline'
-import { normalizePlots, plotTitle } from '../../../shared/utils/plotUtils'
-import { isPlotStepType } from '../../../types'
+import { PLOT_TITLE_MAP, normalizePlots } from '../../../shared/utils/plotUtils'
+import { getRichImageSources } from '../../../shared/utils/executionOutput'
+import { Modal } from '../../../shared/components/ui'
 
 interface PlotItem {
   stepName: string
@@ -16,16 +17,35 @@ export function SidebarPlotPreview() {
   const plannedSteps = usePipelineStore((s) => s.plannedSteps)
   const [selectedPlot, setSelectedPlot] = useState<{ title: string; url: string } | null>(null)
 
-  const stepPlots: PlotItem[] = plannedSteps
-    .filter((step) => isPlotStepType(step.step_type) && step.execution_result?.plots)
-    .flatMap((step) =>
-      normalizePlots(step.execution_result?.plots).map((entry) => ({
-        stepName: step.step_name,
+  // Gather evaluation plots (result.plots) and inline diagnostic images (richImages)
+  // from every successful step, skipping duplicates by image URL.
+  const stepPlots: PlotItem[] = []
+  const seenUrls = new Set<string>()
+  for (const step of plannedSteps) {
+    const result = step.execution_result
+    if (!result || result.success === false) continue
+
+    const entries = [
+      ...normalizePlots(result.plots).map((entry) => ({
         key: entry.key,
-        title: plotTitle(step.step_type) || entry.title,
+        title: entry.key.startsWith('plot_')
+          ? (PLOT_TITLE_MAP[step.step_type] ?? entry.title)
+          : entry.title,
         url: entry.url,
       })),
-    )
+      ...getRichImageSources(result).map((url, index) => ({
+        key: `rich_${index + 1}`,
+        title: 'Grafik Diagnostik',
+        url,
+      })),
+    ]
+
+    for (const entry of entries) {
+      if (seenUrls.has(entry.url)) continue
+      seenUrls.add(entry.url)
+      stepPlots.push({ stepName: step.step_name, ...entry })
+    }
+  }
 
   if (stepPlots.length === 0) return null
 
@@ -36,21 +56,22 @@ export function SidebarPlotPreview() {
         <div className="flex items-center gap-2">
           <LuActivity className="w-4 h-4 text-[var(--color-primary)]" />
           <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-primary)]">
-            Preview Plot Evaluasi
+            Galeri Grafik Step
           </h3>
         </div>
         <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--color-primary-subtle)] text-[var(--color-primary)]">
-          {stepPlots.length} Plot
+          {stepPlots.length} Grafik
         </span>
       </div>
 
       {/* Plot Grid */}
       <div className="grid grid-cols-2 gap-2">
         {stepPlots.map(({ stepName, key, title, url }, idx) => (
-          <div
+          <button
+            type="button"
             key={`${key}-${idx}`}
             onClick={() => setSelectedPlot({ title: `${stepName}: ${title}`, url })}
-            className="group relative cursor-pointer overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] transition-all hover:border-[var(--color-primary)]"
+            className="group relative text-left cursor-pointer overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] transition-all hover:border-[var(--color-primary)]"
           >
             <img
               src={url}
@@ -66,45 +87,38 @@ export function SidebarPlotPreview() {
               </p>
               <p className="text-[9px] text-[var(--color-text-tertiary)] truncate">{stepName}</p>
             </div>
-          </div>
+          </button>
         ))}
       </div>
 
       {/* Lightbox Modal */}
-      {selectedPlot && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in duration-150"
-          onClick={() => setSelectedPlot(null)}
-        >
-          <div
-            className="relative max-w-3xl w-full bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl p-6 overflow-hidden shadow-2xl space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] pb-3">
+      <Modal
+        isOpen={Boolean(selectedPlot)}
+        onClose={() => setSelectedPlot(null)}
+        size="xl"
+        ariaLabel={selectedPlot?.title}
+      >
+        {selectedPlot && (
+          <>
+            <Modal.Header>
               <div className="flex items-center gap-2">
                 <LuSparkles className="w-4 h-4 text-[var(--color-primary)]" />
-                <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
-                  {selectedPlot.title}
-                </h3>
+                <Modal.Title>{selectedPlot.title}</Modal.Title>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedPlot(null)}
-                className="p-1.5 text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)] rounded-lg hover:bg-[var(--color-surface-hover)] cursor-pointer"
-              >
-                <LuX className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex justify-center bg-black/40 rounded-xl p-3 max-h-[70vh] overflow-auto">
-              <img
-                src={selectedPlot.url}
-                alt={selectedPlot.title}
-                className="max-h-[60vh] w-auto object-contain rounded-lg shadow-lg"
-              />
-            </div>
-          </div>
-        </div>
-      )}
+              <Modal.CloseButton />
+            </Modal.Header>
+            <Modal.Body>
+              <div className="flex justify-center rounded-xl bg-black/40 p-3">
+                <img
+                  src={selectedPlot.url}
+                  alt={selectedPlot.title}
+                  className="max-h-[70vh] w-auto object-contain rounded-lg shadow-lg"
+                />
+              </div>
+            </Modal.Body>
+          </>
+        )}
+      </Modal>
     </div>
   )
 }

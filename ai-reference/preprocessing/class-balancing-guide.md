@@ -121,6 +121,25 @@ After train/test split. After encoding complete (SMOTE requires numerical featur
 - **Balancing test/validation set**: test set must reflect real-world distribution.
 - **Accuracy as primary metric**: can score 95%+ even if model never predicts minority class.
 
+## Diagnostic Plot (Inline)
+
+Optional single read-only bar chart of training-row class counts before vs after balancing. Never plot `test` rows.
+
+```python
+import matplotlib.pyplot as plt
+
+plot_df = df[df["split_set"] == "train"] if "split_set" in df.columns else df
+counts = plot_df[target_col].value_counts().sort_index()
+plt.figure(figsize=(6, 3))
+plt.bar([str(c) for c in counts.index], counts.values)
+plt.title("Distribusi kelas train setelah balancing")
+plt.xlabel("kelas")
+plt.ylabel("jumlah baris")
+plt.tight_layout(); plt.show(); plt.close()
+```
+
+For resampling techniques, capture `before` counts prior to resampling and plot them beside `after` counts; keep the block read-only.
+
 ## JSON Step Relevance
 ```json
 {

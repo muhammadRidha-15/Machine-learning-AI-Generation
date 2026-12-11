@@ -145,6 +145,31 @@ Mandatory order: `missing_values → encoding → scaling → PCA → model`.
 - **Business interpretation of components**: post-PCA feature names are lost — cannot explain "feature X is important".
 - **Fitting PCA on full dataset**: data leakage — PCA must be fit only on the train set.
 
+## Diagnostic Plot (Inline)
+
+Optional single read-only scree/cumulative explained-variance chart. Fit PCA/SVD on training rows only.
+
+```python
+import matplotlib.pyplot as plt
+import numpy as np
+from sklearn.decomposition import PCA
+from sklearn.preprocessing import StandardScaler
+
+plot_df = df[df["split_set"] == "train"] if "split_set" in df.columns else df
+num = [c for c in plot_df.select_dtypes("number").columns if c != target_col]
+if num:
+    X = StandardScaler().fit_transform(plot_df[num].dropna())
+    cum = np.cumsum(PCA().fit(X).explained_variance_ratio_)
+    plt.figure(figsize=(6, 3))
+    plt.plot(range(1, len(cum) + 1), cum, marker="o")
+    plt.axhline(0.95, color="gray", linestyle="--")
+    plt.xlabel("jumlah komponen")
+    plt.ylabel("kumulatif explained variance")
+    plt.tight_layout(); plt.show(); plt.close()
+```
+
+Never fit PCA on the full dataset just to render the chart; the block must not mutate `df`.
+
 ## JSON Step Relevance
 ```json
 {

@@ -114,6 +114,26 @@ After missing values are handled and encoding is completed. Before model trainin
 - **Fitting scaler on the full dataset**: data leakage — scaler sees test set statistics during fit.
 - **Extreme outliers + StandardScaler**: scaling results may be poor. Use RobustScaler or handle outliers first.
 
+## Diagnostic Plot (Inline)
+
+Optional single read-only histogram grid comparing up to 6 representative numeric features on training rows after scaling. Never plot `test` rows.
+
+```python
+import matplotlib.pyplot as plt
+
+plot_df = df[df["split_set"] == "train"] if "split_set" in df.columns else df
+cols = [c for c in plot_df.select_dtypes("number").columns if c != target_col][:6]
+if cols:
+    fig, axes = plt.subplots(1, len(cols), figsize=(2.2 * len(cols), 2.6), squeeze=False)
+    for ax, col in zip(axes[0], cols):
+        ax.hist(plot_df[col].dropna(), bins=20)
+        ax.set_title(col, fontsize=8)
+    fig.suptitle("Distribusi fitur train setelah scaling")
+    plt.tight_layout(); plt.show(); plt.close()
+```
+
+Capture "before" values before `scaler.transform` if a before/after comparison is wanted; the plotting block itself stays read-only.
+
 ## JSON Step Relevance
 ```json
 {
