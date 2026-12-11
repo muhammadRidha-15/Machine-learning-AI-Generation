@@ -460,13 +460,14 @@ impl PythonSidecarClient {
         random_state: Option<u64>,
         cv_folds: Option<u64>,
         candidates: Option<Vec<String>>,
+        text_columns: Option<&[String]>,
     ) -> Result<Value, String> {
         self.ensure_alive()
             .await
             .map_err(|e| format!("Sidecar unavailable: {}", e))?;
 
         let url = format!("{}/trainer/train", self.base_url);
-        let payload = serde_json::json!({
+        let mut payload = serde_json::json!({
             "csv_path": csv_path,
             "target_column": target_column,
             "task_type": task_type,
@@ -477,6 +478,11 @@ impl PythonSidecarClient {
             "random_state": random_state.unwrap_or(42),
             "cv_folds": cv_folds.unwrap_or(5),
         });
+        if let Some(cols) = text_columns {
+            if !cols.is_empty() {
+                payload["text_columns"] = serde_json::json!(cols);
+            }
+        }
 
         let resp = self
             .client

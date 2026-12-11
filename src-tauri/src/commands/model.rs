@@ -21,6 +21,14 @@ pub async fn train_model(
     state.db()?.mark_training_started(&session.id)?;
     let effective_path = csv_path.or_else(|| state.session.get_csv_path().ok().flatten());
 
+    let text_columns = state
+        .session
+        .get_dataset_profile()
+        .ok()
+        .flatten()
+        .map(|profile| profile.text_cols)
+        .unwrap_or_default();
+
     let result = state
         .python_client
         .train_model(
@@ -33,6 +41,11 @@ pub async fn train_model(
             random_state,
             cv_folds,
             candidates,
+            if text_columns.is_empty() {
+                None
+            } else {
+                Some(text_columns.as_slice())
+            },
         )
         .await?;
 

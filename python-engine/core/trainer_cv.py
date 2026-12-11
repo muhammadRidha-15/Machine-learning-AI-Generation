@@ -38,10 +38,12 @@ def compare_and_train_models(
     cv_folds: int = 5,
     hyperparams: Optional[Dict[str, Any]] = None,
     task_id: Optional[str] = None,
+    text_columns: Optional[List[str]] = None,
+    text_params: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Evaluate candidate models via CV on train set, fit best on full train set and evaluate on test set."""
     # ponytail: Lazy import avoids circular dependency with core.trainer facade. Upgrade path: extract preprocessing to dedicated module if reused elsewhere.
-    from core.trainer import _build_preprocessor
+    from core.trainer import _build_preprocessor, _split_feature_columns, _resolve_text_params
 
     if not os.path.exists(csv_path):
         raise FileNotFoundError(f"CSV file not found: {csv_path}")
@@ -78,8 +80,13 @@ def compare_and_train_models(
         Tuple[pd.DataFrame, pd.DataFrame, np.ndarray, np.ndarray],
         train_test_split(X, y, test_size=test_size, random_state=42, stratify=stratify),
     )
-    numeric_cols = [c for c in X_train.columns if pd.api.types.is_numeric_dtype(X_train[c])]
-    categorical_cols = [c for c in X_train.columns if c not in numeric_cols]
+    numeric_cols, text_cols, categorical_cols = _split_feature_columns(X_train, text_columns)
+    for col in text_cols:
+        X_train[col] = X_train[col].fillna("")
+        X_test[col] = X_test[col].fillna("")
+
+    if text_params:
+        _resolve_text_params(text_params)
 
     effective_cv_folds = cv_folds if cv_folds >= 2 else 5
     if len(X_train) < effective_cv_folds:
@@ -99,7 +106,10 @@ def compare_and_train_models(
         try:
             model_cls = get_model_class(problem_type, algo_name)
             model_instance = create_model(model_cls, hyperparams)
-            preprocessor = _build_preprocessor(numeric_cols, categorical_cols, model_cls)
+            preprocessor = _build_preprocessor(
+                numeric_cols, categorical_cols, model_cls,
+                text_cols=text_cols, text_params=text_params,
+            )
             pipeline = Pipeline(steps=[("preprocessor", preprocessor), ("model", model_instance)])
 
             start_t = time.time()
@@ -141,7 +151,7 @@ def compare_and_train_models(
     export_script = generate_standalone_pipeline_code(
         pipeline=best_pipeline, target_column=target_column,
         numeric_cols=numeric_cols, categorical_cols=categorical_cols,
-        test_size=test_size, label_encoder=label_encoder,
+        test_size=test_size, label_encoder=label_encoder, text_cols=text_cols,
     )
 
     if not task_id:

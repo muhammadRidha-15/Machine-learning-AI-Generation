@@ -1,5 +1,6 @@
 from typing import Any, Optional, List, Tuple
 from sklearn.pipeline import Pipeline
+from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.preprocessing import LabelEncoder
 from core.algorithm_registry import get_model_import_info
 
@@ -60,10 +61,15 @@ def generate_standalone_pipeline_code(
     categorical_cols: List[str],
     test_size: float = 0.2,
     label_encoder: Optional[LabelEncoder] = None,
+    text_cols: Optional[List[str]] = None,
 ) -> str:
     raw_model = pipeline.named_steps.get("model")
     if raw_model is None:
         return ""
+
+    text_cols = list(text_cols or [])
+    # Kolom teks tidak boleh ikut One-Hot; TF-IDF menangani kolom tersebut.
+    categorical_cols = [c for c in categorical_cols if c not in text_cols]
 
     model_module, model_class_name = get_model_import_info(raw_model)
     model_params = raw_model.get_params()
@@ -71,9 +77,10 @@ def generate_standalone_pipeline_code(
 
     preprocessor = pipeline.named_steps.get("preprocessor")
     num_steps_code, cat_steps_code, extra_imports = [], [], set()
+    text_transformer_code: List[str] = []
 
     if preprocessor is not None and hasattr(preprocessor, "transformers"):
-        for name, transformer, _ in preprocessor.transformers:
+        for name, transformer, columns in preprocessor.transformers:
             if name == "remainder":
                 continue
             if isinstance(transformer, Pipeline):
@@ -85,6 +92,14 @@ def generate_standalone_pipeline_code(
                         num_steps_code.append(step_line)
                     elif name == "cat":
                         cat_steps_code.append(step_line)
+            elif isinstance(transformer, TfidfVectorizer):
+                imp_line, cls_name, init_args = _format_transformer_init(transformer)
+                extra_imports.add(imp_line)
+                col_names = list(columns) if not isinstance(columns, str) else [columns]
+                for col in col_names:
+                    text_transformer_code.append(
+                        f'    transformers.append(("text_{col}", {cls_name}({init_args}), {col!r}))'
+                    )
 
     extra_imports.add(f"from {model_module} import {model_class_name}")
     imports_block = "\n".join(sorted(extra_imports))
@@ -104,6 +119,17 @@ def generate_standalone_pipeline_code(
         ])
         transformers.append(("cat", cat_pipeline, categorical_cols))
 """ if cat_steps_code else ""
+
+    text_cols_code = "\n".join(text_transformer_code)
+    text_setup_block = ""
+    if text_cols:
+        text_setup_block = f"""    text_cols = {repr(text_cols)}
+    for col in text_cols:
+        if col in X.columns:
+            X[col] = X[col].fillna("")
+"""
+
+    sparse_threshold = float(getattr(preprocessor, "sparse_threshold", 0.3))
 
     metrics_imports = "from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score"
     metrics_block = """    print(f"Accuracy  : {accuracy_score(y_test, preds):.4f}")
@@ -144,7 +170,7 @@ def run_pipeline(csv_path: str = "dataset.csv"):
     X = df.drop(columns=[c for c in exclude_cols if c in df.columns])
     y = df[target_col]
 {label_encode_block}
-    numeric_cols = {repr(numeric_cols)}
+{text_setup_block}    numeric_cols = {repr(numeric_cols)}
     categorical_cols = {repr(categorical_cols)}
 
     X_train, X_test, y_train, y_test = train_test_split(
@@ -152,8 +178,8 @@ def run_pipeline(csv_path: str = "dataset.csv"):
     )
 
     transformers = []
-{num_pipeline_code}{cat_pipeline_code}
-    preprocessor = ColumnTransformer(transformers=transformers, remainder="drop")
+{num_pipeline_code}{cat_pipeline_code}{text_cols_code}
+    preprocessor = ColumnTransformer(transformers=transformers, remainder="drop", sparse_threshold={sparse_threshold})
 
     model = {model_class_name}({model_params_str})
     pipeline = Pipeline([

@@ -5,8 +5,21 @@ import pandas as pd
 import numpy as np
 import pytest
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
-from core.trainer import train_model, compare_and_train_models, generate_quality_warnings, generate_standalone_pipeline_code
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from core.trainer import (
+    train_model,
+    compare_and_train_models,
+    generate_quality_warnings,
+    generate_standalone_pipeline_code,
+    _build_preprocessor,
+    _resolve_text_params,
+    _split_feature_columns,
+    DEFAULT_TEXT_MAX_FEATURES,
+    MAX_TEXT_MAX_FEATURES,
+    INDONESIAN_STOPWORDS,
+)
 from core.algorithm_registry import get_model_import_info
 
 
@@ -440,4 +453,295 @@ def test_export_script_actual_subprocess_run(sample_classification_csv):
             os.remove(script_file)
         if os.path.exists("trained_pipeline.joblib"):
             os.remove("trained_pipeline.joblib")
+
+
+# ── TICK-946: cabang teks (TF-IDF) di trainer & ekspor ─────────────────────
+
+REVIEW_ROWS = [
+    ("Produk ini sangat bagus dan awet sekali", 5, "Elektronik", 1),
+    ("Kualitas barang biasa saja tidak istimewa", 3, "Elektronik", 0),
+    ("Pengiriman cepat paket datang dengan aman", 4, "Logistik", 1),
+    ("Barang rusak saat diterima sangat kecewa", 1, "Elektronik", 0),
+    ("Pelayanan toko ramah dan sangat membantu", 5, "Layanan", 1),
+    ("Harga terlalu mahal untuk kualitas begini", 2, "Elektronik", 0),
+    ("Sangat puas belanja di toko ini", 5, "Layanan", 1),
+    ("Pengemasan kurang rapi tetapi barang selamat", 3, "Logistik", 0),
+    ("Barang bagus pengiriman cepat dan aman", 5, "Logistik", 1),
+    ("Produk cacat dan penjual tidak responsif", 1, "Elektronik", 0),
+    ("Kualitas bagus harga terjangkau sekali", 5, "Elektronik", 1),
+    ("Pesanan datang terlambat dan kemasan rusak", 2, "Logistik", 0),
+    ("Barang sesuai deskripsi dan sangat bagus", 5, "Elektronik", 1),
+    ("Toko tidak mengirim barang sampai sekarang", 1, "Layanan", 0),
+    ("Pelayanan cepat dan ramah sekali", 4, "Layanan", 1),
+    ("Uang kembali lambat dan proses rumit", 2, "Layanan", 0),
+    ("Kualitas produk bagus dan tahan lama", 5, "Elektronik", 1),
+    ("Barang lecet dan tidak sesuai foto", 2, "Elektronik", 0),
+    ("Pengiriman aman dan kurir sangat sopan", 4, "Logistik", 1),
+    ("Produk gagal dan garansi tidak berlaku", 2, "Elektronik", 0),
+]
+
+
+@pytest.fixture
+def review_dataset_csv():
+    df = pd.DataFrame(
+        REVIEW_ROWS, columns=["review", "rating", "kategori", "sentimen"]
+    )
+    with tempfile.NamedTemporaryFile(suffix=".csv", mode="w", delete=False, encoding="utf-8") as f:
+        df.to_csv(f.name, index=False)
+        temp_path = f.name
+
+    yield temp_path
+
+    if os.path.exists(temp_path):
+        os.remove(temp_path)
+
+
+def _preprocessor_transformers(model_path):
+    artifact = joblib.load(model_path)
+    preprocessor = artifact["pipeline"].named_steps["preprocessor"]
+    return preprocessor, list(preprocessor.transformers)
+
+
+def _tfidf_columns(preprocessor):
+    fitted = getattr(preprocessor, "named_transformers_", {})
+    return [
+        (name, transformer)
+        for name, transformer in fitted.items()
+        if isinstance(transformer, TfidfVectorizer)
+    ]
+
+
+def test_split_feature_columns_uses_profile_detection(review_dataset_csv):
+    df = pd.read_csv(review_dataset_csv)
+    X = df.drop(columns=["sentimen"])
+    numeric_cols, text_cols, categorical_cols = _split_feature_columns(X)
+    assert "rating" in numeric_cols
+    assert "review" in text_cols
+    assert categorical_cols == ["kategori"]
+
+    numeric_cols, text_cols, categorical_cols = _split_feature_columns(X, ["review"])
+    assert "review" in text_cols
+    assert "kategori" not in text_cols
+
+
+def test_text_column_uses_tfidf_not_onehot(review_dataset_csv):
+    res = train_model(
+        csv_path=review_dataset_csv,
+        target_column="sentimen",
+        problem_type="classification",
+        algorithm="LogisticRegression",
+        test_size=0.2,
+        text_columns=["review"],
+    )
+    assert res["success"] is True
+
+    preprocessor, transformers = _preprocessor_transformers(res["model_path"])
+    tfidf_names = [name for name, _ in _tfidf_columns(preprocessor)]
+    assert tfidf_names == ["text_review"]
+
+    for name, transformer, columns in transformers:
+        if "review" in list(columns):
+            assert isinstance(transformer, TfidfVectorizer)
+            assert "text" in name
+
+    cat_transformers = [t for n, t, c in transformers if "kategori" in list(c)]
+    assert len(cat_transformers) == 1
+    cat_steps = [step for _, step in cat_transformers[0].steps]
+    assert any(isinstance(step, OneHotEncoder) for step in cat_steps)
+
+
+def test_tfidf_fits_only_on_train_rows():
+    train = pd.DataFrame({"review": ["produk bagus sekali", "barang bagus tahan lama", "harga cukup mahal"]})
+    unseen = pd.DataFrame({"review": ["tokenuniktidakmungkin muncul disini"]})
+    preprocessor = _build_preprocessor(
+        [], [], LogisticRegression, text_cols=["review"], text_params={"max_features": 100}
+    )
+    preprocessor.fit(train, np.array([1, 1, 0]))
+    vectorizer = _tfidf_columns(preprocessor)[0][1]
+    assert "bagus" in vectorizer.vocabulary_
+    assert "tokenuniktidakmungkin" not in vectorizer.vocabulary_
+
+    # Transform pada data uji tidak menambah kosakata baru.
+    vocab_size = len(vectorizer.vocabulary_)
+    preprocessor.transform(unseen)
+    assert len(vectorizer.vocabulary_) == vocab_size
+
+
+def test_text_max_features_default_and_override(review_dataset_csv):
+    params = _resolve_text_params(None)
+    assert params["max_features"] == DEFAULT_TEXT_MAX_FEATURES == 2000
+    assert params["ngram_range"] == (1, 1)
+    assert params["min_df"] == 1
+    assert params["lowercase"] is True
+    assert params["stop_words"] is None
+
+    res = train_model(
+        csv_path=review_dataset_csv,
+        target_column="sentimen",
+        problem_type="classification",
+        algorithm="LogisticRegression",
+        test_size=0.2,
+        text_columns=["review"],
+        text_params={"max_features": 50, "ngram_min": 1, "ngram_max": 2, "min_df": 1},
+    )
+    vectorizer = _tfidf_columns(_preprocessor_transformers(res["model_path"])[0])[0][1]
+    assert vectorizer.max_features == 50
+    assert vectorizer.ngram_range == (1, 2)
+    assert len(vectorizer.vocabulary_) <= 50
+
+
+@pytest.mark.parametrize("invalid", [0, -5, MAX_TEXT_MAX_FEATURES + 1])
+def test_text_max_features_invalid_rejected(review_dataset_csv, invalid):
+    with pytest.raises(ValueError, match="max_features"):
+        train_model(
+            csv_path=review_dataset_csv,
+            target_column="sentimen",
+            problem_type="classification",
+            algorithm="LogisticRegression",
+            text_columns=["review"],
+            text_params={"max_features": invalid},
+        )
+
+
+def test_text_invalid_params_rejected():
+    with pytest.raises(ValueError):
+        _resolve_text_params({"ngram_min": 3, "ngram_max": 1})
+    with pytest.raises(ValueError):
+        _resolve_text_params({"ngram_max": 4})
+    with pytest.raises(ValueError):
+        _resolve_text_params({"min_df": 0})
+    with pytest.raises(ValueError):
+        _resolve_text_params({"lowercase": "yes"})
+    with pytest.raises(ValueError):
+        _resolve_text_params({"stop_words": "french"})
+
+
+def test_text_indonesian_stopwords_local_list(review_dataset_csv):
+    assert isinstance(INDONESIAN_STOPWORDS, tuple)
+    assert "yang" in INDONESIAN_STOPWORDS and "dan" in INDONESIAN_STOPWORDS
+
+    resolved = _resolve_text_params({"stop_words": "indonesian"})
+    assert isinstance(resolved["stop_words"], list)
+    assert "yang" in resolved["stop_words"]
+
+    res = train_model(
+        csv_path=review_dataset_csv,
+        target_column="sentimen",
+        problem_type="classification",
+        algorithm="LogisticRegression",
+        test_size=0.2,
+        text_columns=["review"],
+        text_params={"stop_words": "indonesian"},
+    )
+    assert res["success"] is True
+    vectorizer = _tfidf_columns(_preprocessor_transformers(res["model_path"])[0])[0][1]
+    assert "yang" not in vectorizer.vocabulary_
+    assert "dan" not in vectorizer.vocabulary_
+    assert "bagus" in vectorizer.vocabulary_
+
+
+@pytest.mark.parametrize("algorithm", ["LogisticRegression", "RandomForestClassifier", "GaussianNB"])
+def test_text_training_sparse_and_dense_models(review_dataset_csv, algorithm):
+    res = train_model(
+        csv_path=review_dataset_csv,
+        target_column="sentimen",
+        problem_type="classification",
+        algorithm=algorithm,
+        test_size=0.2,
+        text_columns=["review"],
+        text_params={"max_features": 100},
+    )
+    assert res["success"] is True
+    assert "accuracy" in res["metrics"]
+    assert len(res["feature_names"]) == len(res["importances"])
+
+
+def test_text_feature_names_clean(review_dataset_csv):
+    res = train_model(
+        csv_path=review_dataset_csv,
+        target_column="sentimen",
+        problem_type="classification",
+        algorithm="LogisticRegression",
+        test_size=0.2,
+        text_columns=["review"],
+    )
+    names = res["feature_names"]
+    assert names
+    assert any("bagus" in name for name in names)
+    for name in names:
+        assert not name.startswith("text__")
+        assert "text_review__" not in name
+
+
+def test_text_compare_and_train_models(review_dataset_csv):
+    res = compare_and_train_models(
+        csv_path=review_dataset_csv,
+        target_column="sentimen",
+        problem_type="classification",
+        candidate_algorithms=["LogisticRegression", "RandomForestClassifier"],
+        test_size=0.2,
+        cv_folds=3,
+        text_columns=["review"],
+        text_params={"max_features": 100},
+    )
+    assert res["success"] is True
+    assert res["export_script"]
+    vectorizers = _tfidf_columns(_preprocessor_transformers(res["model_path"])[0])
+    assert vectorizers
+
+
+def test_standalone_export_text_branch(review_dataset_csv):
+    res = train_model(
+        csv_path=review_dataset_csv,
+        target_column="sentimen",
+        problem_type="classification",
+        algorithm="LogisticRegression",
+        test_size=0.2,
+        text_columns=["review"],
+    )
+    script = res["export_script"]
+    assert "TfidfVectorizer" in script
+    assert "text_review" in script
+    assert 'X[col] = X[col].fillna("")' in script
+    # Kolom teks tidak boleh ikut daftar kategorikal di skrip.
+    categorical_line = [line for line in script.splitlines() if line.strip().startswith("categorical_cols =")]
+    assert len(categorical_line) == 1
+    assert "review" not in categorical_line[0]
+
+    compile(script, "<string>", "exec")
+
+
+def test_standalone_export_text_branch_runs(review_dataset_csv):
+    import subprocess
+    import sys
+
+    res = train_model(
+        csv_path=review_dataset_csv,
+        target_column="sentimen",
+        problem_type="classification",
+        algorithm="LogisticRegression",
+        test_size=0.2,
+        text_columns=["review"],
+    )
+    escaped_csv = review_dataset_csv.replace("\\", "/")
+    script_content = res["export_script"].replace(
+        'csv_path: str = "dataset.csv"', f'csv_path: str = "{escaped_csv}"'
+    )
+
+    with tempfile.NamedTemporaryFile(suffix=".py", mode="w", delete=False, encoding="utf-8") as f:
+        f.write(script_content)
+        script_file = f.name
+
+    try:
+        sub_res = subprocess.run(
+            [sys.executable, script_file], capture_output=True, text=True, timeout=60
+        )
+        assert sub_res.returncode == 0, f"Script failed: {sub_res.stderr}"
+        assert "Accuracy" in sub_res.stdout
+    finally:
+        if os.path.exists(script_file):
+            os.remove(script_file)
+        if os.path.exists("trained_pipeline.joblib"):
+            os.remove("trained_pipeline.joblib")
+
 
