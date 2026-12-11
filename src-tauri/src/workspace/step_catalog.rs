@@ -5,12 +5,12 @@
 //! aliases, semantic phases (3 zones), 4 mandatory anchors, slug validation,
 //! and frozen-benchmark catalog mode (`DEC-051`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::models::{PlannedStep, ProjectSessionCatalogStep};
+use crate::models::ProjectSessionCatalogStep;
 
 /// Tiga zona fase semantik pipeline (`DEC-051`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -233,6 +233,14 @@ pub(crate) const BUILTIN_STEPS: &[BuiltinStepDef] = &[
         technique_reason: Some("Normalisasi teks stateless sebelum split membuat fitur teks konsisten tanpa menyentuh target."),
     },
     BuiltinStepDef {
+        step_type: "data_labeling",
+        display_name: "Pelabelan Target Otomatis (Rule/Lexicon Lokal)",
+        phase: StepPhase::PreSplit,
+        description: "Membuat/memperbarui kolom target klasifikasi dari aturan lokal: threshold/binning numerik, mapping nilai, keyword/regex, atau lexicon sentimen offline (tanpa LLM).",
+        default_technique: Some("rule-based / lexicon labeling"),
+        technique_reason: Some("Pelabelan lokal deterministik membentuk target sebelum split tanpa biaya AI dan tanpa membocorkan data uji."),
+    },
+    BuiltinStepDef {
         step_type: "split_data",
         display_name: "Pemisahan Label Index Data Latih & Uji (Split Data)",
         phase: StepPhase::PreSplit,
@@ -370,22 +378,35 @@ pub(crate) const BUILTIN_STEPS: &[BuiltinStepDef] = &[
     },
 ];
 
+/// Tabel alias lama (kompatibilitas mundur `.mlflow` & template) ke satu slug kanonik.
+pub(crate) const STEP_TYPE_ALIASES: &[(&str, &str)] = &[
+    ("missing_values", "imputation"),
+    ("missing_numeric", "imputation"),
+    ("missing_categorical", "imputation"),
+    ("drop_irrelevant", "drop_columns"),
+    ("categorical_encoding", "encoding"),
+    ("scaling_normalization", "scaling"),
+    ("outlier", "outlier_removal"),
+    ("outlier_handling", "outlier_removal"),
+    ("data_splitting", "split_data"),
+    ("train_test_split", "train_test_data"),
+    ("data_splitting_leakage", "train_test_data"),
+    ("model_training", "training"),
+    ("model_evaluation", "evaluation"),
+    ("clean_text", "text_cleaning"),
+    ("labeling", "data_labeling"),
+    ("target_labeling", "data_labeling"),
+    ("auto_labeling", "data_labeling"),
+];
+
 /// Memetakan alias lama (kompatibilitas mundur `.mlflow` & template) ke satu slug kanonik.
 pub(crate) fn canonicalize_step_type(raw: &str) -> String {
     let normalized = raw.trim().to_ascii_lowercase();
-    match normalized.as_str() {
-        "missing_values" | "missing_numeric" | "missing_categorical" => "imputation".to_string(),
-        "drop_irrelevant" => "drop_columns".to_string(),
-        "categorical_encoding" => "encoding".to_string(),
-        "scaling_normalization" => "scaling".to_string(),
-        "outlier" | "outlier_handling" => "outlier_removal".to_string(),
-        "data_splitting" => "split_data".to_string(),
-        "train_test_split" | "data_splitting_leakage" => "train_test_data".to_string(),
-        "model_training" => "training".to_string(),
-        "model_evaluation" => "evaluation".to_string(),
-        "clean_text" => "text_cleaning".to_string(),
-        _ => normalized,
-    }
+    STEP_TYPE_ALIASES
+        .iter()
+        .find(|(alias, _)| *alias == normalized)
+        .map(|(_, target)| (*target).to_string())
+        .unwrap_or(normalized)
 }
 
 /// Daftar kunci pencarian template: slug kanonik + seluruh alias lamanya.
@@ -396,29 +417,9 @@ pub(crate) fn canonicalize_step_type(raw: &str) -> String {
 pub(crate) fn step_type_lookup_keys(step_type: &str) -> Vec<String> {
     let canonical = canonicalize_step_type(step_type);
     let mut keys = vec![canonical.clone()];
-    let mut push = |alias: &str| {
-        if !keys.iter().any(|k| k == alias) {
-            keys.push(alias.to_string());
-        }
-    };
-    for (alias, target) in [
-        ("missing_values", "imputation"),
-        ("missing_numeric", "imputation"),
-        ("missing_categorical", "imputation"),
-        ("drop_irrelevant", "drop_columns"),
-        ("categorical_encoding", "encoding"),
-        ("scaling_normalization", "scaling"),
-        ("outlier", "outlier_removal"),
-        ("outlier_handling", "outlier_removal"),
-        ("data_splitting", "split_data"),
-        ("train_test_split", "train_test_data"),
-        ("data_splitting_leakage", "train_test_data"),
-        ("model_training", "training"),
-        ("model_evaluation", "evaluation"),
-        ("clean_text", "text_cleaning"),
-    ] {
-        if target == canonical {
-            push(alias);
+    for (alias, target) in STEP_TYPE_ALIASES {
+        if *target == canonical && !keys.iter().any(|key| key == alias) {
+            keys.push((*alias).to_string());
         }
     }
     keys
@@ -498,10 +499,6 @@ pub(crate) fn resolve_phase(
         .unwrap_or(StepPhase::PostSplitFeature)
 }
 
-/// Memformat indeks katalog ringkas (`1 baris per entri`) untuk placeholder `{{step_catalog_index}}`.
-///
-/// Pada `CatalogMode::FrozenBenchmark`, hanya entri `builtin` yang diikutkan agar
-/// eksperimen LODO tetap terkendali dan *reproducible*.
 pub(crate) fn format_catalog_index(entries: &[StepCatalogEntry], mode: CatalogMode) -> String {
     let mut seen = HashSet::new();
     let mut lines = Vec::new();
@@ -529,120 +526,15 @@ pub(crate) fn format_catalog_index(entries: &[StepCatalogEntry], mode: CatalogMo
     lines.join("\n")
 }
 
-/// Menegakkan 4 jangkar wajib (`load_data` di indeks 0, `split_data`, `training`/`model_comparison`,
-/// `evaluation` + plot) + jembatan `train_test_data` dan 3 zona fase (`pre_split`,
-/// `post_split_feature`, `post_training`) secara deterministik sambil menjaga urutan relatif
-/// di dalam setiap zona.
-///
-/// Mengembalikan daftar peringatan diagnostik bila ada langkah yang dipindahkan (mis. anti-leakage).
-pub(crate) fn enforce_pipeline_structure(
-    steps: &mut Vec<PlannedStep>,
-    declared_phases: &HashMap<String, StepPhase>,
-    catalog_entries: &[StepCatalogEntry],
-) -> Vec<String> {
-    let mut warnings = Vec::new();
-    if steps.is_empty() {
-        return warnings;
-    }
-
-    let orig_split_idx = steps
-        .iter()
-        .position(|s| canonicalize_step_type(&s.step_type) == "split_data");
-    let orig_train_idx = steps.iter().position(|s| {
-        matches!(
-            canonicalize_step_type(&s.step_type).as_str(),
-            "training" | "model_comparison"
-        )
-    });
-
-    let mut load_bucket = Vec::new();
-    let mut pre_split_bucket = Vec::new();
-    let mut split_bucket = Vec::new();
-    let mut post_split_bucket = Vec::new();
-    let mut train_test_bucket = Vec::new();
-    let mut training_bucket = Vec::new();
-    let mut evaluation_bucket = Vec::new();
-    let mut post_training_bucket = Vec::new();
-
-    for (idx, step) in steps.drain(..).enumerate() {
-        let canonical = canonicalize_step_type(&step.step_type);
-        match canonical.as_str() {
-            "load_data" => {
-                if idx != 0 {
-                    warnings.push(format!(
-                        "Jangkar load_data '{}' dipindahkan ke indeks 0.",
-                        step.step_name
-                    ));
-                }
-                load_bucket.push(step);
-            }
-            "split_data" => split_bucket.push(step),
-            "train_test_data" => train_test_bucket.push(step),
-            "training" | "model_comparison" => training_bucket.push(step),
-            "evaluation" => {
-                if orig_train_idx.is_some_and(|train_idx| idx < train_idx) {
-                    warnings.push(format!(
-                        "Urutan fase: '{}' (evaluation) dipindahkan ke setelah pelatihan model.",
-                        step.step_name
-                    ));
-                }
-                evaluation_bucket.push(step);
-            }
-            _ => {
-                let declared = declared_phases.get(&canonical).map(|p| p.as_str());
-                let phase = resolve_phase(&canonical, declared, catalog_entries);
-                match phase {
-                    StepPhase::PreSplit => {
-                        if orig_split_idx.is_some_and(|split_idx| idx > split_idx) {
-                            warnings.push(format!(
-                                "Urutan fase: langkah pre_split '{}' ({}) dipindahkan ke sebelum split_data.",
-                                step.step_name, canonical
-                            ));
-                        }
-                        pre_split_bucket.push(step);
-                    }
-                    StepPhase::PostSplitFeature => {
-                        if orig_split_idx.is_some_and(|split_idx| idx < split_idx) {
-                            warnings.push(format!(
-                                "Anti-leakage: langkah '{}' ({}) dipindahkan dari sebelum split_data ke zona post_split_feature.",
-                                step.step_name, canonical
-                            ));
-                        }
-                        post_split_bucket.push(step);
-                    }
-                    StepPhase::PostTraining => {
-                        if orig_train_idx.is_some_and(|train_idx| idx < train_idx) {
-                            warnings.push(format!(
-                                "Urutan fase: langkah '{}' ({}) dipindahkan ke zona post_training setelah pelatihan model.",
-                                step.step_name, canonical
-                            ));
-                        }
-                        post_training_bucket.push(step);
-                    }
-                }
-            }
-        }
-    }
-
-    steps.extend(load_bucket);
-    steps.extend(pre_split_bucket);
-    steps.extend(split_bucket);
-    steps.extend(post_split_bucket);
-    steps.extend(train_test_bucket);
-    steps.extend(training_bucket);
-    steps.extend(evaluation_bucket);
-    steps.extend(post_training_bucket);
-
-    for (idx, step) in steps.iter_mut().enumerate() {
-        step.step_order = idx as i32;
-    }
-
-    warnings
-}
+pub(crate) use super::step_catalog_ordering::enforce_pipeline_structure;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::collections::HashMap;
+
+    use crate::models::PlannedStep;
 
     fn step(step_type: &str, name: &str) -> PlannedStep {
         PlannedStep {
@@ -855,6 +747,73 @@ mod tests {
         let index = format_catalog_index(&builtin_catalog_entries(), CatalogMode::Interactive);
         assert!(index.contains("text_cleaning | pre_split |"));
         assert!(index.contains("text_vectorization | post_split_feature |"));
+    }
+
+    #[test]
+    fn data_labeling_is_builtin_pre_split_with_aliases() {
+        for alias in ["data_labeling", "labeling", "target_labeling", "auto_labeling"] {
+            let def = lookup_builtin(alias).expect("data_labeling builtin");
+            assert_eq!(def.step_type, "data_labeling", "{alias}");
+            assert_eq!(def.phase, StepPhase::PreSplit, "{alias}");
+        }
+        assert_eq!(
+            step_type_lookup_keys("auto_labeling"),
+            vec![
+                "data_labeling",
+                "labeling",
+                "target_labeling",
+                "auto_labeling"
+            ]
+        );
+
+        let index = format_catalog_index(&builtin_catalog_entries(), CatalogMode::Interactive);
+        assert!(index.contains("data_labeling | pre_split |"));
+    }
+
+    #[test]
+    fn enforce_pipeline_structure_places_data_labeling_after_text_cleaning_and_before_split() {
+        let mut steps = vec![
+            step("load_data", "Load"),
+            step("data_labeling", "Buat Label"),
+            step("text_cleaning", "Bersihkan Teks"),
+            step("split_data", "Split"),
+            step("train_test_data", "TT"),
+            step("training", "Train"),
+        ];
+
+        let warnings = enforce_pipeline_structure(&mut steps, &HashMap::new(), &[]);
+        let order: Vec<&str> = steps.iter().map(|s| s.step_type.as_str()).collect();
+        assert_eq!(
+            order,
+            vec![
+                "load_data",
+                "text_cleaning",
+                "data_labeling",
+                "split_data",
+                "train_test_data",
+                "training",
+            ]
+        );
+        assert!(warnings
+            .iter()
+            .any(|w| w.contains("data_labeling") && w.contains("text_cleaning")));
+    }
+
+    #[test]
+    fn enforce_pipeline_structure_moves_data_labeling_after_split_to_pre_split() {
+        let mut steps = vec![
+            step("load_data", "Load"),
+            step("split_data", "Split"),
+            step("data_labeling", "Buat Label"),
+            step("training", "Train"),
+        ];
+
+        let warnings = enforce_pipeline_structure(&mut steps, &HashMap::new(), &[]);
+        let order: Vec<&str> = steps.iter().map(|s| s.step_type.as_str()).collect();
+        assert_eq!(order, vec!["load_data", "data_labeling", "split_data", "training"]);
+        assert!(warnings
+            .iter()
+            .any(|w| w.contains("data_labeling") && w.contains("sebelum split_data")));
     }
 
     #[test]

@@ -20,8 +20,8 @@ pub use memory::{
 pub use packages::{PackageActionResponse, PackageItem, PackageListResponse};
 pub use pipeline::{
     CustomStepAnalysisResult, DatasetAlgorithmCandidate, InterviewChatMessage, InterviewResponse,
-    ObjectiveResult, ObjectiveSpec, PlannedStep, RawPlannedStep, RecommendedAlgorithm,
-    RegenerateResult, StepParameter, StepResult,
+    LabelTransform, ObjectiveResult, ObjectiveSpec, PlannedStep, RawPlannedStep,
+    RecommendedAlgorithm, RegenerateResult, StepParameter, StepResult,
 };
 pub use project::{
     EngineCompatibility, ProjectArtifact, ProjectDataset, ProjectImportResult, ProjectManifest,

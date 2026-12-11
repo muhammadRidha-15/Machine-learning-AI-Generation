@@ -1,10 +1,12 @@
 export interface LabelTransform {
-  transform_type: 'binary_threshold' | 'mapping' | 'none'
+  transform_type: 'binary_threshold' | 'mapping' | 'keyword_rules' | 'lexicon_sentiment' | 'none'
   column: string
   threshold?: number | null
   operator?: string | null
   label_true?: string | null
   label_false?: string | null
+  classes?: string[] | null
+  rule_summary?: string | null
 }
 
 export interface ObjectiveSpec {

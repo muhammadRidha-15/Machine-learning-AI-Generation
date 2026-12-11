@@ -58,6 +58,7 @@ fn build_regenerate_user_prompt(
     existing_script: &str,
     parameters: &str,
     error_context: &str,
+    label_transform_instruction: &str,
 ) -> Result<String, String> {
     render_prompt(
         "pipeline/regenerate-step.user.md",
@@ -68,6 +69,7 @@ fn build_regenerate_user_prompt(
             ("existing_script", existing_script.to_string()),
             ("parameters", parameters.to_string()),
             ("error_context", error_context.to_string()),
+            ("label_transform_instruction", label_transform_instruction.to_string()),
         ],
     )
 }
@@ -466,6 +468,32 @@ pub async fn cmd_regenerate_step(
         .map(|error| format!("Kegagalan eksekusi terakhir (stderr ringkas):\n{error}"))
         .unwrap_or_default();
 
+    let is_data_labeling = crate::workspace::step_catalog::canonicalize_step_type(&step_type)
+        == "data_labeling";
+    let label_transform_instruction = if is_data_labeling {
+        let target_column = state
+            .session
+            .get_target_column()
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let transform = state
+            .session
+            .get_objective_spec()
+            .ok()
+            .flatten()
+            .and_then(|spec| spec.target_label_transform);
+        transform.map_or_else(String::new, |transform| {
+            super::planning_prompts::build_label_transform_instruction(
+                &profile,
+                std::slice::from_ref(&target_column),
+                Some(&transform),
+            )
+        })
+    } else {
+        String::new()
+    };
+
     let user_prompt = build_regenerate_user_prompt(
         dataset_access_mode,
         &profile,
@@ -474,6 +502,7 @@ pub async fn cmd_regenerate_step(
         &existing_script,
         &params_str,
         &error_context,
+        &label_transform_instruction,
     )?;
 
     let router = {
@@ -557,6 +586,7 @@ mod tests {
                 "df['umur'] = 0",
                 "{}",
                 "",
+                "",
             )
             .expect("regenerate"),
         ];
@@ -586,10 +616,12 @@ mod tests {
             "df['x'] = 1",
             "{}",
             error,
+            "",
         )
         .expect("prompt with error");
         assert!(with_error.contains("ValueError: boom"), "{with_error}");
         assert!(!with_error.contains("{{error_context}}"));
+        assert!(!with_error.contains("Transformasi label target AKTIF"), "{with_error}");
 
         let without_error = build_regenerate_user_prompt(
             DatasetAccessMode::SampleData,
@@ -598,6 +630,7 @@ mod tests {
             "StandardScaler",
             "df['x'] = 1",
             "{}",
+            "",
             "",
         )
         .expect("prompt without error");

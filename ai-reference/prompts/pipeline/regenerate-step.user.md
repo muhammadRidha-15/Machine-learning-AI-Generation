@@ -23,6 +23,8 @@ Existing Python code for this step:
 Modify or update the existing code above according to the selected technique and supplied parameters while preserving data loading and pipeline integrity.
 {{/if}}
 
+{{label_transform_instruction}}
+
 {{#if parameters}}
 User-specified parameters:
 {{parameters}}

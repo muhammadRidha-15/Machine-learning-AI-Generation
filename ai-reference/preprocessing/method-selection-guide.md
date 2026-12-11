@@ -231,5 +231,33 @@ Jika `training_mode == "single"`:
 
 ---
 
+## K. Data Labeling (Target Baru dari Aturan Lokal)
+
+> Berlaku hanya bila `target_label_transform` aktif atau profil dataset belum memiliki kolom target klasifikasi. `data_labeling` berjalan di zona `pre_split`, setelah `text_cleaning` dan sebelum `split_data`.
+
+### Threshold / Binning Numerik (`binary_threshold`)
+- **Kondisi:** kolom numerik/ordinal (mis. `rating`, `score`, `usia`) yang maknanya bisa dikelompokkan menjadi kelas.
+- **Alasan:** ambang deterministik memetakan nilai ke kelas target baru (`np.where`, `np.select`, `pd.cut`). Kolom sumber numerik yang menjadi rumus label **wajib dibuang** setelah labeling agar model tidak menghafal kolom tersebut (target leakage).
+
+### Value Mapping
+- **Kondisi:** kolom kategorikal/ordinal lama yang perlu dipetakan ke nama kelas baru (mis. `{"ya": "positif", "tidak": "negatif"}`).
+- **Alasan:** `Series.map`/`replace` eksplisit lebih aman daripada menebak; nilai tak dikenal memakai kelas default/fallback. Kolom sumber kategori dibuang setelah mapping bila menjadi identitas label.
+
+### Keyword / Regex Rules (`keyword_rules`)
+- **Kondisi:** kolom teks bebas tanpa label (komentar, ulasan, keluhan).
+- **Alasan:** `.str.contains`/`re` per kelas cepat dan dapat diaudit; sediakan kelas default (mis. `netral`) bila tidak ada kata kunci cocok. Kolom teks **tetap dipertahankan** untuk `text_vectorization`, label bersifat pseudo-label/weak label.
+
+### Lexicon Sentimen Offline (`lexicon_sentiment`)
+- **Kondisi:** teks opini Bahasa Inggris (vaderSentiment) atau Indonesia (kamus polaritas + negasi lokal).
+- **Alasan:** skor polaritas offline 0 token AI. Inggris: `SentimentIntensityAnalyzer().polarity_scores(text)["compound"]` dengan ambang `≥ 0.05` positif, `≤ -0.05` negatif, selain itu netral. Indonesia: kamus polaritas ringkas + penanganan negasi (`tidak`, `bukan`, `kurang`) membalik polaritas kata berikutnya sebelum dijumlahkan; tanpa akses jaringan.
+
+### Kontrak Wajib Data Labeling
+- Konversi label ke string/kategori stabil; cek `df[target].isna().sum() == 0` dan `df[target].nunique() >= 2`; jika hanya 1 kelas, `raise ValueError` yang meminta menyesuaikan threshold/kata kunci sebelum `split_data`.
+- Cetak distribusi kelas dan buat 1 grafik inline bar chart jumlah sampel per kelas (`plt.tight_layout(); plt.show(); plt.close()`, READ-ONLY).
+- Catat transparan bahwa label adalah hasil rule/lexicon auto-labeling (pseudo-label), bukan anotasi manual manusia.
+- Kolom teks bebas tetap dipertahankan; kolom numerik deterministik yang menjadi rumus label dibuang (anti-leakage). Jangan memakai statistik data uji untuk labeling.
+
+---
+
 **Catatan Akhir:**
 Panduan ini dibaca oleh AI Step B (Method Alignment) setelah AI Step A menentukan daftar step type. Setiap rekomendasi HARUS mengutip nilai statistik spesifik dari `ColumnAdvisorResult` sebagai justifikasi (misal: "Kolom 'age' memiliki skewness=2.3 dan outlier_ratio=0.12, maka gunakan RobustScaler").

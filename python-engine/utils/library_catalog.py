@@ -34,7 +34,7 @@ CATALOG: tuple[LibraryEntry, ...] = (
     LibraryEntry("json", "", "core"),
     LibraryEntry("warnings", "", "core"),
     # stdlib modules allowed inside the sandbox
-    LibraryEntry("re", "", "stdlib", steps=("text_cleaning", "text_vectorization")),
+    LibraryEntry("re", "", "stdlib", steps=("text_cleaning", "text_vectorization", "data_labeling")),
     LibraryEntry("string", "", "stdlib", steps=("text_cleaning",)),
     LibraryEntry("unicodedata", "", "stdlib", steps=("text_cleaning",)),
     LibraryEntry("collections", "", "stdlib"),
@@ -45,6 +45,7 @@ CATALOG: tuple[LibraryEntry, ...] = (
     LibraryEntry("catboost", "catboost", "default", steps=("training", "model_comparison")),
     LibraryEntry("stopwordsiso", "stopwordsiso", "default", steps=("text_cleaning", "text_vectorization")),
     LibraryEntry("Sastrawi", "PySastrawi", "default", steps=("text_cleaning",)),
+    LibraryEntry("vaderSentiment", "vaderSentiment", "default", steps=("data_labeling",)),
     # optional — installed by the user through the Library Manager
     LibraryEntry("emoji", "emoji", "optional", steps=("text_cleaning",)),
     LibraryEntry("shap", "shap", "optional", steps=("evaluation", "feature_selection")),

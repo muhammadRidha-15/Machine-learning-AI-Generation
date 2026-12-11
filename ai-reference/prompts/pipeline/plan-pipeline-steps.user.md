@@ -36,6 +36,12 @@ WAJIB pilih `step_type` dari katalog di atas apabila semantiknya sudah tercakup.
 
 ---
 
+## Transformasi Label Target
+
+{{label_transform_instruction}}
+
+---
+
 ## Training Mode
 
 {{training_mode}}

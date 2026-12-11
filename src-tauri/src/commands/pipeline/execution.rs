@@ -109,6 +109,7 @@ fn build_run_step_user_prompt(
     step_history: &str,
     candidate_spec: &str,
     runtime_state: &str,
+    label_transform_instruction: &str,
 ) -> Result<String, String> {
     render_prompt(
         "pipeline/run-step.user.md",
@@ -120,6 +121,7 @@ fn build_run_step_user_prompt(
             ("step_history", step_history.to_string()),
             ("candidate_spec", candidate_spec.to_string()),
             ("runtime_state", runtime_state.to_string()),
+            ("label_transform_instruction", label_transform_instruction.to_string()),
         ],
     )
 }
@@ -376,8 +378,9 @@ async fn generate_step_code(
         state.db()?.save_generated_step(step_id, None, &rejected).map_err(|error| error.to_string())?;
         rejected
     } else {
-        let objective = state.session.get_objective_spec()?;
-        let problem_type = objective.as_ref().map(|spec| spec.problem_type.as_str())
+        let objective = state.session.get_objective_spec();
+        let objective_spec = objective.as_ref().ok().and_then(Option::as_ref);
+        let problem_type = objective_spec.map(|spec| spec.problem_type.as_str())
             .or(profile.problem_type.as_deref());
         let (template, mut provenance) = generation::try_template(state, step_id, step_type, problem_type).await?;
         if let Some(script) = template {
@@ -400,6 +403,24 @@ async fn generate_step_code(
         .flatten()
         .or_else(|| profile.target_candidates.first().cloned())
         .unwrap_or_else(|| profile.columns.last().cloned().unwrap_or_default());
+
+    let objective_spec = state.session.get_objective_spec().ok().flatten();
+    let label_transform_instruction = {
+        let transform = objective_spec
+            .as_ref()
+            .and_then(|spec| spec.target_label_transform.as_ref())
+            .filter(|transform| {
+                let kind = transform.transform_type.trim();
+                !kind.is_empty() && !kind.eq_ignore_ascii_case("none")
+            });
+        transform.map_or_else(String::new, |transform| {
+            super::planning_prompts::build_label_transform_instruction(
+                profile,
+                std::slice::from_ref(&target_col_name),
+                Some(transform),
+            )
+        })
+    };
 
     let (step_history_text, runtime_state_text) = {
         let db = state.db()?;
@@ -497,6 +518,7 @@ async fn generate_step_code(
         &step_history_text,
         &candidate_spec_for_user,
         &runtime_state_text,
+        &label_transform_instruction,
     )?;
 
     let router = {
@@ -1145,6 +1167,7 @@ mod tests {
             "Belum ada step sebelumnya.",
             "",
             "",
+            "",
         )
         .expect("structure prompt");
         let sample = build_run_step_user_prompt(
@@ -1153,6 +1176,7 @@ mod tests {
             "training",
             "target",
             "Belum ada step sebelumnya.",
+            "",
             "",
             "",
         )
@@ -1363,6 +1387,7 @@ mod tests {
             "Belum ada step sebelumnya.",
             "",
             "Actual runtime dataset state:\nShape aktual: 9 baris x 3 kolom",
+            "",
         )
         .expect("prompt with runtime state");
         assert!(with_state.contains("Shape aktual: 9 baris x 3 kolom"));
@@ -1376,10 +1401,50 @@ mod tests {
             "Belum ada step sebelumnya.",
             "",
             "",
+            "",
         )
         .expect("prompt without runtime state");
         assert!(!without_state.contains("{{runtime_state}}"));
         assert!(without_state.contains("Dataset profile:"));
+        assert!(!without_state.contains("Transformasi label target AKTIF"));
+    }
+
+    #[test]
+    fn run_step_prompt_embeds_label_transform_instruction_only_when_provided() {
+        let profile = runtime_profile(vec![10, 3], &["review", "rating", "target"], serde_json::json!({}), serde_json::json!({}));
+        let transform = crate::models::LabelTransform {
+            transform_type: "binary_threshold".into(),
+            column: "rating".into(),
+            threshold: Some(4.0),
+            operator: Some(">=".into()),
+            label_true: Some("positif".into()),
+            label_false: Some("negatif".into()),
+            classes: Some(vec!["positif".into(), "negatif".into()]),
+            rule_summary: Some("rating >= 4 -> positif".into()),
+        };
+        let instruction = super::super::planning_prompts::build_label_transform_instruction(
+            &profile,
+            &["target".into()],
+            Some(&transform),
+        );
+        let prompt = build_run_step_user_prompt(
+            DatasetAccessMode::SampleData,
+            &profile,
+            "data_labeling",
+            "target",
+            "Belum ada step sebelumnya.",
+            "",
+            "",
+            &instruction,
+        )
+        .expect("prompt with label transform");
+
+        assert!(prompt.contains("binary_threshold"), "{prompt}");
+        assert!(prompt.contains("rating"), "{prompt}");
+        assert!(prompt.contains("positif, negatif"), "{prompt}");
+        assert!(prompt.contains("pemetaan biner: positif bila nilai >= 4, selain itu negatif"), "{prompt}");
+        assert!(prompt.contains("rating >= 4 -> positif"), "{prompt}");
+        assert!(!prompt.contains("{{label_transform_instruction}}"));
     }
 }
 

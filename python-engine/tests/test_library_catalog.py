@@ -14,7 +14,7 @@ from utils.validator import ALLOWED_IMPORTS, validate_script
 
 def test_validator_allowlist_is_derived_from_catalog():
     assert ALLOWED_IMPORTS == allowed_import_names()
-    assert {"re", "imblearn", "xgboost", "stopwordsiso", "Sastrawi"}.issubset(ALLOWED_IMPORTS)
+    assert {"re", "imblearn", "xgboost", "stopwordsiso", "Sastrawi", "vaderSentiment"}.issubset(ALLOWED_IMPORTS)
 
 
 def test_catalog_imports_pass_validation_and_forbidden_still_fail():
@@ -47,3 +47,7 @@ def test_known_import_to_pip_mapping():
     assert by_import["Sastrawi"].pip_name == "PySastrawi"
     assert by_import["math"].pip_name == ""
     assert "text_cleaning" in by_import["stopwordsiso"].steps
+    assert by_import["vaderSentiment"].pip_name == "vaderSentiment"
+    assert by_import["vaderSentiment"].tier == "default"
+    assert by_import["vaderSentiment"].steps == ("data_labeling",)
+    assert "data_labeling" in by_import["re"].steps

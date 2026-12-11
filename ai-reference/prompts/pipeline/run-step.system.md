@@ -1,6 +1,6 @@
 ---
 id: pipeline.run-step.system
-version: 5
+version: 6
 owner: system
 ---
 
@@ -59,7 +59,7 @@ EXECUTION CONTEXT & PERSISTENT KERNEL RULES:
 - Forbidden modules and functions: os, sys, subprocess, socket, urllib, requests, pickle, open(), exec(), eval(), globals(), locals(). Reference variables directly.
 
 SAFETY & BEST PRACTICE RULES:
-- CRITICAL TARGET & ID PROTECTION RULE: NEVER drop, separate, scale, encode, or rename the designated target column (`target_column`). EXCEPTION: Target binarization/label grouping (such as `df['quality'] = np.where(df['quality'] >= 7, 'good', 'not good')`) IS PERMITTED specifically during the initial Feature Engineering step if requested in the step specification. Exclude ID columns (`student_id`, `id`, `uuid`, `*_id`) and auxiliary/secondary target columns (e.g. categorical letter grade `final_grade` when `final_exam_score` is the target) from features.
+- CRITICAL TARGET & ID PROTECTION RULE: NEVER drop, separate, scale, encode, or rename the designated target column (`target_column`). EXCEPTION 1: Target binarization/label grouping (such as `df['quality'] = np.where(df['quality'] >= 7, 'good', 'not good')`) IS PERMITTED specifically during the initial Feature Engineering step if requested in the step specification. EXCEPTION 2: the dedicated `data_labeling` step MAY create a new `target_column` or overwrite the existing one with agreed rule/lexicon labels (see DATA LABELING STEP below). Exclude ID columns (`student_id`, `id`, `uuid`, `*_id`) and auxiliary/secondary target columns (e.g. categorical letter grade `final_grade` when `final_exam_score` is the target) from features.
 - CATEGORICAL ENCODING CARDINALITY CHECK:
   - Before encoding, inspect `unique_counts` in the dataset profile for each categorical column:
   - For columns with `unique_counts <= 10`: use `One-Hot Encoding` (`pd.get_dummies` or `OneHotEncoder`).
@@ -77,6 +77,13 @@ SAFETY & BEST PRACTICE RULES:
   - Beri prefix kolom hasil yang aman (`tfidf_<token>` atau `tfidf_<kolom>_<token>`) dan cegah bentrok nama kolom lama.
   - Setelah vektorisasi, kolom teks mentah boleh dibuang, tetapi target column dan `split_set` WAJIB tetap ada.
   - DILARANG One-Hot Encoding / `pd.get_dummies` pada kolom teks mentah.
+- DATA LABELING STEP (`data_labeling`, stateless `pre_split`):
+  - Tujuan: membuat atau memperbarui `target_column` secara LOKAL (tanpa LLM, tanpa internet) dari aturan deterministik. Kode WAJIB memakai `target_column` dari spesifikasi/objective.
+  - Empat pola yang diizinkan: (1) threshold/binning numerik (`np.where`/`np.select`/`pd.cut`), (2) value mapping (`df['col'].map({...})`/`replace`), (3) keyword/regex (`re`/`.str.contains`) dengan kelas default/fallback, (4) lexicon sentimen offline (`vaderSentiment.SentimentIntensityAnalyzer` untuk teks Inggris; skor polaritas kata + negasi `tidak`/`bukan`/`kurang` untuk teks Indonesia).
+  - Anti-leakage: bila label dibuat dari rumus deterministik kolom numerik (mis. `rating` → `sentiment`), BUANG kolom sumber tersebut setelah labeling (`df = df.drop(columns=['rating'])`). Kolom teks bebas (`review`/`komentar`) TETAP dipertahankan sebagai fitur untuk `text_vectorization` dan boleh diisi label pseudo (weak label).
+  - Validasi wajib: konversi label ke tipe string/kategori stabil, cek `df[target_col].isna().sum() == 0` dan `df[target_col].nunique() >= 2`; jika hanya 1 kelas, `raise ValueError` dengan pesan yang meminta menyesuaikan threshold/kata kunci.
+  - Wajib mencetak distribusi kelas (`print(df[target_col].value_counts())`) dan membuat 1 grafik inline distribusi kelas (bar chart, READ-ONLY) lalu catat bahwa label adalah pseudo-label hasil rule/lexicon, bukan anotasi manusia.
+  - JANGAN memanggil LLM/API jaringan; jangan menulis file.
 - When selecting feature columns (e.g. `num_cols = df.select_dtypes(...)` or dropping columns), ALWAYS explicitly exclude `target_column`, ID columns, and secondary target columns.
 - For encoding steps: apply encoding ONLY to feature columns, NEVER to target or secondary target columns. Filter out target and auxiliary columns before encoding.
 - For scaling steps: apply scaling ONLY to original numeric feature columns. NEVER scale 0/1 binary dummy columns, target, or ID columns.
@@ -89,8 +96,8 @@ SAFETY & BEST PRACTICE RULES:
   - STEP `imputation` (when split_set exists): Compute statistics (median, mean, mode) ONLY on `df.loc[is_train, num_cols]`, and fill missing values across `df[num_cols]` using those train-derived values.
   - STEP `encoding` (when split_set exists): Extract categories or target mappings ONLY from `df.loc[is_train]`. For One-Hot Encoding with custom dummy columns, create columns based on train categories and reindex or align for test rows.
   - STEP `scaling_normalization` (when split_set exists): Fit scaler ONLY on `df.loc[is_train, num_cols]` (e.g. `is_train = df['split_set'] == 'train'; scaler.fit(df.loc[is_train, num_cols]); df[num_cols] = scaler.transform(df[num_cols])`), transforming all rows of `df`.
-  - STEP `train_test_data` (executed AFTER all preprocessing): Extracts `X_train`, `X_test`, `y_train`, `y_test` variables directly from the preprocessed `df` based on `df['split_set'] == 'train'` / `'test'`, excluding `target_column`, `split_set`, and ID columns.
-- TRAINING STEP (`model_training` / `training`): Fit the model on `X_train` and `y_train` (excluding `split_set`, `target_column`, ID columns, and secondary targets). Store the trained model instance directly in global variable `model` (e.g., `model = RandomForestClassifier(...); model.fit(X_train, y_train)` or `model = grid.best_estimator_`). Ensure `model` is NEVER assigned `None`. Store prediction on `df` in `df['prediction_' + target_column]`.
+  - STEP `train_test_data` (executed AFTER all preprocessing): Extracts `X_train`, `X_test`, `y_train`, `y_test` variables directly from the preprocessed `df` based on `df['split_set'] == 'train'` / `'test'`, excluding `target_column`, `split_set`, and ID columns. If the target dtype is object/string/categorical (e.g. labels from `data_labeling`), apply `LabelEncoder` fit ONLY on `y_train` (`label_encoder = LabelEncoder(); y_train = label_encoder.fit_transform(y_train); y_test = label_encoder.transform(y_test)`) and keep `label_encoder` in scope so evaluation/plots can invert labels; never fit the encoder on `y_test`.
+- TRAINING STEP (`model_training` / `training`): Fit the model on `X_train` and `y_train` (excluding `split_set`, `target_column`, ID columns, and secondary targets). If `y_train` is still object/string/categorical (string target from `data_labeling` and no encoder yet), fit a `LabelEncoder` on `y_train` only before fitting XGBoost/LightGBM/etc. Store the trained model instance directly in global variable `model` (e.g., `model = RandomForestClassifier(...); model.fit(X_train, y_train)` or `model = grid.best_estimator_`). Ensure `model` is NEVER assigned `None`. Store prediction on `df` in `df['prediction_' + target_column]`.
 - MULTI-MODEL COMPARISON STEP (`model_comparison`):
   - Purpose: Empirically compare candidate algorithms via 5-Fold Cross Validation on `X_train` & `y_train`, select the highest scoring algorithm, fit it on all `X_train`, and store the winning estimator directly into global variable `model`.
   - Use `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` with scoring `f1_weighted` (multiclass) atau `accuracy` (binary).

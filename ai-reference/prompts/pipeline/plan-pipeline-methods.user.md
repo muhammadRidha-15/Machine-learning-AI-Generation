@@ -40,6 +40,12 @@ Ambil daftar step type berikut dan tentukan teknik preprocessing spesifik, kolom
 
 ---
 
+## Transformasi Label Target
+
+{{label_transform_instruction}}
+
+---
+
 ## Instruksi
 
 Strategi terbaru pengguna: {{training_mode}}.

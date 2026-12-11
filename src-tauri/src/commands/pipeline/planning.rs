@@ -3,11 +3,9 @@
 use std::collections::HashMap;
 use tauri::{Emitter, State};
 use crate::state::AppState;
-use crate::ai::dataset_access::{column_advisor_json_for_prompt, DatasetAccessMode};
-use crate::models::{PlannedStep, RawPlannedStep, DatasetProfile, ColumnAdvisorResult, StepParameter};
+use crate::models::{PlannedStep, RawPlannedStep, DatasetProfile, StepParameter};
 use crate::models::memory::ProceduralSnippet;
 use crate::ai::parser::extract_json;
-use crate::ai::prompt_engine::render_prompt;
 use crate::ai::router::TaskType;
 use crate::workspace::pipeline_semantics::resolve_optimal_step_position_with_context;
 use crate::workspace::step_catalog::{
@@ -16,6 +14,11 @@ use crate::workspace::step_catalog::{
     SessionCatalogStep, StepCatalogEntry, StepPhase,
 };
 use crate::workspace::task_registry;
+
+use super::planning_prompts::{
+    build_label_transform_instruction, build_step_a_prompts, build_step_b_prompts,
+    PlanningPromptContext, PlanningStrategy,
+};
 
 use uuid::Uuid;
 
@@ -131,128 +134,6 @@ fn resolve_planning_target(
     }
 
     Ok(resolved_targets)
-}
-
-struct PlanningStrategy<'a> {
-    algorithm: &'a str,
-    mode: &'a str,
-    candidates: &'a str,
-}
-
-fn build_step_a_prompts(
-    profile: &DatasetProfile,
-    resolved_targets: &[String],
-    user_objective: &str,
-    strategy: &PlanningStrategy<'_>,
-    dataset_access_mode: DatasetAccessMode,
-    step_catalog_index: &str,
-) -> Result<(String, String), String> {
-    let profile = dataset_access_mode.profile_for_prompt(profile);
-    let target_columns_text = if resolved_targets.is_empty() {
-        "none (whole data analysis)".to_string()
-    } else {
-        resolved_targets.join(", ")
-    };
-
-    let effective_objective = if user_objective.trim().is_empty() {
-        if resolved_targets.is_empty() {
-            "Analisis dataset dan bangun model Machine Learning yang optimal.".to_string()
-        } else {
-            format!("Prediksi target kolom: {}", resolved_targets.join(", "))
-        }
-    } else {
-        user_objective.to_string()
-    };
-
-    let profile_summary = serde_json::json!({
-        "num_rows": profile.shape.get(0).copied().unwrap_or(0),
-        "num_columns": profile.shape.get(1).copied().unwrap_or(0),
-        "numeric_columns_count": profile.numeric_cols.len(),
-        "categorical_columns_count": profile.categorical_cols.len(),
-        "text_columns_count": profile.text_cols.len(),
-        "text_cols": profile.text_cols.clone(),
-        "problem_type": profile.problem_type.as_deref().unwrap_or("classification"),
-        "has_missing_values": profile.missing_values.as_object().map_or(false, |m| !m.is_empty()),
-    });
-
-    let system_prompt = render_prompt("pipeline/plan-pipeline-steps.system.md", &[])?;
-    let user_prompt = render_prompt(
-        "pipeline/plan-pipeline-steps.user.md",
-        &[
-            ("dataset_profile_summary", serde_json::to_string_pretty(&profile_summary).unwrap_or_default()),
-            ("objective", effective_objective),
-            ("target_columns", target_columns_text),
-            ("training_mode", strategy.mode.to_string()),
-            ("algorithm", strategy.algorithm.to_string()),
-            ("multi_model_candidates", strategy.candidates.to_string()),
-            ("step_catalog_index", step_catalog_index.to_string()),
-        ],
-    )?;
-
-    Ok((system_prompt, user_prompt))
-}
-
-fn build_step_b_prompts(
-    step_list: &[RawPlannedStep],
-    column_advisor: &[ColumnAdvisorResult],
-    profile: &DatasetProfile,
-    resolved_targets: &[String],
-    user_objective: &str,
-    strategy: &PlanningStrategy<'_>,
-    dataset_access_mode: DatasetAccessMode,
-    available_libraries: &str,
-) -> Result<(String, String), String> {
-    let profile = dataset_access_mode.profile_for_prompt(profile);
-    let guide_path = std::path::Path::new("ai-reference/preprocessing/method-selection-guide.md");
-    let skill_reference = std::fs::read_to_string(guide_path)
-        .unwrap_or_else(|_| "Master guide not found.".to_string());
-
-    let target_columns_text = if resolved_targets.is_empty() {
-        "none (whole data analysis)".to_string()
-    } else {
-        resolved_targets.join(", ")
-    };
-
-    let effective_objective = if user_objective.trim().is_empty() {
-        if resolved_targets.is_empty() {
-            "Analisis dataset dan bangun model Machine Learning yang optimal.".to_string()
-        } else {
-            format!("Prediksi target kolom: {}", resolved_targets.join(", "))
-        }
-    } else {
-        user_objective.to_string()
-    };
-
-    let profile_summary = serde_json::json!({
-        "num_rows": profile.shape.get(0).copied().unwrap_or(0),
-        "num_columns": profile.shape.get(1).copied().unwrap_or(0),
-        "text_columns_count": profile.text_cols.len(),
-        "text_cols": profile.text_cols.clone(),
-        "problem_type": profile.problem_type.as_deref().unwrap_or("classification"),
-    });
-
-    let system_prompt = render_prompt(
-        "pipeline/plan-pipeline-methods.system.md",
-        &[
-            ("skill_reference", skill_reference),
-            ("available_libraries", available_libraries.to_string()),
-        ],
-    )?;
-    let user_prompt = render_prompt(
-        "pipeline/plan-pipeline-methods.user.md",
-        &[
-            ("step_list", serde_json::to_string_pretty(&step_list).unwrap_or_default()),
-            ("column_advisor_results", column_advisor_json_for_prompt(dataset_access_mode, column_advisor)),
-            ("dataset_profile_summary", serde_json::to_string_pretty(&profile_summary).unwrap_or_default()),
-            ("objective", effective_objective),
-            ("algorithm", strategy.algorithm.to_string()),
-            ("training_mode", strategy.mode.to_string()),
-            ("target_columns", target_columns_text),
-            ("multi_model_candidates", strategy.candidates.to_string()),
-        ],
-    )?;
-
-    Ok((system_prompt, user_prompt))
 }
 
 pub(crate) fn is_supported_pipeline_step(step_type: &str) -> bool {
@@ -676,6 +557,14 @@ pub(crate) async fn prepare_pipeline(
     let profile = state.session.require_dataset_profile()?;
     let dataset_access_mode = state.session.require_dataset_access_mode()?;
     let resolved_targets = resolve_planning_target(&profile, &state.session, target_columns)?;
+    let label_transform = state
+        .session
+        .get_objective_spec()
+        .ok()
+        .flatten()
+        .and_then(|spec| spec.target_label_transform);
+    let label_transform_instruction =
+        build_label_transform_instruction(&profile, &resolved_targets, label_transform.as_ref());
 
     // Get column advisor results from session (lazy fetch with fallback)
     let primary_target = resolved_targets.first().map(|s| s.as_str());
@@ -727,14 +616,18 @@ pub(crate) async fn prepare_pipeline(
         "AI sedang merancang urutan card tahapan pipeline...",
     );
 
-    let (system_a, user_a) = build_step_a_prompts(
-        &profile,
-        &resolved_targets,
-        &objective,
-        &strategy,
+    let (system_a, user_a) = build_step_a_prompts(&PlanningPromptContext {
+        profile: &profile,
+        resolved_targets: &resolved_targets,
+        user_objective: &objective,
+        strategy: &strategy,
         dataset_access_mode,
-        &step_catalog_index,
-    )?;
+        label_transform_instruction: &label_transform_instruction,
+        step_catalog_index: &step_catalog_index,
+        step_list: &[],
+        column_advisor: &[],
+        available_libraries: "",
+    })?;
     let router = {
         let r = state.ai_router()?;
         r.clone()
@@ -783,16 +676,18 @@ pub(crate) async fn prepare_pipeline(
             state,
         )
         .await;
-    let (system_b, user_b) = build_step_b_prompts(
-        &step_list_raw,
-        &column_advisor,
-        &profile,
-        &resolved_targets,
-        &objective,
-        &strategy,
+    let (system_b, user_b) = build_step_b_prompts(&PlanningPromptContext {
+        profile: &profile,
+        resolved_targets: &resolved_targets,
+        user_objective: &objective,
+        strategy: &strategy,
         dataset_access_mode,
-        &available_libraries,
-    )?;
+        label_transform_instruction: &label_transform_instruction,
+        step_catalog_index: &step_catalog_index,
+        step_list: &step_list_raw,
+        column_advisor: &column_advisor,
+        available_libraries: &available_libraries,
+    })?;
     let ai_response_b = router.route(TaskType::CodeGeneration, &user_b, &system_b)
         .await
         .map_err(|e| format!("Step B AI error: {}", e))?;
@@ -957,6 +852,9 @@ pub(crate) async fn prepare_pipeline(
 mod tests {
     use super::*;
 
+    use crate::ai::dataset_access::DatasetAccessMode;
+    use crate::models::ColumnAdvisorResult;
+
     fn profile() -> DatasetProfile {
         serde_json::from_value(serde_json::json!({
             "shape": [10, 2], "columns": ["x", "target"], "dtypes": {}, "missing_values": {}, "missing_ratio": {},
@@ -965,14 +863,41 @@ mod tests {
         })).expect("profile")
     }
 
+    fn prompt_context<'a>(
+        profile: &'a DatasetProfile,
+        targets: &'a [String],
+        objective: &'a str,
+        strategy: &'a PlanningStrategy<'a>,
+        mode: DatasetAccessMode,
+        index: &'a str,
+        instruction: &'a str,
+    ) -> PlanningPromptContext<'a> {
+        PlanningPromptContext {
+            profile,
+            resolved_targets: targets,
+            user_objective: objective,
+            strategy,
+            dataset_access_mode: mode,
+            label_transform_instruction: instruction,
+            step_catalog_index: index,
+            step_list: &[],
+            column_advisor: &[],
+            available_libraries: "",
+        }
+    }
+
     #[test]
     fn planner_prompts_receive_latest_strategy_even_when_objective_mentions_the_old_one() {
         let objective = "Interview recommended XGBoost multi-model";
         for mode in ["single", "multi"] {
             let strategy = PlanningStrategy { algorithm: "Random Forest", mode, candidates: "Random Forest, Logistic Regression" };
             let index = format_catalog_index(&builtin_catalog_entries(), step_catalog::CatalogMode::Interactive);
-            let (_, structure) = build_step_a_prompts(&profile(), &["target".into()], objective, &strategy, DatasetAccessMode::SampleData, &index).expect("structure");
-            let (_, methods) = build_step_b_prompts(&[], &[], &profile(), &["target".into()], objective, &strategy, DatasetAccessMode::SampleData, "").expect("methods");
+            let (_, structure) = build_step_a_prompts(&prompt_context(
+                &profile(), &["target".into()], objective, &strategy, DatasetAccessMode::SampleData, &index, "",
+            )).expect("structure");
+            let (_, methods) = build_step_b_prompts(&prompt_context(
+                &profile(), &["target".into()], objective, &strategy, DatasetAccessMode::SampleData, "", "",
+            )).expect("methods");
             for prompt in [structure, methods] {
                 assert!(prompt.contains("Algoritma single: Random Forest"));
                 assert!(prompt.contains("Kandidat multi: Random Forest, Logistic Regression"));
@@ -980,6 +905,65 @@ mod tests {
                 assert!(!prompt.contains("{{algorithm}}"));
             }
         }
+    }
+
+    #[test]
+    fn label_transform_instruction_reaches_both_planner_prompts() {
+        let transform = crate::models::LabelTransform {
+            transform_type: "keyword_rules".into(),
+            column: "review".into(),
+            threshold: None,
+            operator: None,
+            label_true: None,
+            label_false: None,
+            classes: Some(vec!["positif".into(), "negatif".into()]),
+            rule_summary: Some("kata 'bagus' -> positif".into()),
+        };
+        let instruction =
+            build_label_transform_instruction(&profile(), &["sentiment".into()], Some(&transform));
+        assert!(instruction.contains("keyword_rules"));
+        assert!(instruction.contains("positif, negatif"));
+        assert!(instruction.contains("target_column_exists: false"));
+
+        let strategy = PlanningStrategy { algorithm: "Random Forest", mode: "single", candidates: "" };
+        let index = format_catalog_index(&builtin_catalog_entries(), step_catalog::CatalogMode::Interactive);
+        let (_, structure) = build_step_a_prompts(&prompt_context(
+            &profile(), &["sentiment".into()], "Analisis sentimen", &strategy,
+            DatasetAccessMode::SampleData, &index, &instruction,
+        ))
+        .expect("structure");
+        let (_, methods) = build_step_b_prompts(&prompt_context(
+            &profile(), &["sentiment".into()], "Analisis sentimen", &strategy,
+            DatasetAccessMode::SampleData, "", &instruction,
+        ))
+        .expect("methods");
+        for prompt in [structure, methods] {
+            assert!(prompt.contains("keyword_rules"));
+            assert!(prompt.contains("positif, negatif"));
+            assert!(!prompt.contains("{{label_transform_instruction}}"));
+        }
+
+        let none = build_label_transform_instruction(&profile(), &["target".into()], None);
+        assert!(none.contains("Tidak ada transformasi label target aktif"));
+        assert!(none.contains("target_column_exists: true"));
+
+        let threshold_only = crate::models::LabelTransform {
+            transform_type: "binary_threshold".into(),
+            column: "rating".into(),
+            threshold: Some(4.0),
+            operator: Some(">=".into()),
+            label_true: None,
+            label_false: None,
+            classes: None,
+            rule_summary: None,
+        };
+        let threshold_instruction = build_label_transform_instruction(
+            &profile(),
+            &["sentiment".into()],
+            Some(&threshold_only),
+        );
+        assert!(threshold_instruction.contains("operator perbandingan: >="));
+        assert!(threshold_instruction.contains("threshold: 4"));
     }
 
     #[test]
@@ -1015,14 +999,16 @@ mod tests {
             imputer_reason: None,
         }];
         let strategy = PlanningStrategy { algorithm: "Random Forest", mode: "single", candidates: "" };
-        let (_, structure) = build_step_b_prompts(
-            &[], &advisor, &profile(), &["target".into()], "Prediksi", &strategy,
-            DatasetAccessMode::StructureOnly, "",
-        ).expect("structure");
-        let (_, sample) = build_step_b_prompts(
-            &[], &advisor, &profile(), &["target".into()], "Prediksi", &strategy,
-            DatasetAccessMode::SampleData, "",
-        ).expect("sample");
+        let advisor_profile = profile();
+        let advisor_targets = vec!["target".to_string()];
+        let mut context = prompt_context(
+            &advisor_profile, &advisor_targets, "Prediksi", &strategy, DatasetAccessMode::StructureOnly, "", "",
+        );
+        context.column_advisor = &advisor;
+        let (_, structure) = build_step_b_prompts(&context).expect("structure");
+        let mut sample_context = context;
+        sample_context.dataset_access_mode = DatasetAccessMode::SampleData;
+        let (_, sample) = build_step_b_prompts(&sample_context).expect("sample");
         assert!(!structure.contains("TOP_VALUE_SENTINEL_932"));
         assert!(sample.contains("TOP_VALUE_SENTINEL_932"));
     }
@@ -1099,10 +1085,10 @@ mod tests {
         let strategy = PlanningStrategy { algorithm: "Random Forest", mode: "single", candidates: "" };
         let index = format_catalog_index(&builtin_catalog_entries(), step_catalog::CatalogMode::Interactive);
 
-        let (system_a, user_a) = build_step_a_prompts(
+        let (system_a, user_a) = build_step_a_prompts(&prompt_context(
             &text_profile, &["target".into()], "Analisis sentimen ulasan", &strategy,
-            DatasetAccessMode::SampleData, &index,
-        )
+            DatasetAccessMode::SampleData, &index, "",
+        ))
         .expect("step a prompts");
         assert!(user_a.contains("text_cols"));
         assert!(user_a.contains("\"review\""));
@@ -1110,11 +1096,13 @@ mod tests {
         assert!(user_a.contains("text_vectorization | post_split_feature |"));
         assert!(system_a.contains("text_cleaning") && system_a.contains("text_vectorization"));
 
-        let (system_b, user_b) = build_step_b_prompts(
-            &[], &[], &text_profile, &["target".into()], "Analisis sentimen ulasan", &strategy,
-            DatasetAccessMode::SampleData,
-            "core (selalu tersedia): pandas\n- imblearn [steps: class_balancing]",
-        )
+        let text_targets = vec!["target".to_string()];
+        let mut text_context = prompt_context(
+            &text_profile, &text_targets, "Analisis sentimen ulasan", &strategy,
+            DatasetAccessMode::SampleData, "", "",
+        );
+        text_context.available_libraries = "core (selalu tersedia): pandas\n- imblearn [steps: class_balancing]";
+        let (system_b, user_b) = build_step_b_prompts(&text_context)
         .expect("step b prompts");
         assert!(system_b.contains("imblearn [steps: class_balancing]"));
         assert!(!system_b.contains("{{available_libraries}}"));
@@ -1149,14 +1137,15 @@ mod tests {
             usage_count: 2,
         });
         let index = format_catalog_index(&entries, step_catalog::CatalogMode::Interactive);
-        let (system, user) = build_step_a_prompts(
+        let (system, user) = build_step_a_prompts(&prompt_context(
             &profile(),
             &["target".into()],
             "Prediksi target",
             &strategy,
             DatasetAccessMode::SampleData,
             &index,
-        )
+            "",
+        ))
         .expect("step a prompts");
 
         assert!(user.contains("imputation | post_split_feature |"));

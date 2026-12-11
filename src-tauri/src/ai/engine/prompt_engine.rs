@@ -124,6 +124,7 @@ pub(crate) fn read_preprocessing_guide(step_type: &str) -> String {
         "split_data" | "train_test_data" => "data-splitting-leakage-guide.md",
         "text_cleaning" => "text-cleaning-guide.md",
         "text_vectorization" => "text-vectorization-guide.md",
+        "data_labeling" => "data-labeling-guide.md",
         "datetime_text" => "datetime-text-guide.md",
         "safe_execution" => "safe-execution-guide.md",
         _ => "preprocessing-guide.md",
@@ -398,6 +399,16 @@ mod tests {
     }
 
     #[test]
+    fn test_read_preprocessing_guide_resolves_data_labeling() {
+        let guide = read_preprocessing_guide("data_labeling");
+        assert!(!guide.is_empty(), "guide data_labeling wajib ditemukan");
+        assert!(guide.contains("data_labeling"));
+        assert!(guide.contains("vaderSentiment"));
+        let alias = read_preprocessing_guide("auto_labeling");
+        assert_eq!(guide, alias);
+    }
+
+    #[test]
     fn test_generate_compact_candidate_spec() {
         let candidates = vec![
             "Random Forest Classifier".to_string(),
@@ -478,6 +489,7 @@ mod tests {
                 ("technique", "StandardScaler".to_string()),
                 ("existing_script", "scaler = StandardScaler()\ndf[cols] = scaler.fit_transform(df[cols])".to_string()),
                 ("parameters", "{\"with_mean\": true}".to_string()),
+                ("label_transform_instruction", String::new()),
             ],
         ).expect("pipeline/regenerate-step.user.md should render");
 

@@ -209,23 +209,55 @@ pub(crate) fn resolve_optimal_step_position_with_catalog(
         .unwrap_or(0);
 
     let combined_text = format!("{} {}", step_name.unwrap_or(""), instruction.unwrap_or(""));
-    if let Some(anchor_pos) = find_anchor_position(existing_steps, &combined_text) {
-        if anchor_pos >= min_position {
-            return anchor_pos.min(existing_steps.len());
-        }
-    }
-
-    let mut optimal_pos = min_position;
-    for (idx, step) in existing_steps.iter().enumerate() {
-        let current_slot =
-            PipelineZoneSlot::from_step_type_with_catalog(&step.step_type, catalog_entries);
-        if current_slot <= target_slot {
-            optimal_pos = idx + 1;
-        } else {
-            if optimal_pos < min_position {
-                optimal_pos = min_position;
+    let anchor_pos = find_anchor_position(existing_steps, &combined_text)
+        .filter(|pos| *pos >= min_position);
+    let mut optimal_pos = match anchor_pos {
+        Some(pos) => pos.min(existing_steps.len()),
+        None => {
+            let mut pos = min_position;
+            for (idx, step) in existing_steps.iter().enumerate() {
+                let current_slot =
+                    PipelineZoneSlot::from_step_type_with_catalog(&step.step_type, catalog_entries);
+                if current_slot <= target_slot {
+                    pos = idx + 1;
+                } else {
+                    if pos < min_position {
+                        pos = min_position;
+                    }
+                    break;
+                }
             }
-            break;
+            pos
+        }
+    };
+
+    let canonical_new = canonicalize_step_type(new_step_type);
+    if canonical_new == "text_cleaning" {
+        // Label teks dibuat dari teks yang sudah dibersihkan: sisipkan sebelum data_labeling.
+        if let Some(label_idx) = existing_steps
+            .iter()
+            .position(|s| canonicalize_step_type(&s.step_type) == "data_labeling")
+        {
+            if PipelineZoneSlot::from_step_type_with_catalog(
+                &existing_steps[label_idx].step_type,
+                catalog_entries,
+            ) == PipelineZoneSlot::PreSplit
+            {
+                optimal_pos = optimal_pos.min(label_idx).max(min_position);
+            }
+        }
+    } else if canonical_new == "data_labeling" {
+        if let Some(text_idx) = existing_steps
+            .iter()
+            .rposition(|s| canonicalize_step_type(&s.step_type) == "text_cleaning")
+        {
+            optimal_pos = optimal_pos.max(text_idx + 1);
+        }
+        if let Some(split_idx) = existing_steps.iter().position(|s| {
+            PipelineZoneSlot::from_step_type_with_catalog(&s.step_type, catalog_entries)
+                == PipelineZoneSlot::SplitData
+        }) {
+            optimal_pos = optimal_pos.min(split_idx);
         }
     }
 
@@ -297,6 +329,29 @@ pub(crate) fn validate_pipeline_order(steps: &[PlannedStep]) -> Vec<String> {
                 warnings.push(format!(
                     "Langkah evaluasi/visualisasi '{}' berada sebelum pelatihan model.",
                     step.step_name
+                ));
+            }
+        }
+    }
+
+    let labeling_pos = steps
+        .iter()
+        .position(|s| canonicalize_step_type(&s.step_type) == "data_labeling");
+    if let Some(labeling_idx) = labeling_pos {
+        if split_pos.is_some_and(|split_idx| labeling_idx > split_idx) {
+            warnings.push(format!(
+                "Langkah '{}' (data_labeling) berada setelah split_data — data_labeling harus di zona pre_split sebelum split_data.",
+                steps[labeling_idx].step_name
+            ));
+        }
+        if let Some(text_idx) = steps
+            .iter()
+            .position(|s| canonicalize_step_type(&s.step_type) == "text_cleaning")
+        {
+            if labeling_idx < text_idx {
+                warnings.push(format!(
+                    "Langkah '{}' (data_labeling) berada sebelum text_cleaning — label teks harus dibuat dari teks yang sudah dibersihkan.",
+                    steps[labeling_idx].step_name
                 ));
             }
         }
@@ -528,6 +583,77 @@ mod tests {
         assert_eq!(resolve_optimal_step_position(&steps, "text_cleaning"), 2);
         // text_vectorization stateful -> setelah split_data/imputation, sebelum training
         assert_eq!(resolve_optimal_step_position(&steps, "text_vectorization"), 4);
+    }
+
+    #[test]
+    fn data_labeling_lands_in_pre_split_after_text_cleaning() {
+        let steps = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("text_cleaning", "Bersihkan Teks", 1),
+            make_step("split_data", "Split Data", 2),
+            make_step("training", "Pelatihan Model", 3),
+        ];
+
+        assert_eq!(resolve_optimal_step_position(&steps, "data_labeling"), 2);
+        assert_eq!(resolve_optimal_step_position(&steps, "auto_labeling"), 2);
+
+        let valid = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("text_cleaning", "Bersihkan Teks", 1),
+            make_step("data_labeling", "Buat Label", 2),
+            make_step("split_data", "Split Data", 3),
+            make_step("training", "Pelatihan Model", 4),
+            make_step("evaluation", "Evaluasi Model", 5),
+        ];
+        assert!(
+            validate_pipeline_order(&valid).is_empty(),
+            "data_labeling sebelum split_data tidak boleh menghasilkan warning"
+        );
+    }
+
+    #[test]
+    fn data_labeling_order_warnings_cover_split_and_text_cleaning_boundaries() {
+        let after_split = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("split_data", "Split Data", 1),
+            make_step("data_labeling", "Buat Label", 2),
+            make_step("training", "Pelatihan Model", 3),
+        ];
+        let warnings = validate_pipeline_order(&after_split);
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("data_labeling") && w.contains("split_data")),
+            "data_labeling setelah split_data wajib diperingatkan: {warnings:?}"
+        );
+
+        let before_text_cleaning = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("data_labeling", "Buat Label", 1),
+            make_step("text_cleaning", "Bersihkan Teks", 2),
+            make_step("split_data", "Split Data", 3),
+            make_step("training", "Pelatihan Model", 4),
+        ];
+        let warnings = validate_pipeline_order(&before_text_cleaning);
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("data_labeling") && w.contains("text_cleaning")),
+            "data_labeling sebelum text_cleaning wajib diperingatkan: {warnings:?}"
+        );
+    }
+
+    #[test]
+    fn text_cleaning_inserts_before_existing_data_labeling() {
+        let steps = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("data_labeling", "Buat Label", 1),
+            make_step("split_data", "Split Data", 2),
+            make_step("training", "Pelatihan Model", 3),
+        ];
+
+        assert_eq!(resolve_optimal_step_position(&steps, "text_cleaning"), 1);
+        assert_eq!(resolve_optimal_step_position(&steps, "clean_text"), 1);
     }
 
     #[test]

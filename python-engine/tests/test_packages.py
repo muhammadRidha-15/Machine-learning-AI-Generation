@@ -40,6 +40,7 @@ def test_requirements_pin_catalog_default_packages():
         "imbalanced-learn==0.14.2",
         "stopwordsiso==0.7.1",
         "PySastrawi==1.2.1",
+        "vaderSentiment==3.3.2",
     }.issubset(dependencies)
 
 

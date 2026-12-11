@@ -61,6 +61,7 @@ pub(crate) fn parameter_policy(step_type: &str) -> ParameterPolicy {
         "load_data" => ParameterPolicy::None,
         kind if kind.starts_with("plot_") => ParameterPolicy::None,
         kind if tracked_step_kind(kind).is_some() => ParameterPolicy::Tracked,
+        // Langkah non-sklearn (mis. `data_labeling`) hanya menulis kolom biasa; parameter opsional.
         _ => ParameterPolicy::Optional,
     }
 }
@@ -167,6 +168,8 @@ mod tests {
         }
         assert_eq!(parameter_policy("custom"), ParameterPolicy::Optional);
         assert_eq!(parameter_policy("currency_normalize"), ParameterPolicy::Optional);
+        assert_eq!(parameter_policy("data_labeling"), ParameterPolicy::Optional);
+        assert_eq!(parameter_policy("auto_labeling"), ParameterPolicy::Optional);
     }
 
     fn parameter(key: &str, param_type: &str, value: Value) -> StepParameter {

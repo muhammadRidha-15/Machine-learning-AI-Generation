@@ -8,6 +8,7 @@ pub(crate) mod project_import;
 pub(crate) mod project_schema_registry;
 pub(crate) mod session;
 pub(crate) mod step_catalog;
+pub(crate) mod step_catalog_ordering;
 pub(crate) mod step_catalog_service;
 pub(crate) mod task_registry;
 pub(crate) mod algorithm_change;

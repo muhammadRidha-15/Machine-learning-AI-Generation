@@ -128,12 +128,23 @@ pub struct CustomStepAnalysisResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LabelTransform {
-    pub transform_type: String,   // "binary_threshold" | "mapping" | "none"
+    pub transform_type: String, // "binary_threshold" | "mapping" | "keyword_rules" | "lexicon_sentiment" | "none"
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub column: String,
+    #[serde(default)]
     pub threshold: Option<f64>,
+    #[serde(default)]
     pub operator: Option<String>, // ">=", ">", "<=", "<"
+    #[serde(default)]
     pub label_true: Option<String>,
+    #[serde(default)]
     pub label_false: Option<String>,
+    /// Nama kelas target yang disepakati (mis. `["positif", "netral", "negatif"]`).
+    #[serde(default)]
+    pub classes: Option<Vec<String>>,
+    /// Ringkasan aturan/kata kunci/sumber pelabelan yang disepakati user.
+    #[serde(default)]
+    pub rule_summary: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -162,6 +173,14 @@ pub struct InterviewResponse {
     pub is_complete: bool,
     pub spec: Option<ObjectiveSpec>,
     pub suggested_quick_reply: Option<String>,
+}
+
+/// `LabelTransform.column` boleh `null`/hilang dari JSON LLM; jangan gagalkan seluruh `ObjectiveSpec`.
+fn deserialize_null_default<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<String>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 fn deserialize_string_or_vec<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
@@ -224,6 +243,39 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn label_transform_deserializes_legacy_and_extended_payloads() {
+        let legacy: LabelTransform = serde_json::from_str(
+            r#"{"transform_type":"binary_threshold","column":"quality","threshold":7,"operator":">=","label_true":"good","label_false":"bad"}"#,
+        )
+        .expect("legacy LabelTransform");
+        assert_eq!(legacy.classes, None);
+        assert_eq!(legacy.rule_summary, None);
+        assert_eq!(legacy.threshold, Some(7.0));
+
+        let extended: LabelTransform = serde_json::from_str(
+            r#"{"transform_type":"keyword_rules","column":"review","classes":["positif","netral","negatif"],"rule_summary":"kata bagus -> positif"}"#,
+        )
+        .expect("extended LabelTransform");
+        assert_eq!(extended.threshold, None);
+        assert_eq!(
+            extended.classes.as_deref(),
+            Some(&["positif".to_string(), "netral".to_string(), "negatif".to_string()][..])
+        );
+        assert_eq!(extended.rule_summary.as_deref(), Some("kata bagus -> positif"));
+
+        let null_column: LabelTransform = serde_json::from_str(
+            r#"{"transform_type":"mapping","column":null,"classes":["a","b"]}"#,
+        )
+        .expect("null column LabelTransform");
+        assert_eq!(null_column.column, "");
+
+        let missing_column: LabelTransform =
+            serde_json::from_str(r#"{"transform_type":"mapping","classes":["a","b"]}"#)
+                .expect("missing column LabelTransform");
+        assert_eq!(missing_column.column, "");
+    }
 
     #[test]
     fn test_objective_spec_deserialization_single() {
