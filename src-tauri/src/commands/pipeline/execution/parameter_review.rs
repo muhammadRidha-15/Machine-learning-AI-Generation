@@ -336,4 +336,73 @@ mod tests {
             .any(|(metadata, parameter)| metadata.name == "max_features"
                 && parameter.value == serde_json::json!(2000)));
     }
+
+    #[tokio::test]
+    async fn zero_candidate_review_is_recorded_separately_from_generation_cost() {
+        use crate::db::Database;
+        use crate::models::pipeline::StepProvenance;
+        use std::path::Path;
+
+        let db = Database::open(Path::new(":memory:")).expect("open in-memory db");
+        db.conn
+            .execute(
+                "INSERT INTO pipeline_steps (id, step_type) VALUES ('st', 'outlier_removal')",
+                [],
+            )
+            .expect("insert step");
+        let state = AppState::test_state(db).expect("test state");
+        state
+            .session
+            .set_dataset_access_mode(Some(DatasetAccessMode::StructureOnly))
+            .expect("set dataset access mode");
+        let script = "df = df";
+        state
+            .db()
+            .expect("db")
+            .save_generated_step(
+                "st",
+                Some(script),
+                &StepProvenance {
+                    mode: Some("ai"),
+                    ..Default::default()
+                },
+            )
+            .expect("save ai step");
+
+        let pending = review(|_, _| {}, &state, "st", "outlier_removal", script, None).await;
+        assert!(
+            matches!(&pending, Some(PendingParameters::Reviewed { ids, .. }) if ids.is_empty()),
+            "tracked step without contract fields still records a completed review"
+        );
+        assert!(pending
+            .expect("review recorded")
+            .verified(&state, "st", script)
+            .await
+            .is_none());
+
+        let (ids, calls, input, output): (Option<String>, i64, Option<i64>, Option<i64>) = state
+            .db()
+            .expect("db")
+            .conn
+            .query_row(
+                "SELECT selected_ids_json, llm_calls, token_input, token_output
+                 FROM step_parameter_review_selections",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .expect("recorded review");
+        assert_eq!((ids.as_deref(), calls, input, output), (Some("[]"), 0, None, None));
+
+        let generation: (i64, Option<i64>, Option<i64>) = state
+            .db()
+            .expect("db")
+            .conn
+            .query_row(
+                "SELECT llm_calls, token_input, token_output FROM pipeline_steps WHERE id = 'st'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .expect("generation provenance");
+        assert!(generation.1.is_none(), "review cost stays separate from generation provenance");
+    }
 }

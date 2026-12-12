@@ -24,6 +24,8 @@ struct SessionState {
     column_advisor: Option<Vec<ColumnAdvisorResult>>,
     dataset_access_mode: Option<DatasetAccessMode>,
     available_libraries: Option<String>,
+    /// Sesi + sidik isi evaluasi terakhir yang sudah dicatat (`TICK-939`).
+    evaluation_recorded: Option<(String, u64)>,
 }
 
 /// Deep domain kernel that owns all mutable session state.
@@ -49,6 +51,7 @@ impl WorkspaceSession {
                 column_advisor: None,
                 dataset_access_mode: None,
                 available_libraries: None,
+                evaluation_recorded: None,
             })),
         }
     }
@@ -88,6 +91,9 @@ impl WorkspaceSession {
             s.python_session_id = Some(sid);
             s.last_training_result = None;
             s.current_csv = s.source_csv.clone();
+            // Rerun adalah eksekusi baru: bila skor & token kebetulan identik,
+            // hasilnya tetap harus tercatat.
+            s.evaluation_recorded = None;
         })
     }
 
@@ -467,6 +473,7 @@ impl WorkspaceSession {
             s.last_training_result = None;
             s.dataset_access_mode = dataset_access_mode;
             s.available_libraries = None;
+            s.evaluation_recorded = None;
         })
     }
 
@@ -524,6 +531,36 @@ impl WorkspaceSession {
 
     pub(crate) fn get_last_training_result(&self) -> Result<Option<serde_json::Value>, String> {
         self.with_state(|s| s.last_training_result.clone())
+    }
+
+    // ── Evaluation record guard ──────────────────────────────
+
+    /// `true` bila record evaluasi dengan sidik isi identik sudah tertulis untuk
+    /// sesi ini. Hanya baca; penandaan terjadi setelah write DB sukses.
+    pub(crate) fn is_evaluation_recorded(
+        &self,
+        session_id: &str,
+        fingerprint: u64,
+    ) -> Result<bool, String> {
+        self.with_state(|state| match &state.evaluation_recorded {
+            Some((recorded_session, recorded)) => {
+                recorded_session == session_id && *recorded == fingerprint
+            }
+            None => false,
+        })
+    }
+
+    /// Menandai evaluasi sesi sebagai tercatat. Dipanggil hanya setelah
+    /// `experience_evaluations` dan `episodic_memory` berhasil ditulis, sehingga
+    /// kegagalan write tetap dapat dicoba ulang.
+    pub(crate) fn mark_evaluation_recorded(
+        &self,
+        session_id: &str,
+        fingerprint: u64,
+    ) -> Result<(), String> {
+        self.with_state(|state| {
+            state.evaluation_recorded = Some((session_id.to_string(), fingerprint));
+        })
     }
 
     // ── Target Column ────────────────────────────────────────
@@ -607,6 +644,7 @@ impl WorkspaceSession {
             s.column_advisor = None;
             s.dataset_access_mode = None;
             s.available_libraries = None;
+            s.evaluation_recorded = None;
         })
     }
 }

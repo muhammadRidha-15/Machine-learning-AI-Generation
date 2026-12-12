@@ -117,7 +117,9 @@ def compute_evaluation_metrics(
     f1 = float(f1_score(y_test, preds, average="weighted", zero_division=cast(Any, 0)))
     cm = confusion_matrix(y_test, preds).tolist()
     metrics = {
-        "accuracy": round(acc, 4), "precision": round(prec, 4), "recall": round(rec, 4), "f1": round(f1, 4),
+        # `f1` dipertahankan untuk UI lama; quality gate membaca `f1_weighted`.
+        "accuracy": round(acc, 4), "precision": round(prec, 4), "recall": round(rec, 4),
+        "f1": round(f1, 4), "f1_weighted": round(f1, 4),
         "cv_best_score": round(cv_score, 4) if cv_score is not None else None,
         "cv_metric": cv_metric if cv_score is not None else None,
     }

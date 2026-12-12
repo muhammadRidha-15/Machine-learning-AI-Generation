@@ -6,6 +6,8 @@ pub(crate) mod project_artifact_store;
 pub(crate) mod project_file_store;
 pub(crate) mod project_import;
 pub(crate) mod project_schema_registry;
+pub(crate) mod evaluation_service;
+pub(crate) mod quality_gate;
 pub(crate) mod session;
 pub(crate) mod step_catalog;
 pub(crate) mod step_catalog_ordering;

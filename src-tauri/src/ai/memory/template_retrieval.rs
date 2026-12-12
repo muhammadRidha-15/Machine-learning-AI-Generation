@@ -2,6 +2,9 @@
 
 use crate::db::Database;
 
+/// Baseline feature contract used by verified evaluations. Bump when feature semantics change.
+pub(crate) const FEATURE_VERSION: &str = "v1";
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum TemplateRetrieval {
     Match { id: i64, version: i64 },

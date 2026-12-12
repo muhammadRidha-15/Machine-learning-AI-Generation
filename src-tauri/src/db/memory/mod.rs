@@ -4,6 +4,7 @@
 
 pub(crate) mod chat;
 pub(crate) mod episodic;
+pub(crate) mod evaluations;
 pub(crate) mod failures;
 pub(crate) mod patches;
 pub(crate) mod procedural;

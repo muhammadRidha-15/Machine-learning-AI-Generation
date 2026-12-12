@@ -1,7 +1,7 @@
 // filepath: src/db/memory/templates.rs
 
 use crate::db::connection::Database;
-use rusqlite::{params, OptionalExtension, Result, Row, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, Result, Row, TransactionBehavior};
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, PartialEq)]
@@ -35,6 +35,13 @@ fn map_template(row: &Row<'_>) -> Result<PipelineTemplate> {
 
 const COLUMNS: &str = "id, step_type, version, status, code_template, params_schema, capabilities, fingerprint, created_at, activated_at";
 
+/// Kandidat aktif diranking dengan agregat lintas evaluasi `'verified'`
+/// (`AVG(test_score)`), bukan satu skor kebetulan tertinggi. Template tanpa
+/// evaluasi `'verified'` (mis. hanya `'low_quality'`) tidak pernah dipilih.
+///
+/// Evaluasi di-join langsung ke template (bukan lewat CTE terpisah) supaya
+/// SQLite memakai `idx_experience_template_version` sebagai `SEARCH`, bukan
+/// `SCAN` penuh atas `experience_evaluations`.
 const FIND_STEP_TEMPLATE: &str = "
     WITH active AS (
         SELECT id, version, capabilities FROM pipeline_templates
@@ -42,7 +49,8 @@ const FIND_STEP_TEMPLATE: &str = "
     ), best AS (
         SELECT t.id, t.version
         FROM active AS t
-        JOIN experience_evaluations AS e ON e.template_id = t.id AND e.template_version = t.version
+        JOIN experience_evaluations AS e
+          ON e.template_id = t.id AND e.template_version = t.version
         WHERE e.status = 'verified' AND e.problem_type = ?2 AND e.feature_version = ?3
           AND trim(?2) <> '' AND trim(?3) <> ''
           AND e.test_score BETWEEN -?5 AND ?5
@@ -56,10 +64,26 @@ const FIND_STEP_TEMPLATE: &str = "
                   )
               )
           END
-        ORDER BY e.test_score DESC, t.version DESC, t.id ASC
+        GROUP BY t.id, t.version
+        ORDER BY AVG(e.test_score) DESC, t.version DESC, t.id ASC
         LIMIT 1
     )
     SELECT (SELECT id FROM best), (SELECT version FROM best), EXISTS (SELECT 1 FROM active)";
+
+/// Satu-satunya sumber SQL demotion template. Dipakai di luar `Database` (mis.
+/// di dalam transaksi `experience_evaluations`) supaya klausa `status = 'active'`
+/// tidak diduplikasi dan tidak bisa menyimpang.
+pub(crate) fn supersede_template_on(
+    conn: &Connection,
+    id: i64,
+    version: i64,
+) -> Result<usize> {
+    conn.execute(
+        "UPDATE pipeline_templates SET status = 'superseded'
+         WHERE id = ?1 AND version = ?2 AND status = 'active'",
+        params![id, version],
+    )
+}
 
 impl Database {
     pub(crate) fn insert_template(
@@ -103,12 +127,9 @@ impl Database {
         tx.commit()
     }
 
+    /// Hanya template `'active'` yang bisa di-`superseded` (`DEC-051`).
     pub(crate) fn supersede_template(&self, id: i64, version: i64) -> Result<()> {
-        let changed = self.conn.execute(
-            "UPDATE pipeline_templates SET status = 'superseded' WHERE id = ?1 AND version = ?2",
-            params![id, version],
-        )?;
-        if changed == 0 {
+        if supersede_template_on(&self.conn, id, version)? == 0 {
             return Err(rusqlite::Error::QueryReturnedNoRows);
         }
         Ok(())
@@ -187,7 +208,11 @@ mod tests {
             .collect::<Result<Vec<_>>>()?
             .join("\n");
         assert!(plan.contains("idx_templates_step_status") || plan.contains("idx_templates_one_active"), "{plan}");
-        assert!(plan.contains("idx_experience_template_version"), "{plan}");
+        assert!(
+            plan.contains("SEARCH e USING INDEX idx_experience_template_version"),
+            "evaluasi harus di-SEARCH lewat idx_experience_template_version, bukan SCAN penuh: {plan}"
+        );
+        assert!(!plan.contains("SCAN experience_evaluations"), "{plan}");
         Ok(())
     }
 

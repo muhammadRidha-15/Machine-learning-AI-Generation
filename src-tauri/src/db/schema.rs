@@ -153,6 +153,7 @@ CREATE TABLE IF NOT EXISTS experience_evaluations (
     metric_direction TEXT,
     cv_score REAL,
     test_score REAL,
+    baseline_score REAL,
     status TEXT,
     token_input INTEGER,
     token_output INTEGER,
@@ -160,6 +161,11 @@ CREATE TABLE IF NOT EXISTS experience_evaluations (
     token_explain_input INTEGER,
     token_explain_output INTEGER,
     explain_calls INTEGER,
+    review_calls INTEGER,
+    review_token_input INTEGER,
+    review_token_output INTEGER,
+    review_duration_ms INTEGER,
+    review_candidates INTEGER,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -274,6 +280,19 @@ CREATE INDEX IF NOT EXISTS idx_experience_dataset_arm
     ON experience_evaluations(dataset_fp, arm);
 CREATE INDEX IF NOT EXISTS idx_experience_template_version
     ON experience_evaluations(template_id, template_version);
+
+-- Append-only evaluation log (`DEC-042`): rows are execution facts, never rewritten.
+CREATE TRIGGER IF NOT EXISTS experience_evaluations_append_only_update
+    BEFORE UPDATE ON experience_evaluations
+BEGIN
+    SELECT RAISE(ABORT, 'experience_evaluations is append-only');
+END;
+CREATE TRIGGER IF NOT EXISTS experience_evaluations_append_only_delete
+    BEFORE DELETE ON experience_evaluations
+BEGIN
+    SELECT RAISE(ABORT, 'experience_evaluations is append-only');
+END;
+
 CREATE INDEX IF NOT EXISTS idx_steps_session
     ON pipeline_steps(session_id);
 CREATE INDEX IF NOT EXISTS idx_chat_session

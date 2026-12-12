@@ -53,6 +53,24 @@ impl Database {
         let _ = conn.execute("ALTER TABLE failure_memory ADD COLUMN error_type TEXT", []);
         let _ = conn.execute("ALTER TABLE failure_memory ADD COLUMN error_message TEXT", []);
 
+        // TICK-939: kolom evaluasi tambahan bersifat aditif; database lama tetap `NULL`.
+        for (column, declaration) in [
+            ("baseline_score", "REAL"),
+            ("review_calls", "INTEGER"),
+            ("review_token_input", "INTEGER"),
+            ("review_token_output", "INTEGER"),
+            ("review_duration_ms", "INTEGER"),
+            ("review_candidates", "INTEGER"),
+        ] {
+            let exists: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('experience_evaluations') WHERE name = ?1)",
+                [column], |row| row.get(0),
+            )?;
+            if !exists {
+                conn.execute(&format!("ALTER TABLE experience_evaluations ADD COLUMN {column} {declaration}"), [])?;
+            }
+        }
+
         // Pipeline metadata is nullable for sessions created before this migration.
         for column in ["reason", "technique_reason", "recommended_technique", "runtime_summary", "last_error"] {
             let exists: bool = conn.query_row(
@@ -174,6 +192,48 @@ mod tests {
             assert_eq!(provenance, ("template".into(), 1, 1, 0, "none".into(), 0, 0, 0));
             let score: f64 = db.conn.query_row("SELECT test_score FROM experience_evaluations WHERE dataset_fp = 'dataset'", [], |r| r.get(0))?;
             assert_eq!(score, 0.5);
+        }
+        let _ = std::fs::remove_file(path);
+        Ok(())
+    }
+
+    #[test]
+    fn legacy_evaluations_gain_additive_columns_and_append_only_trigger() -> rusqlite::Result<()> {
+        let path = std::env::temp_dir().join(format!("experience-legacy-{}.db", uuid::Uuid::new_v4()));
+        {
+            let conn = Connection::open(&path)?;
+            conn.execute_batch(
+                "CREATE TABLE experience_evaluations (
+                    id INTEGER PRIMARY KEY,
+                    origin TEXT NOT NULL,
+                    arm TEXT,
+                    dataset_fp TEXT,
+                    template_id INTEGER,
+                    template_version INTEGER,
+                    metric_name TEXT,
+                    test_score REAL,
+                    status TEXT,
+                    token_input INTEGER,
+                    token_output INTEGER,
+                    llm_calls INTEGER,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+                INSERT INTO experience_evaluations (origin, template_id, template_version, metric_name, test_score, status)
+                VALUES ('interactive', 1, 1, 'f1_weighted', 0.7, 'low_quality');",
+            )?;
+        }
+        {
+            let db = Database::open(&path)?;
+            let (baseline, review_calls, review_candidates): (Option<f64>, Option<i64>, Option<i64>) =
+                db.conn.query_row(
+                    "SELECT baseline_score, review_calls, review_candidates FROM experience_evaluations",
+                    [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )?;
+            assert_eq!((baseline, review_calls, review_candidates), (None, None, None));
+            assert!(db
+                .conn
+                .execute("UPDATE experience_evaluations SET status = 'verified'", [])
+                .is_err(), "append-only trigger must exist after migration");
         }
         let _ = std::fs::remove_file(path);
         Ok(())

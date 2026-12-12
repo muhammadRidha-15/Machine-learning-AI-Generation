@@ -18,7 +18,7 @@ mod rerun;
 mod generation_tests;
 
 /// Helper to extract numeric evaluation metrics from stdout when scripts print evaluation metrics.
-fn extract_metrics_from_stdout(stdout: &str) -> Option<serde_json::Value> {
+pub(crate) fn extract_metrics_from_stdout(stdout: &str) -> Option<serde_json::Value> {
     use regex::Regex;
     let mut map = serde_json::Map::new();
 
@@ -49,11 +49,25 @@ fn extract_metrics_from_stdout(stdout: &str) -> Option<serde_json::Value> {
         }
     }
 
-    // F1-Score / F1
-    if let Ok(re) = Regex::new(r"(?i)\bF1(?:-Score)?(?:\s*\([^\)]*\))?\s*:\s*([\d\.]+)") {
-        if let Some(caps) = re.captures(stdout) {
-            if let Ok(val) = caps[1].parse::<f64>() {
-                map.insert("f1".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
+    // F1-Score / F1 / f1_weighted. Skrip evaluasi memakai `average="weighted"`,
+    // jadi F1 tanpa label dianggap weighted — kunci `f1_weighted` dibaca quality
+    // gate (`DEC-050`). Hanya label `macro`/`micro` yang tidak boleh mengisi
+    // `f1_weighted`. Semua grup opsional dan tidak ada `unwrap`/`expect`.
+    if let Ok(re) = Regex::new(r"(?i)\bF1(?:[-_]Score|_weighted)?(?:\s*\(([^\)]*)\))?\s*:\s*([\d\.]+)") {
+        for caps in re.captures_iter(stdout) {
+            let Some(val) = caps.get(2).and_then(|value| value.as_str().parse::<f64>().ok()) else {
+                continue;
+            };
+            let value = serde_json::json!((val * 10000.0).round() / 10000.0);
+            let label = caps.get(0).map_or("", |m| m.as_str()).to_ascii_lowercase();
+            let averaging = caps.get(1).map_or("", |m| m.as_str()).to_ascii_lowercase();
+            let averaged_otherwise = averaging.contains("macro")
+                || averaging.contains("micro")
+                || label.contains("macro")
+                || label.contains("micro");
+            map.insert("f1".to_string(), value.clone());
+            if !averaged_otherwise {
+                map.insert("f1_weighted".to_string(), value);
             }
         }
     }
@@ -789,7 +803,6 @@ async fn record_step_outcomes_and_memory(
     step_id: &str,
     step_type: &str,
     script: &str,
-    explanation: Option<&str>,
     stderr: &str,
     success: bool,
     local_only: bool,
@@ -801,27 +814,33 @@ async fn record_step_outcomes_and_memory(
         }
     }
 
-    if local_only && (!success || step_type == "evaluation") {
-        // Template runs and saved-script reruns must not call legacy AI diagnosis or promotion.
-        return;
-    }
+    let is_evaluation =
+        crate::workspace::step_catalog::canonicalize_step_type(step_type) == "evaluation";
+
     if !success {
-        let current_session_id = state.session.get_current_session().ok().flatten().map(|s| s.id);
-        if let Err(diag_err) = crate::ai::self_learning::diagnose_execution_failure(
-            app,
-            state,
-            step_type,
-            script,
-            stderr,
-            current_session_id.as_deref(),
-        ).await {
-            eprintln!("[execution] Warning: Failure diagnosis error: {}", diag_err);
+        // `AC 5`: kegagalan step berbasis template tetap menjadi bukti circuit breaker
+        // walau diagnosis AI sengaja dilewati pada jalur lokal.
+        if let Err(err) =
+            crate::workspace::evaluation_service::record_template_step_failure(state, step_id)
+        {
+            eprintln!("[execution] Warning: Gagal mencatat kegagalan template: {}", err);
+        }
+        // Diagnosis AI legacy dilewati untuk template run dan rerun skrip tersimpan.
+        if !local_only {
+            let current_session_id = state.session.get_current_session().ok().flatten().map(|s| s.id);
+            if let Err(diag_err) = crate::ai::self_learning::diagnose_execution_failure(
+                app,
+                state,
+                step_type,
+                script,
+                stderr,
+                current_session_id.as_deref(),
+            ).await {
+                eprintln!("[execution] Warning: Failure diagnosis error: {}", diag_err);
+            }
         }
     } else {
-        let excluded = matches!(
-            step_type,
-            "load_data" | "training" | "evaluation"
-        );
+        let excluded = matches!(step_type, "load_data" | "training") || is_evaluation;
 
         if !excluded && !script.trim().is_empty() {
             if let Ok(Some(current_session)) = state.session.get_current_session() {
@@ -840,47 +859,47 @@ async fn record_step_outcomes_and_memory(
                         if let Err(db_err) = db.increment_library_step_usage(step_type, script) {
                             eprintln!("[execution] Warning: Failed to increment library step usage: {}", db_err);
                         }
-                    } else {
-                        let step_name = current_step
-                            .map(|s| s.step_name.clone())
-                            .unwrap_or_else(|| step_type.to_string());
-
-                        let is_user_created = step_type == "custom" || step_type == "custom_transformation";
-                        let input = crate::models::SaveCustomStepInput {
-                            step_type: step_type.to_string(),
-                            step_name,
-                            python_script: script.to_string(),
-                            trigger_condition: explanation.map(|s| s.to_string()).unwrap_or_else(|| "Auto-saved on successful execution".into()),
-                            dataset_pattern: None,
-                            score_improvement: 0.01,
-                            session_id: current_session.id,
-                            is_user_created,
-                            is_library_validated: false,
-                            validation_reasoning: None,
-                        };
-                        if let Err(db_err) = db.upsert_procedural_memory(&input) {
-                            eprintln!("[execution] Warning: Failed to upsert procedural memory: {}", db_err);
-                        }
                     }
+                    // Procedural memory tidak lagi ditulis per step: skor nyata belum
+                    // terukur sebelum evaluasi. Finalisasi menulisnya hanya bila
+                    // quality gate lolos (`test_score > baseline_score`, TICK-939).
                 }
             }
         }
 
-        if step_type == "evaluation" {
-            if let Ok(Some(current_session)) = state.session.get_current_session() {
-                let app_handle = app.clone();
-                let state_handle = state.clone();
-                let sess_id = current_session.id;
+        if is_evaluation {
+            // Finalisasi otomatis: rekaman evaluasi + memori turunan ditulis saat step
+            // `evaluation` selesai, termasuk step berbasis template dan rerun skrip
+            // tersimpan. Yang dilewati pada jalur lokal hanya panggilan AI legacy di
+            // bawah. `cmd_run_step` sudah memegang `workspace_operation`, dan service
+            // ini tidak menguncinya lagi.
+            match crate::workspace::evaluation_service::finalize_current_session(state).await {
+                Ok(finalization) if finalization.recorded && !local_only => {
+                    if let Ok(Some(current_session)) = state.session.get_current_session() {
+                        let app_handle = app.clone();
+                        let state_handle = state.clone();
+                        let sess_id = current_session.id;
+                        let score_improvement = finalization.score_improvement;
 
-                tauri::async_runtime::spawn(async move {
-                    if let Err(val_err) = crate::ai::self_learning::validate_custom_steps_after_evaluation(
-                        &app_handle,
-                        &state_handle,
-                        &sess_id,
-                    ).await {
-                        eprintln!("[execution] Warning: Custom step validation error: {}", val_err);
+                        tauri::async_runtime::spawn(async move {
+                            if let Err(val_err) = crate::ai::self_learning::validate_custom_steps_after_evaluation(
+                                &app_handle,
+                                &state_handle,
+                                &sess_id,
+                                score_improvement,
+                            ).await {
+                                eprintln!("[execution] Warning: Custom step validation error: {}", val_err);
+                            }
+                        });
                     }
-                });
+                }
+                Ok(_) => {}
+                Err(finalize_err) => {
+                    eprintln!(
+                        "[execution] Warning: Finalisasi evaluasi sesi gagal: {}",
+                        finalize_err
+                    );
+                }
             }
         }
     }
@@ -1091,7 +1110,6 @@ pub async fn cmd_run_step(
         &step_id,
         &step_type,
         &result.generated_script,
-        result.explanation.as_deref(),
         &result.stderr,
         success,
         restore_input || origin == ScriptOrigin::Template,
@@ -1194,6 +1212,42 @@ mod tests {
         assert_eq!(metrics["precision"], 0.91);
         assert_eq!(metrics["recall"], 0.92);
         assert_eq!(metrics["f1"], 0.95);
+        // Kunci yang dibaca quality gate harus terisi dari stdout nyata, bukan JSON uji.
+        assert_eq!(metrics["f1_weighted"], 0.95);
+    }
+
+    #[test]
+    fn macro_f1_is_not_published_as_weighted_f1() {
+        let metrics = extract_metrics_from_stdout("F1 (macro): 0.8100\n").unwrap();
+
+        assert_eq!(metrics["f1"], 0.81);
+        assert!(
+            metrics.get("f1_weighted").is_none(),
+            "F1 macro tidak boleh dipakai quality gate f1_weighted"
+        );
+    }
+
+    #[test]
+    fn f1_variants_without_averaging_label_are_read_as_weighted() {
+        // Grup `([^\)]*)` opsional: baris tanpa label tidak boleh panik.
+        let plain = extract_metrics_from_stdout("F1: 0.7000\n").unwrap();
+        assert_eq!(plain["f1"], 0.7);
+        assert_eq!(plain["f1_weighted"], 0.7);
+
+        let dashed = extract_metrics_from_stdout("F1-Score: 0.9100\n").unwrap();
+        assert_eq!(dashed["f1"], 0.91);
+        assert_eq!(dashed["f1_weighted"], 0.91);
+
+        let snake = extract_metrics_from_stdout("f1_weighted: 0.8800\n").unwrap();
+        assert_eq!(snake["f1_weighted"], 0.88);
+    }
+
+    #[test]
+    fn weighted_label_wins_over_earlier_macro_line() {
+        let metrics =
+            extract_metrics_from_stdout("F1 (macro): 0.8100\nF1 (weighted): 0.8800\n").unwrap();
+
+        assert_eq!(metrics["f1_weighted"], 0.88);
     }
 
     #[test]

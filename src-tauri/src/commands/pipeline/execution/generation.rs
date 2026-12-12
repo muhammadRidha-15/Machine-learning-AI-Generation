@@ -3,15 +3,14 @@
 use std::collections::BTreeMap;
 
 use crate::ai::memory::template_render::{render_template, RenderStatus};
-use crate::ai::memory::template_retrieval::{retrieve_step_template, TemplateRetrieval};
+use crate::ai::memory::template_retrieval::{
+    retrieve_step_template, TemplateRetrieval, FEATURE_VERSION,
+};
 use crate::models::pipeline::StepProvenance;
 use crate::models::step_parameters::validate_parameters;
 use crate::models::token::ProviderUsage;
 use crate::models::PackageListResponse;
 use crate::state::AppState;
-
-// Baseline feature contract used by verified evaluations. Bump when feature semantics change.
-const FEATURE_VERSION: &str = "v1";
 
 pub(super) async fn try_template(
     state: &AppState,

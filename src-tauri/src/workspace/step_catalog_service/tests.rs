@@ -208,7 +208,9 @@ fn quality_gate_never_mixes_metrics_or_falls_back_to_roc_auc() {
     ] {
         let err = resolve_quality_gate_score(&state, &metrics)
             .expect_err("must fail closed without f1_weighted/accuracy");
-        assert!(err.contains("quality gate"), "{err}");
+        // Pesan bersifat netral (modul dipakai lintas domain); konteks promosi
+        // ditambahkan pemanggil di `step_catalog_service`.
+        assert!(err.contains("f1_weighted"), "{err}");
     }
 
     // accuracy hanya dibandingkan dengan baseline accuracy (p), bukan f1-weighted.

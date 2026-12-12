@@ -167,6 +167,29 @@ impl Database {
         Ok(())
     }
 
+    /// Total token generasi level sesi dari provenance provider per step.
+    ///
+    /// `None` berarti ada panggilan LLM yang tokennya tidak dilaporkan provider
+    /// (bukan nol). `0` hanya sah bila pipeline benar-benar tidak memanggil LLM;
+    /// sesi tanpa step mengembalikan `0` (bukan `NULL`).
+    pub(crate) fn session_generation_usage(
+        &self,
+        session_id: &str,
+    ) -> Result<(i64, Option<i64>, Option<i64>)> {
+        self.conn.query_row(
+            "SELECT COALESCE(SUM(COALESCE(llm_calls, 0)), 0),
+                    CASE WHEN SUM(CASE WHEN COALESCE(llm_calls, 0) > 0 AND token_input IS NULL
+                                       THEN 1 ELSE 0 END) > 0
+                         THEN NULL ELSE COALESCE(SUM(COALESCE(token_input, 0)), 0) END,
+                    CASE WHEN SUM(CASE WHEN COALESCE(llm_calls, 0) > 0 AND token_output IS NULL
+                                       THEN 1 ELSE 0 END) > 0
+                         THEN NULL ELSE COALESCE(SUM(COALESCE(token_output, 0)), 0) END
+             FROM pipeline_steps WHERE session_id = ?1",
+            params![session_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+    }
+
     pub(crate) fn update_step_decision(&self, step_id: &str, decision: &str) -> Result<()> {
         let dec_val = if decision.is_empty() { None } else { Some(decision) };
         self.conn.execute(
@@ -471,5 +494,104 @@ impl Database {
             list.push(r?);
         }
         Ok(list)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::Database;
+    use std::path::Path;
+
+    fn db() -> Database {
+        let db = Database::open(Path::new(":memory:")).expect("open in-memory db");
+        db.conn
+            .execute_batch("PRAGMA foreign_keys = OFF;")
+            .expect("disable foreign keys");
+        db
+    }
+
+    fn step(db: &Database, id: &str, calls: i64, input: Option<i64>, output: Option<i64>) {
+        db.conn
+            .execute(
+                "INSERT INTO pipeline_steps (id, session_id, step_type, token_input, token_output, llm_calls)
+                 VALUES (?1, 's1', 'preprocessing', ?2, ?3, ?4)",
+                params![id, input, output, calls],
+            )
+            .expect("insert step");
+    }
+
+    #[test]
+    fn session_usage_sums_real_provider_tokens() {
+        let db = db();
+        step(&db, "a", 1, Some(100), Some(50));
+        step(&db, "b", 2, Some(300), Some(80));
+
+        assert_eq!(
+            db.session_generation_usage("s1").expect("usage"),
+            (3, Some(400), Some(130))
+        );
+    }
+
+    #[test]
+    fn session_usage_is_zero_only_without_llm_calls() {
+        let db = db();
+        step(&db, "template", 0, Some(0), Some(0));
+
+        assert_eq!(
+            db.session_generation_usage("s1").expect("usage"),
+            (0, Some(0), Some(0))
+        );
+    }
+
+    #[test]
+    fn session_usage_propagates_unknown_provider_tokens_as_null() {
+        let db = db();
+        step(&db, "known", 1, Some(100), Some(50));
+        step(&db, "unknown", 1, None, None);
+
+        assert_eq!(
+            db.session_generation_usage("s1").expect("usage"),
+            (2, None, None)
+        );
+    }
+
+    #[test]
+    fn session_usage_of_a_session_without_steps_is_zero_not_null() {
+        let db = db();
+
+        assert_eq!(
+            db.session_generation_usage("s1").expect("usage"),
+            (0, Some(0), Some(0))
+        );
+    }
+
+    #[test]
+    fn session_usage_ignores_pending_steps_and_keeps_partial_tokens_visible() {
+        let db = db();
+        db.conn
+            .execute(
+                "INSERT INTO pipeline_steps (id, session_id, step_type) VALUES ('pending', 's1', 'scaling')",
+                [],
+            )
+            .expect("insert pending step");
+        assert_eq!(
+            db.session_generation_usage("s1").expect("usage"),
+            (0, Some(0), Some(0)),
+            "step pending (llm_calls NULL) belum memanggil LLM"
+        );
+
+        db.conn
+            .execute(
+                "INSERT INTO pipeline_steps (id, session_id, step_type, token_input, token_output, llm_calls)
+                 VALUES ('partial', 's1', 'training', 100, NULL, 1)",
+                [],
+            )
+            .expect("insert partial step");
+        assert_eq!(
+            db.session_generation_usage("s1").expect("usage"),
+            (1, Some(100), None),
+            "token keluar yang tidak dilaporkan tetap NULL"
+        );
     }
 }

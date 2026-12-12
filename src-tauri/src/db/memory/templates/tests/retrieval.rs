@@ -148,3 +148,68 @@ fn ranks_distinct_candidates_by_score_then_version() -> Result<()> {
     }
     Ok(())
 }
+
+fn scored(
+    db: &Database,
+    template: &PipelineTemplate,
+    score: Option<f64>,
+    status: &str,
+) -> Result<()> {
+    db.conn.execute(
+        "INSERT INTO experience_evaluations
+            (origin, template_id, template_version, problem_type, feature_version, test_score, status)
+         VALUES ('seed', ?1, ?2, 'classification', 'v1', ?3, ?4)",
+        params![template.id, template.version, score, status],
+    )?;
+    Ok(())
+}
+
+#[test]
+fn ranks_by_average_verified_score_not_a_single_peak() -> Result<()> {
+    let db = database()?;
+    let peak = db.insert_template("scaling", "pass", "{}", "[]")?;
+    let steady = db.insert_template("scaling", "pass", "{}", "[]")?;
+    db.conn.execute_batch(
+        "DROP INDEX idx_templates_one_active;
+         UPDATE pipeline_templates SET status = 'active';",
+    )?;
+    // `peak` has one lucky run (0.95) but a bad second run (0.50): average 0.725.
+    scored(&db, &peak, Some(0.95), "verified")?;
+    scored(&db, &peak, Some(0.50), "verified")?;
+    // `steady` is consistently better on average (0.74).
+    scored(&db, &steady, Some(0.74), "verified")?;
+
+    assert_eq!(retrieve(&db, &[])?, matched(&steady));
+    Ok(())
+}
+
+#[test]
+fn template_with_only_low_quality_records_is_never_selected() -> Result<()> {
+    let db = database()?;
+    let template = active(&db, "scaling", "[]")?;
+    scored(&db, &template, Some(0.90), "low_quality")?;
+    scored(&db, &template, Some(0.40), "low_quality")?;
+
+    assert_eq!(retrieve(&db, &[])?, TemplateRetrieval::Incompatible);
+    Ok(())
+}
+
+#[test]
+fn mixed_verified_and_low_quality_rows_average_over_verified_only() -> Result<()> {
+    let db = database()?;
+    let mixed = db.insert_template("scaling", "pass", "{}", "[]")?;
+    let clean = db.insert_template("scaling", "pass", "{}", "[]")?;
+    db.conn.execute_batch(
+        "DROP INDEX idx_templates_one_active;
+         UPDATE pipeline_templates SET status = 'active';",
+    )?;
+    // `mixed` averages only its verified rows: (0.90 + 0.70) / 2 = 0.80.
+    scored(&db, &mixed, Some(0.90), "verified")?;
+    scored(&db, &mixed, Some(0.70), "verified")?;
+    scored(&db, &mixed, Some(1.00), "low_quality")?;
+    // `clean` has one verified row below the mixed average.
+    scored(&db, &clean, Some(0.78), "verified")?;
+
+    assert_eq!(retrieve(&db, &[])?, matched(&mixed));
+    Ok(())
+}

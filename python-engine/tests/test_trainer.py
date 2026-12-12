@@ -54,6 +54,9 @@ def test_train_classification(sample_classification_csv):
     assert "precision" in res["metrics"]
     assert "recall" in res["metrics"]
     assert "f1" in res["metrics"]
+    # Quality gate Rust membaca `f1_weighted`; nilainya sama dengan F1 weighted sklearn.
+    assert "f1_weighted" in res["metrics"]
+    assert res["metrics"]["f1_weighted"] == res["metrics"]["f1"]
     assert res["confusion_matrix"] is not None
     assert os.path.exists(res["model_path"])
 

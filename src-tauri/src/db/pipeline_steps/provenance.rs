@@ -145,3 +145,87 @@ impl Database {
 fn review_key(script: &str) -> String {
     format!("v2:{:x}", Sha256::digest(script.as_bytes()))
 }
+
+/// Biaya pemeriksaan parameter satu sesi (`TICK-939`, `AC 9`), terpisah dari
+/// token generasi skrip pada `pipeline_steps`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ParameterReviewUsage {
+    pub(crate) llm_calls: i64,
+    /// `None` bila ada panggilan LLM yang tokennya tidak dilaporkan provider.
+    pub(crate) token_input: Option<i64>,
+    pub(crate) token_output: Option<i64>,
+    pub(crate) duration_ms: i64,
+    /// Jumlah kandidat yang lolos pemeriksaan (`json_array_length(selected_ids_json)`).
+    pub(crate) candidates: i64,
+}
+
+/// Satu template yang benar-benar merender step pada sesi tertentu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TemplateUsage {
+    pub(crate) template_id: i64,
+    pub(crate) template_version: i64,
+    pub(crate) render_mode: Option<String>,
+    pub(crate) fallback_used: bool,
+    pub(crate) fallback_reason: Option<String>,
+}
+
+impl Database {
+    /// Agregasi biaya pemeriksaan parameter per sesi; panggilan tanpa laporan
+    /// token tetap terhitung sebagai `llm_calls` dan membuat token `NULL`.
+    pub(crate) fn session_parameter_review_usage(
+        &self,
+        session_id: &str,
+    ) -> Result<ParameterReviewUsage> {
+        self.conn.query_row(
+            "SELECT COALESCE(SUM(r.llm_calls), 0),
+                    CASE WHEN SUM(CASE WHEN r.llm_calls > 0 AND r.token_input IS NULL
+                                       THEN 1 ELSE 0 END) > 0
+                         THEN NULL ELSE COALESCE(SUM(COALESCE(r.token_input, 0)), 0) END,
+                    CASE WHEN SUM(CASE WHEN r.llm_calls > 0 AND r.token_output IS NULL
+                                       THEN 1 ELSE 0 END) > 0
+                         THEN NULL ELSE COALESCE(SUM(COALESCE(r.token_output, 0)), 0) END,
+                    COALESCE(SUM(r.duration_ms), 0),
+                    COALESCE(SUM(CASE WHEN json_valid(r.selected_ids_json)
+                                      THEN json_array_length(r.selected_ids_json) ELSE 0 END), 0)
+             FROM step_parameter_review_selections AS r
+             JOIN pipeline_steps AS s ON s.id = r.step_id
+             WHERE s.session_id = ?1",
+            [session_id],
+            |row| {
+                Ok(ParameterReviewUsage {
+                    llm_calls: row.get(0)?,
+                    token_input: row.get(1)?,
+                    token_output: row.get(2)?,
+                    duration_ms: row.get(3)?,
+                    candidates: row.get(4)?,
+                })
+            },
+        )
+    }
+
+    /// Template yang benar-benar merender step pada sesi, satu baris per
+    /// `(template_id, version)`. Template yang ditolak validasi/render lalu
+    /// digantikan AI fallback (`render_mode = 'ai'`, `fallback_used = 1`)
+    /// tidak pernah dikreditkan: skor datang dari skrip AI, bukan template.
+    pub(crate) fn session_template_usage(&self, session_id: &str) -> Result<Vec<TemplateUsage>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT template_id, template_version, MAX(render_mode),
+                    MAX(COALESCE(fallback_used, 0)), MAX(fallback_reason)
+             FROM pipeline_steps
+             WHERE session_id = ?1 AND template_id IS NOT NULL AND template_version IS NOT NULL
+               AND render_mode = 'template' AND COALESCE(fallback_used, 0) = 0
+             GROUP BY template_id, template_version
+             ORDER BY MIN(step_order) ASC, template_id ASC, template_version ASC",
+        )?;
+        let rows = stmt.query_map([session_id], |row| {
+            Ok(TemplateUsage {
+                template_id: row.get(0)?,
+                template_version: row.get(1)?,
+                render_mode: row.get(2)?,
+                fallback_used: row.get(3)?,
+                fallback_reason: row.get(4)?,
+            })
+        })?;
+        rows.collect()
+    }
+}
