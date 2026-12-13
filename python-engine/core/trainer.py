@@ -20,6 +20,7 @@ from sklearn.neural_network import MLPClassifier
 from core.profiling import read_csv_robust, _is_text_column
 from core.algorithm_registry import get_model_class, create_model
 from core.trainer_export import generate_standalone_pipeline_code
+from core.trainer_utils import fill_nulls_with_empty
 from core.trainer_diagnostics import (
     generate_quality_warnings, extract_feature_importances, get_clean_feature_names,
     compute_evaluation_metrics,
@@ -246,8 +247,8 @@ def train_model(
     numeric_cols, text_cols, categorical_cols = _split_feature_columns(X_train, text_columns)
     for col in text_cols:
         # Stateless per baris: tanpa fit, jadi tidak ada leakage lintas train/test.
-        X_train[col] = X_train[col].fillna("")
-        X_test[col] = X_test[col].fillna("")
+        X_train[col] = fill_nulls_with_empty(X_train[col])
+        X_test[col] = fill_nulls_with_empty(X_test[col])
 
     preprocessor = _build_preprocessor(
         numeric_cols, categorical_cols, model_cls,

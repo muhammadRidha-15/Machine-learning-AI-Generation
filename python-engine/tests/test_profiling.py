@@ -11,6 +11,7 @@ Seams under test:
 import os
 import json
 import tempfile
+import warnings
 import pandas as pd
 import numpy as np
 import pytest
@@ -26,6 +27,7 @@ from core.profiling import (
     suggest_target_columns,
     detect_problem_type,
     analyze_columns,
+    to_string_records,
     _is_text_column,
     TEXT_AVG_WORDS_THRESHOLD,
     TEXT_UNIQUE_RATIO_THRESHOLD,
@@ -192,6 +194,16 @@ class TestBuildProfile:
         profile = build_profile(simple_df)
         for v in profile["dtypes"].values():
             assert isinstance(v, str)
+
+    def test_build_profile_handles_categorical_target(self):
+        df = pd.DataFrame({
+            "komentar": ["produk bagus sekali", "pengiriman lambat banget"] * 3,
+            "sentimen": pd.Categorical(["positive", "negative", "positive", None, "netral", "negative"]),
+        })
+        profile = build_profile(df)
+
+        assert profile["sample"][3]["sentimen"] == ""
+        json.dumps(profile, allow_nan=False)
 
 
 # ── build_profile: large-dataset cost rules ───────────────
@@ -649,3 +661,45 @@ class TestTextColumnDetection:
         assert set(profile["text_cols"]) == {
             name for name, dtype in advisor.items() if dtype == "text"
         }
+
+
+# ── to_string_records ─────────────────────────────────────
+
+
+class TestToStringRecords:
+    def test_to_string_records_handles_categorical_missing(self):
+        frame = pd.DataFrame({
+            "sentimen": pd.Categorical(["positive", None, "negative"]),
+        })
+
+        records = to_string_records(frame)
+
+        assert records == [
+            {"sentimen": "positive"},
+            {"sentimen": ""},
+            {"sentimen": "negative"},
+        ]
+
+    def test_to_string_records_does_not_warn_on_mixed_missing(self):
+        frame = pd.DataFrame({
+            "age": [25, None],
+            "name": ["alice", None],
+        })
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            records = to_string_records(frame)
+
+        assert records == [
+            {"age": "25.0", "name": "alice"},
+            {"age": "", "name": ""},
+        ]
+        assert not caught
+
+    def test_to_string_records_empty_frame_returns_empty_list(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            records = to_string_records(pd.DataFrame())
+
+        assert records == []
+        assert not caught

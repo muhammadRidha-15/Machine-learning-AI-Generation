@@ -167,6 +167,21 @@ def test_engine_get_session_preview(engine, sample_csv):
     assert engine.get_session_preview("non-existent-id") is None
 
 
+def test_kernel_preview_handles_categorical_missing(engine, sample_csv):
+    session_id, _ = engine.create_session(sample_csv)
+    step = engine.execute_session_step(
+        session_id,
+        'df["sentimen"] = pd.Categorical(["positive", None, "negative", "positive", None])',
+    )
+    assert step["success"] is True
+
+    preview = engine.get_session_preview(session_id, limit=5, offset=0)
+
+    assert preview is not None
+    assert preview["data"][0]["sentimen"] == "positive"
+    assert preview["data"][1]["sentimen"] == ""
+
+
 def test_session_router_preview_endpoint(sample_csv):
     from fastapi.testclient import TestClient
     from main import app

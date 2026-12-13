@@ -19,6 +19,7 @@ from core.trainer_diagnostics import (
     compute_evaluation_metrics,
 )
 from core.trainer_export import generate_standalone_pipeline_code
+from core.trainer_utils import fill_nulls_with_empty
 from core import task_types
 
 # Nilai turunan dari task_types; dipertahankan sebagai nama publik untuk kompatibilitas.
@@ -82,8 +83,8 @@ def compare_and_train_models(
     )
     numeric_cols, text_cols, categorical_cols = _split_feature_columns(X_train, text_columns)
     for col in text_cols:
-        X_train[col] = X_train[col].fillna("")
-        X_test[col] = X_test[col].fillna("")
+        X_train[col] = fill_nulls_with_empty(X_train[col])
+        X_test[col] = fill_nulls_with_empty(X_test[col])
 
     if text_params:
         _resolve_text_params(text_params)

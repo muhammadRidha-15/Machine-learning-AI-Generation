@@ -85,7 +85,7 @@ class JupyterKernelAdapter:
                 raise RuntimeError("KERNEL_START_FAILED: Kernel did not bind to local runtime")
             self._run_trusted(
                 f"import sys as __mlflow_sys\n__mlflow_sys.path.insert(0, {str(Path(__file__).resolve().parents[1])!r})\n"
-                "from core.profiling import build_profile as __mlflow_build_profile\n"
+                "from core.profiling import build_profile as __mlflow_build_profile, to_string_records as __mlflow_to_string_records\n"
                 "import json\nimport pandas as pd\nimport numpy as np\n"
                 "def __mlflow_internal_json(value):\n"
                 "    payload = json.dumps(value, default=str, allow_nan=False)\n"
@@ -425,11 +425,13 @@ class JupyterKernelAdapter:
 
     def get_preview(self, limit: int = 10, offset: int = 0) -> Optional[dict[str, Any]]:
         try:
+            safe_limit = int(limit)
+            safe_offset = int(offset)
             expression = (
                 "{'shape': [int(df.shape[0]), int(df.shape[1])], 'columns': [str(c) for c in df.columns], "
                 "'dtypes': {str(k): str(v) for k, v in df.dtypes.items()}, "
-                f"'total_rows': int(df.shape[0]), 'total_columns': int(df.shape[1]), 'limit': {limit}, 'offset': {offset}, "
-                f"'data': df.iloc[{offset}:{offset + limit}].fillna('').astype(str).to_dict(orient='records')}}"
+                f"'total_rows': int(df.shape[0]), 'total_columns': int(df.shape[1]), 'limit': {safe_limit}, 'offset': {safe_offset}, "
+                f"'data': __mlflow_to_string_records(df.iloc[{safe_offset}:{safe_offset + safe_limit}])}}"
             )
             return self._read_json(expression)
         except Exception:

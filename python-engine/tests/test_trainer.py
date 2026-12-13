@@ -20,6 +20,7 @@ from core.trainer import (
     DEFAULT_TEXT_MAX_FEATURES,
     MAX_TEXT_MAX_FEATURES,
 )
+from core.trainer_utils import fill_nulls_with_empty
 from core.algorithm_registry import get_model_import_info
 
 
@@ -404,6 +405,8 @@ def test_export_script_in_train_model_response(sample_classification_csv):
     assert "def run_pipeline" in res["export_script"]
     assert "RandomForestClassifier" in res["export_script"]
     assert "ColumnTransformer" in res["export_script"]
+    # Tidak ada kolom teks: helper fill-null tidak boleh ikut diekspor.
+    assert "def _fill_nulls_with_empty" not in res["export_script"]
     # Check it compiles as valid Python
     compile(res["export_script"], "<string>", "exec")
 
@@ -570,6 +573,78 @@ def test_tfidf_fits_only_on_train_rows():
     assert len(vectorizer.vocabulary_) == vocab_size
 
 
+def test_fill_nulls_with_empty_is_categorical_safe():
+    series = pd.Series(pd.Categorical(["bagus", None, "kurang"]))
+
+    filled = fill_nulls_with_empty(series)
+
+    assert filled.tolist() == ["bagus", "", "kurang"]
+    assert isinstance(filled.dtype, pd.CategoricalDtype)
+    assert "" in filled.cat.categories
+
+
+def test_fill_nulls_with_empty_accepts_existing_empty_category():
+    series = pd.Series(pd.Categorical(["bagus", None, ""]))
+
+    filled = fill_nulls_with_empty(series)
+
+    assert filled.tolist() == ["bagus", "", ""]
+    assert list(filled.cat.categories) == ["", "bagus"]
+
+
+def test_fill_nulls_with_empty_handles_object_series():
+    series = pd.Series(["bagus", None, np.nan], dtype=object)
+
+    filled = fill_nulls_with_empty(series)
+
+    assert filled.tolist() == ["bagus", "", ""]
+    assert not isinstance(filled.dtype, pd.CategoricalDtype)
+
+
+def _categorical_text_frame(csv_path):
+    frame = pd.read_csv(csv_path)
+    frame["notes"] = pd.Categorical(
+        ["bagus", None, "kurang", None, "bagus", None, "kurang", None, "bagus", None]
+    )
+    return frame
+
+
+def test_train_model_handles_categorical_text_column(sample_classification_csv, monkeypatch):
+    frame = _categorical_text_frame(sample_classification_csv)
+    monkeypatch.setattr("core.trainer.read_csv_robust", lambda _path: frame.copy())
+
+    res = train_model(
+        csv_path=sample_classification_csv,
+        target_column="target",
+        problem_type="classification",
+        algorithm="LogisticRegression",
+        test_size=0.2,
+        text_columns=["notes"],
+    )
+
+    assert res["success"] is True
+    assert "accuracy" in res["metrics"]
+
+
+def test_compare_and_train_models_handles_categorical_text_column(review_dataset_csv, monkeypatch):
+    frame = pd.read_csv(review_dataset_csv)
+    frame["platform"] = pd.Categorical(["ios", None, "android", None] * 5)
+    monkeypatch.setattr("core.trainer_cv.read_csv_robust", lambda _path: frame.copy())
+
+    res = compare_and_train_models(
+        csv_path=review_dataset_csv,
+        target_column="sentimen",
+        problem_type="classification",
+        candidate_algorithms=["LogisticRegression"],
+        test_size=0.2,
+        cv_folds=3,
+        text_columns=["platform"],
+    )
+
+    assert res["success"] is True
+    assert res["export_script"]
+
+
 def test_text_max_features_default_and_override(review_dataset_csv):
     params = _resolve_text_params(None)
     assert params["max_features"] == DEFAULT_TEXT_MAX_FEATURES == 2000
@@ -708,13 +783,43 @@ def test_standalone_export_text_branch(review_dataset_csv):
     script = res["export_script"]
     assert "TfidfVectorizer" in script
     assert "text_review" in script
-    assert 'X[col] = X[col].fillna("")' in script
+    assert "def _fill_nulls_with_empty(series):" in script
+    assert "X[col] = _fill_nulls_with_empty(X[col])" in script
+    assert 'X[col] = X[col].fillna("")' not in script
     # Kolom teks tidak boleh ikut daftar kategorikal di skrip.
     categorical_line = [line for line in script.splitlines() if line.strip().startswith("categorical_cols =")]
     assert len(categorical_line) == 1
     assert "review" not in categorical_line[0]
 
     compile(script, "<string>", "exec")
+
+
+def test_standalone_export_text_helper_is_categorical_safe(review_dataset_csv):
+    res = train_model(
+        csv_path=review_dataset_csv,
+        target_column="sentimen",
+        problem_type="classification",
+        algorithm="LogisticRegression",
+        test_size=0.2,
+        text_columns=["review"],
+    )
+
+    namespace = {"__name__": "exported_pipeline"}
+    exec(res["export_script"], namespace)
+    helper = namespace["_fill_nulls_with_empty"]
+
+    filled = helper(pd.Series(pd.Categorical(["bagus", None, "kurang"])))
+    assert filled.tolist() == ["bagus", "", "kurang"]
+
+    # Kategori sudah berisi "": jangan tambah kategori duplikat.
+    already_empty = pd.Series(pd.Categorical(["bagus", None, ""]))
+    filled_existing = helper(already_empty)
+    assert filled_existing.tolist() == ["bagus", "", ""]
+    assert list(filled_existing.cat.categories) == ["", "bagus"]
+
+    # Kolom non-kategorikal tetap aman.
+    object_series = pd.Series(["bagus", None, np.nan], dtype=object)
+    assert helper(object_series).tolist() == ["bagus", "", ""]
 
 
 def test_standalone_export_text_branch_runs(review_dataset_csv):

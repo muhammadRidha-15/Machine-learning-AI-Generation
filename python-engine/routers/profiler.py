@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Response
 from core.dataset_review import inspect_dataset, project_dataset
 from starlette.concurrency import run_in_threadpool
 
-from core.profiling import analyze_columns, build_profile, read_csv_robust
+from core.profiling import analyze_columns, build_profile, read_csv_robust, to_string_records
 from models.profiling_schemas import (
     ColumnAdvisorRequest,
     DatasetProjectionRequest,
@@ -80,7 +80,7 @@ async def preview_file(request: FilePreviewRequest):
         total_rows = int(df.shape[0])
         total_cols = int(df.shape[1])
         sliced_df = df.iloc[request.offset : request.offset + request.limit]
-        preview_rows = sliced_df.fillna("").astype(str).to_dict(orient="records")
+        preview_rows = to_string_records(sliced_df)
         return {
             "shape": [total_rows, total_cols],
             "columns": [str(c) for c in df.columns],

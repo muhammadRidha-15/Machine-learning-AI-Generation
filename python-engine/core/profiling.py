@@ -70,6 +70,20 @@ def _safe_float(val, fallback: float = 0.0) -> float:
         return fallback
 
 
+def to_string_records(frame: pd.DataFrame) -> list[dict]:
+    """Render rows as string-valued dicts with missing cells as "".
+
+    Cast to object first: ``fillna("")`` on a categorical column raises
+    ``TypeError: Cannot setitem on a Categorical with a new category``.
+    ``mask`` replaces nulls without pandas' fillna downcast warning, which
+    would leak into kernel stderr and fail the JSON read.
+    """
+    if frame.empty:
+        return []
+    as_object = frame.astype(object)
+    return as_object.mask(as_object.isna(), "").astype(str).to_dict(orient="records")
+
+
 def _tokenize_column_name(col_name: str) -> list[str]:
     """Split a column name into lowercase word tokens (camelCase aware)."""
     normalized = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(col_name))
@@ -276,7 +290,7 @@ def build_profile(df: pd.DataFrame) -> dict:
         ],
         "text_cols": text_cols,
         "unique_counts": unique_counts,
-        "sample": df.head(5).fillna("").astype(str).to_dict(orient="records"),
+        "sample": to_string_records(df.head(5)),
         "problem_type": detect_problem_type(df),
         "target_candidates": suggest_target_columns(df),
     }

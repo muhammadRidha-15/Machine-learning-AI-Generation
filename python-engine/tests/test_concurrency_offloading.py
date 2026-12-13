@@ -109,6 +109,23 @@ def test_profiler_dataset_and_advisor_endpoints(sample_csv):
     assert len(preview["data"]) == 5
 
 
+def test_profiler_preview_handles_categorical_missing(monkeypatch):
+    """Preview must render a categorical column with missing values as ""."""
+    frame = pd.DataFrame({"sentimen": pd.Categorical(["positive", None])})
+    monkeypatch.setattr("routers.profiler.read_csv_robust", lambda _path: frame.copy())
+
+    resp = client.post(
+        "/profile/preview",
+        json={"csv_path": "categorical.csv", "limit": 5, "offset": 0},
+    )
+
+    assert resp.status_code == 200
+    assert resp.json()["data"] == [
+        {"sentimen": "positive"},
+        {"sentimen": ""},
+    ]
+
+
 def test_profiler_error_handling():
     """Verify profiler error handling with 404 for missing file."""
     resp = client.post("/profile/dataset", json={"csv_path": "missing.csv"})
