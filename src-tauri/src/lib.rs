@@ -2,7 +2,6 @@ mod ai;
 mod commands;
 mod db;
 mod diagnostics;
-mod mcp;
 mod models;
 mod security;
 mod sidecar;
@@ -125,19 +124,6 @@ pub fn run() {
 
             app.manage(app_state);
             setup_project_tray(app)?;
-
-            // Spawn MCP server (stdio transport, background task)
-            // CATATAN: stdout dikuasai rmcp saat MCP aktif — jangan println! ke stdout.
-            {
-                let mcp_state = std::sync::Arc::new(
-                    app.state::<AppState>().inner().clone(),
-                );
-                tauri::async_runtime::spawn(async move {
-                    if let Err(e) = crate::mcp::start(mcp_state).await {
-                        eprintln!("[MCP] server error: {e}");
-                    }
-                });
-            }
 
             let app_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
