@@ -17,6 +17,7 @@ from core.trainer_diagnostics import (
     extract_feature_importances,
     get_clean_feature_names,
     compute_evaluation_metrics,
+    count_text_features,
 )
 from core.trainer_export import generate_standalone_pipeline_code
 from core.trainer_utils import fill_nulls_with_empty
@@ -148,6 +149,8 @@ def compare_and_train_models(
     quality_warnings = generate_quality_warnings(
         X=X, y=y, y_test=y_test, metrics=metrics,
         cv_score=best_score if best_score > -float("inf") else None,
+        text_cols=text_cols,
+        text_feature_count=count_text_features(best_pipeline),
     )
     export_script = generate_standalone_pipeline_code(
         pipeline=best_pipeline, target_column=target_column,

@@ -363,13 +363,13 @@ async fn prepare_step_code(
             None if step_type == "load_data" => (ScriptOrigin::System, "system"),
             _ => (ScriptOrigin::User, "user"),
         };
-        if origin == ScriptOrigin::Template && validate_generated_script(state, &script).await.is_err() {
+        if origin == ScriptOrigin::Template && validate_generated_script(state, step_type, &script).await.is_err() {
             return generate_step_code(track_usage, state, step_id, step_type, profile, Some(StepProvenance {
                 mode: Some("ai"), template, fallback: Some("validation_failed"), ..Default::default()
             })).await;
         }
         if origin == ScriptOrigin::Ai {
-            validate_generated_script(state, &script).await?;
+            validate_generated_script(state, step_type, &script).await?;
         }
         return Ok(PreparedStep { script, explanation: None, provider_used: provider.into(), origin, parameters: None });
     }
@@ -556,16 +556,16 @@ async fn generate_step_code(
     let parsed = parse_code_response(&ai_response.content);
     let code = parsed.code;
     let exp = parsed.explanation.or_else(|| Some("Kode ditransformasikan sesuai kebutuhan step ini.".to_string()));
-    let validated = validate_generated_script(state, &code).await.and_then(|()|
+    let validated = validate_generated_script(state, step_type, &code).await.and_then(|()|
         run_parameter_candidates(step_type, parsed.parameters, parsed.parameter_error)
     );
     state.db()?.save_generated_step(step_id, validated.as_ref().ok().map(|_| code.as_str()), &provenance).map_err(|error| error.to_string())?;
     Ok(PreparedStep { script: code, explanation: exp, provider_used: ai_response.provider, origin: ScriptOrigin::Ai, parameters: validated? })
 }
 
-async fn validate_generated_script(state: &AppState, code: &str) -> Result<(), String> {
+async fn validate_generated_script(state: &AppState, step_type: &str, code: &str) -> Result<(), String> {
     if code.trim().is_empty() { return Err("Skrip AI kosong.".into()); }
-    state.python_client.validate_script("", code).await
+    state.python_client.validate_script("", code, Some(step_type)).await
         .map(|_| ()).map_err(|error| format!("Validasi skrip AI gagal: {error}"))
 }
 
@@ -574,7 +574,7 @@ fn run_parameter_candidates(
     parameters: Option<Vec<StepParameter>>,
     parse_error: Option<String>,
 ) -> Result<Option<Vec<StepParameter>>, String> {
-    use crate::models::step_parameters::{parameter_policy, validate_parameters, ParameterPolicy};
+    use crate::models::step_parameters::{parameter_policy, validate_step_parameters, ParameterPolicy};
     if parameter_policy(step_type) == ParameterPolicy::None {
         return Ok(None);
     }
@@ -583,7 +583,7 @@ fn run_parameter_candidates(
     }
     let candidates = parameters.filter(|items| !items.is_empty());
     if let Some(parameters) = &candidates {
-        validate_parameters(parameters)?;
+        validate_step_parameters(step_type, parameters)?;
     }
     Ok(candidates)
 }
@@ -624,7 +624,7 @@ async fn execute_step_script(
                     Some((id, Some(code))) if !code.trim().is_empty() => {
                         let template = state.db()?.step_render_mode(&id).map_err(|error| error.to_string())?.as_deref() == Some("template");
                         let code = if template {
-                            if validate_generated_script(state, &code).await.is_ok() {
+                            if validate_generated_script(state, step_type, &code).await.is_ok() {
                                 code
                             } else {
                                 // Bootstrap remains local; never run the rejected script.

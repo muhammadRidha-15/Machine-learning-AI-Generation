@@ -4,6 +4,7 @@ from pydantic import BaseModel
 class ValidateRequest(BaseModel):
     template: str
     code: str
+    step_type: str | None = None
 
 
 class ParameterLiteralRequest(BaseModel):

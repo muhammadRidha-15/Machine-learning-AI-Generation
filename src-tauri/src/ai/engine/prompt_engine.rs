@@ -124,6 +124,7 @@ pub(crate) fn read_preprocessing_guide(step_type: &str) -> String {
         "split_data" | "train_test_data" => "data-splitting-leakage-guide.md",
         "text_cleaning" => "text-cleaning-guide.md",
         "text_vectorization" => "text-vectorization-guide.md",
+        "evaluation" | "model_qa" => "evaluation-guide.md",
         "data_labeling" => "data-labeling-guide.md",
         "datetime_text" => "datetime-text-guide.md",
         "safe_execution" => "safe-execution-guide.md",
@@ -396,6 +397,14 @@ mod tests {
         assert!(!vectorization.is_empty(), "guide text_vectorization wajib ditemukan");
         assert!(vectorization.contains("TfidfVectorizer"));
         assert!(vectorization.contains("split_set"));
+    }
+
+    #[test]
+    fn test_read_preprocessing_guide_resolves_evaluation_metrics() {
+        let guide = read_preprocessing_guide("evaluation");
+        assert!(!guide.is_empty(), "guide evaluation wajib ditemukan");
+        assert!(guide.contains("f1_weighted"));
+        assert!(guide.contains("Confusion Matrix"));
     }
 
     #[test]

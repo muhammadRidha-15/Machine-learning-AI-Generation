@@ -52,12 +52,26 @@ def extract_feature_importances(
     return [], []
 
 
+MAX_TEXT_FEATURE_WARNING = 5000
+
+def count_text_features(pipeline: Pipeline) -> int:
+    """Total vocabulary size produced by fitted text vectorizers."""
+    preprocessor = pipeline.named_steps.get("preprocessor")
+    total = 0
+    for _, transformer, _ in getattr(preprocessor, "transformers_", []) or []:
+        total += len(getattr(transformer, "vocabulary_", {}) or {})
+    return total
+
+
 def generate_quality_warnings(
     X: pd.DataFrame,
     y: np.ndarray,
     y_test: np.ndarray,
     metrics: Dict[str, Any],
     cv_score: Optional[float] = None,
+    text_cols: Optional[List[str]] = None,
+    text_feature_count: Optional[int] = None,
+    max_text_features: int = MAX_TEXT_FEATURE_WARNING,
 ) -> List[Dict[str, str]]:
     warnings = []
 
@@ -82,6 +96,37 @@ def generate_quality_warnings(
                     "title": "Distribusi Kelas Tidak Seimbang",
                     "message": f"Proporsi kelas minoritas hanya {min_ratio*100:.1f}%. Perhatikan metrik F1-Score dan Recall, karena Akurasi dapat memberikan kesimpulan yang bias.",
                 })
+        small_labels = [label for label, count in zip(*np.unique(y_test, return_counts=True)) if count < 2]
+        if small_labels:
+            labels = ", ".join(str(label) for label in small_labels[:5])
+            warnings.append({
+                "type": "small_class",
+                "severity": "warning",
+                "title": "Kelas dengan Sampel Uji Terlalu Sedikit",
+                "message": f"Kelas {labels} memiliki kurang dari 2 sampel uji. Precision/Recall/F1 per kelas tidak stabil; F1 weighted tetap dilaporkan apa adanya.",
+            })
+
+    for col in text_cols or []:
+        if col not in X.columns:
+            continue
+        series = X[col].astype("string")
+        empty = series.isna() | series.str.strip().eq("").fillna(True)
+        ratio = float(empty.mean()) if len(series) else 0.0
+        if ratio > 0:
+            warnings.append({
+                "type": "empty_text",
+                "severity": "warning",
+                "title": "Teks Kosong Terdeteksi",
+                "message": f"Kolom teks '{col}' memiliki {ratio*100:.1f}% nilai kosong. Nilai kosong diisi string kosong sebelum vektorisasi agar TF-IDF tidak gagal.",
+            })
+
+    if text_feature_count is not None and text_feature_count > max_text_features:
+        warnings.append({
+            "type": "text_feature_limit",
+            "severity": "warning",
+            "title": "Jumlah Fitur Teks Melewati Batas",
+            "message": f"Vektorisasi menghasilkan {text_feature_count} fitur teks (> {max_text_features}). Turunkan max_features atau kurangi jumlah kolom teks.",
+        })
 
     try:
         numeric_cols = [c for c in X.columns if pd.api.types.is_numeric_dtype(X[c])]

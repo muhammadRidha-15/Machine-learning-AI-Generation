@@ -162,6 +162,28 @@ mod tests {
     }
 
     #[test]
+    fn regenerated_text_vectorization_parameters_enforce_step_bounds() -> rusqlite::Result<()> {
+        use crate::models::StepParameter;
+
+        let path = std::env::temp_dir().join(format!("step-bounds-{}.db", uuid::Uuid::new_v4()));
+        {
+            let db = Database::open(&path)?;
+            db.conn.execute_batch("INSERT INTO pipeline_steps (id, step_type) VALUES ('vec', 'text_vectorization'), ('train', 'training');")?;
+            let mut max_features: StepParameter = serde_json::from_value(serde_json::json!({
+                "key": "max_features", "label": "Max features", "description": "",
+                "param_type": "number", "value": 6000, "default": 6000,
+            }))
+            .expect("parameter");
+            assert!(db.save_regenerated_step("vec", "pass", Some(std::slice::from_ref(&max_features))).is_err());
+            assert!(db.save_regenerated_step("train", "pass", Some(std::slice::from_ref(&max_features))).is_ok());
+            max_features.value = 2000.into();
+            assert!(db.save_regenerated_step("vec", "pass", Some(std::slice::from_ref(&max_features))).is_ok());
+        }
+        let _ = std::fs::remove_file(path);
+        Ok(())
+    }
+
+    #[test]
     fn experience_schema_round_trips_after_reopen() -> rusqlite::Result<()> {
         let path = std::env::temp_dir().join(format!("experience-schema-{}.db", uuid::Uuid::new_v4()));
         {

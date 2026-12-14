@@ -76,7 +76,7 @@ async fn run_quality_gates(
     // Gate 1: Validasi AST wajib lolos via POST /validate
     state
         .python_client
-        .validate_script("", &step_script)
+        .validate_script("", &step_script, Some(&canonical))
         .await
         .map_err(|error| format!("Promosi ditolak karena validasi AST gagal: {error}"))?;
 

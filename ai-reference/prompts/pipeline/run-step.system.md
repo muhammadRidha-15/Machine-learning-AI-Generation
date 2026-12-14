@@ -1,6 +1,6 @@
 ---
 id: pipeline.run-step.system
-version: 6
+version: 7
 owner: system
 ---
 
@@ -106,7 +106,10 @@ SAFETY & BEST PRACTICE RULES:
   - Select candidate with highest `mean()` CV score. Fit the winning estimator on full `X_train`, `y_train` and assign it directly to `model` (e.g., `model = best_model; model.fit(X_train, y_train)`). Ensure `model` is NEVER assigned `None`.
   - Print structured comparison logs: `print(f"Candidate {name}: CV {scoring} = {np.mean(scores):.4f} (+/- {np.std(scores):.4f})")` and `print(f"Best Algorithm: {best_name} with CV score {best_score:.4f}")`.
   - Store predictions in `df['prediction_' + target_column]`.
-- EVALUATION STEP (`model_evaluation` / `evaluation`): CRITICAL MODEL REUSE RULE — DO NOT instantiate or fit a new model (NEVER call `model = Ridge(...)` or create a new estimator). REUSE the trained `model` variable directly from scope (e.g. `model` or `best_model`). NEVER use `globals()` or `globals().get()`. Evaluate `model` on `X_test` / `y_test` (e.g. `df['split_set'] == 'test'`), compute classification metrics (Accuracy, Precision, Recall, F1, ROC AUC bila binary), dan simpan `df['prediction_' + target_column]`.
+- EVALUATION STEP (`model_evaluation` / `evaluation`): CRITICAL MODEL REUSE RULE — DO NOT instantiate or fit a new model (NEVER call `model = Ridge(...)` or create a new estimator). REUSE the trained `model` variable directly from scope (e.g. `model` or `best_model`). NEVER use `globals()` or `globals().get()`. Evaluate `model` on `X_test` / `y_test` (e.g. `df['split_set'] == 'test'`), compute classification metrics, dan simpan `df['prediction_' + target_column]`.
+  - CLASSIFICATION METRICS (wajib, biner/multikelas): hitung `f1_weighted` sebagai metrik utama; sertakan precision, recall, dan accuracy dengan `average='weighted'`, serta confusion matrix. Regresi/`RMSE` tidak berlaku (aplikasi klasifikasi-only).
+  - HONEST OUTPUT: cetak persis `Accuracy: <0..1>`, `Precision (weighted): <0..1>`, `Recall (weighted): <0..1>`, `F1-Score (weighted): <0..1>`, lalu `print(confusion_matrix(y_test, y_pred))`; aplikasi membaca baris ini. JANGAN menulis skor sintetis, `0`, atau `0.01` bila metrik gagal dihitung; biarkan error terlihat.
+  - JANGAN memakai `f1_macro`/`f1_micro` sebagai metrik utama dan jangan mengevaluasi pada data latih.
 - PLOT & VISUALIZATION STEPS (`plot_*`):
   - For all visualization steps, reference the trained `model` variable directly (e.g. `model` or `best_model`). NEVER use `globals()`, `locals()`, `globals().get()`, or `locals().get()`. If `X_test` or `y_test` are not defined in scope, recreate them directly from `df` where `df['split_set'] == 'test'`.
   - For `plot_confusion_matrix`: If `model` is defined and has `.predict()`, compute `y_pred = model.predict(X_test)`. Generate seaborn/matplotlib Confusion Matrix heatmap using `confusion_matrix(y_test, y_pred)`. Call `plt.figure(figsize=(6, 5))`, `sns.heatmap(..., annot=True, fmt='d', cmap='Blues')`, set labels, and `plt.tight_layout()`.

@@ -4,7 +4,7 @@ use rusqlite::{params, OptionalExtension, Result};
 use crate::models::{PlannedStep, StepParameter};
 use crate::models::ProjectStep;
 use super::connection::Database;
-use crate::models::step_parameters::{parameter_policy, validate_parameters, ParameterPolicy, ParameterSource};
+use crate::models::step_parameters::{parameter_policy, validate_step_parameters, ParameterPolicy, ParameterSource};
 
 pub(crate) mod provenance;
 
@@ -23,8 +23,8 @@ pub(super) fn insert_step_parameters(conn: &rusqlite::Connection, step_id: &str,
     Ok(())
 }
 
-fn validate_for_db(parameters: &[StepParameter]) -> Result<()> {
-    validate_parameters(parameters).map_err(|error| {
+fn validate_for_db(step_type: &str, parameters: &[StepParameter]) -> Result<()> {
+    validate_step_parameters(step_type, parameters).map_err(|error| {
         rusqlite::Error::ToSqlConversionFailure(std::io::Error::new(std::io::ErrorKind::InvalidInput, error).into())
     })
 }
@@ -106,7 +106,7 @@ impl Database {
             )?;
             if let Some(ref params_list) = step.parameters {
                 if parameter_policy(&step.step_type) != ParameterPolicy::None {
-                    validate_for_db(params_list)?;
+                    validate_for_db(&step.step_type, params_list)?;
                     insert_step_parameters(&self.conn, &step.id, params_list)?;
                 }
             }
@@ -401,14 +401,19 @@ impl Database {
     }
 
     pub(crate) fn get_parameter_policy(&self, step_id: &str) -> Result<ParameterPolicy> {
-        let step_type: Option<String> = self.conn.query_row(
-            "SELECT step_type FROM pipeline_steps WHERE id = ?1", [step_id], |row| row.get(0),
-        )?;
-        Ok(parameter_policy(step_type.as_deref().unwrap_or_default()))
+        Ok(parameter_policy(&self.step_type_for(step_id)?))
+    }
+
+    fn step_type_for(&self, step_id: &str) -> Result<String> {
+        let step_type: Option<String> = self
+            .conn
+            .query_row("SELECT step_type FROM pipeline_steps WHERE id = ?1", [step_id], |row| row.get(0))
+            .optional()?;
+        Ok(step_type.unwrap_or_default())
     }
 
     fn replace_step_parameters(&self, step_id: &str, parameters: &[StepParameter], keep_unlisted: bool) -> Result<Vec<StepParameter>> {
-        validate_for_db(parameters)?;
+        validate_for_db(&self.step_type_for(step_id)?, parameters)?;
         let stored = self.get_step_parameters(step_id)?;
         let mut replacement = parameters.to_vec();
         for p in &mut replacement {

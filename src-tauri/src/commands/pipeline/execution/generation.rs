@@ -7,7 +7,7 @@ use crate::ai::memory::template_retrieval::{
     retrieve_step_template, TemplateRetrieval, FEATURE_VERSION,
 };
 use crate::models::pipeline::StepProvenance;
-use crate::models::step_parameters::validate_parameters;
+use crate::models::step_parameters::validate_step_parameters;
 use crate::models::token::ProviderUsage;
 use crate::models::PackageListResponse;
 use crate::state::AppState;
@@ -68,7 +68,7 @@ pub(super) async fn try_template(
                     .into_iter()
                     .filter(|parameter| !parameter.ignored)
                     .collect();
-                if validate_parameters(&params).is_err() {
+                if validate_step_parameters(&canonical_step, &params).is_err() {
                     return Ok(rejected(pair, "render_failed"));
                 }
                 let values = params

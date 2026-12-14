@@ -213,9 +213,14 @@ impl PythonSidecarClient {
         ))
     }
 
-    pub(crate) async fn validate_script(&self, template: &str, code: &str) -> anyhow::Result<Value> {
+    pub(crate) async fn validate_script(
+        &self,
+        template: &str,
+        code: &str,
+        step_type: Option<&str>,
+    ) -> anyhow::Result<Value> {
         let url = format!("{}/validate", self.base_url);
-        let resp = self.client.post(&url).json(&serde_json::json!({"template": template, "code": code})).send().await?.error_for_status()?;
+        let resp = self.client.post(&url).json(&serde_json::json!({"template": template, "code": code, "step_type": step_type})).send().await?.error_for_status()?;
         let body: Value = resp.json().await?;
         if !body.get("valid").and_then(Value::as_bool).unwrap_or(false) {
             let detail = body.get("reasons").and_then(Value::as_array).map(|reasons| {

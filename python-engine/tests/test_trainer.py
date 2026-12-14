@@ -573,6 +573,45 @@ def test_tfidf_fits_only_on_train_rows():
     assert len(vectorizer.vocabulary_) == vocab_size
 
 
+def test_quality_warnings_cover_empty_text_small_classes_and_feature_limit():
+    X = pd.DataFrame({
+        "review": ["bagus sekali", "", np.nan, "cukup oke", "jelek"],
+        "x": [1, 2, 3, 4, 5],
+    })
+    y = np.array([0, 0, 0, 0, 1])
+    y_test = np.array([0, 0, 0, 1])
+
+    warnings = generate_quality_warnings(
+        X=X, y=y, y_test=y_test, metrics={}, text_cols=["review"], text_feature_count=6000,
+    )
+    types = {warning["type"] for warning in warnings}
+    assert {"small_class", "empty_text", "text_feature_limit"} <= types
+    empty_text = next(warning for warning in warnings if warning["type"] == "empty_text")
+    assert "review" in empty_text["message"]
+
+    clean = generate_quality_warnings(
+        X=pd.DataFrame({"x": [1, 2, 3, 4]}),
+        y=np.array([0, 0, 1, 1]),
+        y_test=np.array([0, 0, 1, 1]),
+        metrics={},
+    )
+    assert clean == []
+
+
+def test_train_text_pipeline_reports_f1_and_text_warnings(review_dataset_csv):
+    res = train_model(
+        csv_path=review_dataset_csv,
+        target_column="sentimen",
+        problem_type="classification",
+        algorithm="LogisticRegression",
+        text_columns=["review"],
+        text_params={"max_features": 50},
+    )
+    assert res["metrics"]["f1_weighted"] == res["metrics"]["f1"]
+    assert 0.0 <= res["metrics"]["f1_weighted"] <= 1.0
+    assert res["confusion_matrix"] is not None
+
+
 def test_fill_nulls_with_empty_is_categorical_safe():
     series = pd.Series(pd.Categorical(["bagus", None, "kurang"]))
 

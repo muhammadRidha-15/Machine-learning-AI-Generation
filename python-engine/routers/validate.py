@@ -4,6 +4,7 @@ import re
 from fastapi import APIRouter, HTTPException
 from models import ParameterLiteralRequest, ValidateRequest, ValidateResponse, ValidationReason
 from utils.parameter_literals import extract_parameter_literals
+from utils.step_guards import guard_reasons
 from utils.validator import validate_script
 
 router = APIRouter()
@@ -48,6 +49,11 @@ async def validate(request: ValidateRequest):
     validation = validate_script(request.code)
     if not validation.is_safe:
         reasons.append(ValidationReason(code="script_rejected", message=validation.reason))
+    else:
+        reasons.extend(
+            ValidationReason(code="step_guard", message=message)
+            for message in guard_reasons(request.step_type, request.code)
+        )
     return ValidateResponse(valid=not reasons, reasons=reasons)
 
 

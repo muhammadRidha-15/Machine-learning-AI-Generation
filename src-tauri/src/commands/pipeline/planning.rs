@@ -1260,6 +1260,113 @@ mod tests {
         assert!(warnings.iter().any(|w| w.contains("currency_normalize")));
     }
 
+    #[test]
+    fn finalize_planned_steps_orders_text_steps_around_split_and_warns_on_leakage() {
+        let catalog = builtin_catalog_entries();
+        let mut declared = HashMap::new();
+        let mut raw = vec![
+            RawPlannedStep {
+                step_type: "load_data".into(),
+                step_name: "Load".into(),
+                reason: "Muat CSV".into(),
+                recommended_technique: None,
+                technique_reason: None,
+                columns_affected: None,
+                phase: None,
+                catalog_description: None,
+            },
+            RawPlannedStep {
+                step_type: "split_data".into(),
+                step_name: "Split".into(),
+                reason: "Bagi 80/20".into(),
+                recommended_technique: None,
+                technique_reason: None,
+                columns_affected: None,
+                phase: None,
+                catalog_description: None,
+            },
+            RawPlannedStep {
+                step_type: "text_cleaning".into(),
+                step_name: "Bersihkan Teks".into(),
+                reason: "Lowercase dan normalisasi".into(),
+                recommended_technique: None,
+                technique_reason: None,
+                columns_affected: None,
+                phase: None,
+                catalog_description: None,
+            },
+            RawPlannedStep {
+                step_type: "text_vectorization".into(),
+                step_name: "TF-IDF".into(),
+                reason: "Vektorisasi teks".into(),
+                recommended_technique: Some("TF-IDF vectorization".into()),
+                technique_reason: None,
+                columns_affected: None,
+                phase: None,
+                catalog_description: None,
+            },
+            RawPlannedStep {
+                step_type: "train_test_data".into(),
+                step_name: "Subset".into(),
+                reason: "Ekstrak X/y".into(),
+                recommended_technique: None,
+                technique_reason: None,
+                columns_affected: None,
+                phase: None,
+                catalog_description: None,
+            },
+            RawPlannedStep {
+                step_type: "training".into(),
+                step_name: "Latih".into(),
+                reason: "Latih model".into(),
+                recommended_technique: None,
+                technique_reason: None,
+                columns_affected: None,
+                phase: None,
+                catalog_description: None,
+            },
+        ];
+        let mut candidates = Vec::new();
+        normalize_and_collect_candidates(&mut raw, &catalog, &mut declared, &mut candidates);
+        let mut planned: Vec<PlannedStep> = raw
+            .into_iter()
+            .enumerate()
+            .map(|(idx, s)| PlannedStep {
+                id: format!("s-{idx}"),
+                step_type: s.step_type,
+                step_name: s.step_name,
+                step_order: idx as i32,
+                reason: s.reason,
+                user_decision: None,
+                recommended_technique: s.recommended_technique,
+                technique_reason: s.technique_reason,
+                generated_script: None,
+                parameters: None,
+                memory_used: None,
+                columns_affected: s.columns_affected,
+            })
+            .collect();
+
+        let warnings = finalize_planned_steps(
+            &mut planned,
+            &profile(),
+            "Random Forest",
+            "df = pd.read_csv('data.csv')".into(),
+            "single",
+            &[],
+            &declared,
+            &catalog,
+        );
+
+        let types: Vec<&str> = planned.iter().map(|s| s.step_type.as_str()).collect();
+        let position = |target: &str| types.iter().position(|t| *t == target).expect(target);
+        assert!(position("text_cleaning") < position("split_data"));
+        assert!(position("text_vectorization") > position("split_data"));
+        assert!(position("text_vectorization") < position("train_test_data"));
+        assert!(position("training") < position("evaluation"));
+        assert!(warnings.iter().any(|w| w.contains("text_cleaning")));
+    }
+
     fn candidate_step() -> SessionCatalogStep {
         SessionCatalogStep {
             step_type: "currency_normalize".into(),

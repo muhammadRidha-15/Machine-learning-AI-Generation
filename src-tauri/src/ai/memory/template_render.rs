@@ -32,7 +32,7 @@ pub(crate) async fn render_template(
     if result.status != RenderStatus::Rendered { return result; }
     let code = result.code.as_deref().unwrap_or_default();
     if code.trim().is_empty() { return failed("empty_script", "rendered script is empty"); }
-    match sidecar.validate_script(&template.code_template, code).await {
+    match sidecar.validate_script(&template.code_template, code, Some(&template.step_type)).await {
         Ok(_) => result,
         Err(error) => RenderResult { status: RenderStatus::ValidationFailed, code: None, reasons: vec![reason("validation_failed", error.to_string())] },
     }

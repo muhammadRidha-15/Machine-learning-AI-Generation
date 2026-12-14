@@ -117,6 +117,64 @@ pub(crate) fn validate_parameters(parameters: &[StepParameter]) -> Result<(), St
     Ok(())
 }
 
+/// Batas keras parameter per langkah (`TICK-948`, guide `text-vectorization-guide.md`).
+const TEXT_VECTORIZATION_BOUNDS: &[(&str, f64, f64)] = &[
+    ("max_features", 100.0, 5000.0),
+    ("ngram_min", 1.0, 3.0),
+    ("ngram_max", 1.0, 3.0),
+    ("min_df", 1.0, 10.0),
+];
+
+fn step_bounds(step_type: &str) -> &'static [(&'static str, f64, f64)] {
+    match crate::workspace::step_catalog::canonicalize_step_type(step_type).as_str() {
+        "text_vectorization" => TEXT_VECTORIZATION_BOUNDS,
+        _ => &[],
+    }
+}
+
+/// `validate_parameters` plus the hard per-step bounds that the UI contract may omit.
+pub(crate) fn validate_step_parameters(
+    step_type: &str,
+    parameters: &[StepParameter],
+) -> Result<(), String> {
+    validate_parameters(parameters)?;
+    let bounds = step_bounds(step_type);
+    for parameter in parameters {
+        let Some(&(_, min, max)) = bounds.iter().find(|(key, _, _)| *key == parameter.key) else {
+            continue;
+        };
+        if parameter.param_type != "number" {
+            continue;
+        }
+        let Some(value) = parameter.value.as_f64() else {
+            continue;
+        };
+        if value < min || value > max {
+            return Err(format!(
+                "Parameter '{}': nilai {} di luar batas {}-{}.",
+                parameter.key, value, min, max
+            ));
+        }
+    }
+    if crate::workspace::step_catalog::canonicalize_step_type(step_type) == "text_vectorization" {
+        let number = |key: &str| {
+            parameters
+                .iter()
+                .find(|parameter| parameter.key == key)
+                .and_then(|parameter| parameter.value.as_f64())
+        };
+        if let (Some(min), Some(max)) = (number("ngram_min"), number("ngram_max")) {
+            if min > max {
+                return Err(
+                    "Parameter 'ngram_min': nilai harus kurang dari atau sama dengan ngram_max."
+                        .into(),
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -220,5 +278,33 @@ mod tests {
 
         let bad_select = vec![parameter("stop_words", "select", json!("indonesian_raw"))];
         assert!(validate_parameters(&bad_select).is_err());
+    }
+
+    #[test]
+    fn step_validation_rejects_text_vectorization_out_of_bounds_without_ai_metadata() {
+        let oversized = vec![parameter("max_features", "number", json!(6000))];
+        let error = validate_step_parameters("text_vectorization", &oversized).unwrap_err();
+        assert!(error.contains("max_features") && error.contains("5000"));
+
+        let too_small = vec![parameter("max_features", "number", json!(10))];
+        assert!(validate_step_parameters("text_vectorization", &too_small).is_err());
+
+        let inverted = vec![
+            parameter("ngram_min", "number", json!(3)),
+            parameter("ngram_max", "number", json!(1)),
+        ];
+        assert!(validate_step_parameters("text_vectorization", &inverted).is_err());
+
+        let valid = vec![
+            parameter("max_features", "number", json!(2000)),
+            parameter("ngram_min", "number", json!(1)),
+            parameter("ngram_max", "number", json!(2)),
+            parameter("min_df", "number", json!(2)),
+        ];
+        assert!(validate_step_parameters("text_vectorization", &valid).is_ok());
+
+        // Langkah non-teks tidak mendapat batas tambahan.
+        let training = vec![parameter("max_features", "number", json!(6000))];
+        assert!(validate_step_parameters("training", &training).is_ok());
     }
 }
