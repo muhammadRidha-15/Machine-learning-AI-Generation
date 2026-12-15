@@ -12,6 +12,8 @@ cabang problem_type.
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
+from core.algorithm_registry import default_candidate_names
+
 
 @dataclass(frozen=True)
 class TaskType:
@@ -25,7 +27,7 @@ TASK_TYPES: Tuple[TaskType, ...] = (
     TaskType(
         id="classification",
         names=("classification", "binary_classification", "multiclass_classification"),
-        candidates=("Logistic Regression", "Random Forest Classifier", "Gradient Boosting Classifier"),
+        candidates=tuple(default_candidate_names("classification")),
         model_maps=("classification", "deep_learning"),
     ),
 )

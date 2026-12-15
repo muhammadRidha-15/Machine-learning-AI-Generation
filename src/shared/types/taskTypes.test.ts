@@ -28,9 +28,11 @@ describe('task type registry', () => {
 
   it('keeps classification default candidates', () => {
     expect(taskTypeFor('classification').defaultCandidates).toEqual([
+      'XGBoost',
+      'Random Forest',
       'Logistic Regression',
-      'Random Forest Classifier',
-      'Gradient Boosting Classifier',
+      'Support Vector Machine (SVM)',
+      'Neural Network (MLP Classifier)',
     ])
   })
 

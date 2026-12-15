@@ -60,6 +60,8 @@ export function useStepCardPresenter({
 
   const rawRegeneratingStepIds = usePipelineStore((s) => s.regeneratingStepIds)
   const regenerateStep = usePipelineStore((s) => s.regenerateStep)
+  const cancelStepExecution = usePipelineStore((s) => s.cancelStepExecution)
+  const cancellingStepIds = usePipelineStore((s) => s.cancellingStepIds)
   const isLoading = usePipelineStore((s) => s.isLoading)
 
   const regeneratingStepIds = useMemo(() => {
@@ -178,7 +180,10 @@ export function useStepCardPresenter({
     setIsRegenerating(true)
     try {
       const regResult = await regenerateStep(step.id, step.step_type, pendingTechnique)
-      if (!regResult) return
+      if (!regResult) {
+        setPendingTechnique(null)
+        return
+      }
       setAppliedTechnique(pendingTechnique)
       setSelectedTechnique(pendingTechnique)
       setPendingTechnique(null)
@@ -186,6 +191,9 @@ export function useStepCardPresenter({
       setIsRegenerating(false)
     }
   }
+
+  const isCancelling = (cancellingStepIds ?? []).includes(step.id)
+  const handleCancel = () => cancelStepExecution(step.id)
 
   const currentStatus = running
     ? 'running'
@@ -234,6 +242,8 @@ export function useStepCardPresenter({
     pendingTechnique,
     setPendingTechnique,
     isRegenerating: isCurrentlyRegenerating,
+    isCancelling,
+    handleCancel,
     isInputLocked,
     isParameterApplying,
     isSingleEditing,

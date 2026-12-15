@@ -31,7 +31,11 @@ def test_ensure_classification_rejects_other_task_types():
 
 def test_default_candidates_come_from_registry():
     assert task_types.default_candidates("classification") == [
-        "Logistic Regression", "Random Forest Classifier", "Gradient Boosting Classifier",
+        "XGBoost",
+        "Random Forest",
+        "Logistic Regression",
+        "Support Vector Machine (SVM)",
+        "Neural Network (MLP Classifier)",
     ]
     assert task_types.default_candidates("regression") == []
 
@@ -40,6 +44,12 @@ def test_model_map_per_task():
     assert task_types.lookup("classification").model_maps == ("classification", "deep_learning")
     assert get_model_class("classification", "mlp").__name__ == "MLPClassifier"
     assert get_model_class("classification", "Random Forest").__name__ == "RandomForestClassifier"
+
+
+def test_removed_algorithms_are_rejected():
+    for removed in ("KNN", "Naive Bayes", "Decision Tree", "Gradient Boosting", "AdaBoost", "Extra Trees", "LightGBM", "CatBoost"):
+        with pytest.raises(ValueError, match="Unsupported algorithm"):
+            get_model_class("classification", removed)
 
 
 def test_model_resolution_is_task_scoped():

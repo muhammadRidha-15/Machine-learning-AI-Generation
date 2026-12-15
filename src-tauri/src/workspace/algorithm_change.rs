@@ -6,6 +6,7 @@ use crate::{
         DatasetProfile, ObjectiveSpec,
     },
     state::AppState,
+    workspace::task_registry,
 };
 use sha2::{Digest, Sha256};
 use tauri::AppHandle;
@@ -42,8 +43,16 @@ pub(crate) fn normalize_strategy(
     let algorithm = spec
         .algorithm
         .take()
-        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
         .ok_or("Pilih algoritma terlebih dahulu.")?;
+    let supported = task_registry::default_candidates(None).join(", ");
+    if !task_registry::is_supported_algorithm(&algorithm) {
+        return Err(format!(
+            "Algoritma '{}' tidak lagi didukung. Pilih salah satu dari 5 model inti: {}.",
+            algorithm, supported
+        ));
+    }
     let mode = spec.training_mode.take().unwrap_or_else(|| "single".into());
     let mut candidates = spec.multi_model_candidates.take().unwrap_or_default();
     if mode != "single" && mode != "multi" {
@@ -54,6 +63,15 @@ pub(crate) fn normalize_strategy(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect();
+    if let Some(invalid) = candidates
+        .iter()
+        .find(|candidate| !task_registry::is_supported_algorithm(candidate))
+    {
+        return Err(format!(
+            "Kandidat algoritma '{}' tidak lagi didukung. Pilih salah satu dari 5 model inti: {}.",
+            invalid, supported
+        ));
+    }
     candidates.sort();
     candidates.dedup();
     if mode == "multi" && candidates.len() < 2 {
@@ -219,6 +237,36 @@ mod tests {
     use super::*;
     use crate::{db::Database, models::SessionInfo};
     use std::path::Path;
+
+    #[test]
+    fn normalize_strategy_rejects_removed_algorithm_and_candidates() {
+        let active: ObjectiveSpec = serde_json::from_value(serde_json::json!({
+            "objective_text": "Predict target", "problem_type": "classification", "target_column": "target",
+            "algorithm": "XGBoost", "training_mode": "single", "multi_model_candidates": []
+        }))
+        .expect("spec");
+
+        let mut draft = active.clone();
+        draft.algorithm = Some("KNN".into());
+        let err = normalize_strategy(&active, draft)
+            .err()
+            .expect("algoritma terhapus harus ditolak");
+        assert!(err.contains("tidak lagi didukung"));
+
+        let mut draft = active.clone();
+        draft.algorithm = Some("Random Forest".into());
+        draft.training_mode = Some("multi".into());
+        draft.multi_model_candidates = Some(vec!["KNN".into(), "Random Forest".into()]);
+        let err = normalize_strategy(&active, draft)
+            .err()
+            .expect("kandidat terhapus harus ditolak");
+        assert!(err.contains("KNN"));
+        assert!(err.contains("tidak lagi didukung"));
+
+        let mut draft = active.clone();
+        draft.algorithm = Some("Random Forest".into());
+        assert!(normalize_strategy(&active, draft).is_ok());
+    }
 
     #[test]
     fn training_attempt_invalidates_preflight_even_after_status_reset() {

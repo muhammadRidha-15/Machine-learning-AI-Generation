@@ -11,7 +11,18 @@
  * membaca deskriptor, bukan mencocokkan string problem_type sendiri.
  */
 
+import catalog from '../../../ai-reference/algorithms/catalog.json'
 import type { AlgorithmCategory } from '../../types/algorithms'
+
+interface AlgorithmCatalogEntry {
+  name: string
+  category: string
+  default_candidate: boolean
+}
+
+const DEFAULT_CLASSIFICATION_CANDIDATES = (catalog as unknown as AlgorithmCatalogEntry[])
+  .filter((entry) => entry.default_candidate && entry.category === 'classification')
+  .map((entry) => entry.name)
 
 export interface TaskTypeDescriptor {
   id: string
@@ -37,7 +48,7 @@ export const TASK_TYPES: TaskTypeDescriptor[] = [
     names: ['classification', 'binary_classification', 'multiclass_classification'],
     label: 'Classification',
     algorithmCategories: ['classification'],
-    defaultCandidates: ['Logistic Regression', 'Random Forest Classifier', 'Gradient Boosting Classifier'],
+    defaultCandidates: DEFAULT_CLASSIFICATION_CANDIDATES,
     primaryMetricKeys: ['accuracy', 'f1', 'precision', 'recall', 'roc_auc'],
     fallbackAlgorithm: 'Random Forest',
     badgeClass: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20',

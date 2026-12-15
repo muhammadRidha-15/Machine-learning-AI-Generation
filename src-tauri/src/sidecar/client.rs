@@ -20,10 +20,39 @@ fn with_context(builder: reqwest::RequestBuilder, context: Option<&SidecarContex
     }
 }
 
+const DEFAULT_TRAINING_TIMEOUT_SECONDS: u64 = 300;
+const TRAINING_TIMEOUT_MARGIN_SECONDS: u64 = 120;
+const INTERRUPT_CLIENT_TIMEOUT_SECONDS: u64 = 120;
+
+fn is_training_step_type(step_type: &str) -> bool {
+    matches!(
+        step_type,
+        "training" | "model_training" | "model_comparison" | "hyperparameter_tuning"
+    )
+}
+
+fn parse_training_timeout(value: Option<&str>) -> u64 {
+    value
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .filter(|seconds| *seconds > 0)
+        .unwrap_or(DEFAULT_TRAINING_TIMEOUT_SECONDS)
+}
+
+fn configured_training_timeout_seconds() -> u64 {
+    parse_training_timeout(std::env::var("JUPYTER_TRAINING_TIMEOUT_SECONDS").ok().as_deref())
+}
+
+pub(crate) fn training_client_timeout_seconds() -> u64 {
+    configured_training_timeout_seconds() + TRAINING_TIMEOUT_MARGIN_SECONDS
+}
+
 pub struct PythonSidecarClient {
     base_url: String,
     client: Client,
     ping_client: Client,
+    training_client: Client,
+    interrupt_client: Client,
+    training_timeout: Duration,
 }
 
 impl PythonSidecarClient {
@@ -38,11 +67,29 @@ impl PythonSidecarClient {
             .build()
             .expect("Failed to build Ping HTTP client");
 
+        let training_timeout = Duration::from_secs(training_client_timeout_seconds());
+        let training_client = Client::builder()
+            .timeout(training_timeout)
+            .build()
+            .unwrap_or_else(|_| Client::new());
+        let interrupt_client = Client::builder()
+            .timeout(Duration::from_secs(INTERRUPT_CLIENT_TIMEOUT_SECONDS))
+            .build()
+            .unwrap_or_else(|_| Client::new());
+
         PythonSidecarClient {
             base_url: base_url.to_string(),
             client,
             ping_client,
+            training_client,
+            interrupt_client,
+            training_timeout,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn training_timeout(&self) -> Duration {
+        self.training_timeout
     }
 
     pub(crate) async fn ping(&self) -> anyhow::Result<()> {
@@ -251,7 +298,12 @@ impl PythonSidecarClient {
         context: Option<&SidecarContext>,
     ) -> anyhow::Result<Value> {
         let url = format!("{}/execute/step", self.base_url);
-        let resp = with_context(self.client.post(&url), context)
+        let client = if is_training_step_type(step_type) {
+            &self.training_client
+        } else {
+            &self.client
+        };
+        let resp = with_context(client.post(&url), context)
             .json(&serde_json::json!({
                 "script": script,
                 "csv_path": csv_path,
@@ -266,6 +318,17 @@ impl PythonSidecarClient {
         }
         let body: Value = resp.json().await?;
         Ok(body)
+    }
+
+    pub(crate) async fn interrupt_session(&self, session_id: &str) -> anyhow::Result<Value> {
+        let url = format!("{}/session/{}/interrupt", self.base_url, session_id);
+        let resp = self.interrupt_client.post(&url).send().await?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(anyhow::anyhow!("Interrupt session failed ({}): {}", status, body));
+        }
+        Ok(resp.json().await?)
     }
 
     pub(crate) async fn reset_session_kernel(&self, session_id: &str) -> anyhow::Result<Value> {
@@ -329,12 +392,23 @@ impl PythonSidecarClient {
     }
 
     /// Execute code in persistent kernel session
-    pub(crate) async fn execute_in_session(&self, session_id: &str, code: &str, context: Option<&SidecarContext>) -> anyhow::Result<Value> {
+    pub(crate) async fn execute_in_session(
+        &self,
+        session_id: &str,
+        code: &str,
+        step_type: Option<&str>,
+        context: Option<&SidecarContext>,
+    ) -> anyhow::Result<Value> {
         self.ensure_alive().await?;
 
         let url = format!("{}/session/{}/execute", self.base_url, session_id);
-        let resp = with_context(self.client.post(&url), context)
-            .json(&serde_json::json!({ "code": code }))
+        let client = if step_type.is_some_and(is_training_step_type) {
+            &self.training_client
+        } else {
+            &self.client
+        };
+        let resp = with_context(client.post(&url), context)
+            .json(&serde_json::json!({ "code": code, "step_type": step_type }))
             .send()
             .await?;
         if !resp.status().is_success() {
@@ -490,7 +564,7 @@ impl PythonSidecarClient {
         }
 
         let resp = self
-            .client
+            .training_client
             .post(&url)
             .json(&payload)
             .send()
@@ -607,6 +681,28 @@ impl PythonSidecarClient {
 #[cfg(test)]
 mod correlation_tests {
     use super::*;
+
+    #[test]
+    fn training_http_timeout_exceeds_python_training_timeout() {
+        let client = PythonSidecarClient::new("http://127.0.0.1:47821");
+        assert!(client.training_timeout() > Duration::from_secs(DEFAULT_TRAINING_TIMEOUT_SECONDS));
+        assert_eq!(
+            client.training_timeout(),
+            Duration::from_secs(DEFAULT_TRAINING_TIMEOUT_SECONDS + TRAINING_TIMEOUT_MARGIN_SECONDS)
+        );
+        assert!(TRAINING_TIMEOUT_MARGIN_SECONDS >= 120);
+        assert!(INTERRUPT_CLIENT_TIMEOUT_SECONDS >= 120);
+    }
+
+    #[test]
+    fn training_timeout_env_parsing_falls_back_and_scales_the_client_timeout() {
+        assert_eq!(parse_training_timeout(Some("420")), 420);
+        assert_eq!(parse_training_timeout(Some("  75 ")), 75);
+        assert_eq!(parse_training_timeout(Some("0")), DEFAULT_TRAINING_TIMEOUT_SECONDS);
+        assert_eq!(parse_training_timeout(Some("invalid")), DEFAULT_TRAINING_TIMEOUT_SECONDS);
+        assert_eq!(parse_training_timeout(None), DEFAULT_TRAINING_TIMEOUT_SECONDS);
+        assert!(parse_training_timeout(Some("420")) + TRAINING_TIMEOUT_MARGIN_SECONDS > 420);
+    }
 
     #[test]
     fn context_headers_are_optional_and_identify_the_attempt() {

@@ -15,7 +15,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 from queue import Empty
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 from uuid import uuid4
 
 import pandas as pd
@@ -25,7 +25,7 @@ from jupyter_client.manager import KernelManager
 from .execution_policy import ExecutionPolicy
 from .jupyter_observability import log_kernel_event
 from .jupyter_runtime import get_runtime_env
-from .jupyter_message_collector import JupyterMessageCollector
+from .jupyter_message_collector import ExecutionCancelled, JupyterMessageCollector
 from .replay_manifest import ExecutionManifest, replayable_steps
 
 
@@ -62,6 +62,15 @@ class JupyterKernelAdapter:
         self._state = "starting"
         self._active_execution_started = threading.Event()
         self._track_execution_lifecycle = False
+        self._execution_lock = threading.Lock()
+        self._execution_active = False
+        self._execution_committed = False
+        self._cancel_requested = False
+        self._cancel_abort_at: Optional[float] = None
+        self._pending_cancel_until: Optional[float] = None
+        self._execution_finished = threading.Event()
+        self._execution_finished.set()
+        self._last_cancel_result: Optional[dict[str, Any]] = None
         self._start(startup_timeout)
 
     @property
@@ -112,9 +121,91 @@ class JupyterKernelAdapter:
             self._state = "failed"
             raise RuntimeError("KERNEL_UNAVAILABLE: Jupyter kernel is not running")
 
-    def _drain_execution(self, message_id: str, timeout: int) -> tuple[str, str, list[str], dict[str, Any], dict[str, Any]]:
+    _TRAINING_STEP_TYPES = frozenset({
+        "training", "model_training", "model_comparison", "hyperparameter_tuning",
+    })
+
+    def _timeout_seconds(self, step_type: Optional[str]) -> int:
+        if step_type in self._TRAINING_STEP_TYPES:
+            return self._policy.training_timeout_seconds
+        return self._policy.cell_timeout_seconds
+
+    def _begin_execution(self) -> None:
+        now = time.monotonic()
+        with self._execution_lock:
+            pending_cancel = (
+                self._pending_cancel_until is not None
+                and now <= self._pending_cancel_until
+            )
+            self._pending_cancel_until = None
+            self._execution_active = True
+            self._execution_committed = False
+            self._cancel_requested = pending_cancel
+            self._cancel_abort_at = (
+                now + self._policy.interrupt_grace_seconds if pending_cancel else None
+            )
+            self._last_cancel_result = None
+            self._execution_finished.clear()
+            self._active_execution_started.clear()
+
+    def _end_execution(self) -> None:
+        with self._execution_lock:
+            self._execution_active = False
+            self._cancel_requested = False
+            self._cancel_abort_at = None
+        self._execution_finished.set()
+
+    def _commit_execution(self) -> bool:
+        with self._execution_lock:
+            if self._cancel_requested:
+                return False
+            self._execution_committed = True
+            return True
+
+    def _is_cancel_requested(self) -> bool:
+        with self._execution_lock:
+            return self._cancel_requested
+
+    def _cancel_abort_due(self) -> bool:
+        with self._execution_lock:
+            if not self._cancel_requested:
+                return False
+            abort_at = self._cancel_abort_at
+        return abort_at is not None and time.monotonic() >= abort_at
+
+    def _cancelled_result(self, kernel_action: str, restored: bool, elapsed_ms: int) -> dict[str, Any]:
+        message = "EXECUTION_CANCELLED: Step was cancelled by the user."
+        if kernel_action == "restarted":
+            message += " Kernel was restarted and previous successful steps were restored."
+        elif kernel_action == "failed":
+            message += " Kernel recovery failed; restart this session before retrying."
+        result = {
+            "success": False,
+            "stdout": "",
+            "stderr": message,
+            "execution_time_ms": elapsed_ms,
+            "plots": [],
+            "error_code": "EXECUTION_CANCELLED",
+            "kernel_action": kernel_action,
+            "execution_output": None,
+            "rollback": {"df_restored": restored, "artifacts_restored": restored},
+        }
+        with self._execution_lock:
+            self._last_cancel_result = result
+        return result
+
+    def _drain_execution(
+        self,
+        message_id: str,
+        timeout: int,
+        abort_check: Optional[Callable[[], bool]] = None,
+    ) -> tuple[str, str, list[str], dict[str, Any], dict[str, Any]]:
         self._ensure_live()
-        output, reply = JupyterMessageCollector(self._client, self._observe_execution_message).collect(message_id, timeout)
+        output, reply = JupyterMessageCollector(
+            self._client,
+            self._observe_execution_message,
+            abort_check=abort_check,
+        ).collect(message_id, timeout)
         return output["stdout"], output["stderr"], output["plots"], reply, output
 
     def _observe_execution_message(self, message: dict[str, Any]) -> None:
@@ -130,13 +221,14 @@ class JupyterKernelAdapter:
         code: str,
         timeout: int = 30,
         user_expressions: Optional[dict[str, str]] = None,
+        abort_check: Optional[Callable[[], bool]] = None,
     ) -> tuple[str, str, list[str], dict[str, Any], dict[str, Any]]:
         self._ensure_live()
         execute_options: dict[str, Any] = {"allow_stdin": False, "stop_on_error": True}
         if user_expressions is not None:
             execute_options["user_expressions"] = user_expressions
         message_id = self._client.execute(code, **execute_options)
-        return self._drain_execution(message_id, timeout)
+        return self._drain_execution(message_id, timeout, abort_check=abort_check)
 
     def _wait_for_idle(self, grace_seconds: int) -> bool:
         """Wait only for the active kernel to become idle after an interrupt."""
@@ -150,9 +242,9 @@ class JupyterKernelAdapter:
                 return True
         return False
 
-    def _recover_timeout(self) -> str:
+    def _recover_timeout(self, outcome: str = "timeout") -> str:
         """Interrupt a timed-out cell, then restart only if it remains stuck."""
-        log_kernel_event("interrupt_requested", self.session_id, outcome="timeout")
+        log_kernel_event("interrupt_requested", self.session_id, outcome=outcome)
         try:
             self.interrupt()
             if self._wait_for_idle(self._policy.interrupt_grace_seconds):
@@ -161,11 +253,11 @@ class JupyterKernelAdapter:
             pass
         try:
             self.restart()
-            log_kernel_event("kernel_restarted", self.session_id, outcome="timeout")
+            log_kernel_event("kernel_restarted", self.session_id, outcome=outcome)
             return "restarted"
         except Exception:
             self._state = "failed"
-            log_kernel_event("kernel_restart_failed", self.session_id, outcome="timeout")
+            log_kernel_event("kernel_restart_failed", self.session_id, outcome=outcome)
             return "failed"
 
     def _read_json(self, expression: str) -> Any:
@@ -295,22 +387,58 @@ class JupyterKernelAdapter:
         )
         return list(artifacts)
 
-    def execute(self, code: str) -> dict[str, Any]:
+    def execute(self, code: str, step_type: Optional[str] = None) -> dict[str, Any]:
+        self._begin_execution()
+        try:
+            return self._execute(code, step_type)
+        finally:
+            self._end_execution()
+
+    def _execute(self, code: str, step_type: Optional[str] = None) -> dict[str, Any]:
         self.last_activity = datetime.now()
         started = time.monotonic()
+        timeout_seconds = self._timeout_seconds(step_type)
         log_kernel_event("execution_started", self.session_id)
         try:
             self._create_checkpoint()
-            self._active_execution_started.clear()
+            if self._is_cancel_requested():
+                elapsed_ms = int((time.monotonic() - started) * 1000)
+                restored = self._restore_checkpoint()
+                log_kernel_event("execution_failed", self.session_id, duration_ms=elapsed_ms, outcome="EXECUTION_CANCELLED")
+                return self._cancelled_result("interrupted", restored, elapsed_ms)
             self._track_execution_lifecycle = True
             try:
                 stdout, stderr, plots, reply, execution_output = self._run_trusted(
                     code,
-                    timeout=self._policy.cell_timeout_seconds,
+                    timeout=timeout_seconds,
+                    abort_check=self._cancel_abort_due,
                 )
             finally:
                 self._track_execution_lifecycle = False
+            if self._is_cancel_requested():
+                elapsed_ms = int((time.monotonic() - started) * 1000)
+                restored = self._restore_checkpoint()
+                log_kernel_event("execution_failed", self.session_id, duration_ms=elapsed_ms, outcome="EXECUTION_CANCELLED")
+                return self._cancelled_result("interrupted", restored, elapsed_ms)
+        except ExecutionCancelled:
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            action = "restarted"
+            try:
+                self.restart()
+                log_kernel_event("kernel_restarted", self.session_id, outcome="cancel")
+            except Exception:
+                action = "failed"
+                self._state = "failed"
+            restored = action == "restarted"
+            log_kernel_event("execution_failed", self.session_id, duration_ms=elapsed_ms, outcome="EXECUTION_CANCELLED")
+            return self._cancelled_result(action, restored, elapsed_ms)
         except TimeoutError as error:
+            if self._is_cancel_requested():
+                elapsed_ms = int((time.monotonic() - started) * 1000)
+                action = self._recover_timeout(outcome="cancel")
+                restored = self._restore_checkpoint() if action == "interrupted" else action == "restarted"
+                log_kernel_event("execution_failed", self.session_id, duration_ms=elapsed_ms, outcome="EXECUTION_CANCELLED")
+                return self._cancelled_result(action, restored, elapsed_ms)
             action = self._recover_timeout()
             restored = self._restore_checkpoint() if action == "interrupted" else action == "restarted"
             message = "EXECUTION_TIMEOUT: Step exceeded its execution limit."
@@ -328,7 +456,7 @@ class JupyterKernelAdapter:
                 "success": False,
                 "stdout": "",
                 "stderr": message,
-                "execution_time_ms": self._policy.cell_timeout_seconds * 1000,
+                "execution_time_ms": timeout_seconds * 1000,
                 "plots": [],
                 "error_code": "EXECUTION_TIMEOUT",
                 "kernel_action": action,
@@ -336,6 +464,10 @@ class JupyterKernelAdapter:
                 "rollback": {"df_restored": restored, "artifacts_restored": restored},
             }
         except RuntimeError as error:
+            if self._is_cancel_requested():
+                elapsed_ms = int((time.monotonic() - started) * 1000)
+                restored = self._restore_checkpoint()
+                return self._cancelled_result("interrupted", restored, elapsed_ms)
             error_code = "KERNEL_UNAVAILABLE" if str(error).startswith("KERNEL_UNAVAILABLE") else "EXECUTION_FAILED"
             if error_code == "KERNEL_UNAVAILABLE":
                 self.shutdown()
@@ -373,8 +505,19 @@ class JupyterKernelAdapter:
             }
         try:
             self._validate_dataframe()
+            if self._is_cancel_requested():
+                return self._cancelled_result(
+                    "interrupted",
+                    self._restore_checkpoint(),
+                    int((time.monotonic() - started) * 1000),
+                )
             artifacts = self._artifact_metadata()
         except RuntimeError as error:
+            if self._is_cancel_requested():
+                elapsed_ms = int((time.monotonic() - started) * 1000)
+                restored = self._restore_checkpoint()
+                log_kernel_event("execution_failed", self.session_id, duration_ms=elapsed_ms, outcome="EXECUTION_CANCELLED")
+                return self._cancelled_result("interrupted", restored, elapsed_ms)
             restored = self._restore_checkpoint()
             error_code = "TARGET_COLUMN_DROPPED" if str(error).startswith("SAFETY NET") else "EXECUTION_FAILED"
             log_kernel_event(
@@ -393,6 +536,11 @@ class JupyterKernelAdapter:
                 "execution_output": execution_output,
                 "rollback": {"df_restored": restored, "artifacts_restored": restored},
             }
+        if not self._commit_execution():
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            restored = self._restore_checkpoint()
+            log_kernel_event("execution_failed", self.session_id, duration_ms=elapsed_ms, outcome="EXECUTION_CANCELLED")
+            return self._cancelled_result("interrupted", restored, elapsed_ms)
         self._manifest.record_success(code, duration_ms, artifacts)
         self._clear_kernel_checkpoint()
         self._discard_checkpoint()
@@ -445,6 +593,46 @@ class JupyterKernelAdapter:
         manager = self._manager
         if not self._closed and manager is not None and manager.is_alive():
             manager.interrupt_kernel()
+
+    def cancel_active_execution(self) -> dict[str, Any]:
+        """Interrupt the active cell from another thread and report its cancel outcome."""
+        with self._execution_lock:
+            if not self._execution_active or self._execution_committed:
+                if not self._execution_active and not self._execution_committed:
+                    # An execute request may still be in flight; carry the cancel to its start.
+                    self._pending_cancel_until = time.monotonic() + 2.0
+                return {
+                    "success": True,
+                    "cancelled": False,
+                    "error_code": None,
+                    "kernel_action": None,
+                    "rollback": None,
+                }
+            self._cancel_requested = True
+            self._cancel_abort_at = time.monotonic() + self._policy.interrupt_grace_seconds
+        log_kernel_event("interrupt_requested", self.session_id, outcome="manual")
+        try:
+            self.interrupt()
+        except Exception:
+            pass
+        # Execute thread owns channel reads; wait for it to finish rollback/recovery.
+        wait_seconds = self._policy.interrupt_grace_seconds + 5
+        if self._execution_finished.wait(timeout=wait_seconds):
+            with self._execution_lock:
+                result = self._last_cancel_result
+            if result is not None:
+                return dict(result)
+        return {
+            "success": False,
+            "stdout": "",
+            "stderr": "EXECUTION_CANCELLED: Step was cancelled by the user.",
+            "execution_time_ms": 0,
+            "plots": [],
+            "error_code": "EXECUTION_CANCELLED",
+            "kernel_action": "interrupt_requested",
+            "execution_output": None,
+            "rollback": {"df_restored": False, "artifacts_restored": False},
+        }
 
     def restart(self) -> None:
         manifest = self.get_replay_manifest()

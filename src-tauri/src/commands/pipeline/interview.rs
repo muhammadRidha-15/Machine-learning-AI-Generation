@@ -5,8 +5,20 @@ use crate::ai::prompt_engine::{render_prompt, render_step_prompt};
 use crate::ai::router::TaskType;
 use crate::models::{DatasetProfile, InterviewChatMessage, InterviewResponse, ObjectiveSpec};
 use crate::state::AppState;
+use crate::workspace::task_registry;
 use regex::Regex;
 use tauri::State;
+
+fn build_interview_system_prompt() -> Result<String, String> {
+    render_step_prompt(
+        "chat/interview.system.md",
+        "engineering",
+        &[(
+            "supported_algorithms",
+            task_registry::supported_algorithms_prompt_block(),
+        )],
+    )
+}
 
 fn build_interview_user_prompt(
     mode: DatasetAccessMode,
@@ -35,7 +47,7 @@ pub async fn cmd_interview_chat(
     let dataset_access_mode = state.session.require_dataset_access_mode()?;
     let history_json = serde_json::to_string_pretty(&history).unwrap_or_default();
 
-    let system_prompt = render_step_prompt("chat/interview.system.md", "engineering", &[])?;
+    let system_prompt = build_interview_system_prompt()?;
     let user_prompt = build_interview_user_prompt(
         dataset_access_mode,
         &profile,
@@ -59,13 +71,43 @@ pub async fn cmd_interview_chat(
         ai_response.completion_tokens,
     );
 
-    let (reply, meta) = parse_markdown_and_meta(&ai_response.content);
+    let (reply, mut meta) = parse_markdown_and_meta(&ai_response.content);
+    if let Some(spec) = meta.spec.as_mut() {
+        sanitize_objective_spec(spec);
+    }
     Ok(InterviewResponse {
         reply,
         is_complete: meta.is_complete,
         suggested_quick_reply: meta.suggested_quick_reply,
         spec: meta.spec,
     })
+}
+
+fn sanitize_objective_spec(spec: &mut ObjectiveSpec) {
+    if let Some(candidates) = spec.multi_model_candidates.take() {
+        let mut normalized: Vec<String> = Vec::new();
+        for raw in candidates {
+            if let Some(canonical) = task_registry::canonical_algorithm_name(raw.trim()) {
+                if !normalized.iter().any(|existing| existing.as_str() == canonical) {
+                    normalized.push(canonical.to_string());
+                }
+            }
+        }
+        spec.multi_model_candidates = Some(normalized);
+    }
+
+    let normalized_algorithm = spec
+        .algorithm
+        .take()
+        .map(|raw| raw.trim().to_string())
+        .filter(|raw| !raw.is_empty())
+        .and_then(|raw| task_registry::canonical_algorithm_name(&raw).map(str::to_string));
+
+    spec.algorithm = normalized_algorithm.or_else(|| {
+        spec.multi_model_candidates
+            .as_ref()
+            .and_then(|candidates| candidates.first().cloned())
+    });
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -102,9 +144,76 @@ fn parse_markdown_and_meta(raw: &str) -> (String, SpecMeta) {
 
 #[cfg(test)]
 mod tests {
-    use super::{build_interview_user_prompt, parse_markdown_and_meta};
+    use super::{
+        build_interview_system_prompt, build_interview_user_prompt, parse_markdown_and_meta,
+        sanitize_objective_spec,
+    };
     use crate::ai::dataset_access::test_support::{profile_with_sample_sentinel, SAMPLE_SENTINEL};
     use crate::ai::dataset_access::DatasetAccessMode;
+    use crate::models::ObjectiveSpec;
+
+    fn spec_from(value: serde_json::Value) -> ObjectiveSpec {
+        serde_json::from_value(value).expect("valid spec")
+    }
+
+    #[test]
+    fn interview_prompt_injects_supported_algorithms_from_catalog() {
+        let prompt = build_interview_system_prompt().expect("interview system prompt");
+        assert!(!prompt.contains("{{supported_algorithms}}"));
+        for name in [
+            "XGBoost",
+            "Random Forest",
+            "Logistic Regression",
+            "Support Vector Machine (SVM)",
+            "Neural Network (MLP Classifier)",
+        ] {
+            assert!(prompt.contains(name), "prompt harus memuat {name}");
+        }
+    }
+
+    #[test]
+    fn sanitizes_removed_algorithms_and_normalizes_aliases() {
+        let mut spec = spec_from(serde_json::json!({
+            "objective_text": "Prediksi",
+            "problem_type": "classification",
+            "target_column": "target",
+            "training_mode": "multi",
+            "multi_model_candidates": ["KNN", "Random Forest Classifier", "rf", "Gradient Boosting", "xgb", "XGBoost"],
+            "algorithm": "Gradient Boosting"
+        }));
+        sanitize_objective_spec(&mut spec);
+        assert_eq!(spec.algorithm.as_deref(), Some("Random Forest"));
+        assert_eq!(
+            spec.multi_model_candidates,
+            Some(vec!["Random Forest".to_string(), "XGBoost".to_string()])
+        );
+
+        let mut alias_spec = spec_from(serde_json::json!({
+            "objective_text": "Prediksi",
+            "problem_type": "classification",
+            "target_column": "target",
+            "training_mode": "single",
+            "multi_model_candidates": [],
+            "algorithm": "svc"
+        }));
+        sanitize_objective_spec(&mut alias_spec);
+        assert_eq!(
+            alias_spec.algorithm.as_deref(),
+            Some("Support Vector Machine (SVM)")
+        );
+
+        let mut removed_only = spec_from(serde_json::json!({
+            "objective_text": "Prediksi",
+            "problem_type": "classification",
+            "target_column": "target",
+            "training_mode": "multi",
+            "multi_model_candidates": ["KNN", "Gradient Boosting"],
+            "algorithm": "KNN"
+        }));
+        sanitize_objective_spec(&mut removed_only);
+        assert!(removed_only.algorithm.is_none());
+        assert_eq!(removed_only.multi_model_candidates, Some(Vec::new()));
+    }
 
     #[test]
     fn structure_only_interview_prompt_omits_sample_rows() {

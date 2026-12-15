@@ -1,7 +1,7 @@
 // filepath: src/commands/pipeline/execution.rs
 
 use tauri::{AppHandle, Emitter, State};
-use crate::state::AppState;
+use crate::state::{AppState, StepCancelGuard};
 use crate::ai::dataset_access::{profile_json_for_prompt, DatasetAccessMode};
 use crate::models::{DatasetProfile, StepParameter, StepResult};
 use crate::ai::parser::parse_code_response;
@@ -342,6 +342,95 @@ struct PreparedStep {
     parameters: Option<Vec<StepParameter>>,
 }
 
+const EXECUTION_CANCELLED_CODE: &str = "EXECUTION_CANCELLED";
+pub(super) const STEP_CANCELLED_MESSAGE: &str = "EXECUTION_CANCELLED: Step dibatalkan oleh pengguna.";
+
+fn restore_step_status_after_cancel(
+    state: &AppState,
+    step_id: &str,
+    previous_status: &str,
+) -> Result<(), String> {
+    let safe_status = if previous_status.is_empty() || previous_status == "running" {
+        "pending"
+    } else {
+        previous_status
+    };
+    state
+        .db()?
+        .update_step_status(step_id, safe_status)
+        .map_err(|error| format!("Gagal memulihkan status step setelah dibatalkan: {error}"))
+}
+
+fn cancelled_step_result(
+    script: String,
+    provider_used: String,
+    explanation: Option<String>,
+    rollback: Option<serde_json::Value>,
+    kernel_action: Option<String>,
+) -> StepResult {
+    StepResult {
+        success: false,
+        stdout: String::new(),
+        stderr: "EXECUTION_CANCELLED: Step dibatalkan oleh pengguna.".to_string(),
+        output_csv_path: None,
+        new_profile: None,
+        execution_time_ms: 0,
+        generated_script: script,
+        provider_used,
+        allow_automatic_repair: false,
+        downstream_invalidated: false,
+        explanation,
+        parameters: None,
+        metrics: None,
+        plots: None,
+        execution_output: None,
+        rollback,
+        error_code: Some(EXECUTION_CANCELLED_CODE.to_string()),
+        recovery_action: None,
+        kernel_action,
+        model_comparison: None,
+        runtime_summary: None,
+    }
+}
+
+async fn prepare_phase(
+    track_usage: impl Fn(u64, u64),
+    state: &AppState,
+    step_id: &str,
+    step_type: &str,
+    profile: &DatasetProfile,
+    restore_input: bool,
+    restored: Option<PreparedStep>,
+) -> Result<(PreparedStep, Option<parameter_review::PendingParameters>), String> {
+    let prepared = match restored {
+        Some(prepared) => prepared,
+        None => prepare_step_code(&track_usage, state, step_id, step_type, profile).await?,
+    };
+    let script = prepared.script.clone();
+    let proposed_parameters = prepared.parameters.clone();
+    let has_cached_review = restore_input
+        && state
+            .db()?
+            .completed_parameter_review(step_id, &script)
+            .ok()
+            .flatten()
+            .is_some();
+    let step_params = if !restore_input || has_cached_review {
+        parameter_review::review(
+            &track_usage,
+            state,
+            step_id,
+            step_type,
+            &script,
+            proposed_parameters,
+        )
+        .await
+    } else {
+        None
+    };
+    Ok((prepared, step_params))
+}
+
 async fn prepare_step_code(
     track_usage: impl FnOnce(u64, u64),
     state: &AppState,
@@ -590,14 +679,19 @@ fn run_parameter_candidates(
 
 async fn execute_step_script(
     state: &AppState,
+    cancel_guard: &StepCancelGuard,
     step_type: &str,
     script: &str,
     csv_path: &str,
     context: &crate::sidecar::client::SidecarContext,
 ) -> Result<serde_json::Value, String> {
+    if cancel_guard.is_cancelled() {
+        return Err(STEP_CANCELLED_MESSAGE.to_string());
+    }
     let session_id_opt = state.session.get_python_session_id()?;
 
     if let Some(ref sid) = session_id_opt {
+        cancel_guard.set_active_session_id(Some(sid));
         if step_type != "load_data" {
             let needs_load = if let Some(session) = state.session.get_current_session()? {
                 let db = state.db()?;
@@ -640,11 +734,18 @@ async fn execute_step_script(
                 };
 
                 if !load_code.is_empty() {
+                    if cancel_guard.is_cancelled() {
+                        return Err(STEP_CANCELLED_MESSAGE.to_string());
+                    }
                     let load_context = crate::sidecar::client::SidecarContext {
                         request_id: context.request_id,
                         execution_id: uuid::Uuid::new_v4(),
                     };
-                    if let Err(load_err) = state.python_client.execute_in_session(sid, &load_code, Some(&load_context)).await {
+                    let load_result = state.python_client.execute_in_session(sid, &load_code, None, Some(&load_context)).await;
+                    if cancel_guard.is_cancelled() {
+                        return Err(STEP_CANCELLED_MESSAGE.to_string());
+                    }
+                    if let Err(load_err) = load_result {
                         eprintln!("[execution] Warning: Failed to execute load_data step: {}", load_err);
                     }
                     if let Some(lid) = load_id {
@@ -657,7 +758,10 @@ async fn execute_step_script(
             }
         }
 
-        state.python_client.execute_in_session(sid, script, Some(context)).await.map_err(|e| e.to_string())
+        if cancel_guard.is_cancelled() {
+            return Err(STEP_CANCELLED_MESSAGE.to_string());
+        }
+        state.python_client.execute_in_session(sid, script, Some(step_type), Some(context)).await.map_err(|e| e.to_string())
     } else {
         state.python_client.execute_step(script, csv_path, step_type, Some(context)).await.map_err(|e| e.to_string())
     }
@@ -792,6 +896,7 @@ fn map_sidecar_execution_result(
         rollback: exec_raw.get("rollback").cloned(),
         error_code: exec_raw.get("error_code").and_then(serde_json::Value::as_str).map(str::to_owned),
         recovery_action: exec_raw.get("recovery_action").and_then(serde_json::Value::as_str).map(str::to_owned),
+        kernel_action: exec_raw.get("kernel_action").and_then(serde_json::Value::as_str).map(str::to_owned),
         model_comparison: exec_raw.get("model_comparison").cloned(),
         runtime_summary: exec_raw.get("runtime_summary").filter(|value| !value.is_null()).cloned(),
     }
@@ -911,19 +1016,24 @@ pub struct StepDiagnosticsContext {
     request_id: String,
 }
 
-#[tauri::command]
-pub async fn cmd_run_step(
+type StepRunCoreOutput = (StepResult, Option<(bool, bool)>);
+
+async fn run_step_core(
+    state: &AppState,
     step_id: String,
     step_type: String,
-    app: AppHandle,
-    state: State<'_, AppState>,
     diagnostics_context: Option<StepDiagnosticsContext>,
-) -> Result<StepResult, String> {
+    track_usage: impl Fn(u64, u64),
+    emit_script_ready: impl Fn(&str) -> Result<(), String>,
+    emit_terminal: impl Fn(&crate::diagnostics::models::DiagnosticsUiEvent),
+) -> Result<StepRunCoreOutput, String> {
     let _operation = state.workspace_operation()?;
     let session = state.session.get_current_session()?.ok_or("Tidak ada sesi aktif.")?;
     let steps = state.db()?.get_project_steps(&session.id).map_err(|e| e.to_string())?;
     let step = steps.iter().find(|step| step.id == step_id).ok_or("Step tidak ditemukan dalam sesi aktif.")?;
     if step.step_type != step_type { return Err("Tipe step tidak sesuai dengan pipeline aktif.".into()); }
+    let previous_status = step.status.clone();
+    let previous_script = step.generated_script.clone().unwrap_or_default();
     let restore_input = matches!(step.status.as_str(), "success" | "failed")
         && step.generated_script.as_deref().is_some_and(|script| !script.trim().is_empty());
     if matches!(step_type.as_str(), "training" | "model_training" | "model_comparison") {
@@ -940,17 +1050,16 @@ pub async fn cmd_run_step(
         request_id,
         execution_id: uuid::Uuid::new_v4(),
     };
+    let profile = state.session.require_dataset_profile()?;
+    let csv_path = state.session.require_csv_path()?;
+    let mut cancel_guard = state.register_step_cancel(&step_id);
     {
         let db = state.db()?;
         db.update_step_status(&step_id, "running")
             .map_err(|e| format!("Gagal update step status running: {}", e))?;
     }
 
-    let profile = state.session.require_dataset_profile()?;
-    let csv_path = state.session.require_csv_path()?;
-
-    let track_usage = |input, output| { state.session.track_usage_and_emit(&app, input, output); };
-    let prepared = if restore_input {
+    let restored = if restore_input {
         let origin = match state.db()?.step_render_mode(&step_id).map_err(|error| error.to_string())?.as_deref() {
             Some("template") => ScriptOrigin::Template,
             Some("ai") => ScriptOrigin::Ai,
@@ -963,42 +1072,77 @@ pub async fn cmd_run_step(
             ScriptOrigin::System => "system",
             ScriptOrigin::User => "user",
         };
-        Ok(PreparedStep { script: step.generated_script.clone().unwrap_or_default(), explanation: None, provider_used: provider_used.into(), origin, parameters: None })
-    } else {
-        prepare_step_code(track_usage, &state, &step_id, &step_type, &profile).await
-    };
-    let PreparedStep { script, explanation, provider_used, origin, parameters: step_params } =
-        match prepared {
-            Ok(prepared) => prepared,
-            Err(error) => {
-                if let Err(db_error) = state.db()?.update_step_status(&step_id, "failed") {
-                    eprintln!("[execution] Warning: Failed to update step status to failed: {db_error}");
-                }
-                return Err(error);
-            }
-        };
-
-    let has_cached_review = restore_input && state.db()?.completed_parameter_review(&step_id, &script)
-        .ok().flatten().is_some();
-    let step_params = if !restore_input || has_cached_review {
-        parameter_review::review(track_usage, &state, &step_id, &step_type, &script, step_params).await
+        Some(PreparedStep { script: previous_script.clone(), explanation: None, provider_used: provider_used.into(), origin, parameters: None })
     } else {
         None
     };
-
-    app.emit("step:script_ready", &serde_json::json!({
-        "step_id": step_id,
-        "script": script,
-    })).map_err(|e| e.to_string())?;
-
-    let exec_res = if restore_input {
-        rerun::execute(&state, &session.id, &steps, step.step_order, &script, &context).await
-    } else {
-        execute_step_script(&state, &step_type, &script, &csv_path, &context).await
+    let generation_snapshot = state
+        .db()?
+        .snapshot_step_generation(&step_id)
+        .map_err(|error| error.to_string())?;
+    let prepared = cancel_guard
+        .run_cancellable(prepare_phase(
+            track_usage,
+            &state,
+            &step_id,
+            &step_type,
+            &profile,
+            restore_input,
+            restored,
+        ))
+        .await;
+    let (prepared, step_params) = match prepared {
+        None => {
+            if let Some(snapshot) = &generation_snapshot {
+                state
+                    .db()?
+                    .restore_step_generation(&step_id, snapshot)
+                    .map_err(|error| {
+                        format!("Gagal memulihkan skrip step setelah dibatalkan: {error}")
+                    })?;
+            }
+            restore_step_status_after_cancel(&state, &step_id, &previous_status)?;
+            return Ok((cancelled_step_result(previous_script, "user".into(), None, None, None), None));
+        }
+        Some(Ok(prepared)) => prepared,
+        Some(Err(error)) => {
+            if let Err(db_error) = state.db()?.update_step_status(&step_id, "failed") {
+                eprintln!("[execution] Warning: Failed to update step status to failed: {db_error}");
+            }
+            return Err(error);
+        }
     };
+    let PreparedStep { script, explanation, provider_used, origin, parameters: _ } = prepared;
+
+    emit_script_ready(&script)?;
+
+    cancel_guard.set_kernel_active(true);
+    if cancel_guard.is_cancelled() {
+        cancel_guard.set_kernel_active(false);
+        if let Some(snapshot) = &generation_snapshot {
+            state
+                .db()?
+                .restore_step_generation(&step_id, snapshot)
+                .map_err(|error| {
+                    format!("Gagal memulihkan skrip step setelah dibatalkan: {error}")
+                })?;
+        }
+        restore_step_status_after_cancel(&state, &step_id, &previous_status)?;
+        return Ok((cancelled_step_result(previous_script, provider_used, explanation, None, None), None));
+    }
+    let exec_res = if restore_input {
+        rerun::execute(&state, &cancel_guard, &session.id, &steps, step.step_order, &step_type, &script, &context).await
+    } else {
+        execute_step_script(&state, &cancel_guard, &step_type, &script, &csv_path, &context).await
+    };
+    cancel_guard.set_kernel_active(false);
     let mut exec_raw = match exec_res {
         Ok(raw) => raw,
         Err(e) => {
+            if cancel_guard.is_cancelled() {
+                restore_step_status_after_cancel(&state, &step_id, &previous_status)?;
+                return Ok((cancelled_step_result(script, provider_used, explanation, None, Some("interrupted".into())), None));
+            }
             crate::diagnostics::record_failure(crate::diagnostics::models::Operation::StepExecution, crate::diagnostics::models::Stage::Transport, Some(context.request_id), Some(context.execution_id));
             let terminal_event = crate::diagnostics::models::DiagnosticsUiEvent {
                 schema_version: 1,
@@ -1015,12 +1159,12 @@ pub async fn cmd_run_step(
                 fallback_used: None,
                 cause_category: Some(crate::diagnostics::models::CauseCategory::Unknown),
             };
-            crate::diagnostics::ui_event::emit_diagnostics_ui(&app, &terminal_event);
+            emit_terminal(&terminal_event);
             let db = state.db()?;
             if let Err(db_err) = db.update_step_status(&step_id, "failed") {
                 eprintln!("[execution] Warning: Failed to update step status to failed: {}", db_err);
             }
-            return Ok(StepResult {
+            return Ok((StepResult {
                 success: false,
                 stdout: String::new(),
                 stderr: format!("Eksekusi step/training gagal: {}", e),
@@ -1039,11 +1183,33 @@ pub async fn cmd_run_step(
                 rollback: None,
                 error_code: None,
                 recovery_action: None,
+                kernel_action: None,
                 model_comparison: None,
                 runtime_summary: None,
-            });
+            }, None));
         }
     };
+
+    let kernel_cancelled = exec_raw.get("error_code").and_then(serde_json::Value::as_str)
+        == Some(EXECUTION_CANCELLED_CODE)
+        || cancel_guard.is_cancelled();
+    if kernel_cancelled {
+        restore_step_status_after_cancel(&state, &step_id, &previous_status)?;
+        let mut result = map_sidecar_execution_result(
+            &exec_raw,
+            false,
+            script,
+            provider_used,
+            origin,
+            explanation,
+            None,
+        );
+        result.error_code = Some(EXECUTION_CANCELLED_CODE.to_string());
+        result.recovery_action = None;
+        result.allow_automatic_repair = false;
+        result.downstream_invalidated = false;
+        return Ok((result, None));
+    }
 
     let success = step_execution_succeeded(&exec_raw);
     let step_params = reconcile_executed_parameters(&state, &step_id, &script, success, &exec_raw, step_params).await?;
@@ -1052,6 +1218,7 @@ pub async fn cmd_run_step(
         crate::diagnostics::record_failure(crate::diagnostics::models::Operation::StepExecution, crate::diagnostics::models::Stage::Execution, Some(context.request_id), Some(context.execution_id));
     }
     process_execution_metrics(&state, &mut exec_raw, &step_id, &step_type, success);
+    let skip_learning = restore_input || origin == ScriptOrigin::Template;
 
     let mut result = map_sidecar_execution_result(
         &exec_raw,
@@ -1102,22 +1269,89 @@ pub async fn cmd_run_step(
             Some(crate::diagnostics::models::CauseCategory::Unknown)
         },
     };
-    crate::diagnostics::ui_event::emit_diagnostics_ui(&app, &terminal_event);
-
-    record_step_outcomes_and_memory(
-        &app,
-        &state,
-        &step_id,
-        &step_type,
-        &result.generated_script,
-        &result.stderr,
-        success,
-        restore_input || origin == ScriptOrigin::Template,
-    ).await;
+    emit_terminal(&terminal_event);
 
     state.session.update_after_step(result.new_profile.clone(), result.output_csv_path.clone())?;
 
+    Ok((result, Some((success, skip_learning))))
+}
+
+#[tauri::command]
+pub async fn cmd_run_step(
+    step_id: String,
+    step_type: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    diagnostics_context: Option<StepDiagnosticsContext>,
+) -> Result<StepResult, String> {
+    let emit_step_id = step_id.clone();
+    let (result, record) = run_step_core(
+        &state,
+        step_id.clone(),
+        step_type.clone(),
+        diagnostics_context,
+        |input, output| {
+            state.session.track_usage_and_emit(&app, input, output);
+        },
+        |script| {
+            app.emit("step:script_ready", &serde_json::json!({
+                "step_id": emit_step_id,
+                "script": script,
+            })).map_err(|e| e.to_string())
+        },
+        |event| crate::diagnostics::ui_event::emit_diagnostics_ui(&app, event),
+    ).await?;
+    if let Some((success, skip_learning)) = record {
+        record_step_outcomes_and_memory(
+            &app,
+            &state,
+            &step_id,
+            &step_type,
+            &result.generated_script,
+            &result.stderr,
+            success,
+            skip_learning,
+        ).await;
+    }
     Ok(result)
+}
+
+#[tauri::command]
+pub async fn cmd_cancel_step_execution(
+    step_id: String,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let (signalled, kernel_active, active_session_id) = state.cancel_step(&step_id);
+    let mut kernel_interrupted = false;
+    let mut interrupt_error = None;
+    if kernel_active {
+        let target = active_session_id.or_else(|| {
+            state
+                .session
+                .get_python_session_id()
+                .ok()
+                .flatten()
+        });
+        if let Some(session_id) = target {
+            match state.python_client.interrupt_session(&session_id).await {
+                Ok(response) => {
+                    kernel_interrupted = response
+                        .get("cancelled")
+                        .and_then(serde_json::Value::as_bool)
+                        .unwrap_or(false)
+                        || response.get("error_code").and_then(serde_json::Value::as_str)
+                            == Some(EXECUTION_CANCELLED_CODE);
+                }
+                Err(error) => interrupt_error = Some(error.to_string()),
+            }
+        }
+    }
+    Ok(serde_json::json!({
+        "step_id": step_id,
+        "signalled": signalled,
+        "kernel_interrupted": kernel_interrupted,
+        "interrupt_error": interrupt_error,
+    }))
 }
 
 #[tauri::command]

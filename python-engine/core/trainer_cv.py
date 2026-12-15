@@ -101,12 +101,14 @@ def compare_and_train_models(
 
     candidates = candidate_algorithms if candidate_algorithms and len(candidate_algorithms) > 0 else task_types.default_candidates(problem_type)
 
+    # Validasi semua kandidat sebelum CV agar algoritma terhapus langsung ValueError (HTTP 400).
+    validated_models = [(algo_name, get_model_class(problem_type, algo_name)) for algo_name in candidates]
+
     comparison_results: List[Dict[str, Any]] = []
     best_score, best_algo, best_pipeline = -float("inf"), None, None
 
-    for algo_name in candidates:
+    for algo_name, model_cls in validated_models:
         try:
-            model_cls = get_model_class(problem_type, algo_name)
             model_instance = create_model(model_cls, hyperparams)
             preprocessor = _build_preprocessor(
                 numeric_cols, categorical_cols, model_cls,

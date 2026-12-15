@@ -25,15 +25,29 @@ class ExecutionEngine:
         """Create new stateful kernel session loaded with CSV dataset."""
         return self.session_manager.create_session(csv_path, target_column)
 
-    def execute_session_step(self, session_id: str, code: str, target_column: Optional[str] = None) -> Dict[str, Any]:
+    def execute_session_step(
+        self,
+        session_id: str,
+        code: str,
+        target_column: Optional[str] = None,
+        step_type: Optional[str] = None,
+    ) -> Dict[str, Any]:
         """
         Validate script safety and execute step statefully in persistent Python kernel.
 
         Returns:
             Dict containing success, stdout, stderr, execution_time_ms, new_profile, runtime_summary
         """
-        result = self.session_manager.execute_step(session_id, code, target_column)
+        result = self.session_manager.execute_step(session_id, code, target_column, step_type)
         return self._normalize_session_result(result)
+
+    def interrupt_session(self, session_id: str) -> Dict[str, Any]:
+        result = self.session_manager.interrupt_session(session_id)
+        normalized = self._normalize_session_result(result)
+        normalized["cancelled"] = bool(
+            result.get("cancelled", normalized.get("error_code") == "EXECUTION_CANCELLED")
+        )
+        return normalized
 
     def reset_session(self, session_id: str) -> Dict[str, Any]:
         """Reset persistent session kernel state back to initial dataset."""
@@ -134,7 +148,9 @@ class ExecutionEngine:
         error_code = result.get("error_code")
         kernel_action = result.get("kernel_action")
         recovery_action = None
-        if kernel_action in {"interrupted", "restarted"}:
+        if error_code == "EXECUTION_CANCELLED":
+            recovery_action = None
+        elif kernel_action in {"interrupted", "restarted"}:
             recovery_action = "retry"
         elif error_code == "KERNEL_UNAVAILABLE":
             recovery_action = "reset_session"
@@ -143,7 +159,7 @@ class ExecutionEngine:
         if not isinstance(plots, list):
             plots = []
 
-        return {
+        normalized = {
             "success": bool(result.get("success", False)),
             "stdout": str(result.get("stdout", "")),
             "stderr": str(result.get("stderr", "")),
@@ -156,6 +172,10 @@ class ExecutionEngine:
             "error_code": error_code if isinstance(error_code, str) else None,
             "recovery_action": recovery_action,
         }
+        # Intentional cancellation is the only outcome allowed to expose kernel_action.
+        if error_code == "EXECUTION_CANCELLED":
+            normalized["kernel_action"] = kernel_action if isinstance(kernel_action, str) else None
+        return normalized
 
 
 # Global singleton instance for application FastAPI routers

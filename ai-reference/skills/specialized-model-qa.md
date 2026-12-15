@@ -201,7 +201,7 @@ def shap_global_analysis(model, X: pd.DataFrame, output_dir: str = "."):
     """
     Global interpretability via SHAP values.
     Produces summary plot (beeswarm) and bar plot of mean |SHAP|.
-    Works with tree-based models (XGBoost, LightGBM, RF) and
+    Works with tree-based models (XGBoost, Random Forest) and
     falls back to KernelExplainer for other model types.
     """
     try:

@@ -79,6 +79,8 @@ pub struct StepResult {
     pub error_code: Option<String>,
     #[serde(default)]
     pub recovery_action: Option<String>,
+    #[serde(default)]
+    pub kernel_action: Option<String>,
     pub model_comparison: Option<serde_json::Value>,
     #[serde(default)]
     pub runtime_summary: Option<serde_json::Value>,
@@ -301,7 +303,7 @@ mod tests {
             "target_column": "quality",
             "algorithm": "Random Forest",
             "training_mode": "multi",
-            "multi_model_candidates": ["Random Forest", "Logistic Regression", "Gradient Boosting"]
+            "multi_model_candidates": ["Random Forest", "Logistic Regression", "XGBoost"]
         }"#;
         let spec: ObjectiveSpec = serde_json::from_str(json).expect("Failed to deserialize spec");
         assert_eq!(spec.training_mode.as_deref(), Some("multi"));
@@ -310,7 +312,7 @@ mod tests {
             Some(vec![
                 "Random Forest".to_string(),
                 "Logistic Regression".to_string(),
-                "Gradient Boosting".to_string(),
+                "XGBoost".to_string(),
             ])
         );
     }
@@ -387,6 +389,7 @@ mod tests {
             rollback: Some(serde_json::json!({ "df": true })),
             error_code: Some("KERNEL_UNAVAILABLE".to_string()),
             recovery_action: Some("reset_session".to_string()),
+            kernel_action: Some("restarted".to_string()),
             model_comparison: None,
             runtime_summary: None,
         };

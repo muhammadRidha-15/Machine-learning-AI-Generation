@@ -2,7 +2,9 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use sha2::Digest;
@@ -112,7 +114,8 @@ async fn encoding_rerun_replays_only_predecessors_and_commits_only_on_success() 
         let context = crate::sidecar::client::SidecarContext {
             request_id: uuid::Uuid::new_v4(), execution_id: uuid::Uuid::new_v4(),
         };
-        let result = rerun::execute(&state, "s", &steps, 2, ENCODE, &context).await.unwrap();
+        let guard = state.register_step_cancel("rerun-test");
+        let result = rerun::execute(&state, &guard, "s", &steps, 2, "encoding", ENCODE, &context).await.unwrap();
         let requests = requests.join().unwrap();
         assert_eq!(requests[3]["csv_path"], "source.csv");
         assert_eq!(requests[5]["manifest"]["steps"], json!([old_history[0]]));
@@ -285,12 +288,325 @@ async fn mixed_steps_select_template_first_and_persist_fallback_before_execution
     );
 }
 
+fn hanging_provider() -> (String, Arc<AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let hits = Arc::new(AtomicUsize::new(0));
+    let hits_for_thread = hits.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            hits_for_thread.fetch_add(1, Ordering::SeqCst);
+            let mut buffer = [0u8; 4096];
+            let _ = stream.read(&mut buffer);
+            std::thread::sleep(Duration::from_secs(5));
+            let body = "{}";
+            let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
+        }
+    });
+    (url, hits)
+}
+
+fn provider_once_then_hang(content: &'static str) -> (String, Arc<AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let hits = Arc::new(AtomicUsize::new(0));
+    let hits_for_thread = hits.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let hit = hits_for_thread.fetch_add(1, Ordering::SeqCst) + 1;
+            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut line = String::new();
+            let _ = reader.read_line(&mut line);
+            let mut size = 0;
+            loop {
+                line.clear();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                    break;
+                }
+                if let Some((key, value)) = line.split_once(':') {
+                    if key.eq_ignore_ascii_case("content-length") {
+                        size = value.trim().parse().unwrap_or(0);
+                    }
+                }
+            }
+            let mut bytes = vec![0u8; size];
+            let _ = reader.read_exact(&mut bytes);
+            drop(reader);
+            if hit == 1 {
+                let body = json!({
+                    "choices": [{"message": {"content": content}}],
+                    "usage": {"prompt_tokens": 3}
+                })
+                .to_string();
+                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
+            } else {
+                std::thread::sleep(Duration::from_secs(5));
+                let body = "{}";
+                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
+            }
+        }
+    });
+    (url, hits)
+}
+
+fn gated_fake_http(
+    responses: Vec<(&'static str, Value)>,
+    gate_path: &'static str,
+) -> (
+    String,
+    std::sync::mpsc::Receiver<()>,
+    std::sync::mpsc::Sender<()>,
+    std::thread::JoinHandle<Vec<Value>>,
+) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    listener.set_nonblocking(true).unwrap();
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        responses.into_iter().map(|(path, response)| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            let mut stream = loop {
+                match listener.accept() {
+                    Ok((stream, _)) => break stream,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && std::time::Instant::now() < deadline =>
+                        std::thread::sleep(std::time::Duration::from_millis(5)),
+                    Err(error) => panic!("Missing request to {path}: {error}"),
+                }
+            };
+            stream.set_nonblocking(false).unwrap();
+            stream.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            assert_eq!(line.split_whitespace().nth(1), Some(path));
+            let mut size = 0;
+            loop {
+                line.clear();
+                reader.read_line(&mut line).unwrap();
+                if line.trim().is_empty() { break; }
+                if let Some((key, value)) = line.split_once(':') {
+                    if key.eq_ignore_ascii_case("content-length") { size = value.trim().parse().unwrap(); }
+                }
+            }
+            let mut bytes = vec![0; size];
+            reader.read_exact(&mut bytes).unwrap();
+            drop(reader);
+            if path == gate_path {
+                let _ = started_tx.send(());
+                let _ = release_rx.recv();
+            }
+            let body = response.to_string();
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
+            if size == 0 { Value::Null } else { serde_json::from_slice(&bytes).unwrap() }
+        }).collect()
+    });
+    (url, started_rx, release_tx, worker)
+}
+
+#[tokio::test]
+async fn run_step_cancel_during_ai_prepare_skips_kernel_and_restores_previous_status() {
+    let (mut state, profile) = setup();
+    {
+        let db = state.db().unwrap();
+        db.create_session("s", "source.csv").unwrap();
+        db.conn.execute(
+            "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status, generated_script)
+             VALUES ('ai-step', 's', 1, 'training', 'training', 'failed', NULL)",
+            [],
+        ).unwrap();
+    }
+    state.session.store_upload(
+        "source.csv".into(),
+        None,
+        profile,
+        crate::models::SessionInfo { id: "s".into(), dataset_name: "source.csv".into() },
+    ).unwrap();
+    state.session.set_dataset_access_mode(Some(DatasetAccessMode::StructureOnly)).unwrap();
+    let (sidecar, _sidecar_requests) = fake_http(vec![
+        ("/health", json!({})),
+        ("/packages/list", packages()),
+        ("/health", json!({})),
+        ("/packages/list", packages()),
+    ]);
+    state.python_client = Arc::new(PythonSidecarClient::new(&sidecar));
+    let (provider, hits) = hanging_provider();
+    let mut client = NineRouterClient::new("local-test".into());
+    client.base_url = provider;
+    state.ai_router().unwrap().nine_router = Some(client);
+    let state = Arc::new(state);
+
+    let handle = tokio::spawn({
+        let state = Arc::clone(&state);
+        async move {
+            run_step_core(&state, "ai-step".into(), "training".into(), None, |_, _| {}, |_| Ok(()), |_| {}).await
+        }
+    });
+    for _ in 0..200 {
+        if hits.load(Ordering::SeqCst) > 0 { break; }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(hits.load(Ordering::SeqCst) > 0, "AI request never reached provider");
+    assert_eq!(state.cancel_step("ai-step"), (true, false, None));
+    let (result, record) = handle.await.unwrap().expect("cancel should return a StepResult");
+    assert!(record.is_none());
+    assert_eq!(result.error_code.as_deref(), Some("EXECUTION_CANCELLED"));
+    assert!(!result.success);
+    assert!(!state.has_step_cancel("ai-step"));
+    assert!(state.workspace_operation().is_ok(), "workspace_operation lock leaked");
+    let db = state.db().unwrap();
+    assert_eq!(db.get_step_status("ai-step").unwrap(), "failed");
+    assert_eq!(db.get_step_script("ai-step").unwrap(), None);
+}
+
+#[tokio::test]
+async fn cancel_during_parameter_review_restores_generated_script_and_status() {
+    let (mut state, profile) = setup();
+    {
+        let db = state.db().unwrap();
+        db.create_session("s", "source.csv").unwrap();
+        db.conn.execute(
+            "UPDATE pipeline_steps SET session_id='s', step_order=1, step_name='training',
+                status='pending', generated_script='old_model = 1', render_mode='template',
+                template_id=1, template_version=1
+             WHERE id='no-match'",
+            [],
+        ).unwrap();
+    }
+    state.session.store_upload(
+        "source.csv".into(),
+        None,
+        profile,
+        crate::models::SessionInfo { id: "s".into(), dataset_name: "source.csv".into() },
+    ).unwrap();
+    state.session.set_dataset_access_mode(Some(DatasetAccessMode::StructureOnly)).unwrap();
+    let (sidecar, sidecar_requests) = fake_http(vec![
+        ("/validate", json!({"valid": false, "reasons": [{"message": "stale template"}]})),
+        ("/health", json!({})),
+        ("/packages/list", packages()),
+        ("/validate", json!({"valid": true})),
+        ("/validate/parameter-literals", json!({"max_depth": 876543})),
+    ]);
+    state.python_client = Arc::new(PythonSidecarClient::new(&sidecar));
+    let (provider, hits) = provider_once_then_hang("model = RandomForestClassifier(max_depth=876543)");
+    let mut client = NineRouterClient::new("local-test".into());
+    client.base_url = provider;
+    state.ai_router().unwrap().nine_router = Some(client);
+    let state = Arc::new(state);
+
+    let handle = tokio::spawn({
+        let state = Arc::clone(&state);
+        async move {
+            run_step_core(&state, "no-match".into(), "training".into(), None, |_, _| {}, |_| Ok(()), |_| {}).await
+        }
+    });
+    for _ in 0..200 {
+        if hits.load(Ordering::SeqCst) >= 2 { break; }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(hits.load(Ordering::SeqCst) >= 2, "parameter review never reached provider");
+    assert_eq!(state.cancel_step("no-match"), (true, false, None));
+    let (result, record) = handle.await.unwrap().expect("cancel should return a StepResult");
+    assert!(record.is_none());
+    assert_eq!(result.error_code.as_deref(), Some("EXECUTION_CANCELLED"));
+    assert!(!result.success);
+    assert!(!state.has_step_cancel("no-match"));
+    assert!(state.workspace_operation().is_ok(), "workspace_operation lock leaked");
+    let db = state.db().unwrap();
+    assert_eq!(db.get_step_status("no-match").unwrap(), "pending");
+    assert_eq!(db.get_step_script("no-match").unwrap().as_deref(), Some("old_model = 1"));
+    assert_eq!(db.step_render_mode("no-match").unwrap().as_deref(), Some("template"));
+    drop(db);
+    sidecar_requests.join().unwrap();
+}
+
+#[tokio::test]
+async fn cancel_during_rerun_targets_temporary_kernel_and_keeps_old_session() {
+    const LOAD: &str = "df['Gender'] = 'F'";
+    const ENCODE: &str = "df = df.drop(columns=['Gender'])";
+    let (mut state, profile) = setup();
+    let old_history = [LOAD, ENCODE, "model = None"].map(|code| json!({
+        "code": code,
+        "code_sha256": format!("{:x}", sha2::Sha256::digest(code.as_bytes())),
+        "status": "success", "validated": true, "replayable": true
+    }));
+    let (url, started, release, requests) = gated_fake_http(
+        vec![
+            ("/health", json!({})),
+            ("/session/old/replay-manifest", json!({"dataset":{"sha256":"dataset"}, "steps":old_history})),
+            ("/health", json!({})),
+            ("/session/create", json!({"session_id":"tmp"})),
+            ("/health", json!({})),
+            ("/session/tmp/replay", json!({"success":true})),
+            ("/health", json!({})),
+            ("/session/tmp/execute", json!({"success":true})),
+            ("/session/tmp", json!({})),
+        ],
+        "/session/tmp/execute",
+    );
+    state.python_client = Arc::new(PythonSidecarClient::new(&url));
+    {
+        let db = state.db().unwrap();
+        db.create_session("s", "source.csv").unwrap();
+        for (id, order, code) in [("load", 1, LOAD), ("encoding", 2, ENCODE), ("training", 3, "model = None")] {
+            db.conn.execute(
+                "INSERT INTO pipeline_steps (id,session_id,step_order,step_type,step_name,status,user_decision,generated_script)
+                 VALUES (?1,'s',?2,?1,?1,'success','approved',?3)", (id, order, code),
+            ).unwrap();
+        }
+    }
+    state.session.store_upload(
+        "source.csv".into(),
+        Some("old".into()),
+        profile,
+        crate::models::SessionInfo { id: "s".into(), dataset_name: "source.csv".into() },
+    ).unwrap();
+    state.session.update_after_step(None, Some("processed.csv".into())).unwrap();
+    let state = Arc::new(state);
+    let guard = state.register_step_cancel("rerun-step");
+    let handle = tokio::spawn({
+        let state = Arc::clone(&state);
+        async move {
+            let steps = state.db().unwrap().get_project_steps("s").unwrap();
+            let context = crate::sidecar::client::SidecarContext {
+                request_id: uuid::Uuid::new_v4(),
+                execution_id: uuid::Uuid::new_v4(),
+            };
+            rerun::execute(&state, &guard, "s", &steps, 2, "encoding", ENCODE, &context).await
+        }
+    });
+    for _ in 0..500 {
+        if started.try_recv().is_ok() { break; }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        state.cancel_step("rerun-step"),
+        (true, false, Some("tmp".to_string()))
+    );
+    release.send(()).unwrap();
+    let outcome = handle.await.unwrap();
+    assert!(
+        outcome.as_ref().err().is_some_and(|error| error.contains("EXECUTION_CANCELLED")),
+        "unexpected outcome: {outcome:?}"
+    );
+    requests.join().unwrap();
+    assert_eq!(state.session.get_python_session_id().unwrap().as_deref(), Some("old"));
+    assert!(!state.has_step_cancel("rerun-step"));
+    let db = state.db().unwrap();
+    assert_eq!(db.get_step_status("training").unwrap(), "success");
+    assert_eq!(db.get_step_script("training").unwrap().as_deref(), Some("model = None"));
+}
+
 async fn run_prepared(state: &AppState, step: &str, prepared: &PreparedStep) -> Value {
     let context = crate::sidecar::client::SidecarContext {
         request_id: uuid::Uuid::new_v4(),
         execution_id: uuid::Uuid::new_v4(),
     };
-    execute_step_script(state, step, &prepared.script, "fixture.csv", &context)
+    let guard = state.register_step_cancel("run-prepared");
+    execute_step_script(state, &guard, step, &prepared.script, "fixture.csv", &context)
         .await
         .unwrap()
 }

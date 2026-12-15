@@ -129,7 +129,7 @@ print(json.dumps(results, default=str))
 
 | Dataset Size | Rows | Recommendation |
 |---|---|---|
-| Small | < 500 | High overfitting risk. Use simpler model (LR, DT) or heavy regularization. |
+| Small | < 500 | High overfitting risk. Use simpler model (Logistic Regression, SVM) or heavy regularization. |
 | Medium | 500–10.000 | Good range. 1–2 hidden layers, enable early_stopping. |
 | Large | 10.000–100.000 | Works well. Consider deeper architecture (2–3 layers). |
 | Very Large | > 100.000 | Sklearn MLP is CPU-only and slow. Consider tree-based models or deep learning frameworks. |

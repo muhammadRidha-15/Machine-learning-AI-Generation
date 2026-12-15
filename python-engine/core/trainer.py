@@ -12,13 +12,9 @@ from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler, OneHotEncoder, LabelEncoder
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.linear_model import LogisticRegression
-from sklearn.svm import SVC
-from sklearn.neighbors import KNeighborsClassifier
-from sklearn.neural_network import MLPClassifier
 
 from core.profiling import read_csv_robust, _is_text_column
-from core.algorithm_registry import get_model_class, create_model
+from core.algorithm_registry import get_model_class, create_model, get_scale_sensitive_models
 from core.trainer_export import generate_standalone_pipeline_code
 from core.trainer_utils import fill_nulls_with_empty
 from core.trainer_diagnostics import (
@@ -28,9 +24,7 @@ from core.trainer_diagnostics import (
 from core.trainer_cv import compare_and_train_models, DEFAULT_CANDIDATES
 from core import task_types
 
-SCALE_SENSITIVE_MODELS = (
-    LogisticRegression, SVC, KNeighborsClassifier, MLPClassifier,
-)
+SCALE_SENSITIVE_MODELS = get_scale_sensitive_models()
 
 DEFAULT_TEXT_MAX_FEATURES = 2000
 MAX_TEXT_MAX_FEATURES = 5000
@@ -170,7 +164,7 @@ def _build_preprocessor(
             transformers.append((f"text_{col}", TfidfVectorizer(**vectorizer_params), col))
     if not transformers:
         raise ValueError("No feature columns available for model training.")
-    # ponytail: TF-IDF output dibuat dense agar GaussianNB/GradientBoosting ikut
+    # ponytail: TF-IDF output dibuat dense agar seluruh model inti ikut
     # jalan; aman karena max_features <= 5000. Upgrade: sparse_threshold per
     # model + estimator penerima sparse bila dataset teks membesar.
     sparse_threshold = 0.0 if text_cols else 0.3

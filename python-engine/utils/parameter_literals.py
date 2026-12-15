@@ -8,12 +8,11 @@ from collections import Counter
 # Only known owners. Unsupported techniques intentionally produce no candidates.
 OWNERS = {
     "training": {
-        f"sklearn.ensemble.{name}": {"max_depth", "n_estimators", "max_features"}
-        | ({"learning_rate"} if name.startswith("GradientBoosting") else set())
-        for name in ("RandomForestClassifier", "GradientBoostingClassifier")
-    } | {
-        f"sklearn.tree.{name}": {"max_depth", "max_features"}
-        for name in ("DecisionTreeClassifier",)
+        "sklearn.ensemble.RandomForestClassifier": {"max_depth", "n_estimators", "max_features"},
+        "sklearn.linear_model.LogisticRegression": {"C", "max_iter"},
+        "sklearn.svm.SVC": {"C", "kernel"},
+        "sklearn.neural_network.MLPClassifier": {"hidden_layer_sizes", "max_iter"},
+        "xgboost.XGBClassifier": {"n_estimators", "max_depth", "learning_rate"},
     },
     "split_data": {"sklearn.model_selection.train_test_split": {"test_size"}},
     "missing_values": {"sklearn.impute.SimpleImputer": {"strategy"}},

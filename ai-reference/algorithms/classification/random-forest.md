@@ -20,9 +20,9 @@ Ensemble of hundreds of independent decision trees, each trained on a random boo
 
 ## When NOT to Use
 - Very small datasets (< 100 rows) — not enough data for bootstrap aggregation.
-- Interpretability required — RF is a black box (use Decision Tree instead).
+- Interpretability required — RF is a black box (use Logistic Regression instead).
 - Ultra-fast inference (< 1ms) — RF is slower than linear models.
-- Very high-dimensional sparse data (NB or SVM may be more suitable).
+- Very high-dimensional sparse data (Logistic Regression or SVM may be more suitable).
 
 ## Prerequisites
 - **Scaling NOT required** — tree-based, not sensitive to feature scale.
@@ -142,4 +142,4 @@ print(f"Per-fold scores: {[round(s, 4) for s in scores]}")
 | Small | < 500 | Can overfit. Reduce `n_estimators` (50–100), limit `max_depth` (5–10). |
 | Medium | 500–50k | Sweet spot. Default params usually good. |
 | Large | 50k–500k | Good. Set `max_depth` 15–20 for speed. |
-| Very Large | > 500k | Still OK but slow. Consider XGBoost/LightGBM for efficiency. |
+| Very Large | > 500k | Still OK but slow. Consider XGBoost for efficiency. |

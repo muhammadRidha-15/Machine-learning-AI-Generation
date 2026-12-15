@@ -1,6 +1,11 @@
 import type { StateCreator } from 'zustand'
-import { PipelineOrchestrator } from '../../features/pipeline/pipeline.service'
+import {
+  PipelineOrchestrator,
+  isExecutionCancelled,
+  notifyExecutionCancelled,
+} from '../../features/pipeline/pipeline.service'
 import { tauriInvoke } from '../../shared/utils/tauri'
+import { useNotificationStore } from '../../features/notifications/stores/notificationStore'
 import type { RegenerateResult, StepStatus } from '../../types'
 import type { PipelineStore, StepSlice } from './types'
 
@@ -18,6 +23,7 @@ export const createStepSlice: StateCreator<
   setLoading: (isLoading, message) => set({ isLoading, loadingMessage: isLoading ? message ?? null : null }),
   error: null,
   regeneratingStepIds: [],
+  cancellingStepIds: [],
   customStepReview: null,
 
   clearError: () => set({ error: null }),
@@ -62,6 +68,35 @@ export const createStepSlice: StateCreator<
   runAllSteps: () => PipelineOrchestrator.runAllSteps(get, set),
 
   stopPipeline: () => PipelineOrchestrator.stopPipeline(set),
+
+  cancelStepExecution: async (stepId) => {
+    set((state) => ({
+      cancellingStepIds: state.cancellingStepIds.includes(stepId)
+        ? state.cancellingStepIds
+        : [...state.cancellingStepIds, stepId],
+    }))
+    try {
+      const result = await tauriInvoke<{
+        step_id: string
+        signalled: boolean
+        kernel_interrupted?: boolean
+        interrupt_error?: string | null
+      }>('cmd_cancel_step_execution', { stepId })
+      if (result?.interrupt_error) {
+        useNotificationStore.getState().addToast({
+          level: 'warning',
+          title: 'Gagal menghentikan kernel',
+          message: result.interrupt_error,
+        })
+      }
+    } catch (e) {
+      set({ error: String(e) })
+    } finally {
+      set((state) => ({
+        cancellingStepIds: state.cancellingStepIds.filter((id) => id !== stepId),
+      }))
+    }
+  },
 
   insertStep: (stepData) => PipelineOrchestrator.insertStep(stepData, get, set),
 
@@ -114,6 +149,10 @@ export const createStepSlice: StateCreator<
       get().recordPersistedMutation()
       return result
     } catch (e) {
+      if (isExecutionCancelled(e)) {
+        notifyExecutionCancelled()
+        return null
+      }
       set({ error: String(e) })
       return null
     } finally {

@@ -22,6 +22,7 @@ pub(crate) fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::pipeline::plan_preview::cmd_preview_pipeline,
         crate::commands::pipeline::plan_confirmation::cmd_confirm_pipeline_plan,
         crate::commands::pipeline::execution::cmd_run_step,
+        crate::commands::pipeline::execution::cmd_cancel_step_execution,
         crate::commands::pipeline::execution::cmd_get_session_preview,
         crate::commands::pipeline::execution::cmd_reset_session_kernel,
         crate::commands::pipeline::algorithm_change::cmd_algorithm_change_context,

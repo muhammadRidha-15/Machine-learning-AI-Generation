@@ -53,7 +53,7 @@
 ## C. Feature Scaling
 
 - **StandardScaler (z-score normalization)**
-  - Kondisi: Model sensitif skala (Linear/Ridge/Lasso/Logistic/SVM/KNN/MLP) DAN `outlier_ratio < 0.05` DAN `|skewness| < 1.0`
+  - Kondisi: Model sensitif skala (Logistic Regression/SVM/MLP) DAN `outlier_ratio < 0.05` DAN `|skewness| < 1.0`
   - Alasan: Mengubah fitur ke mean=0, std=1, cocok distribusi Gaussian dan model jarak Euclidean.
 
 - **RobustScaler (IQR-based)**
@@ -65,7 +65,7 @@
   - Alasan: Normalisasi ke [0,1], cocok untuk bounded feature dan NN activation.
 
 - **No Scaling / Passthrough**
-  - Kondisi: Algoritma tree-based (Decision Tree, Random Forest, Gradient Boosting, XGBoost, LightGBM, CatBoost)
+  - Kondisi: Algoritma tree-based (Random Forest, XGBoost)
   - Alasan: Split pohon berbasis ranking threshold, tidak terpengaruh skala fitur.
 
 ---
@@ -116,7 +116,7 @@
 ### Multi-Model Empirical Comparison (5-Fold CV)
 - Kondisi: User ingin perbandingan empiris berbasis validasi silang, atau algoritma optimal tidak diketahui
 - Kandidat Default:
-  - **Klasifikasi:** `[Logistic Regression, Random Forest Classifier, Gradient Boosting Classifier]`
+  - **Klasifikasi:** `[XGBoost, Random Forest, Logistic Regression, Support Vector Machine (SVM), Neural Network (MLP Classifier)]`
   - **Regresi:** `[Ridge, Random Forest Regressor, Gradient Boosting Regressor]`
 - Strategi Cross-Validation:
   - Klasifikasi: `StratifiedKFold(n_splits=5)` dengan metrik `f1_weighted` atau `accuracy`

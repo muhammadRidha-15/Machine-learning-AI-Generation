@@ -31,7 +31,7 @@ describe('ObjectiveSpecHeader', () => {
 
   it.each([
     { candidates: ['Random Forest', 'XGBoost'] },
-    { candidates: ['Random Forest', 'XGBoost', 'LightGBM', 'SVM'] },
+    { candidates: ['Random Forest', 'XGBoost', 'Support Vector Machine (SVM)', 'Neural Network (MLP Classifier)'] },
   ])('shows multi-model strategy, count and all candidates for $candidates', ({ candidates }) => {
     render(<ObjectiveSpecHeader
       spec={{ ...spec, training_mode: 'multi', multi_model_candidates: candidates }}

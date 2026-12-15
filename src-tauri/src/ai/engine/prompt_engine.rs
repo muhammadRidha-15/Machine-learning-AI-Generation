@@ -232,27 +232,8 @@ pub(crate) fn read_algorithm_guide(algo_name: &str) -> String {
 pub(crate) fn resolve_algorithm_guide_file(
     algo_name: &str,
 ) -> Option<(&'static str, &'static str)> {
-    let lower = algo_name.trim().to_lowercase();
-
-    if lower.contains("random forest") || lower.contains("random_forest") || lower == "rf" {
-        Some(("classification", "random-forest.md"))
-    } else if lower.contains("logistic") {
-        Some(("classification", "logistic-regression.md"))
-    } else if lower.contains("xgboost") || lower.contains("lightgbm") || lower.contains("catboost") || lower.contains("xgb") || lower.contains("lgbm") {
-        Some(("classification", "xgboost-lightgbm-catboost.md"))
-    } else if lower.contains("decision tree") || lower.contains("decision_tree") || lower == "dt" {
-        Some(("classification", "decision-tree.md"))
-    } else if lower.contains("svm") || lower.contains("svc") || lower.contains("support vector") {
-        Some(("classification", "svm.md"))
-    } else if lower.contains("knn") || lower.contains("neighbor") {
-        Some(("classification", "knn.md"))
-    } else if lower.contains("naive") || lower.contains("bayes") {
-        Some(("classification", "naive-bayes.md"))
-    } else if lower.contains("mlp") || lower.contains("neural") {
-        Some(("deep-learning", "mlp-neural-network.md"))
-    } else {
-        None
-    }
+    crate::workspace::task_registry::algorithm_guide_file(algo_name)
+        .and_then(|path| path.split_once('/'))
 }
 
 /// Generates compact snippet mapping for candidate algorithms for multi-model comparison (~80 tokens).
@@ -268,8 +249,13 @@ pub(crate) fn generate_compact_candidate_spec(candidates: &[String]) -> String {
         if trimmed.is_empty() {
             continue;
         }
-        let snippet = get_algorithm_init_snippet(trimmed);
-        specs.push(format!("- {}: {}", trimmed, snippet));
+        match get_algorithm_init_snippet(trimmed) {
+            Some(snippet) => specs.push(format!("- {}: {}", trimmed, snippet)),
+            None => specs.push(format!(
+                "- {}: tidak didukung (abaikan; gunakan hanya 5 model inti)",
+                trimmed
+            )),
+        }
     }
 
     if specs.is_empty() {
@@ -282,35 +268,10 @@ pub(crate) fn generate_compact_candidate_spec(candidates: &[String]) -> String {
     )
 }
 
-/// Maps an algorithm name into minimal sklearn/xgboost/lightgbm Python init code.
-pub(crate) fn get_algorithm_init_snippet(name: &str) -> String {
-    let lower = name.trim().to_lowercase();
-
-    if lower.contains("random forest") || lower.contains("random_forest") || lower == "rf" {
-        "from sklearn.ensemble import RandomForestClassifier; RandomForestClassifier(random_state=42)".to_string()
-    } else if lower.contains("logistic") {
-        "from sklearn.linear_model import LogisticRegression; LogisticRegression(max_iter=1000, random_state=42)".to_string()
-    } else if lower.contains("gradient boosting") || lower.contains("gradient_boosting") || lower == "gb" {
-        "from sklearn.ensemble import GradientBoostingClassifier; GradientBoostingClassifier(random_state=42)".to_string()
-    } else if lower.contains("xgboost") || lower.contains("xgb") {
-        "from xgboost import XGBClassifier; XGBClassifier(random_state=42, eval_metric='logloss')".to_string()
-    } else if lower.contains("lightgbm") || lower.contains("lgbm") {
-        "from lightgbm import LGBMClassifier; LGBMClassifier(random_state=42, verbose=-1)".to_string()
-    } else if lower.contains("catboost") {
-        "from catboost import CatBoostClassifier; CatBoostClassifier(random_state=42, verbose=0)".to_string()
-    } else if lower.contains("decision tree") || lower.contains("decision_tree") || lower == "dt" {
-        "from sklearn.tree import DecisionTreeClassifier; DecisionTreeClassifier(random_state=42)".to_string()
-    } else if lower.contains("svm") || lower.contains("svc") || lower.contains("support vector") {
-        "from sklearn.svm import SVC; SVC(probability=True, random_state=42)".to_string()
-    } else if lower.contains("knn") || lower.contains("neighbor") {
-        "from sklearn.neighbors import KNeighborsClassifier; KNeighborsClassifier()".to_string()
-    } else if lower.contains("naive") || lower.contains("bayes") {
-        "from sklearn.naive_bayes import GaussianNB; GaussianNB()".to_string()
-    } else if lower.contains("mlp") || lower.contains("neural") {
-        "from sklearn.neural_network import MLPClassifier; MLPClassifier(random_state=42, max_iter=1000)".to_string()
-    } else {
-        format!("from sklearn.ensemble import RandomForestClassifier; RandomForestClassifier(random_state=42) # {}", name)
-    }
+/// Maps an algorithm name into minimal sklearn/xgboost Python init code.
+/// Returns `None` for removed/unknown algorithms; never falls back to another model.
+pub(crate) fn get_algorithm_init_snippet(name: &str) -> Option<String> {
+    crate::workspace::task_registry::algorithm_init_snippet(name).map(str::to_string)
 }
 
 fn algorithm_paths(subfolder: &str, filename: &str) -> Vec<PathBuf> {
@@ -420,24 +381,34 @@ mod tests {
     #[test]
     fn test_generate_compact_candidate_spec() {
         let candidates = vec![
-            "Random Forest Classifier".to_string(),
+            "XGBoost".to_string(),
+            "Random Forest".to_string(),
             "Logistic Regression".to_string(),
-            "Gradient Boosting Classifier".to_string(),
+            "Support Vector Machine (SVM)".to_string(),
+            "Neural Network (MLP Classifier)".to_string(),
         ];
         let spec = generate_compact_candidate_spec(&candidates);
         assert!(spec.contains("Kandidat evaluasi"));
+        assert!(spec.contains("XGBClassifier(random_state=42, eval_metric='logloss')"));
         assert!(spec.contains("RandomForestClassifier(random_state=42)"));
         assert!(spec.contains("LogisticRegression(max_iter=1000, random_state=42)"));
-        assert!(spec.contains("GradientBoostingClassifier(random_state=42)"));
+        assert!(spec.contains("SVC(probability=True, random_state=42)"));
+        assert!(spec.contains("MLPClassifier(random_state=42, max_iter=1000)"));
     }
 
     #[test]
     fn test_get_algorithm_init_snippet_classification_only() {
-        let rf = get_algorithm_init_snippet("Random Forest");
+        let rf = get_algorithm_init_snippet("Random Forest").expect("RF snippet");
         assert!(rf.contains("RandomForestClassifier"));
 
-        let unknown = get_algorithm_init_snippet("Algoritma Tak Dikenal");
-        assert!(unknown.contains("RandomForestClassifier"));
+        for removed in ["KNN", "Algoritma Tak Dikenal", "Decision Tree", "Naive Bayes"] {
+            assert!(get_algorithm_init_snippet(removed).is_none(), "{removed} harus ditolak");
+        }
+
+        let spec = generate_compact_candidate_spec(&["KNN".to_string(), "Random Forest".to_string()]);
+        assert!(spec.contains("KNN: tidak didukung"));
+        assert!(spec.contains("Random Forest: from sklearn.ensemble import RandomForestClassifier"));
+        assert!(!spec.contains("# KNN"));
     }
 
     #[test]
@@ -448,8 +419,16 @@ mod tests {
         let file_svm = resolve_algorithm_guide_file("Support Vector Machine (SVM)");
         assert_eq!(file_svm, Some(("classification", "svm.md")));
 
+        let file_xgb = resolve_algorithm_guide_file("XGBoost");
+        assert_eq!(file_xgb, Some(("classification", "xgboost.md")));
+
         assert_eq!(resolve_algorithm_guide_file("K-Means Clustering"), None);
         assert_eq!(resolve_algorithm_guide_file("Isolation Forest"), None);
+        assert_eq!(resolve_algorithm_guide_file("Decision Tree"), None);
+        assert_eq!(resolve_algorithm_guide_file("K-Nearest Neighbor (KNN)"), None);
+        assert_eq!(resolve_algorithm_guide_file("Naive Bayes"), None);
+        assert_eq!(resolve_algorithm_guide_file("LightGBM"), None);
+        assert_eq!(resolve_algorithm_guide_file("CatBoost"), None);
     }
 
     #[test]

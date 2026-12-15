@@ -11,6 +11,7 @@ class CreateSessionRequest(BaseModel):
 class ExecuteStepRequest(BaseModel):
     code: str
     target_column: Optional[str] = None
+    step_type: Optional[str] = None
 
 
 class ReplaySessionRequest(BaseModel):
@@ -60,6 +61,8 @@ class ExecuteStepResponse(BaseModel):
     rollback: Optional[dict[str, bool]] = None
     error_code: Optional[str] = None
     recovery_action: Optional[Literal["retry", "reset_session"]] = None
+    kernel_action: Optional[str] = None
+    cancelled: Optional[bool] = None
 
 
 class SessionHealthResponse(BaseModel):

@@ -6,7 +6,9 @@
  */
 
 import { tauriInvoke } from '../../shared/utils/tauri'
+import { useNotificationStore } from '../notifications/stores/notificationStore'
 import { generateLoadDataScript } from '../../stores/pipeline/datasetSlice'
+import { getAlgorithmStrategyError } from '../objective/algorithmStrategy'
 import type {
   CustomStepAnalysisResult,
   DatasetProfile,
@@ -23,6 +25,40 @@ type StoreSetter = (
   partial: Partial<PipelineStore> | ((state: PipelineStore) => Partial<PipelineStore>),
 ) => void
 type StoreGetter = () => PipelineStore
+
+export const EXECUTION_CANCELLED_CODE = 'EXECUTION_CANCELLED'
+
+export function isExecutionCancelled(error: unknown): boolean {
+  if (error == null) return false
+  return String(error).includes(EXECUTION_CANCELLED_CODE)
+}
+
+export function notifyExecutionCancelled(): void {
+  useNotificationStore.getState().addToast({
+    level: 'info',
+    title: 'Proses dibatalkan',
+    message: 'Step dibatalkan oleh pengguna.',
+  })
+}
+
+function restoreStepAfterCancel(
+  set: StoreSetter,
+  stepId: string,
+  previousStatus: StepStatus | undefined,
+  previousResult: StepResult | undefined,
+) {
+  set((state) => ({
+    plannedSteps: state.plannedSteps.map((s) =>
+      s.id === stepId
+        ? {
+            ...s,
+            status: previousStatus && previousStatus !== 'running' ? previousStatus : 'pending',
+            execution_result: previousResult,
+          }
+        : s,
+    ),
+  }))
+}
 
 export function createInitialLoadStep(
   datasetProfile: DatasetProfile,
@@ -69,9 +105,15 @@ export const PipelineOrchestrator = {
     set: StoreSetter,
   ): Promise<void> {
     if (get().isApplyingAlgorithmChange) return
+    const { algorithm, trainingMode, multiModelCandidates } = get()
+    const strategyError = getAlgorithmStrategyError(algorithm, trainingMode, multiModelCandidates)
+    if (strategyError) {
+      set({ error: strategyError })
+      return
+    }
     set({ isLoading: true, error: null })
     try {
-      const { algorithm, trainingMode, multiModelCandidates, userOverrodeWarning, plannedSteps: currentPlanned } = get()
+      const { userOverrodeWarning, plannedSteps: currentPlanned } = get()
       const customStepsToPreserve = currentPlanned.filter((s) => s.step_type === 'custom')
 
       const steps = await tauriInvoke<PlannedStep[]>('cmd_plan_pipeline', {
@@ -113,6 +155,18 @@ export const PipelineOrchestrator = {
     set: StoreSetter,
   ): Promise<StepResult | null> {
     if (get().isApplyingAlgorithmChange) return null
+    if (stepType === 'training' || stepType === 'model_comparison') {
+      const strategyError = getAlgorithmStrategyError(
+        get().algorithm,
+        get().trainingMode,
+        get().multiModelCandidates,
+      )
+      if (strategyError) {
+        set({ error: strategyError })
+        return null
+      }
+    }
+    const previousStep = get().plannedSteps.find((s) => s.id === stepId)
     set({ isLoading: true, error: null })
     set((state) => ({
       plannedSteps: state.plannedSteps.map((s) =>
@@ -121,6 +175,11 @@ export const PipelineOrchestrator = {
     }))
     try {
       const result = await tauriInvoke<StepResult>('cmd_run_step', { stepId, stepType })
+      if (result.error_code === EXECUTION_CANCELLED_CODE) {
+        restoreStepAfterCancel(set, stepId, previousStep?.status, previousStep?.execution_result)
+        notifyExecutionCancelled()
+        return null
+      }
       if (result.new_profile) {
         set({ datasetProfile: result.new_profile })
       }
@@ -152,6 +211,11 @@ export const PipelineOrchestrator = {
 
       return result
     } catch (e) {
+      if (isExecutionCancelled(e)) {
+        restoreStepAfterCancel(set, stepId, previousStep?.status, previousStep?.execution_result)
+        notifyExecutionCancelled()
+        return null
+      }
       const errStr = String(e)
       set((state) => ({
         plannedSteps: state.plannedSteps.map((s) =>

@@ -28,7 +28,7 @@ This sequence is not rigid — some steps can be skipped if conditions are not m
 | 4 | Categorical encoding | `categorical-encoding-guide.md` | Object/category/string columns exist. Check `unique_counts` in profile: `unique_counts <= 10` -> One-Hot Encoding; `unique_counts > 10` -> Target Encoding / Frequency Encoding to avoid column explosion |
 | 5 | Feature engineering | `feature-engineering-guide.md` | Datetime, ratios, text, or skewed transformable columns exist |
 | 6 | Outlier handling | `outlier-handling-guide.md` | Extreme numerical values exist based on IQR/z-score/domain |
-| 7 | Scaling & normalization | `scaling-normalization-guide.md` | Scale-sensitive algorithms used (linear, SVM, KNN, PCA, KMeans) |
+| 7 | Scaling & normalization | `scaling-normalization-guide.md` | Scale-sensitive algorithms used (logistic, SVM, MLP, PCA, KMeans) |
 | 8 | Class balancing | `class-balancing-guide.md` | Classification problem with imbalanced class distribution |
 | 9 | Feature selection | `feature-selection-guide.md` | High feature count, redundancy exists, or model overfits |
 | 10 | Dimensionality reduction | `dimensionality-reduction-guide.md` | High count of numerical features with high correlation |

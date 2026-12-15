@@ -86,11 +86,11 @@ ENCODING DECISION:
   - Ordinal categories with clear domain order: recommend `ordinal encoding`.
 
 SCALING DECISION:
-- Add scaling for algorithms sensitive to scale: Logistic Regression, Linear/Ridge/Lasso, SVM, KNN, Neural Network, PCA.
-- Do not require scaling for tree ensembles: Decision Tree, Random Forest, Gradient Boosting, HistGradientBoosting.
+- Add scaling for algorithms sensitive to scale: Logistic Regression, SVM, Neural Network (MLP Classifier), PCA.
+- Do not require scaling for tree ensembles: Random Forest, XGBoost.
 - StandardScaler for roughly normal numeric features.
 - RobustScaler when outliers/skew are likely.
-- MinMaxScaler for bounded features or KNN/neural style models when no extreme outliers.
+- MinMaxScaler for bounded features or neural style models when no extreme outliers.
 
 OUTLIER DECISION:
 - Add outlier_removal only for numeric-heavy datasets where outliers likely affect model.

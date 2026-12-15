@@ -8,7 +8,19 @@ use crate::ai::parser::extract_json;
 use crate::ai::prompt_engine::{render_prompt, render_step_prompt};
 use crate::ai::router::TaskType;
 use crate::models::DatasetProfile;
+use crate::workspace::task_registry;
 use super::algorithm_service::AlgorithmDomainService;
+
+fn build_algorithm_system_prompt(prompt_path: &str) -> Result<String, String> {
+    render_step_prompt(
+        prompt_path,
+        "engineering",
+        &[(
+            "supported_algorithms",
+            task_registry::supported_algorithms_prompt_block(),
+        )],
+    )
+}
 
 fn build_recommend_user_prompt(
     mode: DatasetAccessMode,
@@ -58,7 +70,7 @@ pub async fn cmd_recommend_algorithm(
     let profile = state.session.require_dataset_profile()?;
     let dataset_access_mode = state.session.require_dataset_access_mode()?;
 
-    let system_prompt = render_step_prompt("algorithm/recommend.system.md", "engineering", &[])?;
+    let system_prompt = build_algorithm_system_prompt("algorithm/recommend.system.md")?;
     let user_prompt = build_recommend_user_prompt(dataset_access_mode, &profile, &objective)?;
 
     let router = {
@@ -83,7 +95,7 @@ pub async fn cmd_validate_algorithm(
     let profile = state.session.require_dataset_profile()?;
     let dataset_access_mode = state.session.require_dataset_access_mode()?;
 
-    let system_prompt = render_step_prompt("algorithm/validate.system.md", "engineering", &[])?;
+    let system_prompt = build_algorithm_system_prompt("algorithm/validate.system.md")?;
     let user_prompt = build_validate_user_prompt(dataset_access_mode, &profile, &algorithm)?;
 
     let router = {

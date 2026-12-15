@@ -8,6 +8,7 @@ vi.mock('../../shared/utils/tauri', () => ({
 }))
 
 import { usePipelineStore } from './index'
+import { useNotificationStore } from '../../features/notifications'
 import { createChatSlice } from './chatSlice'
 
 describe('StepSlice Regeneration State (TASK-143)', () => {
@@ -63,10 +64,67 @@ describe('StepSlice Regeneration State (TASK-143)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    useNotificationStore.getState().clearAll()
     usePipelineStore.setState({
       plannedSteps: [initialPlannedStep1, initialPlannedStep2],
       regeneratingStepIds: [],
+      cancellingStepIds: [],
       error: null,
+    })
+  })
+
+  it('keeps old script and parameters and shows notice when regeneration is cancelled', async () => {
+    mockTauriInvoke.mockRejectedValueOnce(new Error('EXECUTION_CANCELLED: Step dibatalkan oleh pengguna.'))
+
+    const result = await usePipelineStore.getState().regenerateStep(
+      'step-1',
+      'scaling',
+      'StandardScaler',
+      undefined,
+      { with_mean: true }
+    )
+
+    expect(result).toBeNull()
+    expect(usePipelineStore.getState().error).toBeNull()
+    expect(usePipelineStore.getState().regeneratingStepIds).toEqual([])
+    const step = usePipelineStore.getState().plannedSteps.find((s) => s.id === 'step-1')
+    expect(step?.generated_script).toBe('old script 1')
+    expect(step?.parameters).toEqual(initialPlannedStep1.parameters)
+    expect(step?.status).toBe('success')
+    expect(useNotificationStore.getState().toasts).toHaveLength(1)
+    expect(useNotificationStore.getState().toasts[0]).toMatchObject({ level: 'info', title: 'Proses dibatalkan' })
+  })
+
+  it('tracks cancelling state while cmd_cancel_step_execution is in flight', async () => {
+    let resolveInvoke!: (value: unknown) => void
+    mockTauriInvoke.mockImplementation(() => new Promise((resolve) => { resolveInvoke = resolve }))
+
+    const promise = usePipelineStore.getState().cancelStepExecution('step-1')
+    expect(usePipelineStore.getState().cancellingStepIds).toEqual(['step-1'])
+    expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_cancel_step_execution', { stepId: 'step-1' })
+
+    resolveInvoke({ step_id: 'step-1', signalled: true })
+    await promise
+
+    expect(usePipelineStore.getState().cancellingStepIds).toEqual([])
+  })
+
+  it('shows warning toast when kernel interrupt reports an error', async () => {
+    mockTauriInvoke.mockResolvedValueOnce({
+      step_id: 'step-1',
+      signalled: true,
+      kernel_interrupted: false,
+      interrupt_error: 'Interrupt session failed (500): kernel busy',
+    })
+
+    await usePipelineStore.getState().cancelStepExecution('step-1')
+
+    expect(usePipelineStore.getState().cancellingStepIds).toEqual([])
+    expect(useNotificationStore.getState().toasts).toHaveLength(1)
+    expect(useNotificationStore.getState().toasts[0]).toMatchObject({
+      level: 'warning',
+      title: 'Gagal menghentikan kernel',
+      message: 'Interrupt session failed (500): kernel busy',
     })
   })
 

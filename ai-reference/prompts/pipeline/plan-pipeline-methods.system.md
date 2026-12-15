@@ -116,8 +116,8 @@ Rujuk hanya library yang tercantum di daftar itu saat menulis `recommended_techn
   {
     "step_type": "model_comparison",
     "step_name": "Perbandingan Multi-Model (5-Fold CV)",
-    "reason": "Evaluasi Random Forest Classifier, Logistic Regression, Gradient Boosting Classifier via StratifiedKFold.",
-    "recommended_technique": "5-Fold CV: RandomForestClassifier, LogisticRegression, GradientBoostingClassifier",
+    "reason": "Evaluasi XGBoost, Random Forest, Logistic Regression, Support Vector Machine (SVM), Neural Network (MLP Classifier) via StratifiedKFold.",
+    "recommended_technique": "5-Fold CV: XGBClassifier, RandomForestClassifier, LogisticRegression, SVC, MLPClassifier",
     "technique_reason": "Cross-validation empiris memilih model terbaik berdasarkan f1_weighted, zero leakage via pipeline per fold.",
     "columns_affected": []
   },
@@ -141,7 +141,7 @@ Rujuk hanya library yang tercantum di daftar itu saat menulis `recommended_techn
 - Untuk step `text_cleaning`: WAJIB sebut kolom teks (`columns_affected`) dan teknik pembersihan spesifik (mis. `lowercase + regex HTML/URL + stopword sesuai bahasa terdeteksi via stopwordsiso`, `deduplicate=true`), dengan alasan yang mengutip `avg_words`, `unique_ratio`, dan/atau `empty_ratio` kolom teks.
 - Untuk step `text_vectorization`: WAJIB sebut kolom teks (`columns_affected`) dan teknik spesifik (`TfidfVectorizer` atau `CountVectorizer`, `max_features` default 2000 maks 5000, `ngram_range`, `min_df`), dengan alasan berbasis `avg_words`, `unique_ratio`, dan `empty_ratio` kolom teks. Sebutkan bahwa `fit` hanya pada `split_set == 'train'`.
 - Untuk step `data_labeling`: WAJIB sebut `target_column` baru, metode lokal (`threshold`/`binning`, `mapping`, `keyword_rules`, atau `lexicon_sentiment`), kolom sumber (`columns_affected`), dan daftar kelas sesuai blok "Transformasi Label Target". Sebutkan bahwa kolom sumber numerik deterministik (mis. `rating`) dibuang setelah label dibuat (anti-leakage), sedangkan kolom teks tetap dipertahankan untuk `text_vectorization`. Panduan lengkap ada di Master Method Selection Guide bagian Data Labeling.
-- Untuk step `model_comparison`: sebutkan kandidat model sesuai problem type (Regression: Ridge/RF/GB, Classification: LogisticReg/RF/GB).
+- Untuk step `model_comparison`: sebutkan kandidat model sesuai problem type (Regression: Ridge/RF/GB, Classification: LogisticRegression/RF/XGBoost).
 - Gunakan Bahasa Indonesia untuk semua field teks (`step_name`, `reason`, `technique_reason`).
 
 ## Contoh Alasan Buruk vs Baik

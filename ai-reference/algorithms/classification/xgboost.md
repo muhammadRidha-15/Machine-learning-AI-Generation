@@ -1,23 +1,17 @@
 ---
-id: algorithm.classification.xgboost-lightgbm
-version: 2
+id: algorithm.classification.xgboost
+version: 3
 owner: system
 ---
 
-# XGBoost / LightGBM / CatBoost Classifier
+# XGBoost Classifier
 
 ## Overview
-Modern gradient boosting ensemble that builds decision trees sequentially — each new tree corrects errors of the previous ones. XGBoost, LightGBM, and CatBoost are three popular implementations. Consistently the top-performing algorithm for tabular data in competitions and production.
+Modern gradient boosting ensemble that builds decision trees sequentially — each new tree corrects errors of the previous ones. Consistently the top-performing algorithm for tabular data in competitions and production.
 
-## Variants
-
-| Library | Class | Key Advantage |
-|---|---|---|
-| XGBoost | `xgboost.XGBClassifier` | Built-in L1/L2 regularization, most battle-tested |
-| LightGBM | `lightgbm.LGBMClassifier` | Histogram-based splitting, very fast on large datasets |
-| CatBoost | `catboost.CatBoostClassifier` | Native categorical feature support, minimal tuning |
-
-**Default used**: XGBoost (most stable and widely supported via sklearn API).
+## Library
+- Class: `xgboost.XGBClassifier` (installed as a required dependency).
+- Built-in L1/L2 regularization, handles missing values natively.
 
 ## When to Use
 - **Best performer for tabular data** — if accuracy is top priority, start here.
@@ -52,7 +46,6 @@ Modern gradient boosting ensemble that builds decision trees sequentially — ea
 | `reg_lambda` | 1 | 0–10 | L2 regularization. Increase to prevent overfitting. |
 | `scale_pos_weight` | 1 | ratio | For imbalanced binary: set = count(negative)/count(positive). |
 | `eval_metric` | `'logloss'` | `'logloss'`, `'error'`, `'auc'`, `'mlogloss'` | Evaluation metric. |
-| `use_label_encoder` | `False` | `False` | Always False (deprecated warning). |
 | `random_state` | `None` | integer | Reproducibility. |
 
 ## Code Template
@@ -65,22 +58,14 @@ warnings.filterwarnings('ignore')
 import pandas as pd
 import numpy as np
 from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder
 from sklearn.metrics import classification_report, confusion_matrix, accuracy_score
+from xgboost import XGBClassifier
 import json
-
-try:
-    from xgboost import XGBClassifier
-    xgb_available = True
-except ImportError:
-    xgb_available = False
-
-if not xgb_available:
-    from sklearn.ensemble import GradientBoostingClassifier as XGBClassifier
 
 X = df.drop(columns=[target_col])
 y = df[target_col]
 
-from sklearn.preprocessing import LabelEncoder
 le = None
 if y.dtype == 'object' or y.dtype.name == 'category':
     le = LabelEncoder()
@@ -90,18 +75,11 @@ X_train, X_test, y_train, y_test = train_test_split(
     X, y, test_size=0.2, random_state=42, stratify=y
 )
 
-if xgb_available:
-    model = XGBClassifier(
-        n_estimators=200, max_depth=6, learning_rate=0.1,
-        subsample=0.8, colsample_bytree=0.8,
-        use_label_encoder=False, eval_metric='logloss', random_state=42
-    )
-else:
-    model = XGBClassifier(
-        n_estimators=200, max_depth=6, learning_rate=0.1,
-        subsample=0.8, random_state=42
-    )
-
+model = XGBClassifier(
+    n_estimators=200, max_depth=6, learning_rate=0.1,
+    subsample=0.8, colsample_bytree=0.8,
+    eval_metric='logloss', random_state=42
+)
 model.fit(X_train, y_train)
 y_pred = model.predict(X_test)
 
@@ -144,14 +122,7 @@ import pandas as pd
 import numpy as np
 from sklearn.model_selection import cross_val_score
 from sklearn.preprocessing import LabelEncoder
-import json
-
-try:
-    from xgboost import XGBClassifier
-    xgb_available = True
-except ImportError:
-    xgb_available = False
-    from sklearn.ensemble import GradientBoostingClassifier as XGBClassifier
+from xgboost import XGBClassifier
 
 X = df.drop(columns=[target_col])
 y = df[target_col]
@@ -160,11 +131,7 @@ if y.dtype == 'object' or y.dtype.name == 'category':
     le = LabelEncoder()
     y = pd.Series(le.fit_transform(y), name=target_col)
 
-if xgb_available:
-    model = XGBClassifier(n_estimators=200, max_depth=6, learning_rate=0.1, use_label_encoder=False, eval_metric='logloss', random_state=42)
-else:
-    model = XGBClassifier(n_estimators=200, max_depth=6, learning_rate=0.1, random_state=42)
-
+model = XGBClassifier(n_estimators=200, max_depth=6, learning_rate=0.1, eval_metric='logloss', random_state=42)
 scores = cross_val_score(model, X, y, cv=5, scoring='accuracy')
 
 print(f"CV Accuracy: {scores.mean():.4f} (+/- {scores.std():.4f})")
@@ -183,10 +150,8 @@ print(f"Per-fold scores: {[round(s, 4) for s in scores]}")
 1. **Overfitting without regularization** — set `max_depth` 4–8, use `subsample < 1.0` and `colsample_bytree < 1.0`.
 2. **Learning rate too high** — 0.3 (default) often overfits. Lower to 0.05–0.1 and increase `n_estimators`.
 3. **Not encoding string target** — XGBoost requires numeric integer target. ALWAYS LabelEncoder if target is string.
-4. **Not setting `use_label_encoder=False`** — produces deprecation warning on XGBoost >= 1.3.
-5. **GridSearchCV with too many combinations** — XGBoost is slow for large grids. Use RandomizedSearchCV for large param space.
-6. **Not handling imbalanced data** — use `scale_pos_weight` for binary or `sample_weight` for multiclass.
-7. **XGBoost not installed** — fallback to `sklearn.ensemble.GradientBoostingClassifier` with similar API but slower.
+4. **GridSearchCV with too many combinations** — XGBoost is slow for large grids. Use RandomizedSearchCV for large param space.
+5. **Not handling imbalanced data** — use `scale_pos_weight` for binary or `sample_weight` for multiclass.
 
 ## Dataset Size Guidelines
 
@@ -195,4 +160,4 @@ print(f"Per-fold scores: {[round(s, 4) for s in scores]}")
 | Small | < 500 | High overfit risk. Strong regularization (`max_depth` 3–5, `learning_rate` 0.01). |
 | Medium | 500–50k | Sweet spot. Default tuning usually good enough. |
 | Large | 50k–500k | Excellent. XGBoost is very efficient. Use `tree_method='hist'` for speed. |
-| Very Large | > 500k | Consider LightGBM (faster) or subsampling. |
+| Very Large | > 500k | Subsampling or strong regularization for memory and time. |

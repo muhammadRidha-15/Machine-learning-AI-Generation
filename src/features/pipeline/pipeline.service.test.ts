@@ -3,6 +3,7 @@ import { PipelineOrchestrator } from './pipeline.service'
 import type { PlannedStep, StepResult } from '../../types'
 import type { PipelineStore } from '../../stores/pipeline/types'
 import { tauriInvoke } from '../../shared/utils/tauri'
+import { useNotificationStore } from '../notifications/stores/notificationStore'
 
 vi.mock('../../shared/utils/tauri', () => ({ tauriInvoke: vi.fn() }))
 
@@ -48,6 +49,42 @@ describe('PipelineOrchestrator.runStep automatic repair', () => {
   })
 })
 
+it('restores previous status and result without fake error or auto repair when runStep is cancelled', async () => {
+  useNotificationStore.getState().clearAll()
+  const previousResult = { ...successResult }
+  const cancelled = {
+    ...successResult,
+    success: false,
+    stderr: 'EXECUTION_CANCELLED: Step dibatalkan oleh pengguna.',
+    error_code: 'EXECUTION_CANCELLED',
+    allow_automatic_repair: true,
+  }
+  vi.mocked(tauriInvoke).mockResolvedValueOnce(cancelled)
+  const sendChat = vi.fn()
+  const state = {
+    isApplyingAlgorithmChange: false,
+    plannedSteps: [makeStep('step', { status: 'success', execution_result: previousResult, generated_script: 'old' })],
+    recordPersistedMutation: vi.fn(),
+    sendChat,
+  } as unknown as PipelineStore
+  const set = (update: any) => {
+    Object.assign(state, typeof update === 'function' ? update(state) : update)
+  }
+
+  const result = await PipelineOrchestrator.runStep('step', 'scaling', () => state, set)
+
+  expect(result).toBeNull()
+  expect(state.plannedSteps[0]).toMatchObject({
+    status: 'success',
+    generated_script: 'old',
+    execution_result: previousResult,
+  })
+  expect(state.error ?? null).toBeNull()
+  expect(sendChat).not.toHaveBeenCalled()
+  expect(useNotificationStore.getState().toasts).toHaveLength(1)
+  expect(useNotificationStore.getState().toasts[0]).toMatchObject({ level: 'info', title: 'Proses dibatalkan' })
+})
+
 it('clears only downstream results after a single rerun, keeping scripts and skipped steps', async () => {
   const result = { ...successResult, downstream_invalidated: true }
   vi.mocked(tauriInvoke).mockResolvedValueOnce(result)
@@ -69,6 +106,44 @@ it('clears only downstream results after a single rerun, keeping scripts and ski
   expect(state.plannedSteps[1].execution_result).toBe(result)
   expect(state.plannedSteps[2]).toMatchObject({ status: 'pending', generated_script: 'model = None', execution_result: undefined, user_decision: undefined })
   expect(state.plannedSteps[3].user_decision).toBe('skipped')
+})
+
+it('blocks planning and training reruns when the active algorithm was removed', async () => {
+  vi.mocked(tauriInvoke).mockClear()
+  const set = vi.fn()
+  const state = {
+    isApplyingAlgorithmChange: false,
+    algorithm: 'KNN',
+    trainingMode: 'single',
+    multiModelCandidates: [],
+  } as unknown as PipelineStore
+
+  await PipelineOrchestrator.planPipeline(['target'], 'objective', () => state, set)
+  expect(tauriInvoke).not.toHaveBeenCalled()
+  expect(set).toHaveBeenLastCalledWith({ error: expect.stringContaining('tidak lagi didukung') })
+
+  set.mockClear()
+  const result = await PipelineOrchestrator.runStep('train', 'training', () => state, set)
+  expect(result).toBeNull()
+  expect(tauriInvoke).not.toHaveBeenCalled()
+  expect(set).toHaveBeenLastCalledWith({ error: expect.stringContaining('tidak lagi didukung') })
+})
+
+it('blocks legacy multi-mode training reruns when a candidate was removed', async () => {
+  vi.mocked(tauriInvoke).mockClear()
+  const set = vi.fn()
+  const state = {
+    isApplyingAlgorithmChange: false,
+    algorithm: 'Random Forest',
+    trainingMode: 'multi',
+    multiModelCandidates: ['KNN', 'Random Forest'],
+  } as unknown as PipelineStore
+
+  const result = await PipelineOrchestrator.runStep('train', 'training', () => state, set)
+  expect(result).toBeNull()
+  expect(tauriInvoke).not.toHaveBeenCalled()
+  expect(set).toHaveBeenLastCalledWith({ error: expect.stringContaining('KNN') })
+  expect(set).toHaveBeenLastCalledWith({ error: expect.stringContaining('tidak lagi didukung') })
 })
 
 describe('PipelineOrchestrator.rerunStepAndCascade', () => {

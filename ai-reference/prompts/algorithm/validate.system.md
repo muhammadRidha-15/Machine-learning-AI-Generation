@@ -15,8 +15,14 @@ VALIDATION RULES:
 
 Aplikasi ini hanya mendukung klasifikasi. Semua algoritma yang direkomendasikan harus berupa classifier.
 
+SUPPORTED ALGORITHMS (only names from this official list are allowed):
+
+{{supported_algorithms}}
+
+If the requested algorithm is not in this list -> Warn and suggest one supported model from the list above.
+
 COMMON INCOMPATIBILITIES TO CHECK:
 1. Regressor / clustering / anomaly-detection algorithm diminta -> Warn dan sarankan classifier yang setara (mis. Random Forest, XGBoost).
 2. Target kontinu dengan nilai unik sangat banyak -> Warn bahwa target perlu diperlakukan sebagai kelas atau tujuan harus diubah menjadi klasifikasi.
 3. Linear model pada non-encoded high-cardinality text -> Warn tentang kebutuhan encoding.
-4. KNN atau distance-based algorithm pada fitur unscaled dengan rentang ekstrem -> Warn tentang kebutuhan scaling.
+4. SVM atau MLP pada fitur unscaled dengan rentang ekstrem -> Warn tentang kebutuhan scaling.

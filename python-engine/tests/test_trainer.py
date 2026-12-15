@@ -112,6 +112,20 @@ def test_scale_sensitive_model_includes_scaler(sample_classification_csv):
     has_scaler_rf = any(isinstance(step, StandardScaler) for _, step in num_pipe_rf.steps)
     assert has_scaler_rf is False
 
+    # SVC dan MLPClassifier scale sensitive -> wajib punya scaler
+    for algorithm in ["SVC", "MLPClassifier"]:
+        res = train_model(
+            csv_path=sample_classification_csv,
+            target_column="target",
+            problem_type="classification",
+            algorithm=algorithm,
+            test_size=0.2,
+        )
+        artifact = joblib.load(res["model_path"])
+        num_pipe = artifact["pipeline"].named_steps["preprocessor"].named_transformers_["num"]
+        has_scaler = any(isinstance(step, StandardScaler) for _, step in num_pipe.steps)
+        assert has_scaler is True, f"{algorithm} harus memakai scaler"
+
 
 def test_invalid_algorithm(sample_classification_csv):
     with pytest.raises(ValueError, match="Unsupported algorithm"):
@@ -154,8 +168,14 @@ def test_compare_and_train_models_classification(sample_classification_csv):
     )
     assert res["success"] is True
     assert "model_comparison" in res
-    assert len(res["model_comparison"]) == 3
-    assert res["best_algorithm"] in ["Logistic Regression", "Random Forest Classifier", "Gradient Boosting Classifier"]
+    assert len(res["model_comparison"]) == 5
+    assert res["best_algorithm"] in [
+        "XGBoost",
+        "Random Forest",
+        "Logistic Regression",
+        "Support Vector Machine (SVM)",
+        "Neural Network (MLP Classifier)",
+    ]
     assert "cv_best_score" in res["metrics"]
     assert "accuracy" in res["metrics"]
     assert os.path.exists(res["model_path"])
@@ -165,21 +185,16 @@ def test_compare_and_train_models_classification(sample_classification_csv):
     assert "pipeline" in artifact
 
 
-def test_compare_and_train_models_candidate_error_recovery(sample_classification_csv):
-    res = compare_and_train_models(
-        csv_path=sample_classification_csv,
-        target_column="target",
-        problem_type="classification",
-        candidate_algorithms=["NonExistentModel", "RandomForestClassifier", "LogisticRegression"],
-        test_size=0.2,
-        cv_folds=3,
-    )
-    assert res["success"] is True
-    assert len(res["model_comparison"]) == 3
-    failed_entries = [r for r in res["model_comparison"] if r["status"] == "failed"]
-    assert len(failed_entries) == 1
-    assert failed_entries[0]["algorithm"] == "NonExistentModel"
-    assert res["best_algorithm"] in ["RandomForestClassifier", "LogisticRegression"]
+def test_compare_and_train_models_rejects_unknown_candidate(sample_classification_csv):
+    with pytest.raises(ValueError, match="Unsupported algorithm"):
+        compare_and_train_models(
+            csv_path=sample_classification_csv,
+            target_column="target",
+            problem_type="classification",
+            candidate_algorithms=["NonExistentModel", "RandomForestClassifier", "LogisticRegression"],
+            test_size=0.2,
+            cv_folds=3,
+        )
 
 
 def test_compare_and_train_models_small_dataset():
@@ -208,8 +223,8 @@ def test_compare_and_train_models_small_dataset():
             os.remove(temp_path)
 
 
-def test_compare_and_train_models_all_candidates_fail(sample_classification_csv):
-    with pytest.raises(ValueError, match="Seluruh kandidat algoritma gagal"):
+def test_compare_and_train_models_all_candidates_unknown_rejected(sample_classification_csv):
+    with pytest.raises(ValueError, match="Unsupported algorithm"):
         compare_and_train_models(
             csv_path=sample_classification_csv,
             target_column="target",
@@ -267,12 +282,12 @@ def test_feature_importance_linear_model(sample_classification_csv):
     assert any(v < 0 for v in res["importances"]) or all(isinstance(v, float) for v in res["importances"])
 
 
-def test_feature_importance_knn_permutation(sample_classification_csv):
+def test_feature_importance_svm_permutation(sample_classification_csv):
     res = train_model(
         csv_path=sample_classification_csv,
         target_column="target",
         problem_type="classification",
-        algorithm="KNeighborsClassifier",
+        algorithm="SVC",
         test_size=0.2,
     )
     assert res["success"] is True
@@ -760,7 +775,7 @@ def test_text_indonesian_stopwords_without_package_raises_clear_error(monkeypatc
         _resolve_text_params({"stop_words": "indonesian"})
 
 
-@pytest.mark.parametrize("algorithm", ["LogisticRegression", "RandomForestClassifier", "GaussianNB"])
+@pytest.mark.parametrize("algorithm", ["LogisticRegression", "RandomForestClassifier", "SVC"])
 def test_text_training_sparse_and_dense_models(review_dataset_csv, algorithm):
     res = train_model(
         csv_path=review_dataset_csv,

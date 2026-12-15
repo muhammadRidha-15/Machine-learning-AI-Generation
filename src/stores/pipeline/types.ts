@@ -122,6 +122,7 @@ export interface StepSlice {
   setLoading: (isLoading: boolean, message?: string | null) => void
   error: string | null
   regeneratingStepIds: string[]
+  cancellingStepIds: string[]
   customStepReview: { stepId: string; stepName: string; result: CustomStepAnalysisResult } | null
   clearError: () => void
   planPipeline: (targetColumns: string[], objective: string) => Promise<void>
@@ -135,6 +136,7 @@ export interface StepSlice {
   rerunStepAndCascade: (stepId: string) => Promise<void>
   runAllSteps: () => Promise<void>
   stopPipeline: () => void
+  cancelStepExecution: (stepId: string) => Promise<void>
   insertStep: (stepData: { step_type: string; step_name: string; target_position: number; generated_script?: string; reason?: string }) => Promise<PlannedStep | null>
   deleteStep: (stepId: string) => Promise<void>
   addCustomStep: (name: string, mode: 'custom' | 'ai_generate', instruction?: string, targetPosition?: number) => Promise<void>

@@ -126,6 +126,39 @@ describe('algorithm draft transaction', () => {
     expect(usePipelineStore.getState().algorithm).toBe('Random Forest')
   })
 
+  it('warns about and blocks unsupported algorithms from a legacy session in preview phase', () => {
+    const legacySpec = {
+      ...spec,
+      algorithm: 'KNN',
+      training_mode: 'multi' as const,
+      multi_model_candidates: ['KNN', 'Random Forest', 'Decision Tree'],
+    }
+    usePipelineStore.setState({
+      objectiveSpec: legacySpec,
+      algorithm: 'KNN',
+      trainingMode: 'multi',
+      multiModelCandidates: legacySpec.multi_model_candidates,
+      previewPlan: [oldStep],
+      plannedSteps: [],
+      planningPreviewError: 'Rencana gagal disusun.',
+    })
+    const onConfirm = vi.fn()
+    render(<ObjectiveSpecCard spec={legacySpec} showActions onConfirm={onConfirm} confirmText="Konfirmasi" />)
+    expect(screen.getByText(/Algoritma lama/i)).toBeInTheDocument()
+    expect(screen.getByText(/sebelum melatih ulang/i)).toBeInTheDocument()
+    const apply = screen.getByRole('button', { name: 'Ubah' })
+    const confirm = screen.getByRole('button', { name: 'Konfirmasi' })
+    const retry = screen.getByRole('button', { name: /Coba Rancang Ulang/i })
+    expect(apply).toBeDisabled()
+    expect(confirm).toBeDisabled()
+    expect(retry).toBeDisabled()
+    fireEvent.click(apply)
+    fireEvent.click(confirm)
+    fireEvent.click(retry)
+    expect(onConfirm).not.toHaveBeenCalled()
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
   it('disables duplicate submits and draft edits while apply is pending', async () => {
     let resolve!: (value: unknown) => void
     invoke.mockResolvedValueOnce(context).mockImplementationOnce(() => new Promise(r => { resolve = r }))

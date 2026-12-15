@@ -15,7 +15,7 @@ router = APIRouter()
 
 _SAFE_PACKAGE_NAME = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$")
 
-_REQUIRED_BOOSTING_PACKAGES = ("xgboost", "lightgbm", "catboost")
+_REQUIRED_BOOSTING_PACKAGES = ("xgboost",)
 
 # Derived from the curated catalog so validator, listings, and prompt hints agree.
 REQUIRED_ENTRIES = required_entries()

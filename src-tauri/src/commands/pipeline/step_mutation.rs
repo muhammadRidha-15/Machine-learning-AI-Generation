@@ -430,17 +430,16 @@ pub(crate) fn merge_regenerate_parameters(
     (Some(result), true)
 }
 
-#[tauri::command]
-pub async fn cmd_regenerate_step(
-    step_id: String,
-    step_type: String,
-    technique: String,
+async fn regenerate_step_core(
+    state: &AppState,
+    step_id: &str,
+    step_type: &str,
+    technique: &str,
     parameters: Option<HashMap<String, serde_json::Value>>,
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
+    track_usage: impl Fn(u64, u64),
 ) -> Result<RegenerateResult, String> {
     let _operation = state.workspace_operation()?;
-    validate_regenerate_step_input(&step_id, &step_type, &technique)?;
+    validate_regenerate_step_input(step_id, step_type, technique)?;
 
     let profile = state.session.require_dataset_profile()?;
     let dataset_access_mode = state.session.require_dataset_access_mode()?;
@@ -448,15 +447,15 @@ pub async fn cmd_regenerate_step(
     use crate::models::step_parameters::ParameterPolicy;
     let (existing_script, stored_parameters, policy, last_error) = {
         let db = state.db()?;
-        let policy = db.get_parameter_policy(&step_id)
+        let policy = db.get_parameter_policy(step_id)
             .map_err(|e| format!("Step tidak ditemukan: {e}"))?;
-        let script = db.get_step_script(&step_id).map_err(|e| e.to_string())?.unwrap_or_default();
-        let params = db.get_step_parameters(&step_id).map_err(|e| e.to_string())?;
-        let last_error = db.get_step_last_error(&step_id).ok().flatten();
+        let script = db.get_step_script(step_id).map_err(|e| e.to_string())?.unwrap_or_default();
+        let params = db.get_step_parameters(step_id).map_err(|e| e.to_string())?;
+        let last_error = db.get_step_last_error(step_id).ok().flatten();
         (script, params, policy, last_error)
     };
 
-    let system_prompt = render_step_prompt("pipeline/regenerate-step.system.md", &step_type, &[])?;
+    let system_prompt = render_step_prompt("pipeline/regenerate-step.system.md", step_type, &[])?;
 
     let params_str = parameters
         .as_ref()
@@ -468,7 +467,7 @@ pub async fn cmd_regenerate_step(
         .map(|error| format!("Kegagalan eksekusi terakhir (stderr ringkas):\n{error}"))
         .unwrap_or_default();
 
-    let is_data_labeling = crate::workspace::step_catalog::canonicalize_step_type(&step_type)
+    let is_data_labeling = crate::workspace::step_catalog::canonicalize_step_type(step_type)
         == "data_labeling";
     let label_transform_instruction = if is_data_labeling {
         let target_column = state
@@ -497,8 +496,8 @@ pub async fn cmd_regenerate_step(
     let user_prompt = build_regenerate_user_prompt(
         dataset_access_mode,
         &profile,
-        &step_type,
-        &technique,
+        step_type,
+        technique,
         &existing_script,
         &params_str,
         &error_context,
@@ -509,15 +508,17 @@ pub async fn cmd_regenerate_step(
         let r = state.ai_router()?;
         r.clone()
     };
-
-    let ai_response = router
-        .route(TaskType::CodeGeneration, &user_prompt, &system_prompt)
+    let mut cancel_guard = state.register_step_cancel(step_id);
+    let ai_response = match cancel_guard
+        .run_cancellable(router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt))
         .await
-        .map_err(|e| format!("AI error: {}", e))?;
+    {
+        None => return Err("EXECUTION_CANCELLED: Regenerasi dibatalkan oleh pengguna.".to_string()),
+        Some(Ok(response)) => response,
+        Some(Err(error)) => return Err(format!("AI error: {}", error)),
+    };
 
-    state
-        .session
-        .track_usage_and_emit(&app, ai_response.prompt_tokens, ai_response.completion_tokens);
+    track_usage(ai_response.prompt_tokens, ai_response.completion_tokens);
 
     let parsed = parse_code_response(&ai_response.content);
     let script = parsed.code.trim().to_string();
@@ -534,30 +535,140 @@ pub async fn cmd_regenerate_step(
         merge_regenerate_parameters(&stored_parameters, parameters.as_ref(), parsed.parameters.as_deref())
     };
     let candidate = should_persist_params.then_some(merged_params.as_deref()).flatten();
-    let saved = state.db()?.save_regenerated_step(&step_id, &script, candidate)
+    let saved = state.db()?.save_regenerated_step(step_id, &script, candidate)
         .map_err(|e| format!("Gagal simpan hasil regenerasi: {e}"))?;
     let merged_params = saved.or(merged_params);
 
-    let result = RegenerateResult {
-        step_id: step_id.clone(),
-        script: script.clone(),
-        provider_used: ai_response.provider.clone(),
+    Ok(RegenerateResult {
+        step_id: step_id.to_string(),
+        script,
+        provider_used: ai_response.provider,
         parameters: merged_params,
-    };
+    })
+}
 
+#[tauri::command]
+pub async fn cmd_regenerate_step(
+    step_id: String,
+    step_type: String,
+    technique: String,
+    parameters: Option<HashMap<String, serde_json::Value>>,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<RegenerateResult, String> {
+    let result = regenerate_step_core(
+        &state,
+        &step_id,
+        &step_type,
+        &technique,
+        parameters,
+        |input, output| { state.session.track_usage_and_emit(&app, input, output); },
+    )
+    .await?;
     app.emit("step:regenerated", &result)
         .map_err(|e| e.to_string())?;
-
     Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
     use std::path::Path;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
     use crate::db::Database;
+    use crate::ai::router9_client::NineRouterClient;
+    use crate::models::SessionInfo;
     use crate::workspace::session::WorkspaceSession;
     use crate::ai::dataset_access::test_support::{profile_with_sample_sentinel, SAMPLE_SENTINEL};
+
+    fn hanging_provider() -> (String, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_for_thread = hits.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                hits_for_thread.fetch_add(1, Ordering::SeqCst);
+                let mut buffer = [0u8; 4096];
+                let _ = stream.read(&mut buffer);
+                std::thread::sleep(Duration::from_secs(5));
+                let body = "{}";
+                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
+            }
+        });
+        (url, hits)
+    }
+
+    #[tokio::test]
+    async fn regenerate_cancel_drops_ai_future_releases_lock_and_keeps_old_state() {
+        let (provider, hits) = hanging_provider();
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        db.conn.execute(
+            "INSERT INTO pipeline_steps (id, step_type, status, generated_script) VALUES ('step-1', 'scaling', 'completed', 'ORIGINAL_SCRIPT')",
+            [],
+        ).unwrap();
+        let original_params = vec![StepParameter {
+            key: "with_mean".to_string(),
+            label: "With Mean".to_string(),
+            description: String::new(),
+            param_type: "boolean".to_string(),
+            value: serde_json::json!(true),
+            default: serde_json::json!(false),
+            options: None,
+            min: None,
+            max: None,
+            step: None,
+            unit: None,
+            source: Default::default(),
+            ignored: false,
+        }];
+        db.save_executed_step_parameters("step-1", &original_params).unwrap();
+
+        let state = AppState::test_state(db).unwrap();
+        state.session.store_upload(
+            "source.csv".into(),
+            None,
+            profile_with_sample_sentinel(),
+            SessionInfo { id: "s".into(), dataset_name: "source.csv".into() },
+        ).unwrap();
+        state.session.set_dataset_access_mode(Some(DatasetAccessMode::StructureOnly)).unwrap();
+        let mut client = NineRouterClient::new("local-test".into());
+        client.base_url = provider;
+        state.ai_router().unwrap().nine_router = Some(client);
+        let state = Arc::new(state);
+
+        let handle = tokio::spawn({
+            let state = Arc::clone(&state);
+            async move {
+                regenerate_step_core(&state, "step-1", "scaling", "StandardScaler", None, |_, _| {}).await
+            }
+        });
+        for _ in 0..200 {
+            if hits.load(Ordering::SeqCst) > 0 { break; }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(hits.load(Ordering::SeqCst) > 0, "AI request never reached provider");
+        assert_eq!(state.cancel_step("step-1"), (true, false, None));
+        let result = handle.await.unwrap();
+        assert!(
+            result.as_ref().err().is_some_and(|error| error.contains("EXECUTION_CANCELLED")),
+            "unexpected result: {result:?}"
+        );
+        assert!(!state.has_step_cancel("step-1"));
+        assert!(state.workspace_operation().is_ok(), "workspace_operation lock leaked");
+
+        let db = state.db().unwrap();
+        assert_eq!(db.get_step_status("step-1").unwrap(), "completed");
+        assert_eq!(db.get_step_script("step-1").unwrap().as_deref(), Some("ORIGINAL_SCRIPT"));
+        let params = db.get_step_parameters("step-1").unwrap();
+        assert_eq!(params.len(), 1);
+        assert_eq!(params[0].value, serde_json::json!(true));
+    }
 
     #[test]
     fn structure_only_step_mutation_prompts_omit_sample_rows() {

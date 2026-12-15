@@ -41,8 +41,6 @@ CATALOG: tuple[LibraryEntry, ...] = (
     # default — installed with the app
     LibraryEntry("imblearn", "imbalanced-learn", "default", steps=("class_balancing",)),
     LibraryEntry("xgboost", "xgboost", "default", steps=("training", "model_comparison")),
-    LibraryEntry("lightgbm", "lightgbm", "default", steps=("training", "model_comparison")),
-    LibraryEntry("catboost", "catboost", "default", steps=("training", "model_comparison")),
     LibraryEntry("stopwordsiso", "stopwordsiso", "default", steps=("text_cleaning", "text_vectorization")),
     LibraryEntry("Sastrawi", "PySastrawi", "default", steps=("text_cleaning",)),
     LibraryEntry("vaderSentiment", "vaderSentiment", "default", steps=("data_labeling",)),

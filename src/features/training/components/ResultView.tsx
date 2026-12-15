@@ -23,7 +23,7 @@ export function ResultView({ result, onAskAI, onExport }: ResultViewProps) {
 
   // Fallback demo metrics if no result is provided directly
   const displayResult: ModelTrainingResult = result || {
-    algorithm: algorithm || 'Random Forest Classifier',
+    algorithm: algorithm || 'Random Forest',
     problem_type: 'classification',
     target_column: targetColumn || 'target',
     metrics: {

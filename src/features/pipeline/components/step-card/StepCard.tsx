@@ -25,7 +25,14 @@ export function StepCard(props: StepCardProps) {
   const p = useStepCardPresenter(props)
 
   if (p.isRegenerating) {
-    return <StepCardSkeleton stepName={step.step_name} techniqueName={p.pendingTechnique || p.selectedTechnique} />
+    return (
+      <StepCardSkeleton
+        stepName={step.step_name}
+        techniqueName={p.pendingTechnique || p.selectedTechnique}
+        cancelling={p.isCancelling}
+        onCancel={p.handleCancel}
+      />
+    )
   }
 
   return (
@@ -88,6 +95,8 @@ export function StepCard(props: StepCardProps) {
           result={p.result}
           running={p.running}
           status={step.status}
+          cancelling={p.isCancelling}
+          onCancel={p.handleCancel}
         />
       )}
 

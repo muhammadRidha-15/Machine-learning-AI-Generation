@@ -10,6 +10,20 @@ use crate::models::{
     StepParameter,
 };
 
+#[derive(Debug, Clone)]
+pub(crate) struct StepGenerationSnapshot {
+    generated_script: Option<String>,
+    render_mode: Option<String>,
+    template_id: Option<i64>,
+    template_version: Option<i64>,
+    fallback_used: Option<i64>,
+    fallback_reason: Option<String>,
+    token_input: Option<i64>,
+    token_output: Option<i64>,
+    llm_calls: Option<i64>,
+    memory_used: Option<String>,
+}
+
 impl Database {
     pub(crate) fn step_generation_origin(&self, id: &str) -> Result<StoredStepOrigin> {
         self.conn.query_row(
@@ -61,6 +75,63 @@ impl Database {
         if changed == 0 {
             return Err(rusqlite::Error::QueryReturnedNoRows);
         }
+        Ok(())
+    }
+
+    pub(crate) fn snapshot_step_generation(
+        &self,
+        id: &str,
+    ) -> Result<Option<StepGenerationSnapshot>> {
+        self.conn
+            .query_row(
+                "SELECT generated_script, render_mode, template_id, template_version,
+                        fallback_used, fallback_reason, token_input, token_output,
+                        llm_calls, memory_used
+                 FROM pipeline_steps WHERE id = ?1",
+                [id],
+                |row| {
+                    Ok(StepGenerationSnapshot {
+                        generated_script: row.get(0)?,
+                        render_mode: row.get(1)?,
+                        template_id: row.get(2)?,
+                        template_version: row.get(3)?,
+                        fallback_used: row.get(4)?,
+                        fallback_reason: row.get(5)?,
+                        token_input: row.get(6)?,
+                        token_output: row.get(7)?,
+                        llm_calls: row.get(8)?,
+                        memory_used: row.get(9)?,
+                    })
+                },
+            )
+            .optional()
+    }
+
+    pub(crate) fn restore_step_generation(
+        &self,
+        id: &str,
+        snapshot: &StepGenerationSnapshot,
+    ) -> Result<()> {
+        self.conn.execute(
+            "UPDATE pipeline_steps SET generated_script = ?2, render_mode = ?3,
+                template_id = ?4, template_version = ?5, fallback_used = ?6,
+                fallback_reason = ?7, token_input = ?8, token_output = ?9,
+                llm_calls = ?10, memory_used = ?11
+             WHERE id = ?1",
+            params![
+                id,
+                snapshot.generated_script,
+                snapshot.render_mode,
+                snapshot.template_id,
+                snapshot.template_version,
+                snapshot.fallback_used,
+                snapshot.fallback_reason,
+                snapshot.token_input,
+                snapshot.token_output,
+                snapshot.llm_calls,
+                snapshot.memory_used,
+            ],
+        )?;
         Ok(())
     }
 

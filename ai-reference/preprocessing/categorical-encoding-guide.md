@@ -111,7 +111,7 @@ For production, use `category_encoders.TargetEncoder` with cross-validation.
 After missing values are cleared. Before scaling (for newly generated numerical features) and model training.
 
 ## Risks and Pitfalls
-- **Label encoding nominal**: imposes false order, bad for linear/SVM/KNN models.
+- **Label encoding nominal**: imposes false order, bad for linear/SVM models.
 - **One-hot on high-cardinality**: can inflate dataset to hundreds/thousands of columns — use frequency encoding instead.
 - **Target encoding without split**: leakage — model observes target information during training.
 - **Unseen categories during predict**: encoder must have `handle_unknown="ignore"` for production.

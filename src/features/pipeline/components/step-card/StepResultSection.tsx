@@ -1,6 +1,6 @@
 // filepath: src/features/pipeline/components/step-card/StepResultSection.tsx
 import { useState } from 'react'
-import { LuActivity, LuCheck, LuCircleAlert, LuCircleCheck, LuCopy, LuLoaderCircle, LuTerminal } from 'react-icons/lu'
+import { LuActivity, LuCheck, LuCircleAlert, LuCircleCheck, LuCopy, LuLoaderCircle, LuSquare, LuTerminal } from 'react-icons/lu'
 import type { StepResult } from '../../../../types'
 import { Badge, Button, Card } from '../../../../shared/components/ui'
 import { PlotVisualizer } from '../../../training/components/PlotVisualizer'
@@ -12,9 +12,11 @@ export interface StepResultSectionProps {
   result: StepResult | null
   running?: boolean
   status?: string
+  cancelling?: boolean
+  onCancel?: () => void
 }
 
-export function StepResultSection({ result, running, status }: StepResultSectionProps) {
+export function StepResultSection({ result, running, status, cancelling = false, onCancel }: StepResultSectionProps) {
   const [copied, setCopied] = useState(false)
   const isRunning = running || status === 'running'
 
@@ -27,6 +29,17 @@ export function StepResultSection({ result, running, status }: StepResultSection
           <p className="mt-0.5 text-xs text-text-secondary">Memproses data dan menjalankan kode Python.</p>
         </div>
         <Badge variant="warning" className="animate-pulse"><LuActivity className="h-3.5 w-3.5" />Running</Badge>
+        {onCancel && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onCancel}
+            isLoading={cancelling}
+            leftIcon={<LuSquare size={12} />}
+          >
+            {cancelling ? 'Menghentikan...' : 'Hentikan'}
+          </Button>
+        )}
       </div>
     )
   }

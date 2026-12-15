@@ -12,8 +12,8 @@ Project high-dimensional numerical features into a lower-dimensional space while
 ## When to Use
 - Numerical features are very numerous (> 50–100 columns) and heavily correlated.
 - Training time is excessively long and features can be reduced without losing significant signal.
-- Algorithm used is sensitive to the curse of dimensionality: linear models, SVM, KNN, KMeans.
-- **Tree-based models (XGBoost, Random Forest, LightGBM) typically do not require dimensionality reduction.**
+- Algorithm used is sensitive to the curse of dimensionality: linear models, SVM, MLP, KMeans.
+- **Tree-based models (XGBoost, Random Forest) typically do not require dimensionality reduction.**
 
 ## Decision Logic
 

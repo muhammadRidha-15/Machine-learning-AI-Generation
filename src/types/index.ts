@@ -149,6 +149,7 @@ export interface StepResult {
   plots?: Record<string, string>
   execution_output?: JupyterExecutionOutput | null
   rollback?: Record<string, boolean> | null
+  kernel_action?: string | null
   error_code?: string | null
   recovery_action?: 'retry' | 'reset_session' | null
   model_id?: string

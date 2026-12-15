@@ -24,12 +24,17 @@ fn replay_prefix_hashes(steps: &[ProjectStep], order: i32) -> Result<Vec<String>
 
 pub(super) async fn execute(
     state: &AppState,
+    cancel_guard: &crate::state::StepCancelGuard,
     session_id: &str,
     steps: &[ProjectStep],
     order: i32,
+    step_type: &str,
     script: &str,
     context: &SidecarContext,
 ) -> Result<Value, String> {
+    if cancel_guard.is_cancelled() {
+        return Err(super::STEP_CANCELLED_MESSAGE.to_string());
+    }
     let old = state
         .session
         .get_python_session_id()?
@@ -70,35 +75,47 @@ pub(super) async fn execute(
         .create_session(&source, target.as_deref())
         .await
         .map_err(|_| "Gagal menyiapkan kernel untuk menjalankan ulang step.")?;
+    cancel_guard.set_active_session_id(Some(&temporary));
+    let mut promoted = false;
     let outcome = async {
+        if cancel_guard.is_cancelled() {
+            return Err(super::STEP_CANCELLED_MESSAGE.to_string());
+        }
         let restored = state
             .python_client
             .replay_session_manifest(&temporary, &manifest)
             .await
             .map_err(|_| "Gagal memulihkan input step. Jalankan ulang semua step.")?;
+        if cancel_guard.is_cancelled() {
+            return Err(super::STEP_CANCELLED_MESSAGE.to_string());
+        }
         if restored["success"].as_bool() != Some(true) {
             return Err("Gagal memulihkan input step. Jalankan ulang semua step.".into());
         }
+        if cancel_guard.is_cancelled() {
+            return Err(super::STEP_CANCELLED_MESSAGE.to_string());
+        }
         let result = state
             .python_client
-            .execute_in_session(&temporary, script, Some(context))
+            .execute_in_session(&temporary, script, Some(step_type), Some(context))
             .await
             .map_err(|error| error.to_string())?;
         if super::step_execution_succeeded(&result) {
+            if cancel_guard.is_cancelled() {
+                return Err(super::STEP_CANCELLED_MESSAGE.to_string());
+            }
             state
                 .db()?
                 .invalidate_steps_after(session_id, order)
                 .map_err(|error| error.to_string())?;
             state.session.replace_rerun_kernel(temporary.clone())?;
+            promoted = true;
         }
         Ok(result)
     }
     .await;
-    let obsolete = if outcome.as_ref().is_ok_and(super::step_execution_succeeded) {
-        &old
-    } else {
-        &temporary
-    };
+    cancel_guard.set_active_session_id(None);
+    let obsolete = if promoted { &old } else { &temporary };
     if let Err(error) = state.python_client.end_session(obsolete).await {
         eprintln!("[execution] Failed to close obsolete kernel: {error}");
     }

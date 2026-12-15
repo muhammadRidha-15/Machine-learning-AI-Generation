@@ -10,9 +10,9 @@ owner: system
 Standardize the scale of numerical features so that distance, margin, or gradient-based algorithms are not dominated by features with large value ranges.
 
 ## When to Use
-- Scale-sensitive algorithms: Logistic Regression, Linear Regression, SVM, KNN, KMeans, PCA, Neural Networks.
+- Scale-sensitive algorithms: Logistic Regression, SVM, KMeans, PCA, Neural Networks (MLP).
 - Numerical features have vastly different value ranges (e.g., `age` 0–100 vs. `income` 0–1,000,000).
-- **Tree-based models (Random Forest, XGBoost, LightGBM, CatBoost) do not require scaling.**
+- **Tree-based models (Random Forest, XGBoost) do not require scaling.**
 
 ## Decision Logic
 
@@ -21,7 +21,7 @@ Standardize the scale of numerical features so that distance, margin, or gradien
 | Default for linear models, SVM, PCA, KMeans, Neural Networks | StandardScaler |
 | Requires fixed output range [0, 1], bounded features | MinMaxScaler |
 | Unhandled large outliers present | RobustScaler |
-| Tree-based algorithms (RF, XGBoost, LightGBM) | No scaling required |
+| Tree-based algorithms (Random Forest, XGBoost) | No scaling required |
 | Per-sample normalization (rarely used for tabular data) | Normalizer |
 
 **Do not scale one-hot encoded or ID columns.**
