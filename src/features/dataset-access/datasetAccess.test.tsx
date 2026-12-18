@@ -36,7 +36,7 @@ function resetStore() {
 beforeEach(() => {
   invokeMock.mockReset()
   invokeMock.mockImplementation((command: string) => {
-    if (command === 'cmd_get_active_provider') return Promise.resolve('gemini')
+    if (command === 'cmd_get_active_provider') return Promise.resolve('deepseek')
     if (command === 'cmd_set_dataset_access_mode') return Promise.resolve(undefined)
     if (command === 'cmd_load_session') return Promise.resolve(null)
     if (command === 'cmd_get_dataset_algorithms') return Promise.resolve([])
@@ -57,7 +57,7 @@ describe('DatasetAccessConsentModal', () => {
 
     render(<DatasetAccessConsentModal onConfirmed={onConfirmed} />)
 
-    expect(await screen.findByText(/Gemini/)).toBeInTheDocument()
+    expect(await screen.findByText(/DeepSeek/)).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /Struktur dataset saja/i })).toBeChecked()
     expect(invokeMock).not.toHaveBeenCalledWith('cmd_set_dataset_access_mode', expect.anything())
     const confirm = screen.getByRole('button', { name: /^Pilih$/i })
@@ -77,7 +77,7 @@ describe('DatasetAccessConsentModal', () => {
 
     const confirm = screen.getByRole('button', { name: /^Pilih$/i })
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
-    expect(await screen.findByText(/Gemini/)).toBeInTheDocument()
+    expect(await screen.findByText(/DeepSeek/)).toBeInTheDocument()
     expect(screen.getAllByText(/fallback/i).length).toBeGreaterThan(0)
 
     fireEvent.keyDown(window, { key: 'Escape' })

@@ -122,7 +122,7 @@ export function ProviderConfigForm({
             htmlFor="provider-endpoint-url"
             className="text-xs font-semibold text-text-primary"
           >
-            Base URL Endpoint
+            {meta.id === 'openai' ? 'Base URL Endpoint (Kustom)' : 'Base URL Endpoint'}
           </label>
           {isCustomUrl && (
             <Button
@@ -146,6 +146,11 @@ export function ProviderConfigForm({
           placeholder={meta.endpoint}
           className="font-mono text-xs"
         />
+        {meta.id === 'openai' && (
+          <p className="text-[11px] text-text-secondary">
+            Endpoint harus kompatibel dengan OpenAI (`/models`, `/chat/completions`). Ubah Base URL ke server kustom bila perlu.
+          </p>
+        )}
       </div>
 
       {/* Field 3: Model Selector with Lazy Fetching */}

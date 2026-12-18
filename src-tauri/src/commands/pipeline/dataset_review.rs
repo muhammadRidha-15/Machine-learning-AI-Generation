@@ -244,7 +244,7 @@ mod tests {
         };
         let payload = review_payload(&["email".into(), "age".into()]).unwrap();
         assert!(router
-            .complete_with_confirmed_provider("gemini", &payload, "review")
+            .complete_with_confirmed_provider("deepseek", &payload, "review")
             .await
             .is_err());
         let result = router

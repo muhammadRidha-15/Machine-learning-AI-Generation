@@ -57,7 +57,7 @@ describe('StepSlice Regeneration State (TASK-143)', () => {
       new_profile: null,
       execution_time_ms: 50,
       generated_script: 'old script 2',
-      provider_used: 'claude',
+      provider_used: 'deepseek',
     },
     user_decision: 'skipped',
   }
@@ -132,7 +132,7 @@ describe('StepSlice Regeneration State (TASK-143)', () => {
     const mockResult: RegenerateResult = {
       step_id: 'step-1',
       script: 'import pandas as pd\n# new script',
-      provider_used: 'claude',
+      provider_used: 'deepseek',
       parameters: [{
         key: 'with_mean',
         label: 'With Mean',
@@ -259,7 +259,7 @@ describe('StepSlice Regeneration State (TASK-143)', () => {
     mockTauriInvoke.mockResolvedValue({
       step_id: 'step-1',
       script: 'script',
-      provider_used: 'claude',
+      provider_used: 'deepseek',
     })
 
     await usePipelineStore.getState().regenerateStep(

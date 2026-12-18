@@ -25,7 +25,7 @@ beforeEach(() => {
   usePipelineStore.getState().resetWorkspaceState()
   invokeMock.mockReset()
   invokeMock.mockImplementation(async (command: string) => {
-    if (command === 'cmd_prepare_dataset_review') return { header, provider: 'gemini' }
+    if (command === 'cmd_prepare_dataset_review') return { header, provider: 'deepseek' }
     if (command === 'cmd_review_dataset_columns') return [{ index: 0, category: 'contact', reason: 'Alamat email' }]
     if (command === 'cmd_upload_csv') return { csv_path: projectedPath, profile }
     if (command === 'cmd_get_dataset_algorithms') return []
@@ -47,7 +47,7 @@ describe('privacy review for CSV import', () => {
     expect(entryDialog).toHaveTextContent('hanya nama kolom yang dikirim ke AI')
     expect(entryDialog).toHaveTextContent('kolom yang berpotensi mengidentifikasi seseorang')
     expect(entryDialog).toHaveTextContent('Jika memilih Tinjau manual, nama kolom tidak dikirim ke AI untuk pemeriksaan ini.')
-    expect(entryDialog).not.toHaveTextContent(/gemini/i)
+    expect(entryDialog).not.toHaveTextContent(/deepseek/i)
     expect(usePipelineStore.getState().datasetProfile).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Periksa dengan AI' }))
     const dialog = await screen.findByRole('dialog', { name: 'Pilih kolom yang akan dihapus' })
@@ -65,7 +65,7 @@ describe('privacy review for CSV import', () => {
     expect(label).not.toBeChecked()
     fireEvent.click(label)
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Gunakan 1 kolom' })))
-    expect(invokeMock).toHaveBeenCalledWith('cmd_review_dataset_columns', { path, fingerprint: header.fingerprint, provider: 'gemini' })
+    expect(invokeMock).toHaveBeenCalledWith('cmd_review_dataset_columns', { path, fingerprint: header.fingerprint, provider: 'deepseek' })
     expect(invokeMock).toHaveBeenCalledWith('cmd_upload_csv', { path, fingerprint: header.fingerprint, selected: [1] })
     expect(usePipelineStore.getState()).toMatchObject({
       csvPath: projectedPath, datasetProfile: profile, datasetAccessMode: 'reviewed_columns',

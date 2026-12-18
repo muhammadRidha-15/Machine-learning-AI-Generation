@@ -73,8 +73,6 @@ pub(crate) fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::settings::cmd_fetch_9router_models,
         crate::commands::settings::cmd_set_9router_model,
         crate::commands::settings::cmd_get_9router_key_hint,
-        crate::commands::settings::cmd_set_gemini_key,
-        crate::commands::settings::cmd_get_gemini_key_hint,
         crate::commands::settings::cmd_test_connection,
         crate::commands::settings::cmd_has_9router_key,
         crate::commands::settings::cmd_get_active_model,

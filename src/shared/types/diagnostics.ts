@@ -47,7 +47,7 @@ export interface DiagnosticsUiEvent {
   phase: 'attempt' | 'terminal';
   outcome: Outcome;
   error_code?: ErrorCode;
-  provider?: 'openai' | 'claude' | 'gemini' | '9router';
+  provider?: 'openai' | 'deepseek' | '9router';
   incident_key?: string;
   fallback_used?: boolean;
   cause_category?: CauseCategory;

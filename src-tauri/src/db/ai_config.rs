@@ -3,6 +3,10 @@
 use serde::{Deserialize, Serialize};
 use rusqlite::{params, Result};
 use super::connection::Database;
+use crate::ai::openai::{normalize_base_url, DEEPSEEK_BASE_URL};
+use crate::ai::providers::is_supported_provider;
+
+const NINE_ROUTER_DEFAULT_BASE_URL: &str = "http://localhost:20128/v1";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProviderConfig {
@@ -125,12 +129,11 @@ impl Database {
 
         if let Some(url) = base_url {
             let url = url.trim();
-            let normalized_url = if url.is_empty() && provider == "9router" {
-                Some("http://localhost:20128/v1")
-            } else if url.is_empty() {
-                None
-            } else {
-                Some(url.trim_end_matches('/'))
+            let normalized_url = match provider {
+                "9router" => Some(normalize_base_url(Some(url), NINE_ROUTER_DEFAULT_BASE_URL)),
+                "deepseek" => Some(normalize_base_url(Some(url), DEEPSEEK_BASE_URL)),
+                _ if url.is_empty() => None,
+                _ => Some(url.trim_end_matches('/').to_string()),
             };
             self.conn.execute(
                 "UPDATE ai_config SET base_url = ?1 WHERE provider = ?2",
@@ -141,15 +144,32 @@ impl Database {
         Ok(())
     }
 
-    pub(crate) fn get_active_provider(&self) -> Result<String> {
-        let result = self.conn.query_row(
+    fn active_provider_row(&self) -> Result<Option<String>> {
+        match self.conn.query_row(
             "SELECT provider FROM ai_config WHERE is_active = 1 LIMIT 1",
             [],
             |r| r.get(0),
-        );
-        match result {
-            Ok(p) => Ok(p),
-            Err(_) => Ok("9router".to_string()),
+        ) {
+            Ok(provider) => Ok(Some(provider)),
+            Err(_) => Ok(None),
+        }
+    }
+
+    pub(crate) fn get_active_provider(&self) -> Result<String> {
+        Ok(self
+            .active_provider_row()?
+            .filter(|provider| is_supported_provider(provider))
+            .unwrap_or_else(|| "9router".to_string()))
+    }
+
+    /// Reset an unsupported persisted active provider to 9router.
+    pub(crate) fn normalize_active_provider(&self) -> Result<String> {
+        match self.active_provider_row()? {
+            Some(provider) if is_supported_provider(&provider) => Ok(provider),
+            _ => {
+                self.set_active_provider("9router")?;
+                Ok("9router".to_string())
+            }
         }
     }
 
@@ -280,13 +300,13 @@ mod tests {
     #[test]
     fn clearing_provider_removes_key_hint_and_url_but_none_preserves_them() {
         let db = Database::open(Path::new(":memory:")).expect("db open");
-        db.save_provider_config("gemini", Some("secret-key"), None, Some("https://example.com"))
+        db.save_provider_config("openai", Some("secret-key"), None, Some("https://example.com"))
             .expect("save");
-        db.save_provider_config("gemini", None, None, None).expect("preserve");
-        assert_eq!(db.get_provider_config("gemini").expect("config").api_key.as_deref(), Some("secret-key"));
-        db.save_provider_config("gemini", Some(""), None, Some("")).expect("clear");
+        db.save_provider_config("openai", None, None, None).expect("preserve");
+        assert_eq!(db.get_provider_config("openai").expect("config").api_key.as_deref(), Some("secret-key"));
+        db.save_provider_config("openai", Some(""), None, Some("")).expect("clear");
         let raw: (Option<String>, Option<String>, Option<String>) = db.conn.query_row(
-            "SELECT api_key, api_key_hint, base_url FROM ai_config WHERE provider = 'gemini'",
+            "SELECT api_key, api_key_hint, base_url FROM ai_config WHERE provider = 'openai'",
             [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         ).expect("query");
         assert_eq!(raw, (None, None, None));
@@ -318,7 +338,7 @@ mod tests {
         // Simulate existing legacy row with plaintext API key
         db.conn
             .execute(
-                "UPDATE ai_config SET api_key = ?1, api_key_hint = 'ykey' WHERE provider = 'claude'",
+                "UPDATE ai_config SET api_key = ?1, api_key_hint = 'ykey' WHERE provider = 'deepseek'",
                 params![legacy_key],
             )
             .expect("update legacy key");
@@ -327,7 +347,7 @@ mod tests {
         let raw_db_key: String = db
             .conn
             .query_row(
-                "SELECT api_key FROM ai_config WHERE provider = 'claude'",
+                "SELECT api_key FROM ai_config WHERE provider = 'deepseek'",
                 [],
                 |r| r.get(0),
             )
@@ -335,22 +355,22 @@ mod tests {
         assert_eq!(raw_db_key, legacy_key);
 
         // Reading legacy plaintext key must succeed without error
-        let config = db.get_provider_config("claude").expect("get config");
+        let config = db.get_provider_config("deepseek").expect("get config");
         assert_eq!(config.api_key.as_deref(), Some(legacy_key));
 
         // get_all_configs also returns legacy plaintext decrypted
         let all = db.get_all_configs().expect("get all configs");
-        let claude_conf = all.iter().find(|c| c.provider == "claude").expect("claude exists");
-        assert_eq!(claude_conf.api_key.as_deref(), Some(legacy_key));
+        let deepseek_conf = all.iter().find(|c| c.provider == "deepseek").expect("deepseek exists");
+        assert_eq!(deepseek_conf.api_key.as_deref(), Some(legacy_key));
 
         // Now simulate next save: should migrate to encrypted
-        db.save_provider_config("claude", Some(legacy_key), Some("claude-3-7-sonnet"), None)
+        db.save_provider_config("deepseek", Some(legacy_key), Some("deepseek-chat"), None)
             .expect("save config migration");
 
         let migrated_raw: String = db
             .conn
             .query_row(
-                "SELECT api_key FROM ai_config WHERE provider = 'claude'",
+                "SELECT api_key FROM ai_config WHERE provider = 'deepseek'",
                 [],
                 |r| r.get(0),
             )
@@ -359,21 +379,21 @@ mod tests {
         assert!(crate::security::encryption::is_encrypted(&migrated_raw));
 
         // And reading still yields original key
-        let post_migration = db.get_provider_config("claude").expect("get config post migration");
+        let post_migration = db.get_provider_config("deepseek").expect("get config post migration");
         assert_eq!(post_migration.api_key.as_deref(), Some(legacy_key));
     }
 
     #[test]
     fn test_update_api_key_and_get_all_configs() {
         let db = Database::open(Path::new(":memory:")).expect("db open");
-        let key = "AIzaSyD-gemini-test-secret-9999";
+        let key = "sk-deepseek-test-secret-9999";
 
-        db.update_api_key("gemini", key).expect("update api key");
+        db.update_api_key("deepseek", key).expect("update api key");
 
         let raw: String = db
             .conn
             .query_row(
-                "SELECT api_key FROM ai_config WHERE provider = 'gemini'",
+                "SELECT api_key FROM ai_config WHERE provider = 'deepseek'",
                 [],
                 |r| r.get(0),
             )
@@ -381,9 +401,79 @@ mod tests {
         assert!(crate::security::encryption::is_encrypted(&raw));
 
         let configs = db.get_all_configs().expect("get all configs");
-        let gemini = configs.iter().find(|c| c.provider == "gemini").expect("gemini found");
-        assert_eq!(gemini.api_key.as_deref(), Some(key));
-        assert_eq!(gemini.api_key_hint, "9999");
+        let deepseek = configs.iter().find(|c| c.provider == "deepseek").expect("deepseek found");
+        assert_eq!(deepseek.api_key.as_deref(), Some(key));
+        assert_eq!(deepseek.api_key_hint, "9999");
+    }
+
+    #[test]
+    fn deepseek_and_openai_base_url_defaults_on_empty_reset() {
+        let db = Database::open(Path::new(":memory:")).expect("db open");
+
+        db.save_provider_config("deepseek", None, None, Some("https://custom.example/v1/"))
+            .expect("save custom");
+        assert_eq!(
+            db.get_provider_config("deepseek").expect("config").base_url.as_deref(),
+            Some("https://custom.example/v1")
+        );
+        db.save_provider_config("deepseek", None, None, Some(""))
+            .expect("reset");
+        assert_eq!(
+            db.get_provider_config("deepseek").expect("config").base_url.as_deref(),
+            Some(DEEPSEEK_BASE_URL)
+        );
+
+        db.save_provider_config("openai", None, None, Some(""))
+            .expect("reset openai");
+        assert_eq!(db.get_provider_config("openai").expect("config").base_url, None);
+        db.save_provider_config("openai", None, None, Some("https://proxy.example/v1/"))
+            .expect("save openai");
+        assert_eq!(
+            db.get_provider_config("openai").expect("config").base_url.as_deref(),
+            Some("https://proxy.example/v1")
+        );
+    }
+
+    #[test]
+    fn unsupported_active_provider_is_clamped_and_reset_to_9router() {
+        let db = Database::open(Path::new(":memory:")).expect("db open");
+        db.conn
+            .execute("UPDATE ai_config SET is_active = 0", [])
+            .expect("deactivate");
+        db.conn
+            .execute(
+                "INSERT INTO ai_config (provider, is_active) VALUES ('legacy', 1)",
+                [],
+            )
+            .expect("insert legacy active");
+
+        assert_eq!(db.get_active_provider().expect("active"), "9router");
+
+        assert_eq!(db.normalize_active_provider().expect("normalize"), "9router");
+        let active: String = db
+            .conn
+            .query_row(
+                "SELECT provider FROM ai_config WHERE is_active = 1 LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .expect("query active");
+        assert_eq!(active, "9router");
+    }
+
+    #[test]
+    fn fresh_database_seeds_only_supported_providers() {
+        let db = Database::open(Path::new(":memory:")).expect("db open");
+        let providers = db
+            .get_all_configs()
+            .expect("configs")
+            .into_iter()
+            .map(|config| config.provider)
+            .collect::<Vec<_>>();
+        assert!(providers.contains(&"9router".to_string()));
+        assert!(providers.contains(&"deepseek".to_string()));
+        assert!(providers.contains(&"openai".to_string()));
+        assert!(!providers.contains(&"legacy".to_string()));
     }
 }
 

@@ -10,7 +10,8 @@ import { DATASET_ACCESS_MODE_LABELS, type DatasetAccessMode } from './datasetAcc
 
 const PROVIDER_LABELS: Record<string, string> = {
   '9router': '9Router',
-  gemini: 'Gemini',
+  deepseek: 'DeepSeek',
+  openai: 'OpenAI Compatible',
   antigravity: 'Antigravity',
 }
 

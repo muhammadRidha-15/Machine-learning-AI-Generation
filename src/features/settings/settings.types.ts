@@ -1,6 +1,6 @@
 // filepath: src/features/settings/settings.types.ts
 
-export type ProviderId = '9router' | 'gemini' | 'claude' | 'openai'
+export type ProviderId = '9router' | 'deepseek' | 'openai'
 export type TabId = 'provider' | 'memory' | 'library' | 'system'
 export type SettingsTab = TabId
 

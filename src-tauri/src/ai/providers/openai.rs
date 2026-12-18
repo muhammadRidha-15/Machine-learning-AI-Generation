@@ -6,22 +6,44 @@ use reqwest::Client;
 use serde_json::json;
 use std::time::Duration;
 
+pub(crate) const OPENAI_DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
+pub(crate) const DEEPSEEK_BASE_URL: &str = "https://api.deepseek.com/v1";
+pub(crate) const DEEPSEEK_DEFAULT_MODEL: &str = "deepseek-chat";
+
+/// Trim surrounding whitespace and trailing slashes; empty input falls back to `default`.
+pub(crate) fn normalize_base_url(url: Option<&str>, default: &str) -> String {
+    match url.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(value) => value.trim_end_matches('/').to_string(),
+        None => default.to_string(),
+    }
+}
+
 #[derive(Clone)]
 pub struct OpenAIClient {
     pub api_key: String,
+    pub base_url: String,
     pub model: String,
     client: Client,
 }
 
 impl OpenAIClient {
     pub(crate) fn new(api_key: String) -> Self {
+        Self::with_defaults(api_key, OPENAI_DEFAULT_BASE_URL, "gpt-4o")
+    }
+
+    pub(crate) fn deepseek(api_key: String) -> Self {
+        Self::with_defaults(api_key, DEEPSEEK_BASE_URL, DEEPSEEK_DEFAULT_MODEL)
+    }
+
+    fn with_defaults(api_key: String, base_url: &str, model: &str) -> Self {
         let client = Client::builder()
             .timeout(Duration::from_secs(120))
             .build()
             .expect("Failed to build HTTP client");
         OpenAIClient {
             api_key,
-            model: "gpt-4o".to_string(),
+            base_url: base_url.to_string(),
+            model: model.to_string(),
             client,
         }
     }
@@ -33,10 +55,22 @@ impl OpenAIClient {
         self
     }
 
+    pub(crate) fn set_base_url(&mut self, url: Option<&str>, default: &str) {
+        self.base_url = normalize_base_url(url, default);
+    }
+
+    pub(crate) fn endpoint(&self, path: &str) -> String {
+        format!(
+            "{}/{}",
+            self.base_url.trim_end_matches('/'),
+            path.trim_start_matches('/')
+        )
+    }
+
     pub(crate) async fn fetch_models(&self) -> anyhow::Result<Vec<String>> {
         let response = self
             .client
-            .get("https://api.openai.com/v1/models")
+            .get(self.endpoint("models"))
             .bearer_auth(&self.api_key)
             .send()
             .await?;
@@ -52,20 +86,11 @@ impl OpenAIClient {
         if let Some(data) = body["data"].as_array() {
             for item in data {
                 if let Some(id) = item["id"].as_str() {
-                    if id.starts_with("gpt-") || id.starts_with("o1") || id.starts_with("o3") {
-                        models.push(id.to_string());
-                    }
+                    models.push(id.to_string());
                 }
             }
         }
         models.sort();
-        if models.is_empty() {
-            models = vec![
-                "gpt-4o".to_string(),
-                "gpt-4o-mini".to_string(),
-                "o3-mini".to_string(),
-            ];
-        }
         Ok(models)
     }
 
@@ -82,7 +107,7 @@ impl OpenAIClient {
 
         let response = self
             .client
-            .post("https://api.openai.com/v1/chat/completions")
+            .post(self.endpoint("chat/completions"))
             .bearer_auth(&self.api_key)
             .json(&json!({
                 "model": self.model,
@@ -139,5 +164,43 @@ impl OpenAIClient {
             reported_input: input,
             reported_output: output,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_base_url_builds_endpoints_and_trims_trailing_slash() {
+        let mut client = OpenAIClient::new("key".into());
+        client.set_base_url(Some("https://custom.example/v1/"), OPENAI_DEFAULT_BASE_URL);
+        assert_eq!(client.base_url, "https://custom.example/v1");
+        assert_eq!(
+            client.endpoint("chat/completions"),
+            "https://custom.example/v1/chat/completions"
+        );
+        assert_eq!(client.endpoint("models"), "https://custom.example/v1/models");
+    }
+
+    #[test]
+    fn empty_base_url_falls_back_to_defaults() {
+        let mut openai = OpenAIClient::new("key".into());
+        openai.set_base_url(Some("  "), OPENAI_DEFAULT_BASE_URL);
+        assert_eq!(openai.base_url, OPENAI_DEFAULT_BASE_URL);
+        assert_eq!(openai.model, "gpt-4o");
+
+        let deepseek = OpenAIClient::deepseek("key".into());
+        assert_eq!(deepseek.base_url, "https://api.deepseek.com/v1");
+        assert_eq!(deepseek.model, "deepseek-chat");
+    }
+
+    #[test]
+    fn set_base_url_uses_default_when_persisted_value_missing() {
+        let mut client = OpenAIClient::deepseek("key".into());
+        client.set_base_url(Some("https://proxy.example/v1/"), DEEPSEEK_BASE_URL);
+        assert_eq!(client.base_url, "https://proxy.example/v1");
+        client.set_base_url(None, DEEPSEEK_BASE_URL);
+        assert_eq!(client.base_url, DEEPSEEK_BASE_URL);
     }
 }

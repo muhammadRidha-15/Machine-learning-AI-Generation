@@ -265,9 +265,8 @@ CREATE TABLE IF NOT EXISTS chat_context_memory (
 );
 
 -- ─── Seed: AI Config ─────────────────────────────────────────────────────────
-INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('gemini', 0);
 INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('9router', 1);
-INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('claude', 0);
+INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('deepseek', 0);
 INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('openai', 0);
 ";
 

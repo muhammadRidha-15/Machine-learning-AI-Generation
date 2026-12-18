@@ -179,7 +179,7 @@ export const ProviderTabPanel = forwardRef<SettingsPanelHandle, ProviderTabPanel
           onDraftChange={(partial) => updateDraft(selectedProviderId, partial)}
           onApiKeyBlur={() => handleApiKeyBlur(selectedProviderId)}
           onRefreshModels={() =>
-            fetchModelsForProvider(selectedProviderId, selectedDraft.apiKey)
+            fetchModelsForProvider(selectedProviderId, selectedDraft.apiKey, selectedDraft.baseUrl)
           }
           onSaveAndActivate={async () => {
             await saveAndActivate(selectedProviderId)

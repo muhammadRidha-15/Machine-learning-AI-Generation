@@ -158,7 +158,7 @@ describe('App — first save after column review', () => {
   beforeEach(() => {
     vi.mocked(invoke).mockImplementation(async (command) => {
       switch (command) {
-        case 'cmd_prepare_dataset_review': return { header: { columns: ['email', 'age'], fingerprint: 'file-version' }, provider: 'gemini' }
+        case 'cmd_prepare_dataset_review': return { header: { columns: ['email', 'age'], fingerprint: 'file-version' }, provider: 'deepseek' }
         case 'cmd_upload_csv': return { csv_path: filtered, profile }
         case 'cmd_get_dataset_algorithms': return []
         case 'cmd_inspect_project_target': return { status: 'missing', displayPath: project }

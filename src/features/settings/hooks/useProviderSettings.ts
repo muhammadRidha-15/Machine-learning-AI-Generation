@@ -70,9 +70,10 @@ export function isDraftDifferent(draft?: ProviderDraft, baseline?: ProviderDraft
 export function providerDraftError(id: ProviderId, draft: ProviderDraft): string | null {
   const key = draft.apiKey.trim()
   const url = draft.baseUrl?.trim() ?? ''
-  const defaultRouterUrl = id === '9router' && url === PROVIDERS.find((provider) => provider.id === '9router')?.endpoint
-  if ((!key && url && !defaultRouterUrl) || (key && !url && id !== '9router')) {
-    return 'Jika mengisi Base URL, API Key juga wajib diisi (dan sebaliknya)'
+  const isDefaultRouterUrl =
+    id === '9router' && url === PROVIDERS.find((provider) => provider.id === '9router')?.endpoint
+  if (!key && url && !isDefaultRouterUrl) {
+    return 'Jika mengisi Base URL, API Key wajib diisi'
   }
   if (url) {
     try {
@@ -140,7 +141,7 @@ export function useProviderSettings(
 
   // 1. fetchModelsForProvider defined first so loadInitialData can depend on it
   const fetchModelsForProvider = useCallback(
-    async (providerId: ProviderId, apiKey: string) => {
+    async (providerId: ProviderId, apiKey: string, baseUrl?: string) => {
       // Validate predicate: strictly non-empty trimmed key
       if (!apiKey || apiKey.trim().length === 0) {
         return
@@ -150,7 +151,11 @@ export function useProviderSettings(
       setModelFetchError(null)
 
       try {
-        const modelList = await providerApi.fetchProviderModels(providerId, apiKey.trim())
+        const modelList = await providerApi.fetchProviderModels(
+          providerId,
+          apiKey.trim(),
+          baseUrl
+        )
 
         if (Array.isArray(modelList) && modelList.length > 0) {
           setModelsMap((prev) => {
@@ -255,7 +260,7 @@ export function useProviderSettings(
       if (activeDraft && activeDraft.apiKey.trim().length > 0) {
         const cached = loadCachedModels()
         if (!cached[currentActive] || cached[currentActive]!.length === 0) {
-          fetchModelsForProvider(currentActive, activeDraft.apiKey)
+          fetchModelsForProvider(currentActive, activeDraft.apiKey, activeDraft.baseUrl)
         }
       }
     } catch {
@@ -282,7 +287,7 @@ export function useProviderSettings(
       if (draft && draft.apiKey.trim().length > 0) {
         const cached = loadCachedModels()
         if (!cached[id] || cached[id]!.length === 0) {
-          fetchModelsForProvider(id, draft.apiKey)
+          fetchModelsForProvider(id, draft.apiKey, draft.baseUrl)
         }
       }
     },
@@ -303,7 +308,7 @@ export function useProviderSettings(
     (id: ProviderId) => {
       const draft = draftMap[id]
       if (draft && draft.apiKey.trim().length > 0) {
-        fetchModelsForProvider(id, draft.apiKey)
+        fetchModelsForProvider(id, draft.apiKey, draft.baseUrl)
       }
     },
     [draftMap, fetchModelsForProvider]

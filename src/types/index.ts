@@ -251,7 +251,7 @@ export interface ChatMessage {
 
 // ─── AI Provider ──────────────────────────────────────────────────────────
 
-export type AIProvider = 'antigravity' | 'gemini' | '9router'
+export type AIProvider = '9router' | 'deepseek' | 'openai'
 
 export interface MemoryStats {
   procedural_count: number

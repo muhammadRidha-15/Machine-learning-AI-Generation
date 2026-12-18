@@ -235,10 +235,8 @@ pub(crate) enum UiPhase {
 pub(crate) enum UiProvider {
     #[serde(rename = "openai")]
     OpenAi,
-    #[serde(rename = "claude")]
-    Claude,
-    #[serde(rename = "gemini")]
-    Gemini,
+    #[serde(rename = "deepseek")]
+    DeepSeek,
     #[serde(rename = "9router")]
     NineRouter,
 }

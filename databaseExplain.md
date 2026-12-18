@@ -90,23 +90,23 @@ Pesan chat AI ↔ user per sesi.
 | `role` | TEXT | NO | `"user"` / `"assistant"` / `"system"` |
 | `content` | TEXT | NO | `"Tolong jelaskan kenapa RobustScaler dipilih"` |
 | `related_step_id` | TEXT | YES | `"step-uuid-001"` / `null` |
-| `provider_used` | TEXT | YES | `"9router"` / `"gemini"` / `"openai"` |
+| `provider_used` | TEXT | YES | `"9router"` / `"deepseek"` / `"openai"` |
 
 ---
 
 ## 5. `ai_config`
 
-Konfigurasi provider AI. 4 baris seed (gemini, 9router, claude, openai).
+Konfigurasi provider AI. 3 baris seed (9router, deepseek, openai); baris legacy `gemini`/`claude` lama dibiarkan sebagai orphan.
 
 | Kolom | Tipe SQLite | Nullable | Contoh Nilai |
 |---|---|---|---|
 | `id` | INTEGER PK | NO | `1` |
-| `provider` | TEXT UNIQUE | YES | `"9router"` / `"gemini"` / `"openai"` / `"claude"` |
+| `provider` | TEXT UNIQUE | YES | `"9router"` / `"deepseek"` / `"openai"` |
 | `is_active` | BOOLEAN (INTEGER) | NO (default 0) | `1` (active) / `0` |
 | `api_key_hint` | TEXT | YES | `"7abc"` ← 4 char terakhir key |
 | `api_key` | TEXT | YES | `"enc:v1:dGhpcyBpcyBhIHRlc3Q..."` ← ilustrasi AES-GCM encrypted |
-| `selected_model` | TEXT | YES | `"gemini-2.5-pro"` / `"gpt-4o"` |
-| `base_url` | TEXT | YES | `"http://localhost:20128/v1"` / `"https://api.openai.com/v1"` |
+| `selected_model` | TEXT | YES | `"deepseek-chat"` / `"gpt-4o"` |
+| `base_url` | TEXT | YES | `"http://localhost:20128/v1"` / `"https://api.deepseek.com/v1"` / `"https://api.openai.com/v1"` |
 | `last_used` | DATETIME | YES | `"2026-11-15 10:00:00"` |
 | `total_calls` | INTEGER | NO (default 0) | `142` |
 
