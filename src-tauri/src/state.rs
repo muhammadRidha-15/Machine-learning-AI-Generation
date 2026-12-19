@@ -14,41 +14,76 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::watch;
 
-struct StepCancelEntry {
+struct CancelWatchEntry<M> {
     sender: watch::Sender<bool>,
-    kernel_active: Arc<AtomicBool>,
-    active_session_id: Arc<Mutex<Option<String>>>,
+    meta: Arc<M>,
 }
 
-#[derive(Default)]
-struct StepCancelRegistry {
-    entries: Mutex<HashMap<String, StepCancelEntry>>,
+struct CancelRegistry<M> {
+    entries: Mutex<HashMap<String, CancelWatchEntry<M>>>,
 }
 
-pub(crate) struct StepCancelGuard {
-    step_id: String,
-    registry: Arc<StepCancelRegistry>,
+impl<M> Default for CancelRegistry<M> {
+    fn default() -> Self {
+        Self {
+            entries: Mutex::new(HashMap::new()),
+        }
+    }
+}
+
+impl<M> CancelRegistry<M> {
+    fn lock_entries(&self) -> std::sync::MutexGuard<'_, HashMap<String, CancelWatchEntry<M>>> {
+        self.entries
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn register(self: &Arc<Self>, key: &str, meta: Arc<M>) -> CancelGuard<M> {
+        let (sender, receiver) = watch::channel(false);
+        {
+            let mut entries = self.lock_entries();
+            entries.insert(
+                key.to_string(),
+                CancelWatchEntry {
+                    sender: sender.clone(),
+                    meta: Arc::clone(&meta),
+                },
+            );
+        }
+        CancelGuard {
+            key: key.to_string(),
+            registry: Arc::clone(self),
+            sender,
+            receiver,
+            meta,
+        }
+    }
+
+    fn signal(&self, key: &str) -> Option<Arc<M>> {
+        let entries = self.lock_entries();
+        entries.get(key).map(|entry| {
+            let _ = entry.sender.send(true);
+            Arc::clone(&entry.meta)
+        })
+    }
+
+    #[cfg(test)]
+    fn contains(&self, key: &str) -> bool {
+        self.lock_entries().contains_key(key)
+    }
+}
+
+pub(crate) struct CancelGuard<M> {
+    key: String,
+    registry: Arc<CancelRegistry<M>>,
     sender: watch::Sender<bool>,
     receiver: watch::Receiver<bool>,
-    kernel_active: Arc<AtomicBool>,
-    active_session_id: Arc<Mutex<Option<String>>>,
+    meta: Arc<M>,
 }
 
-impl StepCancelGuard {
+impl<M> CancelGuard<M> {
     pub(crate) fn is_cancelled(&self) -> bool {
         *self.receiver.borrow()
-    }
-
-    pub(crate) fn set_kernel_active(&self, active: bool) {
-        self.kernel_active.store(active, Ordering::SeqCst);
-    }
-
-    pub(crate) fn set_active_session_id(&self, session_id: Option<&str>) {
-        *self
-            .active_session_id
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-            session_id.map(str::to_owned);
     }
 
     pub(crate) async fn cancelled(&mut self) {
@@ -70,18 +105,36 @@ impl StepCancelGuard {
     }
 }
 
-impl Drop for StepCancelGuard {
-    fn drop(&mut self) {
-        let mut entries = self
-            .registry
-            .entries
+pub(crate) struct StepCancelMeta {
+    kernel_active: AtomicBool,
+    active_session_id: Mutex<Option<String>>,
+}
+
+pub(crate) type StepCancelGuard = CancelGuard<StepCancelMeta>;
+
+impl CancelGuard<StepCancelMeta> {
+    pub(crate) fn set_kernel_active(&self, active: bool) {
+        self.meta.kernel_active.store(active, Ordering::SeqCst);
+    }
+
+    pub(crate) fn set_active_session_id(&self, session_id: Option<&str>) {
+        *self
+            .meta
+            .active_session_id
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) =
+            session_id.map(str::to_owned);
+    }
+}
+
+impl<M> Drop for CancelGuard<M> {
+    fn drop(&mut self) {
+        let mut entries = self.registry.lock_entries();
         if entries
-            .get(&self.step_id)
+            .get(&self.key)
             .is_some_and(|entry| entry.sender.same_channel(&self.sender))
         {
-            entries.remove(&self.step_id);
+            entries.remove(&self.key);
         }
     }
 }
@@ -97,7 +150,8 @@ pub struct AppState {
     pub close_guard: Arc<Mutex<CloseGuardRegistry>>,
     pub catalog_mode: CatalogMode,
     workspace_operation: Arc<tokio::sync::Mutex<()>>,
-    step_cancels: Arc<StepCancelRegistry>,
+    step_cancels: Arc<CancelRegistry<StepCancelMeta>>,
+    interview_cancels: Arc<CancelRegistry<()>>,
 }
 
 impl AppState {
@@ -121,58 +175,29 @@ impl AppState {
             close_guard: Arc::new(Mutex::new(CloseGuardRegistry::new())),
             catalog_mode: CatalogMode::Interactive,
             workspace_operation: Arc::new(tokio::sync::Mutex::new(())),
-            step_cancels: Arc::new(StepCancelRegistry::default()),
+            step_cancels: Arc::new(CancelRegistry::default()),
+            interview_cancels: Arc::new(CancelRegistry::default()),
         })
     }
 
     pub(crate) fn register_step_cancel(&self, step_id: &str) -> StepCancelGuard {
-        let (sender, receiver) = watch::channel(false);
-        let kernel_active = Arc::new(AtomicBool::new(false));
-        let active_session_id = Arc::new(Mutex::new(None));
-        {
-            let mut entries = self
-                .step_cancels
-                .entries
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            entries.insert(
-                step_id.to_string(),
-                StepCancelEntry {
-                    sender: sender.clone(),
-                    kernel_active: Arc::clone(&kernel_active),
-                    active_session_id: Arc::clone(&active_session_id),
-                },
-            );
-        }
-        StepCancelGuard {
-            step_id: step_id.to_string(),
-            registry: Arc::clone(&self.step_cancels),
-            sender,
-            receiver,
-            kernel_active,
-            active_session_id,
-        }
+        let meta = Arc::new(StepCancelMeta {
+            kernel_active: AtomicBool::new(false),
+            active_session_id: Mutex::new(None),
+        });
+        self.step_cancels.register(step_id, meta)
     }
 
     pub(crate) fn cancel_step(&self, step_id: &str) -> (bool, bool, Option<String>) {
-        let entries = self
-            .step_cancels
-            .entries
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match entries.get(step_id) {
-            Some(entry) => {
-                let _ = entry.sender.send(true);
-                let session_id = entry
+        match self.step_cancels.signal(step_id) {
+            Some(meta) => {
+                let kernel_active = meta.kernel_active.load(Ordering::SeqCst);
+                let session_id = meta
                     .active_session_id
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
                     .clone();
-                (
-                    true,
-                    entry.kernel_active.load(Ordering::SeqCst),
-                    session_id,
-                )
+                (true, kernel_active, session_id)
             }
             None => (false, false, None),
         }
@@ -180,11 +205,21 @@ impl AppState {
 
     #[cfg(test)]
     pub(crate) fn has_step_cancel(&self, step_id: &str) -> bool {
-        self.step_cancels
-            .entries
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .contains_key(step_id)
+        self.step_cancels.contains(step_id)
+    }
+
+    pub(crate) fn register_interview_cancel(&self, interview_id: &str) -> CancelGuard<()> {
+        self.interview_cancels
+            .register(interview_id, Arc::new(()))
+    }
+
+    pub(crate) fn cancel_interview(&self, interview_id: &str) -> bool {
+        self.interview_cancels.signal(interview_id).is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_interview_cancel(&self, interview_id: &str) -> bool {
+        self.interview_cancels.contains(interview_id)
     }
 
     #[allow(dead_code)]
@@ -298,6 +333,29 @@ mod tests {
             .await
             .expect("cancel waiter wakes");
         assert_eq!(state.cancel_step("missing"), (false, false, None));
+    }
+
+    #[test]
+    fn interview_cancel_registry_signals_and_guard_cleans_entry() {
+        let state = AppState::test_state(open_test_db()).expect("create state");
+        let guard = state.register_interview_cancel("interview-1");
+        assert!(state.has_interview_cancel("interview-1"));
+        assert!(state.cancel_interview("interview-1"));
+        assert!(guard.is_cancelled());
+        drop(guard);
+        assert!(!state.has_interview_cancel("interview-1"));
+        assert!(!state.cancel_interview("interview-1"));
+    }
+
+    #[tokio::test]
+    async fn interview_cancel_registry_wakes_waiter_and_ignores_unknown_id() {
+        let state = AppState::test_state(open_test_db()).expect("create state");
+        let mut guard = state.register_interview_cancel("interview-2");
+        assert!(state.cancel_interview("interview-2"));
+        tokio::time::timeout(std::time::Duration::from_millis(100), guard.cancelled())
+            .await
+            .expect("cancel waiter wakes");
+        assert!(!state.cancel_interview("missing"));
     }
 
     #[test]

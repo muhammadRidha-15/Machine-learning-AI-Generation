@@ -5,6 +5,7 @@ export type { LabelTransform, ObjectiveSpec }
 export interface InterviewChatMessage {
   role: 'user' | 'assistant';
   content: string;
+  cancelled?: boolean;
 }
 
 export interface InterviewResponse {

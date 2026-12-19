@@ -50,4 +50,17 @@ describe('frontend diagnostics', () => {
     await expect(tauriInvoke('cmd_log_frontend_event', {})).rejects.toBe(failure)
     expect(observer).toHaveBeenCalledTimes(1)
   })
+
+  it('skips the failure observer for EXECUTION_CANCELLED sentinel rejections and still rethrows the same error', async () => {
+    const cancellation = new Error('EXECUTION_CANCELLED: Permintaan interview dibatalkan oleh pengguna.')
+    BackendBridge.setAdapter({ invoke: vi.fn().mockRejectedValue(cancellation) })
+    const observer = vi.fn()
+    setIpcFailureObserver(observer)
+    await expect(tauriInvoke('cmd_interview_chat')).rejects.toBe(cancellation)
+    expect(observer).not.toHaveBeenCalled()
+    const failure = new Error('normal failure')
+    BackendBridge.setAdapter({ invoke: vi.fn().mockRejectedValue(failure) })
+    await expect(tauriInvoke('cmd_interview_chat')).rejects.toBe(failure)
+    expect(observer).toHaveBeenCalledTimes(1)
+  })
 })

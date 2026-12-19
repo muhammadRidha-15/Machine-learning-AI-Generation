@@ -36,13 +36,26 @@ fn build_interview_user_prompt(
     )
 }
 
-#[tauri::command]
-pub async fn cmd_interview_chat(
-    app: tauri::AppHandle,
+const INTERVIEW_CHAT_CANCELLED: &str =
+    "EXECUTION_CANCELLED: Permintaan interview dibatalkan oleh pengguna.";
+
+fn validate_interview_id(interview_id: &str) -> Result<&str, String> {
+    let trimmed = interview_id.trim();
+    if trimmed.is_empty() {
+        return Err("Interview ID tidak boleh kosong".to_string());
+    }
+    Ok(trimmed)
+}
+
+async fn interview_chat_core(
+    state: &AppState,
+    interview_id: String,
     message: String,
     history: Vec<InterviewChatMessage>,
-    state: State<'_, AppState>,
+    track_usage: impl FnOnce(u64, u64),
 ) -> Result<InterviewResponse, String> {
+    let interview_key = validate_interview_id(&interview_id)?;
+    let mut cancel_guard = state.register_interview_cancel(interview_key);
     let profile = state.session.require_dataset_profile()?;
     let dataset_access_mode = state.session.require_dataset_access_mode()?;
     let history_json = serde_json::to_string_pretty(&history).unwrap_or_default();
@@ -59,17 +72,16 @@ pub async fn cmd_interview_chat(
         let r = state.ai_router()?;
         r.clone()
     };
-
-    let ai_response = router
-        .route(TaskType::DataAnalysis, &user_prompt, &system_prompt)
+    let ai_response = match cancel_guard
+        .run_cancellable(router.route(TaskType::DataAnalysis, &user_prompt, &system_prompt))
         .await
-        .map_err(|e| format!("AI error: {}", e))?;
+    {
+        None => return Err(INTERVIEW_CHAT_CANCELLED.to_string()),
+        Some(Ok(response)) => response,
+        Some(Err(error)) => return Err(format!("AI error: {}", error)),
+    };
 
-    state.session.track_usage_and_emit(
-        &app,
-        ai_response.prompt_tokens,
-        ai_response.completion_tokens,
-    );
+    track_usage(ai_response.prompt_tokens, ai_response.completion_tokens);
 
     let (reply, mut meta) = parse_markdown_and_meta(&ai_response.content);
     if let Some(spec) = meta.spec.as_mut() {
@@ -81,6 +93,47 @@ pub async fn cmd_interview_chat(
         suggested_quick_reply: meta.suggested_quick_reply,
         spec: meta.spec,
     })
+}
+
+#[tauri::command]
+pub async fn cmd_interview_chat(
+    app: tauri::AppHandle,
+    message: String,
+    history: Vec<InterviewChatMessage>,
+    interview_id: String,
+    state: State<'_, AppState>,
+) -> Result<InterviewResponse, String> {
+    interview_chat_core(
+        &state,
+        interview_id,
+        message,
+        history,
+        |prompt_tokens, completion_tokens| {
+            state.session.track_usage_and_emit(
+                &app,
+                prompt_tokens,
+                completion_tokens,
+            );
+        },
+    )
+    .await
+}
+
+fn cancel_interview_chat_payload(state: &AppState, interview_id: &str) -> serde_json::Value {
+    let key = interview_id.trim();
+    let signalled = !key.is_empty() && state.cancel_interview(key);
+    serde_json::json!({
+        "interview_id": key,
+        "signalled": signalled,
+    })
+}
+
+#[tauri::command]
+pub async fn cmd_cancel_interview_chat(
+    interview_id: String,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    Ok(cancel_interview_chat_payload(&state, &interview_id))
 }
 
 fn sanitize_objective_spec(spec: &mut ObjectiveSpec) {
@@ -145,15 +198,169 @@ fn parse_markdown_and_meta(raw: &str) -> (String, SpecMeta) {
 #[cfg(test)]
 mod tests {
     use super::{
-        build_interview_system_prompt, build_interview_user_prompt, parse_markdown_and_meta,
-        sanitize_objective_spec,
+        build_interview_system_prompt, build_interview_user_prompt, cancel_interview_chat_payload,
+        interview_chat_core, parse_markdown_and_meta, sanitize_objective_spec,
     };
     use crate::ai::dataset_access::test_support::{profile_with_sample_sentinel, SAMPLE_SENTINEL};
     use crate::ai::dataset_access::DatasetAccessMode;
-    use crate::models::ObjectiveSpec;
+    use crate::ai::router9_client::NineRouterClient;
+    use crate::db::Database;
+    use crate::models::{ObjectiveSpec, SessionInfo};
+    use crate::state::AppState;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::path::Path;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
 
     fn spec_from(value: serde_json::Value) -> ObjectiveSpec {
         serde_json::from_value(value).expect("valid spec")
+    }
+
+    fn hanging_provider() -> (String, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_for_thread = hits.clone();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                hits_for_thread.fetch_add(1, Ordering::SeqCst);
+                let mut buffer = [0u8; 4096];
+                let _ = stream.read(&mut buffer);
+                std::thread::sleep(Duration::from_secs(5));
+                let body = "{}";
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+            }
+        });
+        (url, hits)
+    }
+
+    #[tokio::test]
+    async fn interview_chat_cancel_drops_pending_ai_without_usage_or_session_mutation() {
+        let (provider, hits) = hanging_provider();
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        let state = AppState::test_state(db).unwrap();
+        state
+            .session
+            .store_upload(
+                "source.csv".into(),
+                None,
+                profile_with_sample_sentinel(),
+                SessionInfo {
+                    id: "s".into(),
+                    dataset_name: "source.csv".into(),
+                },
+            )
+            .unwrap();
+        state
+            .session
+            .set_dataset_access_mode(Some(DatasetAccessMode::StructureOnly))
+            .unwrap();
+        let mut client = NineRouterClient::new("local-test".into());
+        client.base_url = provider;
+        state.ai_router().unwrap().nine_router = Some(client);
+        let state = Arc::new(state);
+        let usage_calls = Arc::new(AtomicUsize::new(0));
+
+        let handle = tokio::spawn({
+            let state = Arc::clone(&state);
+            let usage_calls = Arc::clone(&usage_calls);
+            async move {
+                interview_chat_core(
+                    &state,
+                    "interview-1".to_string(),
+                    "Halo".to_string(),
+                    vec![],
+                    |prompt, completion| {
+                        usage_calls.fetch_add(1, Ordering::SeqCst);
+                        let _ = state.session.add_token_usage(prompt, completion);
+                    },
+                )
+                .await
+            }
+        });
+        for _ in 0..200 {
+            if hits.load(Ordering::SeqCst) > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(
+            hits.load(Ordering::SeqCst) > 0,
+            "AI request never reached provider"
+        );
+        assert!(state.has_interview_cancel("interview-1"));
+        assert!(state.cancel_interview("interview-1"));
+
+        let result = handle.await.unwrap();
+        assert_eq!(
+            result.unwrap_err(),
+            "EXECUTION_CANCELLED: Permintaan interview dibatalkan oleh pengguna."
+        );
+        assert_eq!(usage_calls.load(Ordering::SeqCst), 0);
+        assert!(!state.has_interview_cancel("interview-1"));
+        let usage = state.session.get_token_usage().unwrap();
+        assert_eq!(usage.prompt_tokens, 0);
+        assert_eq!(usage.completion_tokens, 0);
+        assert_eq!(usage.total_tokens, 0);
+        assert!(state.session.get_objective_spec().unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn interview_chat_rejects_blank_interview_id_before_ai() {
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        let state = AppState::test_state(db).unwrap();
+        let result = interview_chat_core(
+            &state,
+            "   ".to_string(),
+            "Halo".to_string(),
+            vec![],
+            |_, _| {},
+        )
+        .await;
+        assert_eq!(result.unwrap_err(), "Interview ID tidak boleh kosong");
+    }
+
+    #[tokio::test]
+    async fn interview_chat_early_error_releases_cancel_guard() {
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        let state = AppState::test_state(db).unwrap();
+        let result = interview_chat_core(
+            &state,
+            "iv-no-profile".to_string(),
+            "Halo".to_string(),
+            vec![],
+            |_, _| {},
+        )
+        .await;
+        assert!(result.is_err());
+        assert!(!state.has_interview_cancel("iv-no-profile"));
+    }
+
+    #[test]
+    fn cancel_interview_chat_payload_reports_signalled_and_unknown_false() {
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        let state = AppState::test_state(db).unwrap();
+        let guard = state.register_interview_cancel("iv-active");
+
+        let active = cancel_interview_chat_payload(&state, " iv-active ");
+        assert_eq!(active["interview_id"].as_str(), Some("iv-active"));
+        assert_eq!(active["signalled"].as_bool(), Some(true));
+        assert!(guard.is_cancelled());
+
+        let unknown = cancel_interview_chat_payload(&state, "iv-missing");
+        assert_eq!(unknown["interview_id"].as_str(), Some("iv-missing"));
+        assert_eq!(unknown["signalled"].as_bool(), Some(false));
+
+        drop(guard);
+        let finished = cancel_interview_chat_payload(&state, "iv-active");
+        assert_eq!(finished["signalled"].as_bool(), Some(false));
     }
 
     #[test]

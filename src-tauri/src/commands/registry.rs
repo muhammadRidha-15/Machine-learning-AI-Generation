@@ -16,6 +16,7 @@ pub(crate) fn generate_handler() -> impl Fn(Invoke) -> bool {
         crate::commands::pipeline::dataset_review::cmd_prepare_dataset_review,
         crate::commands::pipeline::dataset_review::cmd_review_dataset_columns,
         crate::commands::pipeline::interview::cmd_interview_chat,
+        crate::commands::pipeline::interview::cmd_cancel_interview_chat,
         crate::commands::pipeline::objective::cmd_interpret_objective,
         crate::commands::pipeline::objective::cmd_finalize_objective,
         crate::commands::pipeline::planning::cmd_plan_pipeline,

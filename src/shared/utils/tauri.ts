@@ -54,7 +54,10 @@ export async function tauriInvoke<T>(command: string, args?: Record<string, unkn
   try {
     return await BackendBridge.invoke<T>(command, invokeArgs);
   } catch (error) {
-    if (command !== 'cmd_log_frontend_event') {
+    let message = '';
+    try { message = error instanceof Error ? error.message : String(error); } catch { /* Unprintable errors are not cancellations. */ }
+    // Skip diagnostics for user-initiated cancellation sentinel so cancels are not logged as failures.
+    if (command !== 'cmd_log_frontend_event' && !message.startsWith('EXECUTION_CANCELLED')) {
       try { failureObserver?.(requestId); } catch { /* Diagnostics must not affect IPC. */ }
     }
     throw error;

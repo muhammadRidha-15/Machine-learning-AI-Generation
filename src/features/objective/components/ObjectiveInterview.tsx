@@ -9,10 +9,11 @@ import {
   LuBrain,
   LuArrowRight,
   LuCircleHelp,
+  LuSquare,
 } from 'react-icons/lu'
 import { IoBulbSharp } from 'react-icons/io5'
 import { usePipelineStore } from '../../../stores/pipeline'
-import { sendInterviewMessage, finalizeObjectiveSpec } from '../interview.service'
+import { cancelInterviewMessage, sendInterviewMessage, finalizeObjectiveSpec } from '../interview.service'
 import type { InterviewChatMessage, ObjectiveSpec } from '../interview.types'
 import { ObjectiveSpecCard } from './ObjectiveSpecCard'
 import { Button, Card, Input } from '../../../shared/components/ui'
@@ -61,8 +62,11 @@ export function ObjectiveInterview() {
   const [currentSpec, setCurrentSpec] = useState<ObjectiveSpec | null>(null)
 
   const scrollContainerRef = useRef<HTMLDivElement>(null)
+  const activeInterviewIdRef = useRef<string | null>(null)
+  const mountedRef = useRef(false)
 
   const projectGeneration = usePipelineStore((s) => s.projectGeneration)
+  const previousGenerationRef = useRef(projectGeneration)
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const setObjective = usePipelineStore((s) => s.setObjective)
   const setTargetColumn = usePipelineStore((s) => s.setTargetColumn)
@@ -82,6 +86,36 @@ export function ObjectiveInterview() {
     container?.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
   }
 
+  const cancelActiveRequest = (interviewId: string) => {
+    if (activeInterviewIdRef.current === interviewId) {
+      activeInterviewIdRef.current = null
+    }
+    try {
+      void Promise.resolve(cancelInterviewMessage(interviewId)).catch(() => undefined)
+    } catch {
+      // Best-effort cancellation; local UI is already cleared.
+    }
+  }
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      const activeId = activeInterviewIdRef.current
+      if (activeId) cancelActiveRequest(activeId)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (previousGenerationRef.current === projectGeneration) return
+    previousGenerationRef.current = projectGeneration
+    const activeId = activeInterviewIdRef.current
+    if (activeId) {
+      cancelActiveRequest(activeId)
+      setIsLoading(false)
+    }
+  }, [projectGeneration])
+
   useEffect(() => {
     scrollToBottom()
   }, [history, isLoading, isComplete, currentSpec, quickReply])
@@ -89,22 +123,30 @@ export function ObjectiveInterview() {
   const handleSendMessage = async (messageText: string) => {
     if (!messageText.trim() || isLoading) return
 
-    const isCurrent = () => usePipelineStore.getState().projectGeneration === projectGeneration
-    if (!isCurrent()) return
+    const generation = usePipelineStore.getState().projectGeneration
+    if (generation !== projectGeneration) return
+    const interviewId = crypto.randomUUID()
     const userMessage: InterviewChatMessage = {
       role: 'user',
       content: messageText.trim(),
     }
 
     const updatedHistory = [...history, userMessage]
+    activeInterviewIdRef.current = interviewId
     setHistory(updatedHistory)
     setInputText('')
     setQuickReply(null)
     setIsLoading(true)
 
+    const isActiveRequest = () => (
+      mountedRef.current &&
+      activeInterviewIdRef.current === interviewId &&
+      usePipelineStore.getState().projectGeneration === generation
+    )
+
     try {
-      const response = await sendInterviewMessage(userMessage.content, history)
-      if (!isCurrent()) return
+      const response = await sendInterviewMessage(userMessage.content, history, interviewId)
+      if (!isActiveRequest()) return
 
       const assistantMessage: InterviewChatMessage = {
         role: 'assistant',
@@ -118,9 +160,10 @@ export function ObjectiveInterview() {
       }
       if (response.is_complete && response.spec) {
         await finalizeObjectiveSpec(response.spec)
-        if (!isCurrent()) return
+        if (!isActiveRequest()) return
         setChatHistory(completedHistory.map((message) => ({
-          ...message,
+          role: message.role,
+          content: message.content,
           id: crypto.randomUUID(),
           timestamp: new Date(),
         })))
@@ -147,7 +190,7 @@ export function ObjectiveInterview() {
         void fetchDatasetAlgorithms()
       }
     } catch (err) {
-      if (!isCurrent()) return
+      if (!isActiveRequest()) return
       console.error('Interview chat error:', err)
       const errorMessage: InterviewChatMessage = {
         role: 'assistant',
@@ -155,8 +198,39 @@ export function ObjectiveInterview() {
       }
       setHistory([...updatedHistory, errorMessage])
     } finally {
-      if (isCurrent()) setIsLoading(false)
+      if (activeInterviewIdRef.current === interviewId) {
+        activeInterviewIdRef.current = null
+        if (mountedRef.current) setIsLoading(false)
+      }
     }
+  }
+
+  const handleStopResponse = () => {
+    const activeId = activeInterviewIdRef.current
+    if (!activeId) return
+    cancelActiveRequest(activeId)
+    setHistory((current) => {
+      const next = [...current]
+      for (let index = next.length - 1; index >= 0; index -= 1) {
+        if (next[index].role === 'user') {
+          next[index] = { ...next[index], cancelled: true }
+          break
+        }
+      }
+      return [...next, { role: 'assistant', content: 'Pesan dibatalkan', cancelled: true }]
+    })
+    setQuickReply(null)
+    setIsLoading(false)
+  }
+
+  const handleResetChat = () => {
+    const activeId = activeInterviewIdRef.current
+    if (activeId) cancelActiveRequest(activeId)
+    setIsLoading(false)
+    setHistory([])
+    setIsComplete(false)
+    setCurrentSpec(null)
+    setQuickReply(null)
   }
 
 
@@ -191,12 +265,7 @@ export function ObjectiveInterview() {
 
         {history.length > 0 && (
           <Button
-            onClick={() => {
-              setHistory([])
-              setIsComplete(false)
-              setCurrentSpec(null)
-              setQuickReply(null)
-            }}
+            onClick={handleResetChat}
             className="!gap-1.5 !rounded-md !border !border-border !bg-surface-raised !px-3 !py-1.5 !text-xs !font-normal !text-text-secondary"
             title="Mulai Ulang Percakapan"
           >
@@ -264,6 +333,11 @@ export function ObjectiveInterview() {
                   <div className="min-w-0 rounded-[12px_12px_2px_12px] bg-primary px-4 py-3 text-[13px] leading-[1.6] whitespace-pre-wrap text-white break-words">
                     {msg.content}
                   </div>
+                  {msg.cancelled && (
+                    <span className="text-[11px] italic leading-[1.4] text-text-tertiary opacity-70">
+                      Pesan dibatalkan
+                    </span>
+                  )}
                   <ChatCopyButton text={msg.content} label="Salin pesan" />
                 </div>
               ) : (
@@ -271,7 +345,7 @@ export function ObjectiveInterview() {
                   <div className="min-w-0 rounded-[2px_12px_12px_12px] border border-border bg-ground px-4 py-3 text-text-primary">
                     <CopyableMarkdown content={msg.content} />
                   </div>
-                  <ChatCopyButton text={msg.content} label="Salin pesan" />
+                  {!msg.cancelled && <ChatCopyButton text={msg.content} label="Salin pesan" />}
                 </div>
               )}
 
@@ -285,13 +359,27 @@ export function ObjectiveInterview() {
         })}
 
         {isLoading && (
-          <div className="flex items-center gap-2 self-start">
-            <div className="flex size-7 items-center justify-center rounded-sm bg-primary-subtle text-primary-text">
+          <div className="flex items-start gap-2 self-start">
+            <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-primary-subtle text-primary-text">
               <LuBot className="size-4" />
             </div>
             <div className="flex items-center gap-2 rounded-[2px_12px_12px_12px] border border-border bg-ground px-4 py-3 text-xs text-text-secondary">
-              <LuLoaderCircle className="size-3.5 animate-spin" />
-              AI sedang menganalisis dataset...
+              <span className="flex items-center gap-2">
+                <LuLoaderCircle className="size-3.5 animate-spin" />
+                AI sedang menganalisis dataset...
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                onClick={handleStopResponse}
+                title="Hentikan respons AI"
+                aria-label="Hentikan respons AI"
+                className="!gap-1 !rounded-md !border !border-border !bg-surface-raised !px-2 !py-1 !text-[11px] !font-medium !text-text-secondary hover:!border-primary hover:!text-primary"
+              >
+                <LuSquare className="size-3" aria-hidden="true" />
+                Hentikan
+              </Button>
             </div>
           </div>
         )}

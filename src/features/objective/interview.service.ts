@@ -3,11 +3,19 @@ import { InterviewChatMessage, InterviewResponse, ObjectiveSpec } from './interv
 
 export async function sendInterviewMessage(
   message: string,
-  history: InterviewChatMessage[]
+  history: InterviewChatMessage[],
+  interviewId: string
 ): Promise<InterviewResponse> {
   return tauriInvoke<InterviewResponse>('cmd_interview_chat', {
     message,
-    history,
+    history: history.map(({ role, content }) => ({ role, content })),
+    interviewId,
+  });
+}
+
+export async function cancelInterviewMessage(interviewId: string): Promise<void> {
+  await tauriInvoke<{ interview_id: string; signalled: boolean }>('cmd_cancel_interview_chat', {
+    interviewId,
   });
 }
 
