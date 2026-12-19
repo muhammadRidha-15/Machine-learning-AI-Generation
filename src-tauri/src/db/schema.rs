@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS pipeline_steps (
     fallback_reason  TEXT,
     token_input      INTEGER,
     token_output     INTEGER,
-    llm_calls        INTEGER
+    llm_calls        INTEGER,
+    ast_retry_count  INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS step_parameters (
@@ -158,6 +159,7 @@ CREATE TABLE IF NOT EXISTS experience_evaluations (
     token_input INTEGER,
     token_output INTEGER,
     llm_calls INTEGER,
+    ast_retry_count INTEGER NOT NULL DEFAULT 0,
     token_explain_input INTEGER,
     token_explain_output INTEGER,
     explain_calls INTEGER,

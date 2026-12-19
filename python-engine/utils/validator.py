@@ -61,7 +61,9 @@ def validate_script(script: str) -> ValidationResult:
     try:
         tree = ast.parse(script)
     except SyntaxError as e:
-        return ValidationResult(is_safe=False, reason=f"Syntax error: {e}")
+        line = e.lineno
+        suffix = f" (baris {line})." if line is not None else ""
+        return ValidationResult(is_safe=False, reason=f"Syntax error: {e}{suffix}", line=line)
 
     nodes = sorted(ast.walk(tree), key=lambda node: (getattr(node, "lineno", 0), getattr(node, "col_offset", 0)))
     for node in nodes:

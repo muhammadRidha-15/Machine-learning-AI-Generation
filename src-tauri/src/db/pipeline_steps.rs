@@ -159,7 +159,7 @@ impl Database {
             "UPDATE pipeline_steps SET generated_script = ?1,
                 render_mode = ?3, template_id = NULL, template_version = NULL,
                 fallback_used = 0, fallback_reason = NULL, token_input = NULL,
-                token_output = NULL, llm_calls = 0,
+                token_output = NULL, llm_calls = 0, ast_retry_count = 0,
                 memory_used = CASE WHEN render_mode = 'template' THEN NULL ELSE memory_used END
              WHERE id = ?2 AND generated_script IS NOT ?1",
             params![script, step_id, mode],
@@ -172,6 +172,15 @@ impl Database {
     /// `None` berarti ada panggilan LLM yang tokennya tidak dilaporkan provider
     /// (bukan nol). `0` hanya sah bila pipeline benar-benar tidak memanggil LLM;
     /// sesi tanpa step mengembalikan `0` (bukan `NULL`).
+    pub(crate) fn session_ast_retry_count(&self, session_id: &str) -> Result<i64> {
+        self.conn.query_row(
+            "SELECT COALESCE(SUM(COALESCE(ast_retry_count, 0)), 0)
+             FROM pipeline_steps WHERE session_id = ?1",
+            [session_id],
+            |row| row.get(0),
+        )
+    }
+
     pub(crate) fn session_generation_usage(
         &self,
         session_id: &str,
@@ -524,6 +533,47 @@ mod tests {
                 params![id, input, output, calls],
             )
             .expect("insert step");
+    }
+
+    #[test]
+    fn replacement_resets_ast_retry_and_session_sums_retries() {
+        let db = db();
+        step(&db, "a", 3, Some(30), Some(9));
+        db.conn
+            .execute(
+                "UPDATE pipeline_steps
+                 SET generated_script = 'old', render_mode = 'ai', ast_retry_count = 4
+                 WHERE id = 'a'",
+                [],
+            )
+            .expect("seed retry");
+        assert_eq!(db.session_ast_retry_count("s1").expect("retries"), 4);
+
+        db.save_user_step_script("a", "new").expect("replace script");
+        let stored: (Option<String>, Option<String>, i64, i64, Option<i64>, Option<i64>) = db
+            .conn
+            .query_row(
+                "SELECT generated_script, render_mode, llm_calls, ast_retry_count,
+                        token_input, token_output
+                 FROM pipeline_steps WHERE id = 'a'",
+                [],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                    ))
+                },
+            )
+            .expect("read replaced step");
+        assert_eq!(
+            stored,
+            (Some("new".into()), Some("user_edit".into()), 0, 0, None, None)
+        );
+        assert_eq!(db.session_ast_retry_count("s1").expect("retries"), 0);
     }
 
     #[test]

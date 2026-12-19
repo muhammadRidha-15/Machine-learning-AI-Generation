@@ -88,6 +88,7 @@ pub(crate) struct EvaluationRecord<'a> {
     pub token_output: Option<i64>,
     /// `None` = jumlah panggilan tidak diketahui; `0` hanya bila memang tidak ada panggilan.
     pub llm_calls: Option<i64>,
+    pub ast_retry_count: i64,
     /// Biaya pemeriksaan parameter (`TICK-939`), terpisah dari token generasi skrip.
     pub review_calls: Option<i64>,
     pub review_token_input: Option<i64>,
@@ -135,11 +136,11 @@ impl Database {
                  template_id, template_version, render_mode, fallback_used, fallback_reason,
                  feature_version, split_kind, test_size_bucket, cv_folds, seed,
                  metric_name, metric_direction, cv_score, test_score, baseline_score, status,
-                 token_input, token_output, llm_calls,
+                 token_input, token_output, llm_calls, ast_retry_count,
                  review_calls, review_token_input, review_token_output,
                  review_duration_ms, review_candidates)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                     ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)",
+                     ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31)",
             params![
                 record.origin,
                 record.arm,
@@ -166,6 +167,7 @@ impl Database {
                 record.token_input,
                 record.token_output,
                 record.llm_calls,
+                record.ast_retry_count,
                 record.review_calls,
                 record.review_token_input,
                 record.review_token_output,

@@ -412,4 +412,5 @@ pub(crate) struct StepProvenance {
     pub template: Option<(i64, i64)>,
     pub fallback: Option<&'static str>,
     pub usage: super::token::ProviderUsage,
+    pub ast_retry_count: u32,
 }

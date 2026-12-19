@@ -9,13 +9,21 @@ use crate::ai::prompt_engine::{render_prompt, render_step_prompt_with_memory, ge
 use crate::ai::memory_retriever::{format_memories_for_prompt, retrieve_relevant_memories};
 use crate::ai::router::{FailedProviderCalls, TaskType};
 use crate::models::pipeline::StepProvenance;
+use crate::models::token::ProviderUsage;
+use crate::sidecar::client::ScriptValidation;
 
+mod ast_retry;
 pub(crate) mod available_libraries;
 mod generation;
 mod parameter_review;
 mod rerun;
 #[cfg(test)]
 mod generation_tests;
+
+use ast_retry::{
+    build_ast_retry_prompt, validate_generated_script, validate_generated_script_outcome,
+    MAX_AST_RETRIES,
+};
 
 /// Helper to extract numeric evaluation metrics from stdout when scripts print evaluation metrics.
 pub(crate) fn extract_metrics_from_stdout(stdout: &str) -> Option<serde_json::Value> {
@@ -394,7 +402,7 @@ fn cancelled_step_result(
 }
 
 async fn prepare_phase(
-    track_usage: impl Fn(u64, u64),
+    mut track_usage: impl FnMut(u64, u64),
     state: &AppState,
     step_id: &str,
     step_type: &str,
@@ -404,7 +412,7 @@ async fn prepare_phase(
 ) -> Result<(PreparedStep, Option<parameter_review::PendingParameters>), String> {
     let prepared = match restored {
         Some(prepared) => prepared,
-        None => prepare_step_code(&track_usage, state, step_id, step_type, profile).await?,
+        None => prepare_step_code(&mut track_usage, state, step_id, step_type, profile).await?,
     };
     let script = prepared.script.clone();
     let proposed_parameters = prepared.parameters.clone();
@@ -417,7 +425,7 @@ async fn prepare_phase(
             .is_some();
     let step_params = if !restore_input || has_cached_review {
         parameter_review::review(
-            &track_usage,
+            &mut track_usage,
             state,
             step_id,
             step_type,
@@ -432,7 +440,7 @@ async fn prepare_phase(
 }
 
 async fn prepare_step_code(
-    track_usage: impl FnOnce(u64, u64),
+    mut track_usage: impl FnMut(u64, u64),
     state: &AppState,
     step_id: &str,
     step_type: &str,
@@ -453,7 +461,7 @@ async fn prepare_step_code(
             _ => (ScriptOrigin::User, "user"),
         };
         if origin == ScriptOrigin::Template && validate_generated_script(state, step_type, &script).await.is_err() {
-            return generate_step_code(track_usage, state, step_id, step_type, profile, Some(StepProvenance {
+            return generate_step_code(&mut track_usage, state, step_id, step_type, profile, Some(StepProvenance {
                 mode: Some("ai"), template, fallback: Some("validation_failed"), ..Default::default()
             })).await;
         }
@@ -465,11 +473,11 @@ async fn prepare_step_code(
 
     let rejected = (mode.as_deref() == Some("ai") && fallback.as_deref() == Some("validation_failed"))
         .then_some(StepProvenance { mode: Some("ai"), template, fallback: Some("validation_failed"), ..Default::default() });
-    generate_step_code(track_usage, state, step_id, step_type, profile, rejected).await
+    generate_step_code(&mut track_usage, state, step_id, step_type, profile, rejected).await
 }
 
 async fn generate_step_code(
-    track_usage: impl FnOnce(u64, u64),
+    mut track_usage: impl FnMut(u64, u64),
     state: &AppState,
     step_id: &str,
     step_type: &str,
@@ -629,33 +637,120 @@ async fn generate_step_code(
         r.clone()
     };
 
-    let ai_response = match router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt).await {
-        Ok(res) => {
-            track_usage(res.prompt_tokens, res.completion_tokens);
-            res
-        },
-        Err(error) => {
-            provenance.usage.calls = error.downcast_ref::<FailedProviderCalls>().map_or(0, |calls| calls.0);
-            state.db()?.save_generated_step(step_id, None, &provenance).map_err(|error| error.to_string())?;
-            return Err(format!("AI error: {error:#}"));
+    let mut last_rejected_code = String::new();
+    let mut last_rejection = String::new();
+    let mut last_allowed_imports = Vec::new();
+    for retry in 0..=MAX_AST_RETRIES {
+        let attempt_prompt = if retry == 0 {
+            user_prompt.clone()
+        } else {
+            build_ast_retry_prompt(
+                &user_prompt,
+                retry,
+                &last_rejected_code,
+                &last_rejection,
+                &last_allowed_imports,
+            )
+        };
+        let ai_response = match router
+            .route(TaskType::CodeGeneration, &attempt_prompt, &system_prompt)
+            .await
+        {
+            Ok(res) => {
+                track_usage(res.prompt_tokens, res.completion_tokens);
+                provenance.usage.accumulate(res.usage);
+                res
+            }
+            Err(error) => {
+                if let Some(failed) = error.downcast_ref::<FailedProviderCalls>() {
+                    provenance.usage.accumulate(ProviderUsage {
+                        input: None,
+                        output: None,
+                        calls: failed.0,
+                    });
+                }
+                provenance.ast_retry_count = retry;
+                let message = format!("AI error: {error:#}");
+                let db = state.db()?;
+                db.save_generated_step(step_id, None, &provenance)
+                    .map_err(|error| error.to_string())?;
+                db.save_step_last_error(
+                    step_id,
+                    &truncate_text_bytes(&message, STDERR_TAIL_MAX_BYTES),
+                )
+                .map_err(|error| error.to_string())?;
+                return Err(message);
+            }
+        };
+
+        let parsed = parse_code_response(&ai_response.content);
+        let code = parsed.code;
+        match validate_generated_script_outcome(state, step_type, &code).await {
+            ScriptValidation::Valid { .. } => {
+                provenance.ast_retry_count = retry;
+                let validated = run_parameter_candidates(
+                    step_type,
+                    parsed.parameters,
+                    parsed.parameter_error,
+                );
+                state
+                    .db()?
+                    .save_generated_step(
+                        step_id,
+                        validated.as_ref().ok().map(|_| code.as_str()),
+                        &provenance,
+                    )
+                    .map_err(|error| error.to_string())?;
+                let parameters = validated?;
+                let explanation = parsed
+                    .explanation
+                    .or_else(|| Some("Kode ditransformasikan sesuai kebutuhan step ini.".to_string()));
+                return Ok(PreparedStep {
+                    script: code,
+                    explanation,
+                    provider_used: ai_response.provider,
+                    origin: ScriptOrigin::Ai,
+                    parameters,
+                });
+            }
+            ScriptValidation::Rejected {
+                message: reason,
+                allowed_imports,
+            } => {
+                if retry == MAX_AST_RETRIES {
+                    provenance.ast_retry_count = MAX_AST_RETRIES;
+                    let db = state.db()?;
+                    db.save_generated_step(step_id, None, &provenance)
+                        .map_err(|error| error.to_string())?;
+                    db.save_step_last_error(
+                        step_id,
+                        &truncate_text_bytes(&reason, STDERR_TAIL_MAX_BYTES),
+                    )
+                    .map_err(|error| error.to_string())?;
+                    return Err(format!(
+                        "Validasi skrip AI gagal setelah {MAX_AST_RETRIES}x percobaan ulang: {reason}"
+                    ));
+                }
+                last_rejection = reason;
+                last_rejected_code = code;
+                last_allowed_imports = allowed_imports;
+            }
+            ScriptValidation::Transport(message) => {
+                provenance.ast_retry_count = retry;
+                let message = format!("Validasi skrip AI gagal: {message}");
+                let db = state.db()?;
+                db.save_generated_step(step_id, None, &provenance)
+                    .map_err(|error| error.to_string())?;
+                db.save_step_last_error(
+                    step_id,
+                    &truncate_text_bytes(&message, STDERR_TAIL_MAX_BYTES),
+                )
+                .map_err(|error| error.to_string())?;
+                return Err(message);
+            }
         }
-    };
-
-    provenance.usage = ai_response.usage;
-    let parsed = parse_code_response(&ai_response.content);
-    let code = parsed.code;
-    let exp = parsed.explanation.or_else(|| Some("Kode ditransformasikan sesuai kebutuhan step ini.".to_string()));
-    let validated = validate_generated_script(state, step_type, &code).await.and_then(|()|
-        run_parameter_candidates(step_type, parsed.parameters, parsed.parameter_error)
-    );
-    state.db()?.save_generated_step(step_id, validated.as_ref().ok().map(|_| code.as_str()), &provenance).map_err(|error| error.to_string())?;
-    Ok(PreparedStep { script: code, explanation: exp, provider_used: ai_response.provider, origin: ScriptOrigin::Ai, parameters: validated? })
-}
-
-async fn validate_generated_script(state: &AppState, step_type: &str, code: &str) -> Result<(), String> {
-    if code.trim().is_empty() { return Err("Skrip AI kosong.".into()); }
-    state.python_client.validate_script("", code, Some(step_type)).await
-        .map(|_| ()).map_err(|error| format!("Validasi skrip AI gagal: {error}"))
+    }
+    Err("Validasi skrip AI gagal: batas percobaan ulang habis.".to_string())
 }
 
 fn run_parameter_candidates(

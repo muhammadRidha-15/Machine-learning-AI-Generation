@@ -14,11 +14,29 @@ def test_validate_reuses_script_validator_without_execution():
     assert any(reason["code"] == "script_rejected" for reason in body["reasons"])
 
 
+def test_validate_reports_validator_allowlist():
+    from utils.validator import ALLOWED_IMPORTS
+
+    body = client.post("/validate", json={"template": "", "code": "x = 1"}).json()
+    assert body["allowed_imports"] == sorted(ALLOWED_IMPORTS)
+    assert {"re", "imblearn", "xgboost"}.issubset(body["allowed_imports"])
+
+
 def test_validate_rejects_placeholder_in_string():
     response = client.post("/validate", json={"template": "x = '{{value}}'", "code": "x = 'literal'"})
     assert response.status_code == 200
     assert response.json()["valid"] is False
     assert response.json()["reasons"][0]["code"] == "placeholder_position"
+
+def test_validate_syntax_error_includes_line_compatibly():
+    response = client.post("/validate", json={"template": "", "code": "x = 1\ndef broken(:\n"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["valid"] is False
+    reason = next(reason for reason in body["reasons"] if reason["code"] == "script_rejected")
+    assert reason["line"] == 2
+    assert "baris 2" in reason["message"]
+    assert "position" in reason
 
 
 def literals(step_type, code, *names):

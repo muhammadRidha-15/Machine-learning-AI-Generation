@@ -21,6 +21,7 @@ pub(crate) struct StepGenerationSnapshot {
     token_input: Option<i64>,
     token_output: Option<i64>,
     llm_calls: Option<i64>,
+    ast_retry_count: i64,
     memory_used: Option<String>,
 }
 
@@ -56,7 +57,8 @@ impl Database {
         let changed = self.conn.execute(
             "UPDATE pipeline_steps SET generated_script = ?2, render_mode = ?3,
                 template_id = ?4, template_version = ?5, fallback_used = ?6, fallback_reason = ?7,
-                token_input = ?8, token_output = ?9, llm_calls = ?10,
+                token_input = ?8, token_output = ?9, llm_calls = ?10, ast_retry_count = ?11,
+                last_error = CASE WHEN ?2 IS NOT NULL THEN NULL ELSE last_error END,
                 memory_used = CASE WHEN ?3 = 'template' THEN 'library' ELSE memory_used END
              WHERE id = ?1",
             params![
@@ -69,7 +71,8 @@ impl Database {
                 provenance.fallback,
                 usage.input.and_then(|n| i64::try_from(n).ok()),
                 usage.output.and_then(|n| i64::try_from(n).ok()),
-                usage.calls
+                usage.calls,
+                provenance.ast_retry_count
             ],
         )?;
         if changed == 0 {
@@ -86,7 +89,7 @@ impl Database {
             .query_row(
                 "SELECT generated_script, render_mode, template_id, template_version,
                         fallback_used, fallback_reason, token_input, token_output,
-                        llm_calls, memory_used
+                        llm_calls, memory_used, ast_retry_count
                  FROM pipeline_steps WHERE id = ?1",
                 [id],
                 |row| {
@@ -101,6 +104,7 @@ impl Database {
                         token_output: row.get(7)?,
                         llm_calls: row.get(8)?,
                         memory_used: row.get(9)?,
+                        ast_retry_count: row.get(10)?,
                     })
                 },
             )
@@ -116,7 +120,7 @@ impl Database {
             "UPDATE pipeline_steps SET generated_script = ?2, render_mode = ?3,
                 template_id = ?4, template_version = ?5, fallback_used = ?6,
                 fallback_reason = ?7, token_input = ?8, token_output = ?9,
-                llm_calls = ?10, memory_used = ?11
+                llm_calls = ?10, memory_used = ?11, ast_retry_count = ?12
              WHERE id = ?1",
             params![
                 id,
@@ -130,6 +134,7 @@ impl Database {
                 snapshot.token_output,
                 snapshot.llm_calls,
                 snapshot.memory_used,
+                snapshot.ast_retry_count,
             ],
         )?;
         Ok(())

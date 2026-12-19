@@ -75,7 +75,7 @@ async fn finalize_session(
         .flatten()
         .and_then(|result| result.get("metrics").cloned());
 
-    let (steps_json, metrics, stored_score, algorithm, approved_steps, generation, review, templates) = {
+    let (steps_json, metrics, stored_score, algorithm, approved_steps, generation, ast_retry_count, review, templates) = {
         let db = state.db()?;
         let steps = db
             .get_session_steps(&session.id)
@@ -116,6 +116,9 @@ async fn finalize_session(
         let generation = db
             .session_generation_usage(&session.id)
             .map_err(|error| format!("Gagal membaca token sesi: {error}"))?;
+        let ast_retry_count = db
+            .session_ast_retry_count(&session.id)
+            .map_err(|error| format!("Gagal membaca jumlah retry AST: {error}"))?;
         let review = db
             .session_parameter_review_usage(&session.id)
             .map_err(|error| format!("Gagal membaca biaya pemeriksaan parameter: {error}"))?;
@@ -130,6 +133,7 @@ async fn finalize_session(
             algorithm,
             approved_steps,
             generation,
+            ast_retry_count,
             review,
             templates,
         )
@@ -151,6 +155,7 @@ async fn finalize_session(
         problem_type.as_deref(),
         gate,
         generation,
+        ast_retry_count,
         review,
         &templates,
     );
@@ -183,6 +188,7 @@ async fn finalize_session(
             test_score,
             baseline_score,
             Some(generation),
+            ast_retry_count,
             Some(review),
         ))
         .map_err(|error| format!("Gagal menyimpan record evaluasi: {error}"))?;
@@ -196,6 +202,7 @@ async fn finalize_session(
                 test_score,
                 baseline_score,
                 None,
+                0,
                 None,
             ))
             .map_err(|error| format!("Gagal menyimpan record evaluasi template: {error}"))?;
@@ -353,6 +360,7 @@ pub(crate) fn record_template_step_failure(
         token_input: None,
         token_output: None,
         llm_calls: None,
+        ast_retry_count: 0,
         review_calls: None,
         review_token_input: None,
         review_token_output: None,
@@ -387,6 +395,7 @@ fn evaluation_record<'a>(
     test_score: Option<f64>,
     baseline_score: Option<f64>,
     generation: Option<(i64, Option<i64>, Option<i64>)>,
+    ast_retry_count: i64,
     review: Option<ParameterReviewUsage>,
 ) -> EvaluationRecord<'a> {
     let (llm_calls, token_input, token_output) = match generation {
@@ -418,6 +427,7 @@ fn evaluation_record<'a>(
         token_input,
         token_output,
         llm_calls,
+        ast_retry_count,
         review_calls: review.map(|usage| usage.llm_calls),
         review_token_input: review.and_then(|usage| usage.token_input),
         review_token_output: review.and_then(|usage| usage.token_output),
@@ -433,6 +443,7 @@ fn evaluation_fingerprint(
     problem_type: Option<&str>,
     gate: Gate,
     generation: (i64, Option<i64>, Option<i64>),
+    ast_retry_count: i64,
     review: ParameterReviewUsage,
     templates: &[TemplateUsage],
 ) -> u64 {
@@ -449,6 +460,7 @@ fn evaluation_fingerprint(
         None => (None::<&str>, 0u64, None::<u64>).hash(&mut hasher),
     }
     generation.hash(&mut hasher);
+    ast_retry_count.hash(&mut hasher);
     (review.llm_calls, review.token_input, review.token_output, review.duration_ms, review.candidates)
         .hash(&mut hasher);
     for template in templates {

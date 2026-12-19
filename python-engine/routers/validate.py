@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException
 from models import ParameterLiteralRequest, ValidateRequest, ValidateResponse, ValidationReason
 from utils.parameter_literals import extract_parameter_literals
 from utils.step_guards import guard_reasons
-from utils.validator import validate_script
+from utils.validator import ALLOWED_IMPORTS, validate_script
 
 router = APIRouter()
 _PLACEHOLDER = re.compile(r"\{\{([a-z][a-z0-9_]*)\}\}")
@@ -48,13 +48,17 @@ async def validate(request: ValidateRequest):
     reasons = _placeholder_reasons(request.template)
     validation = validate_script(request.code)
     if not validation.is_safe:
-        reasons.append(ValidationReason(code="script_rejected", message=validation.reason))
+        reasons.append(ValidationReason(code="script_rejected", message=validation.reason, line=validation.line))
     else:
         reasons.extend(
             ValidationReason(code="step_guard", message=message)
             for message in guard_reasons(request.step_type, request.code)
         )
-    return ValidateResponse(valid=not reasons, reasons=reasons)
+    return ValidateResponse(
+        valid=not reasons,
+        reasons=reasons,
+        allowed_imports=sorted(ALLOWED_IMPORTS),
+    )
 
 
 @router.post("/parameter-literals")

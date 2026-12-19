@@ -17,11 +17,22 @@ use crate::sidecar::client::PythonSidecarClient;
 fn fake_http(
     responses: Vec<(&'static str, Value)>,
 ) -> (String, std::thread::JoinHandle<Vec<Value>>) {
+    fake_http_with_status(
+        responses
+            .into_iter()
+            .map(|(path, response)| (path, 200, response))
+            .collect(),
+    )
+}
+
+fn fake_http_with_status(
+    responses: Vec<(&'static str, u16, Value)>,
+) -> (String, std::thread::JoinHandle<Vec<Value>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     listener.set_nonblocking(true).unwrap();
     let worker = std::thread::spawn(move || {
-        responses.into_iter().map(|(path, response)| {
+        responses.into_iter().map(|(path, status, response)| {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
             let mut stream = loop {
                 match listener.accept() {
@@ -49,7 +60,8 @@ fn fake_http(
             let mut bytes = vec![0; size];
             reader.read_exact(&mut bytes).unwrap();
             let body = response.to_string();
-            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
+            let reason = if status == 200 { "OK" } else { "Error" };
+            write!(stream, "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
             if size == 0 { Value::Null } else { serde_json::from_slice(&bytes).unwrap() }
         }).collect()
     });
@@ -132,6 +144,14 @@ fn packages() -> Value {
     json!({"packages":[],"python_version":"3","environment_path":"local"})
 }
 
+fn validation_allowlist() -> Value {
+    json!([
+        "pandas", "numpy", "sklearn", "matplotlib", "seaborn", "scipy", "math", "json", "warnings",
+        "re", "string", "unicodedata", "collections", "imblearn", "xgboost", "stopwordsiso",
+        "Sastrawi", "vaderSentiment", "emoji", "shap", "optuna"
+    ])
+}
+
 #[tokio::test]
 async fn mixed_steps_select_template_first_and_persist_fallback_before_execution() {
     let (mut state, profile) = setup();
@@ -153,7 +173,12 @@ async fn mixed_steps_select_template_first_and_persist_fallback_before_execution
         ("/validate", json!({"valid":true})),
         ("/health", json!({})),
         ("/packages/list", packages()),
-        ("/validate", json!({"valid":false})),
+        ("/validate", json!({"valid":false,"reasons":[{"message":"Pemanggilan 'globals' tidak diizinkan (baris 2)."}]})),
+        ("/validate", json!({"valid":false,"reasons":[{"message":"Pemanggilan 'globals' tidak diizinkan (baris 2)."}]})),
+        ("/validate", json!({"valid":false,"reasons":[{"message":"Pemanggilan 'globals' tidak diizinkan (baris 2)."}]})),
+        ("/validate", json!({"valid":false,"reasons":[{"message":"Pemanggilan 'globals' tidak diizinkan (baris 2)."}]})),
+        ("/validate", json!({"valid":false,"reasons":[{"message":"Pemanggilan 'globals' tidak diizinkan (baris 2)."}]})),
+        ("/validate", json!({"valid":false,"reasons":[{"message":"Pemanggilan 'globals' tidak diizinkan (baris 2)."}]})),
     ]);
     state.python_client = Arc::new(PythonSidecarClient::new(&sidecar));
     // A valid template succeeds even without a configured provider.
@@ -183,6 +208,26 @@ async fn mixed_steps_select_template_first_and_persist_fallback_before_execution
         (
             "/chat/completions",
             json!({"choices":[{"message":{"content":"x = 4"}}],"usage":{"completion_tokens":9}}),
+        ),
+        (
+            "/chat/completions",
+            json!({"choices":[{"message":{"content":"x ="}}]}),
+        ),
+        (
+            "/chat/completions",
+            json!({"choices":[{"message":{"content":"x ="}}]}),
+        ),
+        (
+            "/chat/completions",
+            json!({"choices":[{"message":{"content":"x ="}}]}),
+        ),
+        (
+            "/chat/completions",
+            json!({"choices":[{"message":{"content":"x ="}}]}),
+        ),
+        (
+            "/chat/completions",
+            json!({"choices":[{"message":{"content":"x ="}}]}),
         ),
         (
             "/chat/completions",
@@ -219,8 +264,15 @@ async fn mixed_steps_select_template_first_and_persist_fallback_before_execution
         .iter()
         .filter_map(|request| request["code"].as_str())
         .collect();
-    assert_eq!(validated, ["x = 1", "x = 3", "x = 2", "x = 4", "x ="]);
-    assert_eq!(provider_requests.join().unwrap().len(), 3);
+    assert_eq!(validated, ["x = 1", "x = 3", "x = 2", "x = 4", "x =", "x =", "x =", "x =", "x =", "x ="]);
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| request["script"].as_str().is_some())
+            .count(),
+        2
+    );
+    assert_eq!(provider_requests.join().unwrap().len(), 8);
 
     let db = state.db().unwrap();
     type Fields = (
@@ -230,12 +282,13 @@ async fn mixed_steps_select_template_first_and_persist_fallback_before_execution
         Option<i64>,
         Option<i64>,
         i64,
+        i64,
         Option<String>,
     );
     let provenance = |id| {
         db.conn.query_row(
-        "SELECT render_mode,template_version,fallback_reason,token_input,token_output,llm_calls,generated_script FROM pipeline_steps WHERE id=?1", [id],
-        |row| Ok::<Fields, _>((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?,row.get(6)?)),
+        "SELECT render_mode,template_version,fallback_reason,token_input,token_output,llm_calls,ast_retry_count,generated_script FROM pipeline_steps WHERE id=?1", [id],
+        |row| Ok::<Fields, _>((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?,row.get(6)?,row.get(7)?)),
     ).unwrap()
     };
     assert_eq!(
@@ -246,6 +299,7 @@ async fn mixed_steps_select_template_first_and_persist_fallback_before_execution
             None,
             Some(0),
             Some(0),
+            0,
             0,
             Some("x = 1".into())
         )
@@ -259,6 +313,7 @@ async fn mixed_steps_select_template_first_and_persist_fallback_before_execution
             Some(27),
             None,
             1,
+            0,
             Some("x = 3".into())
         )
     );
@@ -271,6 +326,7 @@ async fn mixed_steps_select_template_first_and_persist_fallback_before_execution
             None,
             Some(9),
             1,
+            0,
             Some("x = 4".into())
         )
     );
@@ -282,10 +338,535 @@ async fn mixed_steps_select_template_first_and_persist_fallback_before_execution
             Some("no_match".into()),
             None,
             None,
-            1,
+            6,
+            5,
             None
         )
     );
+    let last_error = db.get_step_last_error("invalid-ai").unwrap().unwrap();
+    assert!(last_error.contains("globals") && last_error.contains("baris 2"));
+}
+
+#[tokio::test]
+async fn ast_retry_succeeds_with_concise_feedback_and_accumulated_usage() {
+    let (mut state, profile) = setup();
+    let (sidecar, sidecar_requests) = fake_http(vec![
+        ("/health", json!({})),
+        ("/packages/list", packages()),
+        ("/health", json!({})),
+        ("/packages/list", packages()),
+        (
+            "/validate",
+            json!({
+                "valid": false,
+                "reasons": [{"message": "Impor 'os' tidak diizinkan (baris 1)."}],
+                "allowed_imports": validation_allowlist()
+            }),
+        ),
+        (
+            "/validate",
+            json!({
+                "valid": false,
+                "reasons": [{"message": "Pemanggilan 'globals' tidak diizinkan (baris 2)."}],
+                "allowed_imports": validation_allowlist()
+            }),
+        ),
+        ("/validate", json!({"valid": true})),
+    ]);
+    state.python_client = Arc::new(PythonSidecarClient::new(&sidecar));
+    let (provider, provider_requests) = fake_http(vec![
+        (
+            "/chat/completions",
+            json!({"choices":[{"message":{"content":"import os\nx = 1"}}],"usage":{"prompt_tokens":10,"completion_tokens":2}}),
+        ),
+        (
+            "/chat/completions",
+            json!({"choices":[{"message":{"content":"y = 1\nz = globals()"}}],"usage":{"prompt_tokens":20,"completion_tokens":3}}),
+        ),
+        (
+            "/chat/completions",
+            json!({"choices":[{"message":{"content":"model = 1"}}],"usage":{"prompt_tokens":30,"completion_tokens":4}}),
+        ),
+    ]);
+    let mut client = NineRouterClient::new("local-test".into());
+    client.base_url = provider;
+    state.ai_router().unwrap().nine_router = Some(client);
+    state
+        .db()
+        .unwrap()
+        .save_step_last_error("no-match", "stale error")
+        .unwrap();
+    let tracked = Arc::new(Mutex::new(Vec::new()));
+    let tracked_ref = tracked.clone();
+    let prepared = prepare_step_code(
+        move |input, output| tracked_ref.lock().unwrap().push((input, output)),
+        &state,
+        "no-match",
+        "training",
+        &profile,
+    )
+    .await
+    .unwrap();
+    assert_eq!(prepared.script, "model = 1");
+    assert_eq!(
+        *tracked.lock().unwrap(),
+        vec![(10, 2), (20, 3), (30, 4)]
+    );
+
+    let requests = provider_requests.join().unwrap();
+    assert_eq!(requests.len(), 3);
+    let prompt = |index: usize| {
+        requests[index]["messages"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()["content"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let initial = prompt(0);
+    assert!(!initial.contains("Perbaikan Validasi AST"));
+    let first_retry = prompt(1);
+    assert!(first_retry.contains("Percobaan perbaikan AST ke-1 dari 5"));
+    assert!(first_retry.contains("   1: import os"));
+    assert!(first_retry.contains("Impor 'os' tidak diizinkan (baris 1)."));
+    for allowed in [
+        "pandas",
+        "numpy",
+        "sklearn",
+        "matplotlib",
+        "seaborn",
+        "scipy",
+        "math",
+        "json",
+        "warnings",
+        "re",
+        "imblearn",
+        "xgboost",
+        "shap",
+    ] {
+        assert!(first_retry.contains(allowed), "missing allowlist item {allowed}");
+    }
+    let second_retry = prompt(2);
+    assert!(second_retry.contains("Percobaan perbaikan AST ke-2 dari 5"));
+    assert!(second_retry.contains("   2: z = globals()"));
+    assert!(second_retry.contains("Pemanggilan 'globals' tidak diizinkan (baris 2)."));
+    assert!(!second_retry.contains("import os"));
+    assert!(!second_retry.contains("Impor 'os' tidak diizinkan"));
+
+    let sidecar = sidecar_requests.join().unwrap();
+    let validated: Vec<_> = sidecar
+        .iter()
+        .filter_map(|request| request["code"].as_str())
+        .collect();
+    assert_eq!(
+        validated,
+        ["import os\nx = 1", "y = 1\nz = globals()", "model = 1"]
+    );
+    let db = state.db().unwrap();
+    let stored: (
+        Option<String>,
+        Option<i64>,
+        Option<i64>,
+        i64,
+        i64,
+        Option<String>,
+    ) = db
+        .conn
+        .query_row(
+            "SELECT generated_script, token_input, token_output, llm_calls, ast_retry_count, last_error
+             FROM pipeline_steps WHERE id = 'no-match'",
+            [],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                ))
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        stored,
+        (
+            Some("model = 1".into()),
+            Some(60),
+            Some(9),
+            3,
+            2,
+            None
+        )
+    );
+}
+
+fn legacy_ai_sidecar(validations: Vec<Value>) -> (String, std::thread::JoinHandle<Vec<Value>>) {
+    let mut responses = vec![
+        ("/health", json!({})),
+        ("/packages/list", packages()),
+        ("/health", json!({})),
+        ("/packages/list", packages()),
+    ];
+    let mut validations = validations.into_iter();
+    responses.push(("/validate", validations.next().expect("first validation")));
+    responses.extend(validations.map(|validation| ("/validate", validation)));
+    fake_http(responses)
+}
+
+#[tokio::test]
+async fn empty_ai_script_retries_with_validator_allowlist() {
+    let (mut state, profile) = setup();
+    let (sidecar, sidecar_requests) = legacy_ai_sidecar(vec![
+        json!({"valid": true, "allowed_imports": validation_allowlist()}),
+        json!({"valid": true, "allowed_imports": validation_allowlist()}),
+    ]);
+    state.python_client = Arc::new(PythonSidecarClient::new(&sidecar));
+    let (provider, provider_requests) = fake_http(vec![
+        (
+            "/chat/completions",
+            json!({"choices":[{"message":{"content":""}}],"usage":{"prompt_tokens":7,"completion_tokens":1}}),
+        ),
+        (
+            "/chat/completions",
+            json!({"choices":[{"message":{"content":"model = 1"}}],"usage":{"prompt_tokens":9,"completion_tokens":2}}),
+        ),
+    ]);
+    let mut client = NineRouterClient::new("local-test".into());
+    client.base_url = provider;
+    state.ai_router().unwrap().nine_router = Some(client);
+
+    let prepared = prepare_step_code(|_, _| {}, &state, "no-match", "training", &profile)
+        .await
+        .expect("valid script after empty attempt");
+    assert_eq!(prepared.script, "model = 1");
+
+    let requests = provider_requests.join().unwrap();
+    assert_eq!(requests.len(), 2);
+    let retry_prompt = requests[1]["messages"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(retry_prompt.contains("Percobaan perbaikan AST ke-1 dari 5"));
+    assert!(retry_prompt.contains("Skrip AI kosong."));
+    assert!(retry_prompt.contains("imblearn"));
+    let sidecar = sidecar_requests.join().unwrap();
+    let validated: Vec<_> = sidecar
+        .iter()
+        .filter_map(|request| request["code"].as_str())
+        .collect();
+    assert_eq!(validated, ["", "model = 1"]);
+    let db = state.db().unwrap();
+    let stored: (Option<String>, i64, i64, Option<String>) = db
+        .conn
+        .query_row(
+            "SELECT generated_script, llm_calls, ast_retry_count, last_error
+             FROM pipeline_steps WHERE id = 'no-match'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .unwrap();
+    assert_eq!(
+        stored,
+        (Some("model = 1".into()), 2, 1, None)
+    );
+}
+
+#[tokio::test]
+async fn partial_usage_stays_null_while_calls_remain_exact() {
+    let (mut state, profile) = setup();
+    let (sidecar, _sidecar_requests) = legacy_ai_sidecar(vec![
+        json!({"valid": false, "reasons": [{"message": "Impor 'os' tidak diizinkan (baris 1)."}]}),
+        json!({"valid": true}),
+    ]);
+    state.python_client = Arc::new(PythonSidecarClient::new(&sidecar));
+    let (provider, provider_requests) = fake_http(vec![
+        (
+            "/chat/completions",
+            json!({"choices":[{"message":{"content":"import os\nx = 1"}}],"usage":{"prompt_tokens":11}}),
+        ),
+        (
+            "/chat/completions",
+            json!({"choices":[{"message":{"content":"model = 2"}}],"usage":{"prompt_tokens":13,"completion_tokens":7}}),
+        ),
+    ]);
+    let mut client = NineRouterClient::new("local-test".into());
+    client.base_url = provider;
+    state.ai_router().unwrap().nine_router = Some(client);
+    let tracked = Arc::new(Mutex::new(Vec::new()));
+    let tracked_ref = tracked.clone();
+    let prepared = prepare_step_code(
+        move |input, output| tracked_ref.lock().unwrap().push((input, output)),
+        &state,
+        "no-match",
+        "training",
+        &profile,
+    )
+    .await
+    .unwrap();
+    assert_eq!(prepared.script, "model = 2");
+    {
+        let seen = tracked.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        assert_eq!(seen[0].0, 11);
+        assert!(seen[0].1 > 0);
+        assert_eq!(seen[1], (13, 7));
+    }
+    assert_eq!(provider_requests.join().unwrap().len(), 2);
+    let db = state.db().unwrap();
+    let stored: (Option<i64>, Option<i64>, i64, i64, Option<String>) = db
+        .conn
+        .query_row(
+            "SELECT token_input, token_output, llm_calls, ast_retry_count, generated_script
+             FROM pipeline_steps WHERE id = 'no-match'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+        )
+        .unwrap();
+    assert_eq!(
+        stored,
+        (Some(24), None, 2, 1, Some("model = 2".into()))
+    );
+}
+
+#[tokio::test]
+async fn validation_transport_failure_fails_fast_without_ast_retry() {
+    let (mut state, profile) = setup();
+    let (sidecar, sidecar_requests) = fake_http_with_status(vec![
+        ("/health", 200, json!({})),
+        ("/packages/list", 200, packages()),
+        ("/health", 200, json!({})),
+        ("/packages/list", 200, packages()),
+        ("/validate", 500, json!({"detail": "boom"})),
+    ]);
+    state.python_client = Arc::new(PythonSidecarClient::new(&sidecar));
+    let (provider, provider_requests) = fake_http(vec![(
+        "/chat/completions",
+        json!({"choices":[{"message":{"content":"model = 1"}}],"usage":{"prompt_tokens":10,"completion_tokens":4}}),
+    )]);
+    let mut client = NineRouterClient::new("local-test".into());
+    client.base_url = provider;
+    state.ai_router().unwrap().nine_router = Some(client);
+    let error = prepare_step_code(|_, _| {}, &state, "no-match", "training", &profile)
+        .await
+        .err()
+        .expect("validation transport failure must fail generation");
+    assert!(error.contains("Validasi skrip AI gagal"), "{error}");
+    assert_eq!(provider_requests.join().unwrap().len(), 1);
+    let sidecar = sidecar_requests.join().unwrap();
+    assert_eq!(
+        sidecar
+            .iter()
+            .filter(|request| request["code"].as_str().is_some())
+            .count(),
+        1
+    );
+    let db = state.db().unwrap();
+    let stored: (Option<String>, Option<i64>, Option<i64>, i64, i64) = db
+        .conn
+        .query_row(
+            "SELECT generated_script, token_input, token_output, llm_calls, ast_retry_count
+             FROM pipeline_steps WHERE id = 'no-match'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+        )
+        .unwrap();
+    assert_eq!(stored, (None, Some(10), Some(4), 1, 0));
+    let last_error = db.get_step_last_error("no-match").unwrap().unwrap();
+    assert!(last_error.contains("HTTP 500") && last_error.contains("boom"), "{last_error}");
+}
+
+#[tokio::test]
+async fn provider_failure_fails_fast_and_persists_failed_call() {
+    let (mut state, profile) = setup();
+    let (sidecar, sidecar_requests) = fake_http(vec![
+        ("/health", json!({})),
+        ("/packages/list", packages()),
+        ("/health", json!({})),
+        ("/packages/list", packages()),
+    ]);
+    state.python_client = Arc::new(PythonSidecarClient::new(&sidecar));
+    let (provider, provider_requests) = fake_http_with_status(vec![(
+        "/chat/completions",
+        500,
+        json!({"error": "boom"}),
+    )]);
+    let mut client = NineRouterClient::new("local-test".into());
+    client.base_url = provider;
+    state.ai_router().unwrap().nine_router = Some(client);
+    let error = prepare_step_code(|_, _| {}, &state, "no-match", "training", &profile)
+        .await
+        .err()
+        .expect("provider failure must fail generation");
+    assert!(error.starts_with("AI error:"), "{error}");
+    assert_eq!(provider_requests.join().unwrap().len(), 1);
+    let sidecar = sidecar_requests.join().unwrap();
+    assert_eq!(
+        sidecar
+            .iter()
+            .filter(|request| request["code"].as_str().is_some())
+            .count(),
+        0
+    );
+    let db = state.db().unwrap();
+    let stored: (Option<String>, Option<i64>, Option<i64>, i64, i64) = db
+        .conn
+        .query_row(
+            "SELECT generated_script, token_input, token_output, llm_calls, ast_retry_count
+             FROM pipeline_steps WHERE id = 'no-match'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+        )
+        .unwrap();
+    assert_eq!(stored, (None, None, None, 1, 0));
+    let last_error = db.get_step_last_error("no-match").unwrap().unwrap();
+    assert!(last_error.starts_with("AI error:"), "{last_error}");
+}
+
+#[tokio::test]
+async fn parameter_validation_failure_after_valid_ast_does_not_retry() {
+    let (mut state, profile) = setup();
+    let (sidecar, sidecar_requests) = legacy_ai_sidecar(vec![json!({"valid": true})]);
+    state.python_client = Arc::new(PythonSidecarClient::new(&sidecar));
+    let content = json!({
+        "code": "model = 1",
+        "parameters": [{"key": "bad"}]
+    })
+    .to_string();
+    let (provider, provider_requests) = fake_http(vec![(
+        "/chat/completions",
+        json!({"choices":[{"message":{"content":content}}],"usage":{"prompt_tokens":8,"completion_tokens":3}}),
+    )]);
+    let mut client = NineRouterClient::new("local-test".into());
+    client.base_url = provider;
+    state.ai_router().unwrap().nine_router = Some(client);
+    let error = prepare_step_code(|_, _| {}, &state, "no-match", "training", &profile)
+        .await
+        .err()
+        .expect("invalid parameters must fail generation");
+    assert!(error.contains("Parameter 'bad'"), "{error}");
+    assert_eq!(provider_requests.join().unwrap().len(), 1);
+    let sidecar = sidecar_requests.join().unwrap();
+    assert_eq!(
+        sidecar
+            .iter()
+            .filter(|request| request["code"].as_str().is_some())
+            .count(),
+        1
+    );
+    let db = state.db().unwrap();
+    let stored: (Option<String>, i64, i64) = db
+        .conn
+        .query_row(
+            "SELECT generated_script, llm_calls, ast_retry_count
+             FROM pipeline_steps WHERE id = 'no-match'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(stored, (None, 1, 0));
+}
+
+#[tokio::test]
+async fn exhausted_ast_retries_mark_step_failed_without_execution() {
+    let (mut state, profile) = setup();
+    {
+        let db = state.db().unwrap();
+        db.create_session("s", "source.csv").unwrap();
+        db.conn
+            .execute(
+                "UPDATE pipeline_steps SET session_id = 's', step_order = 1,
+                    step_name = 'training', status = 'pending' WHERE id = 'no-match'",
+                [],
+            )
+            .unwrap();
+    }
+    state
+        .session
+        .store_upload(
+            "source.csv".into(),
+            None,
+            profile,
+            crate::models::SessionInfo {
+                id: "s".into(),
+                dataset_name: "source.csv".into(),
+            },
+        )
+        .unwrap();
+    state
+        .session
+        .set_dataset_access_mode(Some(DatasetAccessMode::StructureOnly))
+        .unwrap();
+    let rejection = json!({
+        "valid": false,
+        "reasons": [{"message": "Pemanggilan 'globals' tidak diizinkan (baris 2)."}]
+    });
+    let (sidecar, sidecar_requests) = legacy_ai_sidecar(vec![rejection; 6]);
+    state.python_client = Arc::new(PythonSidecarClient::new(&sidecar));
+    let (provider, provider_requests) = fake_http(
+        (0..6)
+            .map(|_| {
+                (
+                    "/chat/completions",
+                    json!({
+                        "choices": [{"message": {"content": "y = 1\nz = globals()"}}],
+                        "usage": {"prompt_tokens": 5, "completion_tokens": 2}
+                    }),
+                )
+            })
+            .collect(),
+    );
+    let mut client = NineRouterClient::new("local-test".into());
+    client.base_url = provider;
+    state.ai_router().unwrap().nine_router = Some(client);
+
+    let result = run_step_core(
+        &state,
+        "no-match".into(),
+        "training".into(),
+        None,
+        |_, _| {},
+        |_| panic!("rejected script must never be emitted"),
+        |_| {},
+    )
+    .await;
+    assert!(
+        result
+            .as_ref()
+            .err()
+            .is_some_and(|error| error.contains("setelah 5x percobaan ulang")),
+        "unexpected result: {result:?}"
+    );
+    assert_eq!(provider_requests.join().unwrap().len(), 6);
+    let sidecar = sidecar_requests.join().unwrap();
+    let validated: Vec<_> = sidecar
+        .iter()
+        .filter_map(|request| request["code"].as_str())
+        .collect();
+    assert_eq!(validated.len(), 6);
+    assert!(sidecar
+        .iter()
+        .all(|request| request["script"].as_str().is_none()));
+    let db = state.db().unwrap();
+    assert_eq!(db.get_step_status("no-match").unwrap(), "failed");
+    let stored: (Option<String>, Option<i64>, Option<i64>, i64, i64) = db
+        .conn
+        .query_row(
+            "SELECT generated_script, token_input, token_output, llm_calls, ast_retry_count
+             FROM pipeline_steps WHERE id = 'no-match'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+        )
+        .unwrap();
+    assert_eq!(stored, (None, Some(30), Some(12), 6, 5));
+    let last_error = db.get_step_last_error("no-match").unwrap().unwrap();
+    assert!(last_error.contains("globals") && last_error.contains("baris 2"));
+    assert_eq!(db.session_ast_retry_count("s").unwrap(), 5);
 }
 
 fn hanging_provider() -> (String, Arc<AtomicUsize>) {

@@ -115,7 +115,8 @@ Baseline Score: 0.6000
                  VALUES (7, 'scaling', 2, 'active', 'pass', '{}', '[]', 'fp');
                  UPDATE pipeline_steps
                     SET template_id = 7, template_version = 2, render_mode = 'template',
-                        fallback_used = 0, token_input = 1000, token_output = 200, llm_calls = 2
+                        fallback_used = 0, token_input = 1000, token_output = 200, llm_calls = 2,
+                        ast_retry_count = 5
                   WHERE id = 'st-eval';
                  INSERT INTO step_parameter_review_selections
                     (step_id, script_hash, selected_ids_json, llm_calls, token_input, token_output, duration_ms)
@@ -133,20 +134,20 @@ Baseline Score: 0.6000
     assert!((improvement - 0.28).abs() < 1e-9);
 
     let db = state.db().expect("db");
-    let row: (i64, i64, String, Option<f64>, i64, Option<i64>, Option<i64>, i64, i64, String, Option<i64>, Option<i64>, i64) = db
+    let row: (i64, i64, String, Option<f64>, i64, Option<i64>, Option<i64>, i64, i64, String, Option<i64>, Option<i64>, i64, i64) = db
         .conn
         .query_row(
             "SELECT template_id, template_version, status, test_score,
                     review_calls, review_token_input, review_token_output,
                     review_duration_ms, review_candidates,
-                    metric_name, token_input, token_output, llm_calls
+                    metric_name, token_input, token_output, llm_calls, ast_retry_count
              FROM experience_evaluations",
             [],
             |row| {
                 Ok((
                     row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?,
                     row.get(5)?, row.get(6)?, row.get(7)?, row.get(8)?,
-                    row.get(9)?, row.get(10)?, row.get(11)?, row.get(12)?,
+                    row.get(9)?, row.get(10)?, row.get(11)?, row.get(12)?, row.get(13)?,
                 ))
             },
         )
@@ -162,7 +163,7 @@ Baseline Score: 0.6000
     assert_eq!(row.8, 2);
     // Biaya review terpisah: token generasi asli tetap utuh walau review tidak melapor token.
     assert_eq!(row.9, "f1_weighted");
-    assert_eq!((row.10, row.11, row.12), (Some(1000), Some(200), 2));
+    assert_eq!((row.10, row.11, row.12, row.13), (Some(1000), Some(200), 2, 5));
 }
 
 #[tokio::test]

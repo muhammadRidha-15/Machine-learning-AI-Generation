@@ -36,6 +36,7 @@ fn record<'a>(test_score: Option<f64>, baseline_score: Option<f64>) -> Evaluatio
         token_input: Some(1200),
         token_output: Some(300),
         llm_calls: Some(2),
+        ast_retry_count: 0,
         review_calls: None,
         review_token_input: None,
         review_token_output: None,

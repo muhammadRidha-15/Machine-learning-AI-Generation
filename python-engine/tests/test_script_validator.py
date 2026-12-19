@@ -60,3 +60,10 @@ def test_reports_syntax_error():
     result = validate_script("def broken(:\n")
     assert not result.is_safe
     assert "Syntax" in result.reason
+    assert "baris 1" in result.reason
+    assert result.line == 1
+
+    dotted = validate_script("x = 1\ny = 2\nz = (\n")
+    assert not dotted.is_safe
+    assert dotted.line is not None
+    assert f"baris {dotted.line}" in dotted.reason

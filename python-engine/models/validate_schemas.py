@@ -16,8 +16,10 @@ class ValidationReason(BaseModel):
     code: str
     message: str
     position: int | None = None
+    line: int | None = None
 
 
 class ValidateResponse(BaseModel):
     valid: bool
     reasons: list[ValidationReason]
+    allowed_imports: list[str] = []

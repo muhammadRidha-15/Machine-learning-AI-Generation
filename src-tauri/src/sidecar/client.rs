@@ -11,6 +11,27 @@ pub(crate) struct SidecarContext {
     pub(crate) execution_id: uuid::Uuid,
 }
 
+/// Hasil `POST /validate`: penolakan AST dapat di-retry, kegagalan transport tidak.
+#[derive(Debug)]
+pub(crate) enum ScriptValidation {
+    Valid { body: Value, allowed_imports: Vec<String> },
+    Rejected { message: String, allowed_imports: Vec<String> },
+    Transport(String),
+}
+
+fn parse_allowed_imports(body: &Value) -> Vec<String> {
+    body.get("allowed_imports")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn with_context(builder: reqwest::RequestBuilder, context: Option<&SidecarContext>) -> reqwest::RequestBuilder {
     match context {
         Some(context) => builder
@@ -260,26 +281,65 @@ impl PythonSidecarClient {
         ))
     }
 
+    pub(crate) async fn validate_script_outcome(
+        &self,
+        template: &str,
+        code: &str,
+        step_type: Option<&str>,
+    ) -> ScriptValidation {
+        let url = format!("{}/validate", self.base_url);
+        let response = self
+            .client
+            .post(&url)
+            .json(&serde_json::json!({"template": template, "code": code, "step_type": step_type}))
+            .send()
+            .await;
+        let resp = match response {
+            Ok(resp) => resp,
+            Err(error) => return ScriptValidation::Transport(error.to_string()),
+        };
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            return ScriptValidation::Transport(format!("HTTP {status}: {body}"));
+        }
+        let body: Value = match resp.json().await {
+            Ok(body) => body,
+            Err(error) => return ScriptValidation::Transport(error.to_string()),
+        };
+        let Some(valid) = body.get("valid").and_then(Value::as_bool) else {
+            return ScriptValidation::Transport(format!("Respons validasi tidak valid: {body}"));
+        };
+        let allowed_imports = parse_allowed_imports(&body);
+        if valid {
+            return ScriptValidation::Valid { body, allowed_imports };
+        }
+        let detail = body.get("reasons").and_then(Value::as_array).map(|reasons| {
+            reasons.iter()
+                .filter_map(|reason| reason.get("message").and_then(Value::as_str))
+                .collect::<Vec<_>>()
+                .join("; ")
+        }).unwrap_or_default();
+        let message = if detail.is_empty() {
+            format!("Sidecar validation rejected: {body}")
+        } else {
+            detail
+        };
+        ScriptValidation::Rejected { message, allowed_imports }
+    }
+
     pub(crate) async fn validate_script(
         &self,
         template: &str,
         code: &str,
         step_type: Option<&str>,
     ) -> anyhow::Result<Value> {
-        let url = format!("{}/validate", self.base_url);
-        let resp = self.client.post(&url).json(&serde_json::json!({"template": template, "code": code, "step_type": step_type})).send().await?.error_for_status()?;
-        let body: Value = resp.json().await?;
-        if !body.get("valid").and_then(Value::as_bool).unwrap_or(false) {
-            let detail = body.get("reasons").and_then(Value::as_array).map(|reasons| {
-                reasons.iter()
-                    .filter_map(|reason| reason.get("message").and_then(Value::as_str))
-                    .collect::<Vec<_>>()
-                    .join("; ")
-            }).unwrap_or_default();
-            if detail.is_empty() { return Err(anyhow::anyhow!("Sidecar validation rejected: {}", body)); }
-            return Err(anyhow::anyhow!("{detail}"));
+        match self.validate_script_outcome(template, code, step_type).await {
+            ScriptValidation::Valid { body, .. } => Ok(body),
+            ScriptValidation::Rejected { message, .. } | ScriptValidation::Transport(message) => {
+                Err(anyhow::anyhow!("{message}"))
+            }
         }
-        Ok(body)
     }
 
     pub(crate) async fn parameter_literals(
@@ -702,6 +762,18 @@ mod correlation_tests {
         assert_eq!(parse_training_timeout(Some("invalid")), DEFAULT_TRAINING_TIMEOUT_SECONDS);
         assert_eq!(parse_training_timeout(None), DEFAULT_TRAINING_TIMEOUT_SECONDS);
         assert!(parse_training_timeout(Some("420")) + TRAINING_TIMEOUT_MARGIN_SECONDS > 420);
+    }
+
+    #[tokio::test]
+    async fn connection_refused_is_transport_not_rejection() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        drop(listener);
+        let client = PythonSidecarClient::new(&format!("http://{addr}"));
+        let outcome = client
+            .validate_script_outcome("", "x = 1", Some("training"))
+            .await;
+        assert!(matches!(outcome, ScriptValidation::Transport(_)), "{outcome:?}");
     }
 
     #[test]

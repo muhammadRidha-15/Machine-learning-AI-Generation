@@ -71,6 +71,16 @@ impl Database {
             }
         }
 
+        for table in ["pipeline_steps", "experience_evaluations"] {
+            let exists: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name = 'ast_retry_count')",
+                [table], |row| row.get(0),
+            )?;
+            if !exists {
+                conn.execute(&format!("ALTER TABLE {table} ADD COLUMN ast_retry_count INTEGER NOT NULL DEFAULT 0"), [])?;
+            }
+        }
+
         // Pipeline metadata is nullable for sessions created before this migration.
         for column in ["reason", "technique_reason", "recommended_technique", "runtime_summary", "last_error"] {
             let exists: bool = conn.query_row(
@@ -256,6 +266,49 @@ mod tests {
                 .conn
                 .execute("UPDATE experience_evaluations SET status = 'verified'", [])
                 .is_err(), "append-only trigger must exist after migration");
+        }
+        let _ = std::fs::remove_file(path);
+        Ok(())
+    }
+
+    #[test]
+    fn legacy_tables_gain_ast_retry_count_and_survive_reopen() -> rusqlite::Result<()> {
+        let path = std::env::temp_dir().join(format!("ast-retry-legacy-{}.db", uuid::Uuid::new_v4()));
+        let legacy_schema = CREATE_TABLES
+            .replace(
+                "    llm_calls        INTEGER,\n    ast_retry_count  INTEGER NOT NULL DEFAULT 0\n",
+                "    llm_calls        INTEGER\n",
+            )
+            .replace(
+                "    llm_calls INTEGER,\n    ast_retry_count INTEGER NOT NULL DEFAULT 0,\n",
+                "    llm_calls INTEGER,\n",
+            );
+        assert!(!legacy_schema.contains("ast_retry_count"));
+        {
+            let conn = Connection::open(&path)?;
+            conn.execute_batch(&legacy_schema)?;
+            conn.execute(
+                "INSERT INTO pipeline_steps (id, step_type) VALUES ('legacy-step', 'scaling')",
+                [],
+            )?;
+            conn.execute(
+                "INSERT INTO experience_evaluations (origin, status) VALUES ('interactive', 'low_quality')",
+                [],
+            )?;
+        }
+        for _ in 0..2 {
+            let db = Database::open(&path)?;
+            let step_retry: i64 = db.conn.query_row(
+                "SELECT ast_retry_count FROM pipeline_steps WHERE id = 'legacy-step'",
+                [],
+                |row| row.get(0),
+            )?;
+            let eval_retry: i64 = db.conn.query_row(
+                "SELECT ast_retry_count FROM experience_evaluations",
+                [],
+                |row| row.get(0),
+            )?;
+            assert_eq!((step_retry, eval_retry), (0, 0));
         }
         let _ = std::fs::remove_file(path);
         Ok(())
