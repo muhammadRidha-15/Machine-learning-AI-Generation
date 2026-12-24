@@ -221,19 +221,38 @@ pub async fn cmd_generate_custom_step_script(
     })
 }
 
+const MANDATORY_DELETE_ANCHORS: &[&str] = &[
+    "load_data",
+    "split_data",
+    "train_test_data",
+    "training",
+    "model_comparison",
+    "evaluation",
+];
+
+pub(crate) fn validate_step_deletable(status: &str, step_type: &str) -> Result<(), String> {
+    let canonical = crate::workspace::step_catalog::canonicalize_step_type(step_type);
+    if MANDATORY_DELETE_ANCHORS.contains(&canonical.as_str()) {
+        return Err(format!(
+            "Step jangkar wajib '{canonical}' tidak bisa dihapus dari pipeline"
+        ));
+    }
+    if status != "pending" && status != "failed" {
+        return Err("Step yang sudah dijalankan tidak bisa dihapus".to_string());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn cmd_delete_step(step_id: String, state: State<'_, AppState>) -> Result<(), String> {
     let _operation = state.workspace_operation()?;
     let session = get_or_create_active_session(&state)?;
 
     let db = state.db()?;
-    let status = db
-        .get_step_status(&step_id)
+    let (status, step_type) = db
+        .get_step_status_and_type(&step_id)
         .map_err(|e| format!("Step tidak ditemukan: {}", e))?;
-
-    if status != "pending" {
-        return Err("Step yang sudah dijalankan tidak bisa dihapus".to_string());
-    }
+    validate_step_deletable(&status, &step_type)?;
 
     db.delete_step_and_reorder(&session.id, &step_id)
         .map_err(|e| format!("Gagal menghapus step: {}", e))?;
@@ -1040,6 +1059,33 @@ mod tests {
         let db = Database::open(Path::new(":memory:")).expect("Failed to open test DB");
         let res = db.get_step_status("nonexistent-step");
         assert!(res.is_err());
+    }
+
+    #[test]
+    fn delete_allows_pending_and_failed_non_anchor_steps_only() {
+        assert!(validate_step_deletable("pending", "drop_columns").is_ok());
+        assert!(validate_step_deletable("failed", "drop_columns").is_ok());
+        assert!(validate_step_deletable("failed", "custom").is_ok());
+
+        for status in ["success", "running", "skipped"] {
+            let error = validate_step_deletable(status, "drop_columns").unwrap_err();
+            assert!(error.contains("tidak bisa dihapus"), "{status}: {error}");
+        }
+
+        for anchor in [
+            "load_data",
+            "split_data",
+            "train_test_data",
+            "training",
+            "model_comparison",
+            "evaluation",
+        ] {
+            for status in ["pending", "failed"] {
+                let error = validate_step_deletable(status, anchor).unwrap_err();
+                assert!(error.contains("jangkar wajib"), "{anchor}: {error}");
+                assert!(error.contains(anchor), "{anchor}: {error}");
+            }
+        }
     }
 
     #[test]

@@ -125,6 +125,8 @@ pub(crate) fn build_step_a_prompts(
     let profile_summary = serde_json::json!({
         "num_rows": profile.shape.get(0).copied().unwrap_or(0),
         "num_columns": profile.shape.get(1).copied().unwrap_or(0),
+        "column_names": profile.columns.clone(),
+        "excluded_target_columns": context.resolved_targets.to_vec(),
         "numeric_columns_count": profile.numeric_cols.len(),
         "categorical_columns_count": profile.categorical_cols.len(),
         "text_columns_count": profile.text_cols.len(),
@@ -166,6 +168,9 @@ pub(crate) fn build_step_b_prompts(
     let profile_summary = serde_json::json!({
         "num_rows": profile.shape.get(0).copied().unwrap_or(0),
         "num_columns": profile.shape.get(1).copied().unwrap_or(0),
+        "column_names": profile.columns.clone(),
+        "excluded_target_columns": context.resolved_targets.to_vec(),
+        "column_advisor_note": "column_advisor_results tidak menyertakan kolom target (excluded_target_columns); selisih jumlah kolom advisor vs column_names karena target dikecualikan adalah normal.",
         "text_columns_count": profile.text_cols.len(),
         "text_cols": profile.text_cols.clone(),
         "problem_type": profile.problem_type.as_deref().unwrap_or("classification"),

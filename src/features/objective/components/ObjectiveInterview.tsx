@@ -368,18 +368,6 @@ export function ObjectiveInterview() {
                 <LuLoaderCircle className="size-3.5 animate-spin" />
                 AI sedang menganalisis dataset...
               </span>
-              <Button
-                type="button"
-                variant="secondary"
-                size="xs"
-                onClick={handleStopResponse}
-                title="Hentikan respons AI"
-                aria-label="Hentikan respons AI"
-                className="!gap-1 !rounded-md !border !border-border !bg-surface-raised !px-2 !py-1 !text-[11px] !font-medium !text-text-secondary hover:!border-primary hover:!text-primary"
-              >
-                <LuSquare className="size-3" aria-hidden="true" />
-                Hentikan
-              </Button>
             </div>
           </div>
         )}
@@ -435,19 +423,27 @@ export function ObjectiveInterview() {
             className="!min-w-0 !w-auto !flex-1 !border-0 !bg-transparent !p-0 !text-sm !leading-[1.5] focus:!ring-0 disabled:!opacity-100"
           />
 
-          <Button
-            type="button"
-            onClick={() => handleSendMessage(inputText)}
-            disabled={isLoading || !inputText.trim()}
-            className="!size-8 !shrink-0 !rounded-md !border-0 !p-0 disabled:!bg-border disabled:!text-text-tertiary disabled:!opacity-100"
-            title="Kirim Pesan"
-          >
-            {isLoading ? (
-              <LuLoaderCircle className="size-3.5 animate-spin" />
-            ) : (
+          {isLoading ? (
+            <Button
+              type="button"
+              onClick={handleStopResponse}
+              className="!size-8 !shrink-0 !rounded-md !border-0 !bg-error-subtle !p-0 !text-error hover:!bg-error-subtle hover:!opacity-80 active:!bg-error-subtle"
+              title="Hentikan respons AI"
+              aria-label="Hentikan respons AI"
+            >
+              <LuSquare className="size-3.5 fill-current" aria-hidden="true" />
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              onClick={() => handleSendMessage(inputText)}
+              disabled={!inputText.trim()}
+              className="!size-8 !shrink-0 !rounded-md !border-0 !p-0 disabled:!bg-border disabled:!text-text-tertiary disabled:!opacity-100"
+              title="Kirim Pesan"
+            >
               <LuSend className="size-3.5" />
-            )}
-          </Button>
+            </Button>
+          )}
         </div>
       </div>}
     </Card>

@@ -105,6 +105,22 @@ pipeline.fit(X_train, y_train)
 score = pipeline.score(X_test, y_test)
 ```
 
+## Diagnostic Plot (Optional, Max 1 Chart)
+Compact read-only before-vs-after range/distribution of up to 4–6 representative numeric features (train rows only):
+
+```python
+import matplotlib.pyplot as plt
+plot_df = df[df["split_set"] == "train"] if "split_set" in df.columns else df
+sample_cols = cols_to_scale[:6]
+fig, ax = plt.subplots(figsize=(6, 3))
+for i, c in enumerate(sample_cols):
+    ax.boxplot([before[c].dropna(), plot_df[c].dropna()], positions=[i * 2.6 + 1, i * 2.6 + 1.8], widths=0.6)
+ax.set_xticks([i * 2.6 + 1.4 for i in range(len(sample_cols))], sample_cols)
+ax.set_title("Rentang Fitur Numerik (Train) Sebelum vs Sesudah Scaling")
+plt.tight_layout(); plt.show(); plt.close()
+```
+Keep plotting read-only (`before` is a DataFrame copy of `sample_cols` captured before scaling).
+
 ## Execution Order
 After missing values are handled and encoding is completed. Before model training.
 

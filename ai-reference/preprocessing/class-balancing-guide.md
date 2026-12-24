@@ -124,6 +124,19 @@ print(f"ROC-AUC:  {roc_auc_score(y_test, y_proba):.4f}")
 print(f"PR-AUC:   {average_precision_score(y_test, y_proba):.4f}")
 ```
 
+## Diagnostic Plot (Optional, Max 1 Chart)
+Compact read-only bar chart of train class counts before vs after balancing:
+
+```python
+import matplotlib.pyplot as plt
+import pandas as pd
+plot_df = df[df["split_set"] == "train"] if "split_set" in df.columns else df
+counts = pd.DataFrame({"Sebelum": before_counts, "Sesudah": plot_df[target_col].value_counts()}).fillna(0)
+counts.plot(kind="bar", figsize=(6, 3), title="Jumlah Sampel per Kelas (Train) Sebelum vs Sesudah Balancing")
+plt.tight_layout(); plt.show(); plt.close()
+```
+Keep plotting read-only (`before_counts` is `plot_df[target_col].value_counts()` captured before balancing).
+
 ## Execution Order
 After train/test split. After encoding complete (SMOTE requires numerical features). Before fitting model on train set.
 

@@ -116,6 +116,20 @@ if dropped_ratio > 0.05:
     raise ValueError(f"Too many rows dropped: {dropped_ratio:.1%}. Use capping instead.")
 ```
 
+## Diagnostic Plot (Optional, Max 1 Chart)
+Compact read-only before-vs-after boxplot, computed on train rows when `split_set` exists:
+
+```python
+import matplotlib.pyplot as plt
+plot_df = df[df["split_set"] == "train"] if "split_set" in df.columns else df
+col = num_cols[0]
+fig, ax = plt.subplots(figsize=(6, 3))
+ax.boxplot([before[col].dropna(), plot_df[col].dropna()], tick_labels=["Sebelum", "Sesudah"])
+ax.set_title(f"Distribusi {col} Sebelum vs Sesudah Penanganan Outlier")
+plt.tight_layout(); plt.show(); plt.close()
+```
+Keep plotting read-only (`before` is a saved copy of the column taken before transformation).
+
 ## Execution Order
 After missing values. Before scaling so that scalers are not distorted by extreme values.
 

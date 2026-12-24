@@ -27,5 +27,7 @@ pub struct StepContext {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ChatResult {
     pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub related_step_id: Option<String>,
 }
 

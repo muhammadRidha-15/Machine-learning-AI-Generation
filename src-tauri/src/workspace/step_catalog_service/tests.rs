@@ -404,6 +404,7 @@ fn mlflow_archive_round_trip_restores_session_catalog_without_polluting_global_c
         user_decision: Some("approved".into()),
         generated_script: Some("df['price'] = df['price'].astype(float)".into()),
         parameters: None,
+        render_mode: None,
     }];
     let export_catalog = db1
         .collect_export_session_catalog("s1", &exported_steps)

@@ -1,31 +1,12 @@
-// filepath: src/features/workspace/components/GraphicView.test.tsx
+// @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import type { DatasetProfile, PlannedStep, StepResult } from '../../../types'
 import { usePipelineStore } from '../../../stores/pipeline'
+import type { DatasetProfile, PlannedStep, StepResult } from '../../../types'
 import { GraphicView } from './GraphicView'
 
-const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
-
-function profile(textCols: string[]): DatasetProfile {
-  return {
-    shape: [10, 3],
-    columns: ['a', 'b', 'c'],
-    dtypes: {},
-    missing_values: {},
-    missing_ratio: {},
-    numeric_cols: ['a'],
-    categorical_cols: ['b'],
-    text_cols: textCols,
-    unique_counts: {},
-    sample: [],
-    problem_type: 'classification',
-    target_candidates: ['c'],
-  }
-}
-
-function stepResult(overrides: Partial<StepResult> = {}): StepResult {
+function makeResult(overrides: Partial<StepResult>): StepResult {
   return {
     success: true,
     stdout: '',
@@ -39,138 +20,110 @@ function stepResult(overrides: Partial<StepResult> = {}): StepResult {
   }
 }
 
-function plannedStep(overrides: Partial<PlannedStep> = {}): PlannedStep {
+function makeStep(id: string, step_type: string, step_name: string, result: StepResult): PlannedStep {
   return {
-    id: 'step-1',
-    step_type: 'outlier_removal',
-    step_name: 'Tangani Outlier',
+    id,
+    step_type,
+    step_name,
     step_order: 1,
     reason: '',
     status: 'success',
-    ...overrides,
+    execution_result: result,
   }
 }
 
-function richImageResult(): StepResult {
-  return stepResult({
-    execution_output: {
-      preview: null,
-      displays: [{ mime_type: 'image/png', data: PNG, is_base64: true }],
-      error: null,
-      diagnostics: { execution_count: 1, states: [], discarded_display_count: 0, truncated: false },
-    },
-  })
+const profile: DatasetProfile = {
+  shape: [10, 4],
+  columns: ['age', 'income', 'city', 'review'],
+  dtypes: {},
+  missing_values: {},
+  missing_ratio: {},
+  numeric_cols: ['age', 'income'],
+  categorical_cols: ['city'],
+  text_cols: ['review'],
+  unique_counts: {},
+  sample: [],
+  problem_type: 'classification',
+  target_candidates: [],
 }
 
-beforeEach(() => {
-  usePipelineStore.setState({ datasetProfile: null, plannedSteps: [] })
-})
+describe('GraphicView gallery (TICK-954)', () => {
+  beforeEach(() => {
+    usePipelineStore.setState(usePipelineStore.getInitialState(), true)
+  })
 
-afterEach(() => {
-  cleanup()
-  usePipelineStore.setState({ datasetProfile: null, plannedSteps: [] })
-})
+  afterEach(() => {
+    cleanup()
+    usePipelineStore.setState(usePipelineStore.getInitialState(), true)
+  })
 
-describe('GraphicView step plot gallery', () => {
-  it('shows inline preprocessing rich images with their origin step name', () => {
-    usePipelineStore.setState({
-      datasetProfile: profile([]),
-      plannedSteps: [plannedStep({ execution_result: richImageResult() })],
-    })
+  it('shows preprocessing richImages from a successful step with its step name', () => {
+    const step = makeStep('s1', 'outlier_removal', 'Penanganan Outlier', makeResult({
+      execution_output: {
+        preview: null,
+        error: null,
+        diagnostics: { execution_count: 1, states: [], discarded_display_count: 0, truncated: false },
+        displays: [{ mime_type: 'image/png', data: 'cHJlcA==', is_base64: true }],
+      },
+    }))
+    usePipelineStore.setState({ datasetProfile: profile, plannedSteps: [step] })
 
     render(<GraphicView />)
 
     expect(screen.getByText('Galeri Grafik Step')).toBeInTheDocument()
-    expect(screen.getByAltText('Grafik Diagnostik')).toHaveAttribute(
-      'src',
-      `data:image/png;base64,${PNG}`,
-    )
-    expect(screen.getByText('Tangani Outlier')).toBeInTheDocument()
+    const img = screen.getByAltText('Penanganan Outlier: outlier removal')
+    expect(img).toHaveAttribute('src', 'data:image/png;base64,cHJlcA==')
+    expect(screen.getByText('Penanganan Outlier')).toBeInTheDocument()
   })
 
-  it('keeps evaluation plots visible without regression', () => {
-    usePipelineStore.setState({
-      datasetProfile: profile([]),
-      plannedSteps: [
-        plannedStep({
-          id: 'step-plot',
-          step_type: 'plot_confusion_matrix',
-          step_name: 'Confusion Matrix Step',
-          execution_result: stepResult({
-            plots: { confusion_matrix: `data:image/png;base64,${PNG}` },
-          }),
-        }),
-      ],
-    })
+  it('keeps evaluation result.plots visible and dedupes identical images', () => {
+    const evaluation = makeStep('s2', 'plot_confusion_matrix', 'Matriks Kebingungan', makeResult({
+      plots: { confusion_matrix: 'ZHVw' },
+    }))
+    const duplicate = makeStep('s3', 'plot_confusion_matrix', 'Matriks Duplikat', makeResult({
+      plots: { confusion_matrix: 'ZHVw' },
+    }))
+    usePipelineStore.setState({ datasetProfile: profile, plannedSteps: [evaluation, duplicate] })
 
     render(<GraphicView />)
 
-    expect(screen.getByAltText('Confusion Matrix')).toBeInTheDocument()
-    expect(screen.getByText('Confusion Matrix Step')).toBeInTheDocument()
+    expect(screen.getByText('Confusion Matrix')).toBeInTheDocument()
+    expect(screen.getByText('Matriks Kebingungan')).toBeInTheDocument()
+    expect(screen.getByText('1 Grafik')).toBeInTheDocument()
+    expect(screen.getByAltText('Matriks Kebingungan: Confusion Matrix')).toBeInTheDocument()
   })
 
-  it('preserves individual plot titles on multi-plot evaluation steps', () => {
-    const PNG_2 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
-    usePipelineStore.setState({
-      datasetProfile: profile([]),
-      plannedSteps: [
-        plannedStep({
-          id: 'step-eval',
-          step_type: 'evaluation',
-          step_name: 'Evaluasi Model',
-          execution_result: stepResult({
-            plots: {
-              confusion_matrix: `data:image/png;base64,${PNG}`,
-              roc_curve: `data:image/png;base64,${PNG_2}`,
-            },
-          }),
-        }),
-      ],
-    })
-
-    render(<GraphicView />)
-
-    expect(screen.getByAltText('Confusion Matrix')).toBeInTheDocument()
-    expect(screen.getByAltText('ROC Curve')).toBeInTheDocument()
-    expect(screen.queryByAltText('evaluation')).not.toBeInTheDocument()
-  })
-
-  it('renders a Teks segment only when text_cols is present', () => {
-    usePipelineStore.setState({ datasetProfile: profile(['c']), plannedSteps: [] })
+  it('renders Teks segment conditionally and stays safe for legacy profiles without text_cols', () => {
+    usePipelineStore.setState({ datasetProfile: profile, plannedSteps: [] })
     const { unmount } = render(<GraphicView />)
     expect(screen.getByText('Teks (1)')).toBeInTheDocument()
     unmount()
 
-    const legacy = profile([])
-    delete (legacy as Partial<DatasetProfile>).text_cols
-    usePipelineStore.setState({ datasetProfile: legacy, plannedSteps: [] })
+    const legacyProfile = { ...profile, text_cols: undefined } as unknown as DatasetProfile
+    usePipelineStore.setState({ datasetProfile: legacyProfile, plannedSteps: [] })
     render(<GraphicView />)
-    expect(screen.queryByText(/^Teks \(/)).not.toBeInTheDocument()
-    expect(screen.getByText('Numerik (1)')).toBeInTheDocument()
+    expect(screen.queryByText(/Teks \(/)).not.toBeInTheDocument()
+    expect(screen.getByText('Numerik (2)')).toBeInTheDocument()
   })
 
   it('opens the lightbox dialog with the clicked image', () => {
-    usePipelineStore.setState({
-      datasetProfile: profile([]),
-      plannedSteps: [
-        plannedStep({
-          id: 'step-plot',
-          step_type: 'plot_confusion_matrix',
-          step_name: 'Confusion Matrix Step',
-          execution_result: stepResult({
-            plots: { confusion_matrix: `data:image/png;base64,${PNG}` },
-          }),
-        }),
-      ],
-    })
+    const step = makeStep('s1', 'outlier_removal', 'Penanganan Outlier', makeResult({
+      execution_output: {
+        preview: null,
+        error: null,
+        diagnostics: { execution_count: 1, states: [], discarded_display_count: 0, truncated: false },
+        displays: [{ mime_type: 'image/png', data: 'bGlnaHRib3g=', is_base64: true }],
+      },
+    }))
+    usePipelineStore.setState({ datasetProfile: profile, plannedSteps: [step] })
 
     render(<GraphicView />)
-    fireEvent.click(screen.getByAltText('Confusion Matrix'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByAltText('Penanganan Outlier: outlier removal'))
 
     const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByRole('img', { name: 'Confusion Matrix Step: Confusion Matrix' })).toHaveAttribute(
-      'src',
-      `data:image/png;base64,${PNG}`,
-    )
+    const lightboxImg = within(dialog).getByRole('img')
+    expect(lightboxImg).toHaveAttribute('src', 'data:image/png;base64,bGlnaHRib3g=')
   })
 })

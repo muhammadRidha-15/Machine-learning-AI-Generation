@@ -154,6 +154,32 @@ impl Database {
         self.save_replacement_script(step_id, script, Some("user_edit"))
     }
 
+    /// TICK-951: simpan kode chat yang sudah lolos AST sebagai `user_edit` + `pending`
+    /// dalam satu transaksi atomik, membersihkan provenance dan status gagal lama.
+    pub(crate) fn save_applied_chat_user_step_script(
+        &self,
+        step_id: &str,
+        script: &str,
+    ) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        let changed = tx.execute(
+            "UPDATE pipeline_steps SET generated_script = ?2,
+                render_mode = 'user_edit', template_id = NULL, template_version = NULL,
+                fallback_used = 0, fallback_reason = NULL, token_input = NULL,
+                token_output = NULL, llm_calls = 0, ast_retry_count = 0,
+                memory_used = CASE WHEN render_mode = 'template' THEN NULL ELSE memory_used END,
+                status = 'pending', last_error = NULL, runtime_summary = NULL,
+                execution_output = NULL, user_decision = NULL, decided_at = NULL
+             WHERE id = ?1",
+            params![step_id, script],
+        )?;
+        if changed == 0 {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     fn save_replacement_script(&self, step_id: &str, script: &str, mode: Option<&str>) -> Result<()> {
         self.conn.execute(
             "UPDATE pipeline_steps SET generated_script = ?1,
@@ -234,6 +260,14 @@ impl Database {
         )
     }
 
+    pub(crate) fn get_step_status_and_type(&self, step_id: &str) -> Result<(String, String)> {
+        self.conn.query_row(
+            "SELECT status, step_type FROM pipeline_steps WHERE id = ?1",
+            params![step_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    }
+
     pub(crate) fn get_step_status_by_type(&self, session_id: &str, step_type: &str) -> Result<Option<String>> {
         self.conn.query_row(
             "SELECT status FROM pipeline_steps WHERE session_id = ?1 AND step_type = ?2 ORDER BY step_order ASC LIMIT 1",
@@ -296,24 +330,53 @@ impl Database {
         )
     }
 
+    /// `(step_type, render_mode, session_id)` satu step; `None` bila step tidak ditemukan.
+    pub(crate) fn get_step_apply_target(
+        &self,
+        step_id: &str,
+    ) -> Result<Option<(String, Option<String>, Option<String>)>> {
+        self.conn
+            .query_row(
+                "SELECT step_type, render_mode, session_id FROM pipeline_steps WHERE id = ?1",
+                params![step_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+    }
+
+    /// `(step_type, render_mode, session_id, status)` untuk validasi target step chat manual.
+    pub(crate) fn get_step_chat_target(
+        &self,
+        step_id: &str,
+    ) -> Result<Option<(String, Option<String>, Option<String>, String)>> {
+        self.conn
+            .query_row(
+                "SELECT step_type, render_mode, session_id, status FROM pipeline_steps WHERE id = ?1",
+                params![step_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .optional()
+    }
+
     pub(crate) fn delete_step_and_reorder(&self, session_id: &str, step_id: &str) -> Result<()> {
-        let step_order: i32 = self.conn.query_row(
+        let tx = self.conn.unchecked_transaction()?;
+        let step_order: i32 = tx.query_row(
             "SELECT step_order FROM pipeline_steps WHERE id = ?1 AND session_id = ?2",
             params![step_id, session_id],
             |r| r.get(0),
         )?;
 
-        self.conn.execute(
+        tx.execute(
             "DELETE FROM pipeline_steps WHERE id = ?1 AND session_id = ?2",
             params![step_id, session_id],
         )?;
 
-        self.conn.execute(
+        tx.execute(
             "UPDATE pipeline_steps SET step_order = step_order - 1 WHERE session_id = ?1 AND step_order > ?2",
             params![session_id, step_order],
         )?;
 
-        Ok(())
+        tx.commit()
     }
 
     pub(crate) fn get_session_steps(&self, session_id: &str) -> Result<Vec<PlannedStep>> {
@@ -354,7 +417,7 @@ impl Database {
 
     pub(crate) fn get_project_steps(&self, session_id: &str) -> Result<Vec<ProjectStep>> {
         let mut statement = self.conn.prepare(
-            "SELECT id, step_type, step_name, step_order, status, user_decision, generated_script, reason, technique_reason, recommended_technique
+            "SELECT id, step_type, step_name, step_order, status, user_decision, generated_script, reason, technique_reason, recommended_technique, render_mode
              FROM pipeline_steps WHERE session_id = ?1 ORDER BY step_order ASC",
         )?;
         let rows = statement.query_map(params![session_id], |row| {
@@ -371,6 +434,7 @@ impl Database {
                 reason: row.get(7)?,
                 technique_reason: row.get(8)?,
                 recommended_technique: row.get(9)?,
+                render_mode: row.get(10)?,
             })
         })?;
         rows.collect()
@@ -648,5 +712,124 @@ mod tests {
             (1, Some(100), None),
             "token keluar yang tidak dilaporkan tetap NULL"
         );
+    }
+
+    #[test]
+    fn applied_chat_script_resets_provenance_and_clears_failure_atomically() {
+        let db = db();
+        db.conn
+            .execute(
+                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status,
+                    generated_script, render_mode, last_error, runtime_summary, execution_output,
+                    user_decision, decided_at, template_id, template_version, fallback_used,
+                    fallback_reason, token_input, token_output, llm_calls, ast_retry_count, memory_used)
+                 VALUES ('x', 's1', 1, 'scaling', 'Step', 'failed', 'same()', 'ai',
+                    'KeyError: x', '{\"row\":1}', '{\"ok\":true}', 'approved', CURRENT_TIMESTAMP,
+                    3, 4, 1, 'fallback', 10, 20, 2, 3, 'keep')",
+                [],
+            )
+            .expect("seed step");
+        db.save_applied_chat_user_step_script("x", "same()")
+            .expect("identical script still applies");
+        let stored = db
+            .conn
+            .query_row(
+                "SELECT generated_script, render_mode, status, last_error, runtime_summary,
+                        execution_output, user_decision, decided_at, template_id,
+                        template_version, fallback_used, fallback_reason, token_input,
+                        token_output, llm_calls, ast_retry_count, memory_used
+                 FROM pipeline_steps WHERE id = 'x'",
+                [],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, Option<String>>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, Option<String>>(3)?,
+                        row.get::<_, Option<String>>(4)?,
+                        row.get::<_, Option<String>>(5)?,
+                        row.get::<_, Option<String>>(6)?,
+                        row.get::<_, Option<String>>(7)?,
+                        row.get::<_, Option<i64>>(8)?,
+                        row.get::<_, Option<i64>>(9)?,
+                        row.get::<_, Option<i64>>(10)?,
+                        row.get::<_, Option<String>>(11)?,
+                        row.get::<_, Option<i64>>(12)?,
+                        row.get::<_, Option<i64>>(13)?,
+                        row.get::<_, Option<i64>>(14)?,
+                        row.get::<_, Option<i64>>(15)?,
+                        row.get::<_, Option<String>>(16)?,
+                    ))
+                },
+            )
+            .expect("read applied step");
+        assert_eq!(stored.0, "same()");
+        assert_eq!(stored.1.as_deref(), Some("user_edit"));
+        assert_eq!(stored.2, "pending");
+        assert_eq!(stored.3, None, "last_error cleared");
+        assert_eq!(stored.4, None, "runtime_summary cleared");
+        assert_eq!(stored.5, None, "execution_output cleared");
+        assert_eq!(stored.6, None, "user_decision cleared");
+        assert_eq!(stored.7, None, "decided_at cleared");
+        assert_eq!(stored.8, None, "template_id cleared");
+        assert_eq!(stored.9, None, "template_version cleared");
+        assert_eq!(stored.10, Some(0), "fallback_used reset");
+        assert_eq!(stored.11, None, "fallback_reason cleared");
+        assert_eq!(stored.12, None, "token_input cleared");
+        assert_eq!(stored.13, None, "token_output cleared");
+        assert_eq!(stored.14, Some(0), "llm_calls reset");
+        assert_eq!(stored.15, Some(0), "ast_retry_count reset");
+        assert_eq!(stored.16.as_deref(), Some("keep"), "memory_used preserved");
+
+        assert!(
+            db.save_applied_chat_user_step_script("missing", "x = 1")
+                .is_err(),
+            "missing step returns error"
+        );
+    }
+
+    #[test]
+    fn delete_step_reorders_remaining_steps_atomically() {
+        let db = db();
+        db.conn
+            .execute_batch(
+                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status)
+                 VALUES ('a', 's1', 1, 'load_data', 'Load', 'success'),
+                        ('b', 's1', 2, 'drop_columns', 'Drop', 'failed'),
+                        ('c', 's1', 3, 'scaling', 'Scale', 'pending');",
+            )
+            .expect("seed steps");
+
+        db.delete_step_and_reorder("s1", "b").expect("delete failed step");
+
+        let remaining: Vec<(String, i32)> = db
+            .conn
+            .prepare("SELECT id, step_order FROM pipeline_steps WHERE session_id = 's1' ORDER BY step_order")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(remaining, vec![("a".into(), 1), ("c".into(), 2)]);
+        assert!(db.delete_step_and_reorder("s1", "missing").is_err());
+    }
+
+    #[test]
+    fn project_steps_include_render_mode_when_present() {
+        let db = db();
+        db.conn
+            .execute_batch(
+                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status, render_mode)
+                 VALUES ('a', 's1', 1, 'scaling', 'AI step', 'success', 'user_edit'),
+                        ('b', 's1', 2, 'encoding', 'Template step', 'pending', 'template'),
+                        ('c', 's1', 3, 'training', 'Legacy step', 'pending', NULL);",
+            )
+            .expect("seed steps");
+        let steps = db.get_project_steps("s1").expect("project steps");
+        let modes: Vec<Option<&str>> = steps
+            .iter()
+            .map(|step| step.render_mode.as_deref())
+            .collect();
+        assert_eq!(modes, vec![Some("user_edit"), Some("template"), None]);
     }
 }

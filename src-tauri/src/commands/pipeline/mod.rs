@@ -3,6 +3,7 @@
 pub(crate) mod algorithm;
 pub(crate) mod algorithm_change;
 pub(crate) mod algorithm_service;
+pub(crate) mod chat_code_apply;
 pub(crate) mod dataset_access;
 pub(crate) mod dataset_review;
 pub(crate) mod decisions;

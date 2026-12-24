@@ -701,7 +701,19 @@ async fn generate_step_code(
                         &provenance,
                     )
                     .map_err(|error| error.to_string())?;
-                let parameters = validated?;
+                let parameters = match validated {
+                    Ok(parameters) => parameters,
+                    Err(error) => {
+                        state
+                            .db()?
+                            .save_step_last_error(
+                                step_id,
+                                &truncate_text_bytes(&error, STDERR_TAIL_MAX_BYTES),
+                            )
+                            .map_err(|error| error.to_string())?;
+                        return Err(error);
+                    }
+                };
                 let explanation = parsed
                     .explanation
                     .or_else(|| Some("Kode ditransformasikan sesuai kebutuhan step ini.".to_string()));
@@ -1105,6 +1117,46 @@ async fn record_step_outcomes_and_memory(
     }
 }
 
+fn is_repairable_prepare_error(error: &str) -> bool {
+    error.starts_with("Validasi skrip AI gagal setelah ")
+        || error.starts_with("Parameter '")
+        || error.starts_with("Parameter ")
+        || error.starts_with("Kandidat parameter ")
+        || error == "Nama parameter tidak boleh kosong"
+}
+
+fn prepare_failure_result(error: String, script: String, origin: ScriptOrigin) -> StepResult {
+    let provider_used = match origin {
+        ScriptOrigin::Template => "template",
+        ScriptOrigin::Ai => "ai",
+        ScriptOrigin::System => "system",
+        ScriptOrigin::User => "user",
+    };
+    StepResult {
+        success: false,
+        stdout: String::new(),
+        stderr: error,
+        output_csv_path: None,
+        new_profile: None,
+        execution_time_ms: 0,
+        generated_script: script,
+        provider_used: provider_used.to_string(),
+        allow_automatic_repair: origin != ScriptOrigin::Template,
+        downstream_invalidated: false,
+        explanation: None,
+        parameters: None,
+        metrics: None,
+        plots: None,
+        execution_output: None,
+        rollback: None,
+        error_code: None,
+        recovery_action: None,
+        kernel_action: None,
+        model_comparison: None,
+        runtime_summary: None,
+    }
+}
+
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StepDiagnosticsContext {
@@ -1204,7 +1256,27 @@ async fn run_step_core(
             if let Err(db_error) = state.db()?.update_step_status(&step_id, "failed") {
                 eprintln!("[execution] Warning: Failed to update step status to failed: {db_error}");
             }
-            return Err(error);
+            if !is_repairable_prepare_error(&error) {
+                return Err(error);
+            }
+            if let Err(db_error) = state
+                .db()?
+                .save_step_last_error(&step_id, &truncate_text_bytes(&error, STDERR_TAIL_MAX_BYTES))
+            {
+                eprintln!("[execution] Warning: Failed to save step last error: {db_error}");
+            }
+            let origin = match state
+                .db()?
+                .step_render_mode(&step_id)
+                .map_err(|db_error| db_error.to_string())?
+                .as_deref()
+            {
+                Some("template") => ScriptOrigin::Template,
+                Some("ai") => ScriptOrigin::Ai,
+                _ if step_type == "load_data" => ScriptOrigin::System,
+                _ => ScriptOrigin::User,
+            };
+            return Ok((prepare_failure_result(error, previous_script, origin), None));
         }
     };
     let PreparedStep { script, explanation, provider_used, origin, parameters: _ } = prepared;
@@ -1481,6 +1553,44 @@ pub async fn cmd_get_session_preview(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prepare_error_classification_repairs_code_and_parameter_failures_only() {
+        assert!(is_repairable_prepare_error(
+            "Parameter 'extra_drop': nilai kosong atau tidak cocok dengan tipe 'string' (nilai: \"\")"
+        ));
+        assert!(is_repairable_prepare_error("Kandidat parameter harus berupa daftar"));
+        assert!(is_repairable_prepare_error(
+            "Validasi skrip AI gagal setelah 5x percobaan ulang: globals()"
+        ));
+        assert!(!is_repairable_prepare_error("AI error: 401 unauthorized"));
+        assert!(!is_repairable_prepare_error("Validasi skrip AI gagal: sidecar unreachable"));
+        assert!(!is_repairable_prepare_error(
+            "EXECUTION_CANCELLED: Step dibatalkan oleh pengguna."
+        ));
+    }
+
+    #[test]
+    fn repairable_prepare_failure_result_allows_repair_except_template() {
+        let ai = prepare_failure_result(
+            "Parameter 'x': salah".into(),
+            "old()".into(),
+            ScriptOrigin::Ai,
+        );
+        assert!(!ai.success);
+        assert!(ai.allow_automatic_repair);
+        assert_eq!(ai.stderr, "Parameter 'x': salah");
+        assert_eq!(ai.generated_script, "old()");
+        assert_eq!(ai.provider_used, "ai");
+
+        let template = prepare_failure_result(
+            "Parameter 'x': salah".into(),
+            "template()".into(),
+            ScriptOrigin::Template,
+        );
+        assert!(!template.allow_automatic_repair);
+        assert_eq!(template.provider_used, "template");
+    }
 
     #[test]
     fn run_rejects_invalid_candidates_but_allows_missing_candidates() {

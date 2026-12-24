@@ -85,6 +85,7 @@ export const createSessionSlice: StateCreator<
         role: c.role === 'assistant' ? 'assistant' : 'user',
         content: c.content,
         timestamp: c.created_at ? new Date(c.created_at) : new Date(),
+        related_step_id: c.related_step_id ?? null,
       }))
 
       get().resetWorkspaceState()

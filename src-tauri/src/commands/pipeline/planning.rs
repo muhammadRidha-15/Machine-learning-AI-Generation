@@ -141,6 +141,55 @@ pub(crate) fn is_supported_pipeline_step(step_type: &str) -> bool {
     !step_type.eq_ignore_ascii_case("download_model") && !step_type.eq_ignore_ascii_case("merge_data")
 }
 
+/// Filters Step B `columns_affected` to actual profile columns, never target columns.
+/// Drops `drop_columns` steps that end up with no valid column.
+fn sanitize_step_columns_against_profile(
+    planned_steps: &mut Vec<PlannedStep>,
+    profile: &DatasetProfile,
+    resolved_targets: &[String],
+) -> Vec<String> {
+    let mut warnings = Vec::new();
+    planned_steps.retain_mut(|step| {
+        let mut removed = Vec::new();
+        if let Some(columns) = step.columns_affected.as_mut() {
+            columns.retain_mut(|column| {
+                *column = column.trim().to_string();
+                let is_actual = profile.columns.iter().any(|actual| actual == column);
+                let is_target = resolved_targets.iter().any(|target| target == column);
+                if is_actual && !is_target {
+                    true
+                } else {
+                    removed.push(column.clone());
+                    false
+                }
+            });
+        }
+        for column in removed {
+            warnings.push(format!(
+                "step '{}' ({}): kolom '{}' tidak ada di profil dataset atau merupakan target; diabaikan.",
+                step.step_name, step.step_type, column
+            ));
+        }
+        if step.step_type == "drop_columns"
+            && !step
+                .columns_affected
+                .as_ref()
+                .is_some_and(|columns| !columns.is_empty())
+        {
+            warnings.push(format!(
+                "step drop_columns '{}' dibuang karena tidak memiliki kolom valid di profil dataset.",
+                step.step_name
+            ));
+            return false;
+        }
+        true
+    });
+    for (idx, step) in planned_steps.iter_mut().enumerate() {
+        step.step_order = (idx + 1) as i32;
+    }
+    warnings
+}
+
 fn enforce_training_strategy(steps: &mut Vec<PlannedStep>, mode: &str, algorithm: &str) {
     steps.retain(|step| if mode != "multi" {
         step.step_type != "model_comparison"
@@ -737,6 +786,14 @@ pub(crate) async fn prepare_pipeline(
             columns_affected: step.columns_affected,
         }
     }).collect();
+
+    for warning in sanitize_step_columns_against_profile(
+        &mut planned_steps,
+        &profile,
+        &resolved_targets,
+    ) {
+        eprintln!("[planning] Warning: {warning}");
+    }
 
     emit_planning_progress(
         &app,
@@ -1382,6 +1439,68 @@ mod tests {
         let db = crate::db::Database::open(std::path::Path::new(":memory:")).expect("db");
         db.create_session("sess-preview", "data.csv").expect("session");
         AppState::test_state(db).expect("state")
+    }
+
+    #[test]
+    fn planner_prompts_include_actual_columns_excluded_targets_and_no_hardcoded_id() {
+        let strategy = PlanningStrategy { algorithm: "Random Forest", mode: "single", candidates: "" };
+        let index = format_catalog_index(&builtin_catalog_entries(), step_catalog::CatalogMode::Interactive);
+        let targets = vec!["target".to_string()];
+        let profile = profile();
+        let context = prompt_context(
+            &profile,
+            &targets,
+            "Prediksi target",
+            &strategy,
+            DatasetAccessMode::ReviewedColumns,
+            &index,
+            "",
+        );
+        let (system_a, user_a) = build_step_a_prompts(&context).expect("step a");
+        let (system_b, user_b) = build_step_b_prompts(&context).expect("step b");
+        for prompt in [&user_a, &user_b] {
+            assert!(prompt.contains("\"column_names\""));
+            assert!(prompt.contains("\"x\""));
+            assert!(prompt.contains("\"excluded_target_columns\""));
+            assert!(prompt.contains("\"target\""));
+        }
+        assert!(user_b.contains("tidak menyertakan kolom target"));
+        assert!(!system_a.contains("student_id"));
+        assert!(!system_b.contains("student_id"));
+    }
+
+    #[test]
+    fn step_b_columns_are_filtered_to_actual_non_target_profile_columns() {
+        let make_step = |step_type: &str, columns: Option<Vec<&str>>| PlannedStep {
+            id: step_type.to_string(),
+            step_type: step_type.to_string(),
+            step_name: step_type.to_string(),
+            step_order: 0,
+            reason: String::new(),
+            user_decision: None,
+            recommended_technique: None,
+            technique_reason: None,
+            generated_script: None,
+            parameters: None,
+            memory_used: None,
+            columns_affected: columns
+                .map(|cols| cols.into_iter().map(str::to_string).collect()),
+        };
+        let mut steps = vec![
+            make_step("drop_columns", Some(vec!["student_id"])),
+            make_step("imputation", Some(vec!["x", "student_id", "target"])),
+            make_step("drop_columns", Some(vec!["x", "target"])),
+            make_step("scaling", None),
+        ];
+        let targets = vec!["target".to_string()];
+        let warnings = sanitize_step_columns_against_profile(&mut steps, &profile(), &targets);
+        let types: Vec<&str> = steps.iter().map(|step| step.step_type.as_str()).collect();
+        assert_eq!(types, vec!["imputation", "drop_columns", "scaling"]);
+        assert_eq!(steps[0].columns_affected, Some(vec!["x".to_string()]));
+        assert_eq!(steps[1].columns_affected, Some(vec!["x".to_string()]));
+        assert_eq!(steps[0].step_order, 1);
+        assert!(warnings.iter().any(|warning| warning.contains("student_id")));
+        assert!(warnings.iter().any(|warning| warning.contains("dibuang")));
     }
 
     #[test]

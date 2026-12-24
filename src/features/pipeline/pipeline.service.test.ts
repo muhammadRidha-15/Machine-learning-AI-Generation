@@ -146,6 +146,81 @@ it('blocks legacy multi-mode training reruns when a candidate was removed', asyn
   expect(set).toHaveBeenLastCalledWith({ error: expect.stringContaining('tidak lagi didukung') })
 })
 
+describe('PipelineOrchestrator.deleteStep', () => {
+  it('deletes a failed step without resetting kernel when only upstream steps executed', async () => {
+    vi.mocked(tauriInvoke).mockClear()
+    vi.mocked(tauriInvoke).mockResolvedValueOnce(undefined)
+    const state = {
+      plannedSteps: [
+        makeStep('load', { step_order: 0, status: 'success', execution_result: successResult }),
+        makeStep('drop', { step_order: 1, status: 'failed', execution_result: { ...successResult, success: false } }),
+        makeStep('scale', { step_order: 2, status: 'pending' }),
+      ],
+      steps: [],
+      recordPersistedMutation: vi.fn(),
+    } as unknown as PipelineStore
+
+    await PipelineOrchestrator.deleteStep('drop', () => state, (update) => {
+      Object.assign(state, typeof update === 'function' ? update(state) : update)
+    })
+
+    expect(tauriInvoke).toHaveBeenCalledTimes(1)
+    expect(tauriInvoke).toHaveBeenCalledWith('cmd_delete_step', { stepId: 'drop' })
+    expect(state.plannedSteps.map((s) => [s.id, s.step_order, s.status])).toEqual([
+      ['load', 0, 'success'],
+      ['scale', 1, 'pending'],
+    ])
+  })
+
+  it('resets kernel and downstream executed steps after deleting an earlier step', async () => {
+    vi.mocked(tauriInvoke).mockClear()
+    vi.mocked(tauriInvoke).mockResolvedValue(undefined)
+    const state = {
+      plannedSteps: [
+        makeStep('load', { step_order: 0, status: 'success', execution_result: successResult }),
+        makeStep('drop', { step_order: 1, status: 'failed', execution_result: { ...successResult, success: false } }),
+        makeStep('scale', { step_order: 2, status: 'success', execution_result: successResult }),
+      ],
+      steps: [],
+      recordPersistedMutation: vi.fn(),
+    } as unknown as PipelineStore
+
+    await PipelineOrchestrator.deleteStep('drop', () => state, (update) => {
+      Object.assign(state, typeof update === 'function' ? update(state) : update)
+    })
+
+    expect(tauriInvoke).toHaveBeenNthCalledWith(2, 'cmd_reset_session_kernel')
+    expect(state.plannedSteps.map((s) => [s.id, s.step_order, s.status, s.execution_result])).toEqual([
+      ['load', 0, 'success', successResult],
+      ['scale', 1, 'pending', undefined],
+    ])
+  })
+})
+
+it('keeps UI and error state synced when runStep rejects in catch', async () => {
+  vi.mocked(tauriInvoke).mockReset()
+  vi.mocked(tauriInvoke).mockRejectedValueOnce(new Error('transport down'))
+  const sendChat = vi.fn()
+  const state = {
+    plannedSteps: [makeStep('step', { status: 'pending' })],
+    recordPersistedMutation: vi.fn(),
+    sendChat,
+    isLoading: false,
+  } as unknown as PipelineStore
+  const set = (update: any) => {
+    Object.assign(state, typeof update === 'function' ? update(state) : update)
+  }
+
+  const result = await PipelineOrchestrator.runStep('step', 'scaling', () => state, set)
+
+  expect(result).toBeNull()
+  expect(state.plannedSteps[0].status).toBe('failed')
+  expect(state.plannedSteps[0].execution_result).toMatchObject({ success: false, stderr: 'Error: transport down' })
+  expect(state.error).toContain('transport down')
+  expect(state.isLoading).toBe(false)
+  expect(sendChat).not.toHaveBeenCalled()
+})
+
 describe('PipelineOrchestrator.rerunStepAndCascade', () => {
   beforeEach(() => {
     PipelineOrchestrator._abortController = null

@@ -157,7 +157,8 @@ export interface ChatSlice {
   chatHistory: ChatMessage[]
   isSendingChat: boolean
   setChatHistory: (history: ChatMessage[]) => void
-  sendChat: (message: string, automaticStepId?: string) => Promise<void>
+  sendChat: (message: string, automaticStepId?: string, targetStepId?: string) => Promise<void>
+  applyChatCodeToStep: (stepId: string, script: string) => Promise<{ success: boolean; error?: string }>
 }
 
 export interface ProviderSlice {

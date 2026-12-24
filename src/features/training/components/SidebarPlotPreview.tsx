@@ -1,51 +1,15 @@
 // filepath: src/features/training/components/SidebarPlotPreview.tsx
 import { useState } from 'react'
-import { LuActivity, LuMaximize2, LuSparkles } from 'react-icons/lu'
+import { LuMaximize2, LuSparkles, LuActivity } from 'react-icons/lu'
 import { usePipelineStore } from '../../../stores/pipeline'
-import { PLOT_TITLE_MAP, normalizePlots } from '../../../shared/utils/plotUtils'
-import { getRichImageSources } from '../../../shared/utils/executionOutput'
+import { collectStepPlotItems, type StepPlotItem } from '../../../shared/utils/executionOutput'
 import { Modal } from '../../../shared/components/ui'
-
-interface PlotItem {
-  stepName: string
-  key: string
-  title: string
-  url: string
-}
 
 export function SidebarPlotPreview() {
   const plannedSteps = usePipelineStore((s) => s.plannedSteps)
-  const [selectedPlot, setSelectedPlot] = useState<{ title: string; url: string } | null>(null)
+  const [selectedPlot, setSelectedPlot] = useState<StepPlotItem | null>(null)
 
-  // Gather evaluation plots (result.plots) and inline diagnostic images (richImages)
-  // from every successful step, skipping duplicates by image URL.
-  const stepPlots: PlotItem[] = []
-  const seenUrls = new Set<string>()
-  for (const step of plannedSteps) {
-    const result = step.execution_result
-    if (!result || result.success === false) continue
-
-    const entries = [
-      ...normalizePlots(result.plots).map((entry) => ({
-        key: entry.key,
-        title: entry.key.startsWith('plot_')
-          ? (PLOT_TITLE_MAP[step.step_type] ?? entry.title)
-          : entry.title,
-        url: entry.url,
-      })),
-      ...getRichImageSources(result).map((url, index) => ({
-        key: `rich_${index + 1}`,
-        title: 'Grafik Diagnostik',
-        url,
-      })),
-    ]
-
-    for (const entry of entries) {
-      if (seenUrls.has(entry.url)) continue
-      seenUrls.add(entry.url)
-      stepPlots.push({ stepName: step.step_name, ...entry })
-    }
-  }
+  const stepPlots = collectStepPlotItems(plannedSteps)
 
   if (stepPlots.length === 0) return null
 
@@ -66,16 +30,15 @@ export function SidebarPlotPreview() {
 
       {/* Plot Grid */}
       <div className="grid grid-cols-2 gap-2">
-        {stepPlots.map(({ stepName, key, title, url }, idx) => (
-          <button
-            type="button"
-            key={`${key}-${idx}`}
-            onClick={() => setSelectedPlot({ title: `${stepName}: ${title}`, url })}
-            className="group relative text-left cursor-pointer overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] transition-all hover:border-[var(--color-primary)]"
+        {stepPlots.map((item) => (
+          <div
+            key={item.key}
+            onClick={() => setSelectedPlot(item)}
+            className="group relative cursor-pointer overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] transition-all hover:border-[var(--color-primary)]"
           >
             <img
-              src={url}
-              alt={title}
+              src={item.url}
+              alt={`${item.stepName}: ${item.title}`}
               className="h-20 w-full object-cover transition-transform duration-200 group-hover:scale-105"
             />
             <div className="absolute inset-0 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 flex items-center justify-center">
@@ -83,36 +46,33 @@ export function SidebarPlotPreview() {
             </div>
             <div className="p-1.5 bg-[var(--color-surface)]/90 backdrop-blur-sm border-t border-[var(--color-border-subtle)]">
               <p className="text-[10px] font-medium text-[var(--color-text-primary)] truncate">
-                {title}
+                {item.title}
               </p>
-              <p className="text-[9px] text-[var(--color-text-tertiary)] truncate">{stepName}</p>
+              <p className="text-[9px] text-[var(--color-text-tertiary)] truncate">{item.stepName}</p>
             </div>
-          </button>
+          </div>
         ))}
       </div>
 
       {/* Lightbox Modal */}
-      <Modal
-        isOpen={Boolean(selectedPlot)}
-        onClose={() => setSelectedPlot(null)}
-        size="xl"
-        ariaLabel={selectedPlot?.title}
-      >
+      <Modal isOpen={selectedPlot !== null} onClose={() => setSelectedPlot(null)} size="xl">
         {selectedPlot && (
           <>
             <Modal.Header>
-              <div className="flex items-center gap-2">
-                <LuSparkles className="w-4 h-4 text-[var(--color-primary)]" />
-                <Modal.Title>{selectedPlot.title}</Modal.Title>
+              <div className="flex items-center gap-2 min-w-0">
+                <LuSparkles className="w-4 h-4 shrink-0 text-[var(--color-primary)]" />
+                <Modal.Title className="text-sm truncate">
+                  {selectedPlot.stepName}: {selectedPlot.title}
+                </Modal.Title>
               </div>
               <Modal.CloseButton />
             </Modal.Header>
             <Modal.Body>
-              <div className="flex justify-center rounded-xl bg-black/40 p-3">
+              <div className="flex justify-center bg-black/40 rounded-xl p-3 max-h-[70vh] overflow-auto">
                 <img
                   src={selectedPlot.url}
-                  alt={selectedPlot.title}
-                  className="max-h-[70vh] w-auto object-contain rounded-lg shadow-lg"
+                  alt={`${selectedPlot.stepName}: ${selectedPlot.title}`}
+                  className="max-h-[60vh] w-auto object-contain rounded-lg shadow-lg"
                 />
               </div>
             </Modal.Body>

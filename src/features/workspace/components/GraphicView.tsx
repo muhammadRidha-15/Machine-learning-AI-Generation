@@ -3,18 +3,13 @@ import { LuActivity, LuInfo } from 'react-icons/lu'
 import { FaRegChartBar } from 'react-icons/fa'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { SidebarPlotPreview } from '../../training/components/SidebarPlotPreview'
-import { normalizePlots } from '../../../shared/utils/plotUtils'
-import { getRichImageSources } from '../../../shared/utils/executionOutput'
+import { collectStepPlotItems } from '../../../shared/utils/executionOutput'
 
 export function GraphicView() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const plannedSteps = usePipelineStore((s) => s.plannedSteps)
 
-  const hasPlots = plannedSteps.some((step) => {
-    const result = step.execution_result
-    if (!result || result.success === false) return false
-    return normalizePlots(result.plots).length > 0 || getRichImageSources(result).length > 0
-  })
+  const hasPlots = collectStepPlotItems(plannedSteps).length > 0
 
   if (!datasetProfile) {
     return (
@@ -136,7 +131,7 @@ export function GraphicView() {
         </div>
 
         {/* Legend */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', justifyContent: 'space-between', fontSize: '12px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', fontSize: '12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--color-primary)' }} />
             <span style={{ color: 'var(--color-text-secondary)' }}>Numerik ({numCount})</span>

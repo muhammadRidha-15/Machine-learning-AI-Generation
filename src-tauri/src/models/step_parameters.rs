@@ -108,13 +108,53 @@ pub(crate) fn validate_parameters(parameters: &[StepParameter]) -> Result<(), St
                     }) => {}
             _ => {
                 return Err(format!(
-                    "Parameter '{}': nilai kosong atau tidak cocok dengan tipe '{}'",
-                    p.key, p.param_type
+                    "Parameter '{}': nilai kosong atau tidak cocok dengan tipe '{}' (nilai: {})",
+                    p.key, p.param_type, p.value
                 ))
             }
         }
     }
     Ok(())
+}
+
+fn is_empty_ai_candidate(parameter: &StepParameter) -> bool {
+    match parameter.param_type.as_str() {
+        "string" | "select" => match &parameter.value {
+            Value::Null => true,
+            Value::String(text) => text.trim().is_empty(),
+            _ => false,
+        },
+        "list" => match &parameter.value {
+            Value::Null => true,
+            Value::Array(values) => {
+                values.is_empty()
+                    || values.iter().any(|value| match value {
+                        Value::String(text) => text.trim().is_empty(),
+                        _ => false,
+                    })
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// Drops optional AI parameter candidates whose string/select/list value is empty or null.
+/// User/template validation in `validate_parameters` stays strict.
+pub(crate) fn sanitize_ai_candidates(parameters: Vec<StepParameter>) -> Vec<StepParameter> {
+    parameters
+        .into_iter()
+        .filter(|parameter| {
+            let empty = is_empty_ai_candidate(parameter);
+            if empty {
+                eprintln!(
+                    "[step_parameters] Warning: kandidat parameter AI '{}' bertipe '{}' bernilai kosong/null diabaikan",
+                    parameter.key, parameter.param_type
+                );
+            }
+            !empty
+        })
+        .collect()
 }
 
 /// Batas keras parameter per langkah (`TICK-948`, guide `text-vectorization-guide.md`).
@@ -306,5 +346,48 @@ mod tests {
         // Langkah non-teks tidak mendapat batas tambahan.
         let training = vec![parameter("max_features", "number", json!(6000))];
         assert!(validate_step_parameters("training", &training).is_ok());
+    }
+
+    #[test]
+    fn ai_empty_string_candidates_are_dropped_but_user_and_template_still_rejected() {
+        let ai_candidates = vec![
+            parameter("extra_drop", "string", json!("")),
+            parameter("kolom_dibuang", "string", Value::Null),
+            parameter("selected_columns", "list", json!([""])),
+            parameter("strategy", "select", json!("")),
+            parameter("keep", "string", json!("ok")),
+        ];
+        let sanitized = sanitize_ai_candidates(ai_candidates);
+        assert_eq!(sanitized.len(), 1);
+        assert_eq!(sanitized[0].key, "keep");
+
+        let user_string = vec![parameter("extra_drop", "string", json!(""))];
+        let error = validate_parameters(&user_string).unwrap_err();
+        assert!(error.contains("extra_drop"));
+        assert!(error.contains("nilai: \"\""));
+
+        let template_null = vec![parameter("kolom_dibuang", "string", Value::Null)];
+        let error = validate_parameters(&template_null).unwrap_err();
+        assert!(error.contains("kolom_dibuang"));
+        assert!(error.contains("nilai: null"));
+
+        let user_select = vec![parameter("strategy", "select", json!(""))];
+        assert!(validate_parameters(&user_select).is_err());
+    }
+
+    #[test]
+    fn sanitizing_ai_candidates_does_not_loosen_text_vectorization_bounds() {
+        let ai = vec![
+            parameter("max_features", "number", json!(6000)),
+            parameter("stop_words", "select", json!("")),
+        ];
+        let sanitized = sanitize_ai_candidates(ai);
+        assert_eq!(sanitized.len(), 1);
+        assert_eq!(sanitized[0].key, "max_features");
+        let error = validate_step_parameters("text_vectorization", &sanitized).unwrap_err();
+        assert!(error.contains("max_features") && error.contains("5000"));
+
+        let empty_select = vec![parameter("stop_words", "select", json!(""))];
+        assert!(validate_step_parameters("text_vectorization", &empty_select).is_err());
     }
 }

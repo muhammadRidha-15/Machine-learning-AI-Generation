@@ -36,6 +36,9 @@ Rujuk hanya library yang tercantum di daftar itu saat menulis `recommended_techn
 ```
 
 ### Column Advisor Results
+
+**Catatan:** `column_advisor_results` **tidak menyertakan kolom target** (`excluded_target_columns`). Selisih jumlah kolom antara `column_names` di profil dataset dan `column_advisor_results` adalah wajar karena target dikecualikan; **JANGAN** menafsirkannya sebagai kolom tersembunyi atau mengarang kolom ID.
+
 ```json
 [
   {
@@ -65,14 +68,6 @@ Rujuk hanya library yang tercantum di daftar itu saat menulis `recommended_techn
 
 ```json
 [
-  {
-    "step_type": "drop_columns",
-    "step_name": "Buang Kolom ID & Irrelevant",
-    "reason": "Kolom 'student_id' adalah identifier unik (cardinality=500), tidak relevan untuk prediksi.",
-    "recommended_technique": "Drop columns: ['student_id']",
-    "technique_reason": "Kolom ID tidak memiliki nilai prediktif dan dapat menyebabkan overfitting.",
-    "columns_affected": ["student_id"]
-  },
   {
     "step_type": "imputation",
     "step_name": "Imputasi Missing Values",
@@ -136,6 +131,7 @@ Rujuk hanya library yang tercantum di daftar itu saat menulis `recommended_techn
 
 - **WAJIB** mengutip nilai statistik spesifik dari `ColumnAdvisorResult` (skewness, outlier_ratio, missing_ratio, cardinality) di field `reason`.
 - **WAJIB** rujuk aturan dari Master Method Selection Guide untuk justifikasi teknik (field `technique_reason`).
+- Untuk step `drop_columns`: `columns_affected` **hanya boleh** berisi kolom yang benar-benar ada di `column_names` (profil dataset) dan `ColumnAdvisorResult`, dan bukan kolom target (`excluded_target_columns`). Jika tidak ada kolom ID/irrelevant nyata, **JANGAN** usulkan/mengarang kolom; set `columns_affected: []`.
 - Jika step type tidak memerlukan kolom spesifik (`split_data`, `train_test_data`, `training`, `evaluation`), set `columns_affected: []`.
 - Untuk step `imputation`, `encoding`, `scaling`, `outlier_removal`: WAJIB sebutkan kolom yang terlibat dan teknik per kolom.
 - Untuk step `text_cleaning`: WAJIB sebut kolom teks (`columns_affected`) dan teknik pembersihan spesifik (mis. `lowercase + regex HTML/URL + stopword sesuai bahasa terdeteksi via stopwordsiso`, `deduplicate=true`), dengan alasan yang mengutip `avg_words`, `unique_ratio`, dan/atau `empty_ratio` kolom teks.

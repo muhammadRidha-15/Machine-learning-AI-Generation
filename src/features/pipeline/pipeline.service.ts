@@ -509,7 +509,7 @@ export const PipelineOrchestrator = {
 
       const { plannedSteps, steps } = get()
       const delIndex = plannedSteps.findIndex((s) => s.id === stepId)
-      const hasExecutedSubsequent = delIndex !== -1 && plannedSteps.slice(delIndex).some((s) => s.execution_result || s.status === 'success' || s.status === 'failed')
+      const hasExecutedSubsequent = delIndex !== -1 && plannedSteps.slice(delIndex + 1).some((s) => s.execution_result || s.status === 'success' || s.status === 'failed')
 
       const updatedPlanned = plannedSteps
         .filter((s) => s.id !== stepId)

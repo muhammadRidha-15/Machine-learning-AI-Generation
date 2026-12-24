@@ -52,7 +52,7 @@ export function StepCardHeader({
             <LuPin size={16} />
           </span>
         ) : (
-          <DeleteStepButton stepId={step.id} status={step.status} />
+          <DeleteStepButton stepId={step.id} status={step.status} stepType={step.step_type} />
         )}
         <span style={{ fontSize: '12px', fontWeight: 500, color: statusColor, display: 'flex', alignItems: 'center', gap: '4px' }}>
           {locked ? (

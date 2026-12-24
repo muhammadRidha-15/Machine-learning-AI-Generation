@@ -477,6 +477,7 @@ mod tests {
             technique_reason: Some("Preserve rows".to_string()),
             recommended_technique: Some("fillna".to_string()),
             parameters: None,
+            render_mode: None,
         }
     }
 

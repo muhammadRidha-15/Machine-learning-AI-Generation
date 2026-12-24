@@ -194,6 +194,7 @@ export interface PlannedStep {
   technique_reason?: string | null
   status: StepStatus
   generated_script?: string
+  render_mode?: string | null
   execution_result?: StepResult
   user_decision?: UserDecision
   parameters?: StepParameter[]
@@ -245,7 +246,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
   timestamp: Date
-  related_step_id?: string
+  related_step_id?: string | null
   provider_used?: string
 }
 
@@ -351,6 +352,7 @@ export interface StepContext {
 
 export interface ChatResult {
   message: string
+  related_step_id?: string | null
 }
 
 export interface RegenerateResult {

@@ -172,7 +172,10 @@ pub(crate) fn parse_code_response(content: &str) -> ParsedCodeResponse {
                     serde_json::from_value(item).map_err(|_| format!("Parameter '{key}': struktur atau tipe metadata tidak sah"))
                 }).collect::<Result<Vec<_>, _>>();
                 match decoded {
-                    Ok(parameters) => (Some(parameters), None),
+                    Ok(parameters) => (
+                        Some(crate::models::step_parameters::sanitize_ai_candidates(parameters)),
+                        None,
+                    ),
                     Err(error) => (None, Some(error)),
                 }
             }
@@ -224,6 +227,23 @@ mod tests {
         assert!(crate::models::step_parameters::validate_parameters(&parameters).is_err());
         parameters[0].options = Some(vec!["mean".into()]);
         assert!(crate::models::step_parameters::validate_parameters(&parameters).is_err());
+    }
+
+    #[test]
+    fn parse_code_response_drops_empty_ai_parameter_candidates() {
+        let response = serde_json::json!({
+            "code": "df = df.drop(columns=[c for c in [] if c in df.columns])",
+            "parameters": [
+                {"key": "extra_drop", "label": "Extra Drop", "description": "", "param_type": "string", "value": "", "default": ""},
+                {"key": "kolom_dibuang", "label": "Kolom Dibuang", "description": "", "param_type": "string", "value": null, "default": null},
+                {"key": "keep", "label": "Keep", "description": "", "param_type": "string", "value": "ok", "default": "ok"}
+            ]
+        });
+        let parsed = parse_code_response(&response.to_string());
+        assert!(parsed.parameter_error.is_none());
+        let parameters = parsed.parameters.expect("parameters");
+        assert_eq!(parameters.len(), 1);
+        assert_eq!(parameters[0].key, "keep");
     }
 
     #[test]

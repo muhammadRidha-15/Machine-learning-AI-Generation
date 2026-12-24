@@ -46,6 +46,8 @@ pub struct ProjectStep {
     pub user_decision: Option<String>,
     pub generated_script: Option<String>,
     pub parameters: Option<Vec<StepParameter>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub render_mode: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

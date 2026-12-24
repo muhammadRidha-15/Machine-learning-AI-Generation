@@ -425,6 +425,7 @@ mod tests {
                 technique_reason: Some("Preserve rows".into()),
                 recommended_technique: Some("fillna".into()),
                 parameters: None,
+                render_mode: None,
             },
             ProjectStep {
                 id: "failed-step".to_string(),
@@ -438,6 +439,7 @@ mod tests {
                 technique_reason: None,
                 recommended_technique: None,
                 parameters: None,
+                render_mode: None,
             },
             ProjectStep {
                 id: "pending-step".to_string(),
@@ -451,6 +453,7 @@ mod tests {
                 technique_reason: None,
                 recommended_technique: None,
                 parameters: None,
+                render_mode: None,
             },
         ]
     }

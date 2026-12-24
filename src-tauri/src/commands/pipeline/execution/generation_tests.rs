@@ -835,13 +835,12 @@ async fn exhausted_ast_retries_mark_step_failed_without_execution() {
         |_| {},
     )
     .await;
-    assert!(
-        result
-            .as_ref()
-            .err()
-            .is_some_and(|error| error.contains("setelah 5x percobaan ulang")),
-        "unexpected result: {result:?}"
-    );
+    let (result, record) = result.expect("repairable prepare failure should return a StepResult");
+    assert!(record.is_none());
+    assert!(!result.success);
+    assert!(result.allow_automatic_repair, "AI step must offer automatic repair");
+    assert!(result.stderr.contains("setelah 5x percobaan ulang"), "{}", result.stderr);
+    assert_eq!(result.provider_used, "ai");
     assert_eq!(provider_requests.join().unwrap().len(), 6);
     let sidecar = sidecar_requests.join().unwrap();
     let validated: Vec<_> = sidecar
