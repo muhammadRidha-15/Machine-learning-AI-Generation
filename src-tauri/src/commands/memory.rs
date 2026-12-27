@@ -104,6 +104,7 @@ pub async fn cmd_review_prompt_patch(
             }
         }
     }
+    crate::ai::prompt_engine::invalidate_prompt_cache();
 
     let db = state.db()?;
     db.review_prompt_patch(patch_id, approved)

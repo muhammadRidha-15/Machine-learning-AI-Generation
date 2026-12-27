@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::{OnceLock, RwLock};
 
 /// Load and render a Markdown prompt template with variable interpolation.
 pub(crate) fn render_prompt(relative_path: &str, vars: &[(&str, String)]) -> Result<String, String> {
@@ -68,11 +69,34 @@ pub(crate) fn render_step_prompt_with_memory(
     }
 }
 
+fn prompt_cache() -> &'static RwLock<HashMap<String, String>> {
+    static PROMPT_CACHE: OnceLock<RwLock<HashMap<String, String>>> = OnceLock::new();
+    PROMPT_CACHE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+/// Clear cached prompt templates so the next call reads from disk again.
+pub(crate) fn invalidate_prompt_cache() {
+    if let Ok(mut cache) = prompt_cache().write() {
+        cache.clear();
+    }
+}
+
 /// Load raw Markdown prompt content by relative path, stripping frontmatter if present.
+/// Successful reads are cached in process memory; failures are not cached.
 pub(crate) fn load_prompt(relative_path: &str) -> Result<String, String> {
+    if let Ok(cache) = prompt_cache().read() {
+        if let Some(template) = cache.get(relative_path) {
+            return Ok(template.clone());
+        }
+    }
+
     for path in prompt_paths(relative_path) {
         if let Ok(content) = std::fs::read_to_string(&path) {
-            return Ok(strip_frontmatter(&content));
+            let template = strip_frontmatter(&content);
+            if let Ok(mut cache) = prompt_cache().write() {
+                cache.insert(relative_path.to_string(), template.clone());
+            }
+            return Ok(template);
         }
     }
 
@@ -489,5 +513,57 @@ mod tests {
         assert!(!user_rendered.contains("instruction"));
         assert!(!user_rendered.contains("User instruction"));
         assert!(!user_rendered.contains("id: pipeline.regenerate-step.user"));
+    }
+
+    struct TestPromptFile(PathBuf);
+
+    impl Drop for TestPromptFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+            invalidate_prompt_cache();
+        }
+    }
+
+    fn create_test_prompt(relative_path: &str, content: &str) -> TestPromptFile {
+        let cwd = std::env::current_dir().expect("cwd");
+        let candidates = [
+            cwd.join("ai-reference").join("prompts"),
+            cwd.parent()
+                .map(|parent| parent.join("ai-reference").join("prompts"))
+                .unwrap_or_else(|| cwd.join("ai-reference").join("prompts")),
+        ];
+        let root = candidates
+            .into_iter()
+            .find(|path| path.exists())
+            .expect("ai-reference/prompts root");
+        let path = root.join(relative_path);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("create prompt test dir");
+        }
+        std::fs::write(&path, content).expect("write test prompt");
+        TestPromptFile(path)
+    }
+
+    #[test]
+    fn load_prompt_serves_cache_until_invalidated_and_render_prompt_interpolates_per_call() {
+        let relative = format!("chat/__cache_test_{}.md", std::process::id());
+        let file = create_test_prompt(&relative, "---\nversion: 1\n---\nHalo {{name}}");
+        invalidate_prompt_cache();
+
+        let first = load_prompt(&relative).expect("first load");
+        assert_eq!(first, "Halo {{name}}");
+
+        std::fs::write(&file.0, "Diperbarui {{name}}").expect("overwrite test prompt");
+        let cached = load_prompt(&relative).expect("cached load");
+        assert_eq!(cached, "Halo {{name}}", "cache harus dipakai tanpa membaca ulang disk");
+
+        let rendered_a = render_prompt(&relative, &[("name", "A".to_string())]).expect("render A");
+        let rendered_b = render_prompt(&relative, &[("name", "B".to_string())]).expect("render B");
+        assert_eq!(rendered_a, "Halo A");
+        assert_eq!(rendered_b, "Halo B");
+
+        invalidate_prompt_cache();
+        let refreshed = load_prompt(&relative).expect("refreshed load");
+        assert_eq!(refreshed, "Diperbarui {{name}}");
     }
 }

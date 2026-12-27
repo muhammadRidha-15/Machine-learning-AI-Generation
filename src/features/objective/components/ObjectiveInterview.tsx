@@ -23,33 +23,28 @@ import { CopyableMarkdown } from '../../../shared/components/chat/CopyableMarkdo
 const STARTER_PROMPTS = [
   {
     icon: IoBulbSharp,
-    label: 'Apa yang bisa dibuat dengan Machine Learning dari dataset ini?',
-    prompt: 'Tolong analisis dataset ini dan tunjukkan apa saja yang bisa dibangun dengan Machine Learning.',
+    label: 'Apa saja yang bisa saya klasifikasikan dari dataset ini?',
+    prompt: 'Apa saja yang bisa saya klasifikasikan dari dataset ini? Berikan 3–5 kandidat tujuan klasifikasi yang jelas beserta target, alasan dari profil dataset, dan risikonya.',
   },
   {
     icon: LuSparkles,
-    label: 'Saya ingin memprediksi sesuatu dari data ini',
-    prompt: 'Saya ingin memprediksi nilai tertentu dari data ini. Bantu saya menentukan apa yang paling relevan untuk diprediksi.',
+    label: 'Saya belum tahu targetnya, sarankan tujuan klasifikasi yang paling masuk akal.',
+    prompt: 'Saya belum tahu targetnya. Sarankan tujuan klasifikasi yang paling masuk akal untuk dataset ini beserta target dan alasannya.',
   },
   {
     icon: LuBrain,
-    label: 'Saya ingin mengelompokkan data ini menjadi beberapa kategori',
-    prompt: 'Saya ingin mengelompokkan data ini menjadi beberapa kategori atau segmen. Apa yang bisa kita lakukan?',
+    label: 'Saya ingin membuat target baru dari kolom yang ada.',
+    prompt: 'Saya ingin membuat target baru dari kolom yang ada di dataset ini. Bantu saya memilih target baru dan aturan pelabelan lokalnya.',
   },
   {
     icon: LuCircleHelp,
-    label: 'Faktor atau kolom apa yang paling berpengaruh di dataset ini?',
-    prompt: 'Saya ingin mengetahui faktor atau kolom apa yang paling berpengaruh terhadap hasil tertentu di dataset ini.',
-  },
-  {
-    icon: IoBulbSharp,
-    label: 'Ini dataset tugas kuliah saya, bantu saya mulai dari awal',
-    prompt: 'Ini adalah dataset untuk tugas kuliah saya. Tolong bantu saya memulai analisis Machine Learning dari awal.',
+    label: 'Saya sudah punya tujuan, bantu tentukan target dan kelasnya.',
+    prompt: 'Saya sudah punya tujuan klasifikasi. Bantu saya menentukan target kolom dan kelas-kelasnya.',
   },
   {
     icon: LuSparkles,
-    label: 'Saya belum yakin, tolong rekomendasikan pendekatan ML terbaik',
-    prompt: 'Saya belum yakin mau menganalisis apa. Tolong rekomendasikan pendekatan Machine Learning terbaik untuk dataset ini.',
+    label: 'Bantu saya menentukan kelas dan aturan pelabelan untuk target baru.',
+    prompt: 'Bantu saya menentukan kelas dan aturan pelabelan untuk target baru yang akan dibuat dari kolom yang ada.',
   },
 ]
 
@@ -289,8 +284,8 @@ export function ObjectiveInterview() {
               </h3>
               <p className="m-0 max-w-[480px] text-xs leading-[1.5] text-text-secondary">
                 {datasetProfile
-                  ? `Dataset Anda (${datasetProfile.shape[0]} baris, ${datasetProfile.shape[1]} kolom) siap dianalisis. Pilih salah satu pertanyaan template di bawah atau ketik tujuan Anda di kolom input.`
-                  : 'Pilih salah satu pertanyaan template di bawah atau ketik tujuan Anda di kolom input.'}
+                  ? `Dataset Anda (${datasetProfile.shape[0]} baris, ${datasetProfile.shape[1]} kolom) siap dianalisis. Target klasifikasi boleh kolom yang sudah ada atau kolom target baru; target baru akan dibuat dengan pelabelan lokal deterministik. Pilih salah satu pertanyaan template di bawah atau ketik tujuan Anda di kolom input.`
+                  : 'Dataset siap dianalisis. Target klasifikasi boleh kolom yang sudah ada atau kolom target baru; target baru akan dibuat dengan pelabelan lokal deterministik. Pilih salah satu pertanyaan template di bawah atau ketik tujuan Anda di kolom input.'}
               </p>
             </div>
 

@@ -1,6 +1,6 @@
 // filepath: src/ai/providers/router9_client.rs
 
-use super::router::ProviderCompletion;
+use super::router::{ProviderCompletion, ProviderMessage};
 
 use reqwest::Client;
 use serde_json::json;
@@ -81,12 +81,23 @@ impl NineRouterClient {
         prompt: &str,
         system: &str,
     ) -> anyhow::Result<ProviderCompletion> {
-        let mut messages = vec![];
+        let messages = [ProviderMessage::new("user", prompt)];
+        self.complete_messages(system, &messages).await
+    }
+
+    pub(super) async fn complete_messages(
+        &self,
+        system: &str,
+        messages: &[ProviderMessage],
+    ) -> anyhow::Result<ProviderCompletion> {
+        let mut payload_messages = Vec::with_capacity(messages.len() + 1);
 
         if !system.is_empty() {
-            messages.push(json!({ "role": "system", "content": system }));
+            payload_messages.push(json!({ "role": "system", "content": system }));
         }
-        messages.push(json!({ "role": "user", "content": prompt }));
+        for message in messages {
+            payload_messages.push(json!({ "role": message.role, "content": message.content }));
+        }
 
         let url = format!("{}/chat/completions", self.base_url);
 
@@ -96,7 +107,7 @@ impl NineRouterClient {
             .bearer_auth(&self.api_key)
             .json(&json!({
                 "model": self.model,
-                "messages": messages,
+                "messages": payload_messages,
                 "temperature": 0.2,
                 "stream": false
             }))
@@ -137,8 +148,9 @@ impl NineRouterClient {
             .to_string();
 
         let input = body["usage"]["prompt_tokens"].as_u64();
-        let prompt_tokens =
-            input.unwrap_or_else(|| ((prompt.len() + system.len()) / 4).max(1) as u64);
+        let input_chars =
+            system.len() + messages.iter().map(|message| message.content.len()).sum::<usize>();
+        let prompt_tokens = input.unwrap_or_else(|| (input_chars / 4).max(1) as u64);
         let output = body["usage"]["completion_tokens"].as_u64();
         let completion_tokens = output.unwrap_or_else(|| (content.len() / 4).max(1) as u64);
 

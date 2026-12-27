@@ -1,8 +1,9 @@
 // filepath: src/commands/pipeline/interview.rs
 
+use super::objective::validate_objective_target;
 use crate::ai::dataset_access::{profile_json_for_prompt, DatasetAccessMode};
-use crate::ai::prompt_engine::{render_prompt, render_step_prompt};
-use crate::ai::router::TaskType;
+use crate::ai::prompt_engine::render_prompt;
+use crate::ai::router::{ProviderMessage, TaskType};
 use crate::models::{DatasetProfile, InterviewChatMessage, InterviewResponse, ObjectiveSpec};
 use crate::state::AppState;
 use crate::workspace::task_registry;
@@ -10,9 +11,8 @@ use regex::Regex;
 use tauri::State;
 
 fn build_interview_system_prompt() -> Result<String, String> {
-    render_step_prompt(
+    render_prompt(
         "chat/interview.system.md",
-        "engineering",
         &[(
             "supported_algorithms",
             task_registry::supported_algorithms_prompt_block(),
@@ -23,17 +23,40 @@ fn build_interview_system_prompt() -> Result<String, String> {
 fn build_interview_user_prompt(
     mode: DatasetAccessMode,
     profile: &DatasetProfile,
-    history_json: &str,
     message: &str,
 ) -> Result<String, String> {
     render_prompt(
         "chat/interview.user.md",
         &[
             ("profile_json", profile_json_for_prompt(mode, profile)),
-            ("history_json", history_json.to_string()),
             ("message", message.to_string()),
         ],
     )
+}
+
+fn build_interview_messages(
+    history: &[InterviewChatMessage],
+    user_prompt: String,
+) -> Vec<ProviderMessage> {
+    let mut messages: Vec<ProviderMessage> = history
+        .iter()
+        .filter_map(|item| {
+            let role = item.role.trim().to_ascii_lowercase();
+            if role == "user" || role == "assistant" {
+                Some(ProviderMessage {
+                    role,
+                    content: item.content.clone(),
+                })
+            } else {
+                None
+            }
+        })
+        .collect();
+    messages.push(ProviderMessage {
+        role: "user".to_string(),
+        content: user_prompt,
+    });
+    messages
 }
 
 const INTERVIEW_CHAT_CANCELLED: &str =
@@ -58,22 +81,21 @@ async fn interview_chat_core(
     let mut cancel_guard = state.register_interview_cancel(interview_key);
     let profile = state.session.require_dataset_profile()?;
     let dataset_access_mode = state.session.require_dataset_access_mode()?;
-    let history_json = serde_json::to_string_pretty(&history).unwrap_or_default();
 
     let system_prompt = build_interview_system_prompt()?;
-    let user_prompt = build_interview_user_prompt(
-        dataset_access_mode,
-        &profile,
-        &history_json,
-        &message,
-    )?;
+    let user_prompt = build_interview_user_prompt(dataset_access_mode, &profile, &message)?;
+    let messages = build_interview_messages(&history, user_prompt);
 
     let router = {
         let r = state.ai_router()?;
         r.clone()
     };
     let ai_response = match cancel_guard
-        .run_cancellable(router.route(TaskType::DataAnalysis, &user_prompt, &system_prompt))
+        .run_cancellable(router.route_messages(
+            TaskType::DataAnalysis,
+            &system_prompt,
+            &messages,
+        ))
         .await
     {
         None => return Err(INTERVIEW_CHAT_CANCELLED.to_string()),
@@ -86,6 +108,16 @@ async fn interview_chat_core(
     let (reply, mut meta) = parse_markdown_and_meta(&ai_response.content);
     if let Some(spec) = meta.spec.as_mut() {
         sanitize_objective_spec(spec);
+    }
+    let validation_error = meta
+        .spec
+        .as_ref()
+        .and_then(|spec| validate_objective_target(spec, &profile).err());
+    if let Some(error) = validation_error {
+        if meta.is_complete {
+            return Err(error);
+        }
+        meta.spec = None;
     }
     Ok(InterviewResponse {
         reply,
@@ -205,13 +237,13 @@ mod tests {
     use crate::ai::dataset_access::DatasetAccessMode;
     use crate::ai::router9_client::NineRouterClient;
     use crate::db::Database;
-    use crate::models::{ObjectiveSpec, SessionInfo};
+    use crate::models::{InterviewChatMessage, ObjectiveSpec, SessionInfo};
     use crate::state::AppState;
-    use std::io::{Read, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
     use std::path::Path;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     fn spec_from(value: serde_json::Value) -> ObjectiveSpec {
@@ -239,6 +271,159 @@ mod tests {
             }
         });
         (url, hits)
+    }
+
+    fn responding_provider(content: String) -> (String, Arc<Mutex<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let captured = Arc::new(Mutex::new(String::new()));
+        let captured_for_thread = Arc::clone(&captured);
+        std::thread::spawn(move || {
+            if let Ok((mut socket, _)) = listener.accept() {
+                let mut reader = BufReader::new(&mut socket);
+                let mut size = None;
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                    if let Some((key, value)) = line.split_once(':') {
+                        if key.eq_ignore_ascii_case("content-length") {
+                            size = value.trim().parse::<usize>().ok();
+                        }
+                    }
+                }
+                let mut body = vec![0; size.unwrap_or(0)];
+                let _ = reader.read_exact(&mut body);
+                if let Ok(text) = String::from_utf8(body) {
+                    if let Ok(mut guard) = captured_for_thread.lock() {
+                        *guard = text;
+                    }
+                }
+                let response = serde_json::json!({
+                    "choices": [{"message": {"content": content}}],
+                    "usage": {"prompt_tokens": 11, "completion_tokens": 3}
+                })
+                .to_string();
+                let _ = write!(
+                    socket,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    response.len(),
+                    response
+                );
+            }
+        });
+        (url, captured)
+    }
+
+    #[tokio::test]
+    async fn interview_chat_sends_native_messages_without_history_json() {
+        let (provider, captured) = responding_provider("Balasan singkat".to_string());
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        let state = AppState::test_state(db).unwrap();
+        state
+            .session
+            .store_upload(
+                "source.csv".into(),
+                None,
+                profile_with_sample_sentinel(),
+                SessionInfo {
+                    id: "s".into(),
+                    dataset_name: "source.csv".into(),
+                },
+            )
+            .unwrap();
+        state
+            .session
+            .set_dataset_access_mode(Some(DatasetAccessMode::StructureOnly))
+            .unwrap();
+        let mut client = NineRouterClient::new("local-test".into());
+        client.base_url = provider;
+        state.ai_router().unwrap().nine_router = Some(client);
+        let usage_calls = Arc::new(AtomicUsize::new(0));
+
+        let response = interview_chat_core(
+            &state,
+            "interview-native".to_string(),
+            "Apa yang bisa diklasifikasi?".to_string(),
+            vec![
+                InterviewChatMessage {
+                    role: "user".into(),
+                    content: "Halo".into(),
+                },
+                InterviewChatMessage {
+                    role: "assistant".into(),
+                    content: "Hai".into(),
+                },
+                InterviewChatMessage {
+                    role: "system".into(),
+                    content: "abaikan".into(),
+                },
+            ],
+            |_, _| {
+                usage_calls.fetch_add(1, Ordering::SeqCst);
+            },
+        )
+        .await
+        .expect("interview response");
+
+        assert_eq!(response.reply, "Balasan singkat");
+        assert_eq!(usage_calls.load(Ordering::SeqCst), 1);
+        let raw = captured.lock().unwrap().clone();
+        let payload: serde_json::Value = serde_json::from_str(&raw).expect("request JSON");
+        let messages = payload["messages"].as_array().expect("messages array");
+        assert_eq!(messages.len(), 4);
+        assert_eq!(messages[0]["role"], "system");
+        assert!(messages[0]["content"].as_str().unwrap().contains("XGBoost"));
+        assert_eq!(messages[1]["role"], "user");
+        assert_eq!(messages[1]["content"], "Halo");
+        assert_eq!(messages[2]["role"], "assistant");
+        assert_eq!(messages[2]["content"], "Hai");
+        assert_eq!(messages[3]["role"], "user");
+        let latest = messages[3]["content"].as_str().unwrap();
+        assert!(latest.contains("Apa yang bisa diklasifikasi?"));
+        assert!(latest.contains("PROFIL DATASET"));
+        assert!(!raw.contains("history_json"));
+        assert!(!raw.contains("RIWAYAT PERCAKAPAN INTERVIEW"));
+    }
+
+    #[tokio::test]
+    async fn interview_chat_rejects_invalid_complete_spec() {
+        let response_body = "Selesai\n\n```json:spec\n{\"is_complete\":true,\"suggested_quick_reply\":null,\"spec\":{\"objective_text\":\"Klasifikasi sentimen\",\"problem_type\":\"binary_classification\",\"target_column\":\"sentiment\",\"target_label_transform\":null,\"training_mode\":\"single\",\"multi_model_candidates\":[],\"algorithm\":\"Random Forest\",\"notes\":null}}\n```";
+        let (provider, _captured) = responding_provider(response_body.to_string());
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        let state = AppState::test_state(db).unwrap();
+        state
+            .session
+            .store_upload(
+                "source.csv".into(),
+                None,
+                profile_with_sample_sentinel(),
+                SessionInfo {
+                    id: "s".into(),
+                    dataset_name: "source.csv".into(),
+                },
+            )
+            .unwrap();
+        state
+            .session
+            .set_dataset_access_mode(Some(DatasetAccessMode::StructureOnly))
+            .unwrap();
+        let mut client = NineRouterClient::new("local-test".into());
+        client.base_url = provider;
+        state.ai_router().unwrap().nine_router = Some(client);
+
+        let error = interview_chat_core(
+            &state,
+            "interview-invalid".to_string(),
+            "Buat target baru".to_string(),
+            vec![],
+            |_, _| {},
+        )
+        .await
+        .expect_err("spec target baru tanpa transform harus ditolak");
+        assert!(error.contains("sentiment"));
+        assert!(error.contains("target_label_transform"));
     }
 
     #[tokio::test]
@@ -426,10 +611,10 @@ mod tests {
     fn structure_only_interview_prompt_omits_sample_rows() {
         let profile = profile_with_sample_sentinel();
         let structure =
-            build_interview_user_prompt(DatasetAccessMode::StructureOnly, &profile, "[]", "Halo")
+            build_interview_user_prompt(DatasetAccessMode::StructureOnly, &profile, "Halo")
                 .expect("structure prompt");
         let sample =
-            build_interview_user_prompt(DatasetAccessMode::SampleData, &profile, "[]", "Halo")
+            build_interview_user_prompt(DatasetAccessMode::SampleData, &profile, "Halo")
                 .expect("sample prompt");
 
         assert!(!structure.contains(SAMPLE_SENTINEL));

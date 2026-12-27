@@ -49,6 +49,33 @@ describe('ObjectiveInterview', () => {
   })
   afterEach(cleanup)
 
+  it('shows classification-only starter prompts and explains new target labeling', async () => {
+    vi.mocked(sendInterviewMessage).mockResolvedValue({ reply: 'Siap', is_complete: false })
+    render(<ObjectiveInterview />)
+
+    const labels = [
+      'Apa saja yang bisa saya klasifikasikan dari dataset ini?',
+      'Saya belum tahu targetnya, sarankan tujuan klasifikasi yang paling masuk akal.',
+      'Saya ingin membuat target baru dari kolom yang ada.',
+      'Saya sudah punya tujuan, bantu tentukan target dan kelasnya.',
+      'Bantu saya menentukan kelas dan aturan pelabelan untuk target baru.',
+    ]
+    for (const label of labels) {
+      expect(screen.getByText(label)).toBeInTheDocument()
+    }
+    const welcome = screen.getByText(/siap dianalisis/)
+    expect(welcome).toHaveTextContent(/kolom target baru/i)
+    expect(welcome).toHaveTextContent(/pelabelan lokal deterministik/i)
+    expect(document.body.textContent).not.toMatch(/clustering|mengelompokkan|paling berpengaruh/i)
+
+    fireEvent.click(screen.getByText(labels[2]))
+    await waitFor(() => expect(sendInterviewMessage).toHaveBeenCalledWith(
+      expect.stringContaining('target baru'),
+      [],
+      expect.any(String)
+    ))
+  })
+
   it('scrolls long replies inside the message list without moving ancestor panels', async () => {
     vi.mocked(sendInterviewMessage).mockResolvedValue({
       reply: 'Jawaban panjang\n\n'.repeat(100),
@@ -61,7 +88,7 @@ describe('ObjectiveInterview', () => {
     scroll.mockClear()
     scrollIntoView.mockClear()
 
-    fireEvent.click(screen.getByText('Saya ingin memprediksi sesuatu dari data ini'))
+    fireEvent.click(screen.getByText('Apa saja yang bisa saya klasifikasikan dari dataset ini?'))
     await screen.findByText(/Lanjutkan:/)
 
     expect(scroll).toHaveBeenLastCalledWith({ top: 2400, behavior: 'smooth' })
@@ -132,7 +159,7 @@ describe('ObjectiveInterview', () => {
     let finish!: (reply: Awaited<ReturnType<typeof sendInterviewMessage>>) => void
     vi.mocked(sendInterviewMessage).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
     const { unmount } = render(<ObjectiveInterview />)
-    fireEvent.click(screen.getByText('Saya ingin memprediksi sesuatu dari data ini'))
+    fireEvent.click(screen.getByText('Apa saja yang bisa saya klasifikasikan dari dataset ini?'))
     mockPlanningState.projectGeneration += 1
     unmount()
 
