@@ -11,12 +11,13 @@ pub struct DatasetProfile {
     pub missing_ratio: serde_json::Value,
     pub numeric_cols: Vec<String>,
     pub categorical_cols: Vec<String>,
+    /// Columns detected as free text by the local profiler.
+    #[serde(default)]
+    pub text_cols: Vec<String>,
     pub unique_counts: serde_json::Value,
     pub sample: serde_json::Value,
     pub problem_type: Option<String>,
     pub target_candidates: Vec<String>,
-    #[serde(default)]
-    pub secondary_profiles: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -71,6 +72,16 @@ pub struct ColumnAdvisorResult {
     pub recommended_encoder: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub encoder_reason: Option<String>,
+    
+    // Text fields (optional)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avg_chars: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avg_words: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unique_ratio: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty_ratio: Option<f64>,
     
     // Common recommendation fields
     #[serde(skip_serializing_if = "Option::is_none")]

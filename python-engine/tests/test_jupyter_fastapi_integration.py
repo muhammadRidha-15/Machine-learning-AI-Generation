@@ -2,6 +2,7 @@
 
 import os
 import sys
+import threading
 
 import pandas as pd
 import pytest
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from core.engine import execution_engine
 from core.jupyter_runtime import check_jupyter_runtime
 from main import app
 from models.session_schemas import ExecuteStepResponse
@@ -85,6 +87,46 @@ def test_session_routes_keep_schema_isolation_rollback_reset_and_cleanup(client,
         client.delete(f"/session/{first_id}")
         client.delete(f"/session/{second_id}")
 
+
+def test_interrupt_endpoint_cancels_running_kernel_and_restores_checkpoint(client, sample_csv):
+    created = client.post("/session/create", json={"csv_path": sample_csv, "target_column": "target"})
+    assert created.status_code == 200
+    session_id = created.json()["session_id"]
+    holder = {}
+    try:
+        def run_slow_cell():
+            holder["result"] = execution_engine.execute_session_step(
+                session_id,
+                "df['partial_cancel'] = 1\nwhile True:\n    pass",
+                None,
+                "model_comparison",
+            )
+
+        adapter = execution_engine.session_manager.sessions[session_id]
+        adapter._active_execution_started.clear()
+        worker = threading.Thread(target=run_slow_cell)
+        worker.start()
+        assert adapter._active_execution_started.wait(timeout=10)
+        interrupted = client.post(f"/session/{session_id}/interrupt")
+        worker.join(timeout=20)
+        assert interrupted.status_code == 200
+        assert interrupted.json()["error_code"] == "EXECUTION_CANCELLED"
+        assert not worker.is_alive()
+        payload = holder["result"]
+        assert payload["success"] is False
+        assert payload["error_code"] == "EXECUTION_CANCELLED"
+        assert payload["rollback"] == {"df_restored": True, "artifacts_restored": True}
+        assert "partial_cancel" not in client.get(f"/session/{session_id}/state").json()["columns"]
+
+        recovered = client.post(
+            f"/session/{session_id}/execute",
+            json={"code": "df['after_cancel'] = 1", "step_type": "scaling"},
+        )
+        assert recovered.status_code == 200
+        assert recovered.json()["success"] is True
+        assert recovered.json()["new_profile"]["dtypes"]["after_cancel"] == "int64"
+    finally:
+        client.delete(f"/session/{session_id}")
 
 def test_large_dataframe_profile_uses_internal_transport_and_keeps_output_bounded(client, sample_csv):
     transport_probe = pd.DataFrame({

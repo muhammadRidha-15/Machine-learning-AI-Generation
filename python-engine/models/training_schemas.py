@@ -17,3 +17,5 @@ class TrainRequest(BaseModel):
     random_state: Optional[int] = 42
     cv_folds: Optional[int] = 5
     task_id: Optional[str] = None
+    text_columns: Optional[List[str]] = None
+    text_params: Optional[Dict[str, Any]] = None

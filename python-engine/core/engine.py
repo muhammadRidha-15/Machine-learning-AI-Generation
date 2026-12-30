@@ -9,7 +9,7 @@ from core.session_manager import session_manager, SessionManager
 from utils.executor import run_in_sandbox
 from utils.validator import validate_script
 from .diagnostics_context import emit
-from core.profiling import profile_from_csv
+from core.profiling import build_runtime_summary, profile_from_csv
 
 
 class ExecutionEngine:
@@ -25,15 +25,29 @@ class ExecutionEngine:
         """Create new stateful kernel session loaded with CSV dataset."""
         return self.session_manager.create_session(csv_path, target_column)
 
-    def execute_session_step(self, session_id: str, code: str, target_column: Optional[str] = None) -> Dict[str, Any]:
+    def execute_session_step(
+        self,
+        session_id: str,
+        code: str,
+        target_column: Optional[str] = None,
+        step_type: Optional[str] = None,
+    ) -> Dict[str, Any]:
         """
         Validate script safety and execute step statefully in persistent Python kernel.
 
         Returns:
-            Dict containing success, stdout, stderr, execution_time_ms, new_profile
+            Dict containing success, stdout, stderr, execution_time_ms, new_profile, runtime_summary
         """
-        result = self.session_manager.execute_step(session_id, code, target_column)
+        result = self.session_manager.execute_step(session_id, code, target_column, step_type)
         return self._normalize_session_result(result)
+
+    def interrupt_session(self, session_id: str) -> Dict[str, Any]:
+        result = self.session_manager.interrupt_session(session_id)
+        normalized = self._normalize_session_result(result)
+        normalized["cancelled"] = bool(
+            result.get("cancelled", normalized.get("error_code") == "EXECUTION_CANCELLED")
+        )
+        return normalized
 
     def reset_session(self, session_id: str) -> Dict[str, Any]:
         """Reset persistent session kernel state back to initial dataset."""
@@ -67,7 +81,7 @@ class ExecutionEngine:
         Validate script safety and execute step statelessly in subprocess sandbox.
 
         Returns:
-            Dict containing success, stdout, stderr, output_csv_path, new_profile, execution_time_ms
+            Dict containing success, stdout, stderr, output_csv_path, new_profile, runtime_summary, execution_time_ms
         """
         validation = validate_script(script)
         if not validation.is_safe:
@@ -78,17 +92,22 @@ class ExecutionEngine:
                 "stderr": f"Unsafe script: {validation.reason}",
                 "output_csv_path": None,
                 "new_profile": None,
+                "runtime_summary": None,
                 "execution_time_ms": 0,
             }
 
         result = run_in_sandbox(script=script, csv_path=csv_path, timeout=timeout)
 
         new_profile = None
+        runtime_summary = None
         if result.success and result.output_csv_path:
             try:
                 new_profile = profile_from_csv(result.output_csv_path)
+                if new_profile:
+                    runtime_summary = build_runtime_summary(new_profile)
             except Exception:
                 new_profile = None
+                runtime_summary = None
 
         return {
             "success": result.success,
@@ -96,6 +115,7 @@ class ExecutionEngine:
             "stderr": result.stderr,
             "output_csv_path": result.output_csv_path,
             "new_profile": new_profile,
+            "runtime_summary": runtime_summary,
             "execution_time_ms": result.duration_ms,
         }
 
@@ -106,10 +126,10 @@ class ExecutionEngine:
         except ValueError:
             return None
 
-    def get_session_preview(self, session_id: str, limit: int = 10, offset: int = 0, df_name: str = "df") -> Optional[dict]:
+    def get_session_preview(self, session_id: str, limit: int = 10, offset: int = 0) -> Optional[dict]:
         """Get DataFrame preview from active session."""
         try:
-            return self.session_manager.get_df_preview(session_id, limit=limit, offset=offset, df_name=df_name)
+            return self.session_manager.get_df_preview(session_id, limit=limit, offset=offset)
         except ValueError:
             return None
 
@@ -128,7 +148,9 @@ class ExecutionEngine:
         error_code = result.get("error_code")
         kernel_action = result.get("kernel_action")
         recovery_action = None
-        if kernel_action in {"interrupted", "restarted"}:
+        if error_code == "EXECUTION_CANCELLED":
+            recovery_action = None
+        elif kernel_action in {"interrupted", "restarted"}:
             recovery_action = "retry"
         elif error_code == "KERNEL_UNAVAILABLE":
             recovery_action = "reset_session"
@@ -137,18 +159,23 @@ class ExecutionEngine:
         if not isinstance(plots, list):
             plots = []
 
-        return {
+        normalized = {
             "success": bool(result.get("success", False)),
             "stdout": str(result.get("stdout", "")),
             "stderr": str(result.get("stderr", "")),
             "execution_time_ms": int(result.get("execution_time_ms", 0)),
             "plots": plots,
             "new_profile": result.get("new_profile"),
+            "runtime_summary": result.get("runtime_summary"),
             "execution_output": result.get("execution_output"),
             "rollback": result.get("rollback"),
             "error_code": error_code if isinstance(error_code, str) else None,
             "recovery_action": recovery_action,
         }
+        # Intentional cancellation is the only outcome allowed to expose kernel_action.
+        if error_code == "EXECUTION_CANCELLED":
+            normalized["kernel_action"] = kernel_action if isinstance(kernel_action, str) else None
+        return normalized
 
 
 # Global singleton instance for application FastAPI routers

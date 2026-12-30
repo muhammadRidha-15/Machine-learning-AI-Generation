@@ -14,7 +14,6 @@ use crate::models::{ColumnAdvisorResult, DatasetProfile, ObjectiveSpec, SessionI
 struct SessionState {
     source_csv: Option<String>,
     current_csv: Option<String>,
-    secondary_csvs: Vec<String>,
     python_session_id: Option<String>,
     dataset_profile: Option<DatasetProfile>,
     current_session: Option<SessionInfo>,
@@ -24,6 +23,9 @@ struct SessionState {
     token_usage: TokenUsage,
     column_advisor: Option<Vec<ColumnAdvisorResult>>,
     dataset_access_mode: Option<DatasetAccessMode>,
+    available_libraries: Option<String>,
+    /// Sesi + sidik isi evaluasi terakhir yang sudah dicatat (`TICK-939`).
+    evaluation_recorded: Option<(String, u64)>,
 }
 
 /// Deep domain kernel that owns all mutable session state.
@@ -39,7 +41,6 @@ impl WorkspaceSession {
             state: std::sync::Arc::new(Mutex::new(SessionState {
                 source_csv: None,
                 current_csv: None,
-                secondary_csvs: Vec::new(),
                 python_session_id: None,
                 dataset_profile: None,
                 current_session: None,
@@ -49,6 +50,8 @@ impl WorkspaceSession {
                 token_usage: TokenUsage::default(),
                 column_advisor: None,
                 dataset_access_mode: None,
+                available_libraries: None,
+                evaluation_recorded: None,
             })),
         }
     }
@@ -81,24 +84,18 @@ impl WorkspaceSession {
             .ok_or_else(|| "Belum ada CSV yang diload".to_string())
     }
 
-    pub(crate) fn set_secondary_csvs(&self, paths: Vec<String>) -> Result<(), String> {
-        self.with_state(|s| { s.secondary_csvs = paths; })
-    }
+    // ── Python Session ID ────────────────────────────────────
 
-    pub(crate) fn get_secondary_csvs(&self) -> Result<Vec<String>, String> {
-        self.with_state(|s| s.secondary_csvs.clone())
-    }
-
-    #[allow(dead_code)]
-    pub(crate) fn add_secondary_csv(&self, path: String) -> Result<(), String> {
+    pub(crate) fn replace_rerun_kernel(&self, sid: String) -> Result<(), String> {
         self.with_state(|s| {
-            if !s.secondary_csvs.contains(&path) {
-                s.secondary_csvs.push(path);
-            }
+            s.python_session_id = Some(sid);
+            s.last_training_result = None;
+            s.current_csv = s.source_csv.clone();
+            // Rerun adalah eksekusi baru: bila skor & token kebetulan identik,
+            // hasilnya tetap harus tercatat.
+            s.evaluation_recorded = None;
         })
     }
-
-    // ── Python Session ID ────────────────────────────────────
 
     #[allow(dead_code)]
     pub(crate) fn set_python_session_id(&self, sid: Option<String>) -> Result<(), String> {
@@ -251,6 +248,7 @@ impl WorkspaceSession {
             }
 
             let is_numeric = profile.numeric_cols.contains(col);
+            let is_text = profile.text_cols.contains(col);
             let null_count = profile
                 .missing_values
                 .get(col)
@@ -306,6 +304,50 @@ impl WorkspaceSession {
                     has_high_cardinality: None,
                     recommended_encoder: None,
                     encoder_reason: None,
+                    avg_chars: None,
+                    avg_words: None,
+                    unique_ratio: None,
+                    empty_ratio: None,
+                    recommended_imputer,
+                    imputer_reason,
+                });
+            } else if is_text {
+                let (recommended_imputer, imputer_reason) = if missing_ratio == 0.0 {
+                    (None, Some("No missing values".to_string()))
+                } else {
+                    (
+                        Some("constant_empty".to_string()),
+                        Some("Missing values in free-text column".to_string()),
+                    )
+                };
+
+                results.push(ColumnAdvisorResult {
+                    column: col.clone(),
+                    dtype: "text".to_string(),
+                    null_count,
+                    missing_ratio,
+                    mean: None,
+                    median: None,
+                    std: None,
+                    min: None,
+                    max: None,
+                    range: None,
+                    skewness: None,
+                    outlier_ratio: None,
+                    distribution: None,
+                    recommended_scaler: None,
+                    scaler_reason: None,
+                    needs_outlier_removal: None,
+                    outlier_reason: None,
+                    cardinality: None,
+                    top_values: None,
+                    has_high_cardinality: None,
+                    recommended_encoder: None,
+                    encoder_reason: None,
+                    avg_chars: None,
+                    avg_words: None,
+                    unique_ratio: None,
+                    empty_ratio: None,
                     recommended_imputer,
                     imputer_reason,
                 });
@@ -369,6 +411,10 @@ impl WorkspaceSession {
                     has_high_cardinality: Some(cardinality > 10),
                     recommended_encoder,
                     encoder_reason,
+                    avg_chars: None,
+                    avg_words: None,
+                    unique_ratio: None,
+                    empty_ratio: None,
                     recommended_imputer,
                     imputer_reason,
                 });
@@ -378,8 +424,23 @@ impl WorkspaceSession {
         results
     }
 
+    // ── Available Libraries (prompt hint cache) ──────────────
+
+    pub(crate) fn get_available_libraries(&self) -> Result<Option<String>, String> {
+        self.with_state(|s| s.available_libraries.clone())
+    }
+
+    pub(crate) fn set_available_libraries(&self, text: String) -> Result<(), String> {
+        self.with_state(|s| s.available_libraries = Some(text))
+    }
+
+    pub(crate) fn clear_available_libraries(&self) -> Result<(), String> {
+        self.with_state(|s| s.available_libraries = None)
+    }
+
     // ── Composite: Store upload state ────────────────────────
 
+    #[cfg(test)]
     pub(crate) fn store_upload(
         &self,
         csv_path: String,
@@ -387,19 +448,7 @@ impl WorkspaceSession {
         profile: DatasetProfile,
         session: SessionInfo,
     ) -> Result<(), String> {
-        self.with_state(|s| {
-            s.source_csv = Some(csv_path.clone());
-            s.current_csv = Some(csv_path);
-            s.secondary_csvs = Vec::new();
-            s.python_session_id = python_sid;
-            s.dataset_profile = Some(profile);
-            s.current_session = Some(session);
-            s.column_advisor = None; // Reset column advisor on new upload
-            s.objective_spec = None;
-            s.target_column = None;
-            s.last_training_result = None;
-            s.dataset_access_mode = None; // A new upload must ask for consent again
-        })
+        self.restore_import(csv_path, python_sid, Some(profile), session, None)
     }
 
     /// Makes a restored project inspectable even if a fresh Python kernel
@@ -415,7 +464,6 @@ impl WorkspaceSession {
         self.with_state(|s| {
             s.source_csv = Some(csv_path.clone());
             s.current_csv = Some(csv_path);
-            s.secondary_csvs = Vec::new();
             s.python_session_id = python_sid;
             s.dataset_profile = profile;
             s.current_session = Some(session);
@@ -424,6 +472,8 @@ impl WorkspaceSession {
             s.target_column = None;
             s.last_training_result = None;
             s.dataset_access_mode = dataset_access_mode;
+            s.available_libraries = None;
+            s.evaluation_recorded = None;
         })
     }
 
@@ -483,6 +533,36 @@ impl WorkspaceSession {
         self.with_state(|s| s.last_training_result.clone())
     }
 
+    // ── Evaluation record guard ──────────────────────────────
+
+    /// `true` bila record evaluasi dengan sidik isi identik sudah tertulis untuk
+    /// sesi ini. Hanya baca; penandaan terjadi setelah write DB sukses.
+    pub(crate) fn is_evaluation_recorded(
+        &self,
+        session_id: &str,
+        fingerprint: u64,
+    ) -> Result<bool, String> {
+        self.with_state(|state| match &state.evaluation_recorded {
+            Some((recorded_session, recorded)) => {
+                recorded_session == session_id && *recorded == fingerprint
+            }
+            None => false,
+        })
+    }
+
+    /// Menandai evaluasi sesi sebagai tercatat. Dipanggil hanya setelah
+    /// `experience_evaluations` dan `episodic_memory` berhasil ditulis, sehingga
+    /// kegagalan write tetap dapat dicoba ulang.
+    pub(crate) fn mark_evaluation_recorded(
+        &self,
+        session_id: &str,
+        fingerprint: u64,
+    ) -> Result<(), String> {
+        self.with_state(|state| {
+            state.evaluation_recorded = Some((session_id.to_string(), fingerprint));
+        })
+    }
+
     // ── Target Column ────────────────────────────────────────
 
     pub(crate) fn set_target_column(&self, col: String) -> Result<(), String> {
@@ -503,54 +583,13 @@ impl WorkspaceSession {
         self.with_state(|s| s.target_column.clone())
     }
 
-    // ── Secondary CSV & Load Script Helpers ───────────────────
-
-    /// Ensures secondary dataset profiles are populated for all secondary CSVs.
-    /// Fetches profiles via sidecar client if missing and updates stored profile atomically.
-    pub(crate) async fn ensure_secondary_profiles(
-        &self,
-        sidecar: &crate::sidecar::client::PythonSidecarClient,
-    ) -> Result<DatasetProfile, String> {
-        let mut profile = self.require_dataset_profile()?;
-        let sec_files = self.get_secondary_csvs().unwrap_or_default();
-        if !sec_files.is_empty() {
-            let mut sec_map: serde_json::Map<String, serde_json::Value> = match profile.secondary_profiles {
-                Some(serde_json::Value::Object(map)) => map,
-                _ => serde_json::Map::new(),
-            };
-
-            for (idx, sec_path) in sec_files.iter().enumerate() {
-                let var_name = format!("df{}", idx + 2);
-                if !sec_map.contains_key(&var_name) {
-                    if let Ok(raw_prof) = sidecar.profile_dataset(sec_path).await {
-                        sec_map.insert(var_name, raw_prof);
-                    }
-                }
-            }
-            profile.secondary_profiles = Some(serde_json::Value::Object(sec_map));
-            self.set_dataset_profile(Some(profile.clone()))?;
-        }
-        Ok(profile)
-    }
-
-    /// Generates standard load_data python script for primary and secondary CSVs.
+    /// Generates the standard load_data Python script for the primary CSV.
     pub(crate) fn build_load_data_script(&self) -> Result<String, String> {
-        let csv_path = self.require_csv_path()?;
-        let sec_files = self.get_secondary_csvs().unwrap_or_default();
-        let clean_primary = csv_path.replace('\\', "/");
-        let mut script = format!(
+        let csv_path = self.require_csv_path()?.replace('\\', "/");
+        Ok(format!(
             "import pandas as pd\n\ndf = pd.read_csv(r\"{}\")\nprint(f\"Dataset berhasil di-load: {{df.shape[0]}} baris, {{df.shape[1]}} kolom\")",
-            clean_primary
-        );
-        for (idx, sec_path) in sec_files.iter().enumerate() {
-            let var_name = format!("df{}", idx + 2);
-            let clean_sec = sec_path.replace('\\', "/");
-            script.push_str(&format!(
-                "\n{} = pd.read_csv(r\"{}\")\nprint(f\"Dataset sekunder ({}) berhasil di-load: {{{}.shape[0]}} baris, {{{}.shape[1]}} kolom\")",
-                var_name, clean_sec, var_name, var_name, var_name
-            ));
-        }
-        Ok(script)
+            csv_path
+        ))
     }
 
     // ── Objective Spec ───────────────────────────────────────
@@ -595,7 +634,6 @@ impl WorkspaceSession {
         self.with_state(|s| {
             s.source_csv = None;
             s.current_csv = None;
-            s.secondary_csvs = Vec::new();
             s.python_session_id = None;
             s.dataset_profile = None;
             s.current_session = None;
@@ -605,6 +643,8 @@ impl WorkspaceSession {
             s.token_usage.reset();
             s.column_advisor = None;
             s.dataset_access_mode = None;
+            s.available_libraries = None;
+            s.evaluation_recorded = None;
         })
     }
 }
@@ -623,11 +663,11 @@ mod tests {
             missing_ratio: serde_json::json!({"a": 0.0, "b": 0.02}),
             numeric_cols: vec!["a".into(), "b".into()],
             categorical_cols: vec![],
+            text_cols: vec![],
             unique_counts: serde_json::json!({"a": 100, "b": 98}),
             sample: serde_json::json!([{"a": "1", "b": "2.0"}]),
             problem_type: Some("classification".into()),
             target_candidates: vec!["b".into()],
-            secondary_profiles: None,
         }
     }
 
@@ -809,15 +849,12 @@ mod tests {
     fn reset_clears_everything() {
         let ws = WorkspaceSession::new();
         ws.store_upload("d.csv".into(), Some("sid".into()), fake_profile(), fake_session()).unwrap();
-        ws.set_secondary_csvs(vec!["sec1.csv".into(), "sec2.csv".into()]).unwrap();
         ws.add_token_usage(100, 50).unwrap();
 
-        assert_eq!(ws.get_secondary_csvs().unwrap().len(), 2);
 
         ws.reset().unwrap();
 
         assert!(ws.get_csv_path().unwrap().is_none());
-        assert!(ws.get_secondary_csvs().unwrap().is_empty());
         assert!(ws.get_python_session_id().unwrap().is_none());
         assert!(ws.get_dataset_profile().unwrap().is_none());
         assert!(ws.get_current_session().unwrap().is_none());
@@ -825,15 +862,13 @@ mod tests {
     }
 
     #[test]
-    fn build_load_data_script_includes_primary_and_secondary() {
+    fn build_load_data_script_reads_only_primary_csv() {
         let ws = WorkspaceSession::new();
         ws.set_csv_path("C:\\data\\main.csv".into()).unwrap();
-        ws.set_secondary_csvs(vec!["C:\\data\\sec1.csv".into(), "C:\\data\\sec2.csv".into()]).unwrap();
 
         let script = ws.build_load_data_script().unwrap();
-        assert!(script.contains("df = pd.read_csv(r\"C:/data/main.csv\")"));
-        assert!(script.contains("df2 = pd.read_csv(r\"C:/data/sec1.csv\")"));
-        assert!(script.contains("df3 = pd.read_csv(r\"C:/data/sec2.csv\")"));
+        let reads: Vec<_> = script.lines().filter(|line| line.contains("pd.read_csv")).collect();
+        assert_eq!(reads, ["df = pd.read_csv(r\"C:/data/main.csv\")"]);
     }
 
     #[test]

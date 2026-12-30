@@ -7,6 +7,7 @@ import { ProviderTabPanel } from './ProviderTabPanel'
 import { ProviderPicker } from './ProviderPicker'
 import { ProviderConfigForm } from './ProviderConfigForm'
 import { PROVIDERS } from '../../providers.config'
+import { providerDraftError } from '../../hooks/useProviderSettings'
 import { ProviderDraftMap, ProviderBaselineMap } from '../../settings.types'
 
 const mockTauriInvoke = vi.fn()
@@ -14,7 +15,7 @@ vi.mock('../../../../shared/utils/tauri', () => ({
   tauriInvoke: (...args: unknown[]) => mockTauriInvoke(...args),
 }))
 
-describe('TASK-087: ProviderPicker 4-Grid Cards UI', () => {
+describe('TASK-087: ProviderPicker 3-Grid Cards UI', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -23,7 +24,7 @@ describe('TASK-087: ProviderPicker 4-Grid Cards UI', () => {
     cleanup()
   })
 
-  it('renders all 4 providers in a responsive 4-grid layout with acronym avatars and subtitles', () => {
+  it('renders all 3 providers in a responsive 3-grid layout with acronym avatars and subtitles', () => {
     const onSelect = vi.fn()
     render(
       <ProviderPicker
@@ -36,21 +37,18 @@ describe('TASK-087: ProviderPicker 4-Grid Cards UI', () => {
 
     // Acronym avatars
     expect(screen.getByText('9R')).toBeInTheDocument()
-    expect(screen.getByText('G')).toBeInTheDocument()
-    expect(screen.getByText('CL')).toBeInTheDocument()
+    expect(screen.getByText('DS')).toBeInTheDocument()
     expect(screen.getByText('OA')).toBeInTheDocument()
 
     // Subtitles
     expect(screen.getByText('localhost:20128')).toBeInTheDocument()
-    expect(screen.getByText('Direct Cloud API')).toBeInTheDocument()
-    expect(screen.getByText('api.anthropic.com')).toBeInTheDocument()
-    expect(screen.getByText('api.openai.com')).toBeInTheDocument()
+    expect(screen.getByText('api.deepseek.com')).toBeInTheDocument()
+    expect(screen.getByText('Custom endpoint')).toBeInTheDocument()
 
     // Labels
     expect(screen.getByText('9Router Gateway')).toBeInTheDocument()
-    expect(screen.getByText('Google Gemini')).toBeInTheDocument()
-    expect(screen.getByText('Anthropic Claude')).toBeInTheDocument()
-    expect(screen.getByText('OpenAI')).toBeInTheDocument()
+    expect(screen.getByText('DeepSeek')).toBeInTheDocument()
+    expect(screen.getByText('OpenAI Compatible')).toBeInTheDocument()
   })
 
   it('displays status badges "Aktif", "Draf", and "Tersedia" based on active status and draft modifications', () => {
@@ -58,16 +56,14 @@ describe('TASK-087: ProviderPicker 4-Grid Cards UI', () => {
 
     const baselineMap: ProviderBaselineMap = {
       '9router': { apiKey: 'key-9r', model: 'model-9r', baseUrl: 'http://localhost:20128/v1' },
-      gemini: { apiKey: 'key-g', model: 'model-g', baseUrl: 'https://generativelanguage.googleapis.com' },
-      claude: { apiKey: 'key-cl', model: 'model-cl', baseUrl: 'https://api.anthropic.com/v1' },
+      deepseek: { apiKey: 'key-ds', model: 'model-ds', baseUrl: 'https://api.deepseek.com/v1' },
       openai: { apiKey: 'key-oa', model: 'model-oa', baseUrl: 'https://api.openai.com/v1' },
     }
 
     const draftMap: ProviderDraftMap = {
       '9router': { apiKey: 'key-9r', model: 'model-9r', baseUrl: 'http://localhost:20128/v1' },
-      gemini: { apiKey: 'key-g', model: 'model-g', baseUrl: 'https://generativelanguage.googleapis.com' },
-      // Claude has modified draft
-      claude: { apiKey: 'key-cl-MODIFIED', model: 'model-cl', baseUrl: 'https://api.anthropic.com/v1' },
+      // DeepSeek has modified draft
+      deepseek: { apiKey: 'key-ds-MODIFIED', model: 'model-ds', baseUrl: 'https://api.deepseek.com/v1' },
       openai: { apiKey: 'key-oa', model: 'model-oa', baseUrl: 'https://api.openai.com/v1' },
     }
 
@@ -85,20 +81,19 @@ describe('TASK-087: ProviderPicker 4-Grid Cards UI', () => {
     // 9router is active -> Aktif
     expect(screen.getByText('Aktif')).toBeInTheDocument()
 
-    // Claude is modified -> Draf
+    // DeepSeek is modified -> Draf
     expect(screen.getByText('Draf')).toBeInTheDocument()
 
-    // Gemini and OpenAI are unmodified and inactive -> Tersedia
+    // OpenAI is unmodified and inactive -> Tersedia
     const tersediaBadges = screen.getAllByText('Tersedia')
-    expect(tersediaBadges.length).toBe(2)
+    expect(tersediaBadges.length).toBe(1)
   })
 
   it('shows custom host in subtitle when baseUrl has been customized', () => {
     const onSelect = vi.fn()
     const draftMap: ProviderDraftMap = {
       '9router': { apiKey: 'k', model: 'm', baseUrl: 'http://custom-proxy.internal:8080/v1' },
-      gemini: { apiKey: 'k', model: 'm', baseUrl: 'https://generativelanguage.googleapis.com' },
-      claude: { apiKey: 'k', model: 'm', baseUrl: 'https://api.anthropic.com/v1' },
+      deepseek: { apiKey: 'k', model: 'm', baseUrl: 'https://api.deepseek.com/v1' },
       openai: { apiKey: 'k', model: 'm', baseUrl: 'https://api.openai.com/v1' },
     }
 
@@ -126,19 +121,19 @@ describe('TASK-087: ProviderPicker 4-Grid Cards UI', () => {
       />
     )
 
-    const geminiCard = screen.getByRole('button', { name: /Google Gemini/i })
-    expect(geminiCard).toHaveAttribute('tabindex', '0')
+    const deepseekCard = screen.getByRole('button', { name: /DeepSeek/i })
+    expect(deepseekCard).toHaveAttribute('tabindex', '0')
 
     // Press Enter
-    fireEvent.keyDown(geminiCard, { key: 'Enter' })
+    fireEvent.keyDown(deepseekCard, { key: 'Enter' })
     expect(onSelect).toHaveBeenCalledTimes(1)
-    expect(onSelect).toHaveBeenCalledWith('gemini')
+    expect(onSelect).toHaveBeenCalledWith('deepseek')
 
     // Press Space
-    const claudeCard = screen.getByRole('button', { name: /Anthropic Claude/i })
-    fireEvent.keyDown(claudeCard, { key: ' ' })
+    const openaiCard = screen.getByRole('button', { name: /OpenAI Compatible/i })
+    fireEvent.keyDown(openaiCard, { key: ' ' })
     expect(onSelect).toHaveBeenCalledTimes(2)
-    expect(onSelect).toHaveBeenLastCalledWith('claude')
+    expect(onSelect).toHaveBeenLastCalledWith('openai')
   })
 })
 
@@ -298,6 +293,48 @@ describe('TASK-087: ProviderConfigForm Custom Editable Endpoint & Field Redesign
 
     fireEvent.click(screen.getByRole('button', { name: /Refresh List/i }))
     expect(onRefresh).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Provider validation for 9router, DeepSeek, and OpenAI Compatible', () => {
+  it('accepts DeepSeek default and OpenAI custom endpoints with key, and rejects incomplete pairs', () => {
+    expect(
+      providerDraftError('deepseek', {
+        apiKey: 'k',
+        model: 'deepseek-chat',
+        baseUrl: 'https://api.deepseek.com/v1',
+      })
+    ).toBeNull()
+    expect(
+      providerDraftError('openai', {
+        apiKey: 'k',
+        model: 'gpt-4o',
+        baseUrl: 'https://llm.internal.example/v1',
+      })
+    ).toBeNull()
+    expect(
+      providerDraftError('deepseek', {
+        apiKey: '',
+        model: '',
+        baseUrl: 'https://api.deepseek.com/v1',
+      })
+    ).toMatch(/API Key/)
+    expect(
+      providerDraftError('openai', { apiKey: 'k', model: 'gpt-4o', baseUrl: '' })
+    ).toBeNull()
+    expect(
+      providerDraftError('deepseek', { apiKey: 'k', model: 'deepseek-chat', baseUrl: '' })
+    ).toBeNull()
+    expect(
+      providerDraftError('openai', { apiKey: 'k', model: 'gpt-4o', baseUrl: 'not a url' })
+    ).toMatch(/Base URL/)
+    expect(
+      providerDraftError('9router', {
+        apiKey: '',
+        model: '',
+        baseUrl: 'http://localhost:20128/v1',
+      })
+    ).toBeNull()
   })
 })
 
@@ -461,13 +498,13 @@ describe('TASK-087: ProviderTabPanel Custom Endpoint Dirty Tracking & Persistenc
 
   it('distinguishes undefined from empty string on save and load', async () => {
     mockTauriInvoke.mockImplementation((cmd: string, args: any) => {
-      if (cmd === 'cmd_get_active_provider') return Promise.resolve('gemini')
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('deepseek')
       if (cmd === 'cmd_get_provider_config') {
-        if (args?.provider === 'gemini') {
+        if (args?.provider === 'deepseek') {
           // Backend returns empty string explicitly
           return Promise.resolve({
-            apiKey: 'key-gemini',
-            model: 'gemini-1.5-pro',
+            apiKey: 'key-deepseek',
+            model: 'deepseek-chat',
             base_url: '',
           })
         }
@@ -484,14 +521,14 @@ describe('TASK-087: ProviderTabPanel Custom Endpoint Dirty Tracking & Persistenc
     })
 
     const ref = { current: null as any }
-    render(<ProviderTabPanel ref={ref} activeProviderId="gemini" />)
+    render(<ProviderTabPanel ref={ref} activeProviderId="deepseek" />)
 
-    const endpointInput = (await screen.findByLabelText(/Endpoint URL Google Gemini/i)) as HTMLInputElement
+    const endpointInput = (await screen.findByLabelText(/Endpoint URL DeepSeek/i)) as HTMLInputElement
     // Explicit empty string from backend is preserved (not replaced with default endpoint)
     expect(endpointInput.value).toBe('')
 
     // Modify API key only without touching baseUrl
-    const keyInput = screen.getByLabelText(/API Key Google Gemini/i)
+    const keyInput = screen.getByLabelText(/API Key DeepSeek/i)
     fireEvent.change(keyInput, { target: { value: 'updated-key' } })
 
     const result = await ref.current.save()
@@ -499,9 +536,9 @@ describe('TASK-087: ProviderTabPanel Custom Endpoint Dirty Tracking & Persistenc
 
     // BaseUrl preserved as empty string
     expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_set_provider_config', {
-      provider: 'gemini',
+      provider: 'deepseek',
       apiKey: 'updated-key',
-      model: 'gemini-1.5-pro',
+      model: 'deepseek-chat',
       baseUrl: '',
     })
   })
@@ -540,7 +577,7 @@ describe('TASK-090: Semantic Design Tokens Migration (ProviderPicker & ProviderC
     expect(selectedPicker.className).toMatch(/border-primary/)
 
     // Unselected picker has interactive styling
-    const unselectedPicker = screen.getByTestId('provider-picker-gemini')
+    const unselectedPicker = screen.getByTestId('provider-picker-deepseek')
     expect(unselectedPicker.className).toMatch(/hover:border-primary/)
   })
 

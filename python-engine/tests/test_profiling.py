@@ -5,11 +5,13 @@ Seams under test:
 - build_profile(df) -> dict: canonical profiling from DataFrame
 - profile_from_csv(path) -> dict | None: profiling from CSV path
 - suggest_target_columns(df) -> list[str]: target column heuristics
-- detect_problem_type(df) -> str | None: classification vs regression
+- detect_problem_type(df) -> str | None: klasifikasi vs bukan
 """
 
 import os
+import json
 import tempfile
+import warnings
 import pandas as pd
 import numpy as np
 import pytest
@@ -18,7 +20,19 @@ import pytest
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from core.profiling import build_profile, profile_from_csv, suggest_target_columns, detect_problem_type, analyze_columns
+from core.profiling import (
+    build_profile,
+    build_runtime_summary,
+    profile_from_csv,
+    suggest_target_columns,
+    detect_problem_type,
+    analyze_columns,
+    to_string_records,
+    _is_text_column,
+    TEXT_AVG_WORDS_THRESHOLD,
+    TEXT_UNIQUE_RATIO_THRESHOLD,
+    TEXT_COLUMN_NAME_KEYWORDS,
+)
 
 
 # ── Fixtures ──────────────────────────────────────────────
@@ -35,8 +49,8 @@ def simple_df():
 
 
 @pytest.fixture
-def regression_df():
-    """DataFrame with high-cardinality numeric target (regression)."""
+def continuous_target_df():
+    """DataFrame with high-cardinality numeric target (kontinu, bukan klasifikasi)."""
     return pd.DataFrame({
         "feature_a": range(100),
         "feature_b": [x * 0.5 for x in range(100)],
@@ -99,9 +113,9 @@ class TestDetectProblemType:
         result = detect_problem_type(simple_df)
         assert result == "classification"
 
-    def test_regression_high_cardinality(self, regression_df):
-        result = detect_problem_type(regression_df)
-        assert result == "regression"
+    def test_high_cardinality_target_is_not_classification(self, continuous_target_df):
+        result = detect_problem_type(continuous_target_df)
+        assert result is None
 
     def test_empty_dataframe_returns_none(self):
         df = pd.DataFrame({"target": pd.Series([], dtype=int)})
@@ -122,8 +136,8 @@ class TestBuildProfile:
         profile = build_profile(simple_df)
         expected_keys = {
             "shape", "columns", "dtypes", "missing_values", "missing_ratio",
-            "numeric_cols", "categorical_cols", "unique_counts", "sample",
-            "problem_type", "target_candidates",
+            "numeric_cols", "categorical_cols", "text_cols", "unique_counts",
+            "sample", "problem_type", "target_candidates",
         }
         assert expected_keys == set(profile.keys())
 
@@ -153,8 +167,8 @@ class TestBuildProfile:
         assert "target" in profile["numeric_cols"]
         assert "name" in profile["categorical_cols"]
 
-    def test_sample_has_max_5_rows(self, regression_df):
-        profile = build_profile(regression_df)
+    def test_sample_has_max_5_rows(self, continuous_target_df):
+        profile = build_profile(continuous_target_df)
         assert len(profile["sample"]) == 5
 
     def test_sample_values_are_strings(self, simple_df):
@@ -180,6 +194,120 @@ class TestBuildProfile:
         profile = build_profile(simple_df)
         for v in profile["dtypes"].values():
             assert isinstance(v, str)
+
+    def test_build_profile_handles_categorical_target(self):
+        df = pd.DataFrame({
+            "komentar": ["produk bagus sekali", "pengiriman lambat banget"] * 3,
+            "sentimen": pd.Categorical(["positive", "negative", "positive", None, "netral", "negative"]),
+        })
+        profile = build_profile(df)
+
+        assert profile["sample"][3]["sentimen"] == ""
+        json.dumps(profile, allow_nan=False)
+
+
+# ── build_profile: large-dataset cost rules ───────────────
+
+
+class TestBuildProfileCostRules:
+    def test_mid_size_dataset_skips_text_unique_counts(self):
+        rows = 60_000
+        df = pd.DataFrame({
+            "num": np.arange(rows, dtype=np.int32),
+            "text": [f"v{i}" for i in range(rows)],
+        })
+        profile = build_profile(df)
+        assert "num" in profile["unique_counts"]
+        assert "text" not in profile["unique_counts"]
+        assert "estimated" not in profile
+
+    def test_large_dataset_uses_sample_statistics(self):
+        rows = 1_000_001
+        rng = np.random.default_rng(0)
+        feature = rng.random(rows, dtype=np.float32)
+        feature[rng.random(rows) < 0.1] = np.nan
+        df = pd.DataFrame({
+            "feature": feature,
+            "constant": np.zeros(rows, dtype=np.int8),
+            "identity": np.arange(rows, dtype=np.int32),
+        })
+
+        profile = build_profile(df)
+        sample = df.sample(n=50_000, random_state=42)
+
+        assert profile["estimated"] is True
+        assert profile["shape"] == [rows, 3]
+        assert profile["missing_ratio"]["feature"] == round(
+            float(sample["feature"].isnull().mean()), 4
+        )
+        # identity is unique in the full frame, so this can only come from the sample.
+        assert profile["unique_counts"]["identity"] == int(sample["identity"].nunique())
+        assert len(profile["sample"]) == 5
+
+
+# ── build_runtime_summary ────────────────────────────────
+
+
+class TestBuildRuntimeSummary:
+    def test_small_profile_summary_is_not_estimated(self, simple_df):
+        profile = build_profile(simple_df)
+        summary = build_runtime_summary(profile)
+
+        assert "estimated" not in profile
+        assert summary["estimated"] is False
+        assert summary["shape"] == [5, 3]
+        assert summary["columns"] == ["age", "name", "target"]
+
+    def test_summary_propagates_estimated_flag(self):
+        profile = {
+            "shape": [2_000_000, 1],
+            "columns": ["a"],
+            "dtypes": {"a": "int64"},
+            "missing_ratio": {"a": 0.0},
+            "unique_counts": {"a": 1},
+            "sample": [{"a": "1"}],
+            "estimated": True,
+        }
+        summary = build_runtime_summary(profile)
+        assert summary["estimated"] is True
+
+    def test_summary_bounds_columns_and_bytes(self):
+        columns = [f"column_{i:03d}" for i in range(200)]
+        profile = {
+            "shape": [100, 200],
+            "columns": columns,
+            "dtypes": {c: "int64" for c in columns},
+            "missing_ratio": {c: 0.0 for c in columns},
+            "unique_counts": {c: 10 for c in columns},
+            "sample": [{c: "1" for c in columns} for _ in range(5)],
+        }
+        summary = build_runtime_summary(profile)
+
+        assert len(summary["columns"]) <= 80
+        assert len(json.dumps(summary).encode("utf-8")) <= 64 * 1024
+        assert set(summary["dtypes"]) <= set(summary["columns"])
+        assert set(summary["missing_ratio"]) <= set(summary["columns"])
+
+    def test_summary_truncates_long_values_to_60_chars(self):
+        long_value = "x" * 100
+        profile = {
+            "shape": [1, 1],
+            "columns": ["text"],
+            "dtypes": {"text": "object"},
+            "missing_ratio": {"text": 0.0},
+            "unique_counts": {"text": 1},
+            "sample": [{"text": long_value}],
+        }
+        summary = build_runtime_summary(profile)
+
+        assert summary["head"][0]["text"] == long_value[:60]
+        assert len(summary["head"][0]["text"]) == 60
+
+    def test_summary_head_capped_and_not_whole_frame(self):
+        df = pd.DataFrame({"value": range(100)})
+        summary = build_runtime_summary(build_profile(df))
+
+        assert len(summary["head"]) == 5
 
 
 # ── profile_from_csv ──────────────────────────────────────
@@ -382,3 +510,196 @@ class TestAnalyzeColumns:
         serialized = json.dumps(results, allow_nan=False)
         assert "NaN" not in serialized
         assert "Infinity" not in serialized
+
+
+# ── TICK-944: text column detection ───────────────────────
+
+
+def _long_reviews(n: int) -> list[str]:
+    return [f"Produk ini bagus sekali dan nomor {i}" for i in range(n)]
+
+
+class TestTextColumnDetection:
+    def test_long_review_detected_as_text(self):
+        df = pd.DataFrame({
+            "review": _long_reviews(20),
+            "target": [i % 2 for i in range(20)],
+        })
+        profile = build_profile(df)
+
+        assert profile["text_cols"] == ["review"]
+        assert "review" not in profile["categorical_cols"]
+        assert profile["dtypes"]["review"] == "text"
+
+        results = analyze_columns(df, target_column="target")
+        col = results[0]
+        assert col["column"] == "review"
+        assert col["dtype"] == "text"
+        assert col["avg_chars"] > 0
+        assert col["avg_words"] >= TEXT_AVG_WORDS_THRESHOLD
+        assert col["unique_ratio"] == 1.0
+        assert col["empty_ratio"] == 0.0
+        assert "top_values" not in col
+        assert "recommended_encoder" not in col
+        json.dumps(results, allow_nan=False)
+
+    def test_short_categories_and_short_target_stay_categorical(self):
+        df = pd.DataFrame({
+            "sentiment": ["positive", "negative", "neutral", "positive", "negative"],
+            "city": ["A", "B", "C", "A", "B"],
+        })
+        profile = build_profile(df)
+
+        assert profile["text_cols"] == []
+        assert set(profile["categorical_cols"]) == {"sentiment", "city"}
+
+        results = {c["column"]: c for c in analyze_columns(df)}
+        assert results["sentiment"]["dtype"] == "categorical"
+        assert results["city"]["dtype"] == "categorical"
+
+    def test_non_string_and_identifier_columns_are_not_text(self):
+        df = pd.DataFrame({
+            "age": [20, 30, 40, 50],
+            "flag": [True, False, True, False],
+            "review_date": ["2024-01-01", "2024-01-02", "2024-01-03", "2024-01-04"],
+            "review_id": ["r1", "r2", "r3", "r4"],
+        })
+        profile = build_profile(df)
+
+        assert profile["text_cols"] == []
+        results = {c["column"]: c for c in analyze_columns(df)}
+        assert results["age"]["dtype"] == "numeric"
+        assert results["review_date"]["dtype"] == "datetime"
+        assert results["review_id"]["dtype"] == "id"
+
+    def test_whole_word_name_matching_not_substring(self):
+        df = pd.DataFrame({
+            "review": ["ok", "bad", "great", "fine"],
+            "user_review": ["ok", "bad", "great", "fine"],
+            "reviewText": ["ok", "bad", "great", "fine"],
+            "product_name": ["apple", "banana", "cherry", "durian"],
+            "context": ["a", "b", "c", "d"],
+            "postage": ["a", "b", "c", "d"],
+            "contention": ["a", "b", "c", "d"],
+        })
+        profile = build_profile(df)
+
+        assert set(profile["text_cols"]) == {"review", "user_review", "reviewText"}
+        for name in ("product_name", "context", "postage", "contention"):
+            assert name in profile["categorical_cols"]
+
+    def test_thresholds_match_named_constants(self):
+        assert TEXT_AVG_WORDS_THRESHOLD == 3.0
+        assert TEXT_UNIQUE_RATIO_THRESHOLD == 0.3
+        assert "review" in TEXT_COLUMN_NAME_KEYWORDS
+        assert "ulasan" in TEXT_COLUMN_NAME_KEYWORDS
+
+    def test_exactly_at_thresholds_is_text(self):
+        # 10 rows, every value has 3 words, only 3 distinct values -> 0.3 ratio.
+        values = ["a a a", "b b b", "c c c"]
+        df = pd.DataFrame({"notes": values + values + values + [values[0]]})
+
+        results = {c["column"]: c for c in analyze_columns(df)}
+        col = results["notes"]
+        assert col["avg_words"] == TEXT_AVG_WORDS_THRESHOLD
+        assert col["unique_ratio"] == TEXT_UNIQUE_RATIO_THRESHOLD
+        assert col["dtype"] == "text"
+
+    def test_below_avg_words_threshold_with_full_uniqueness_is_categorical(self):
+        series = pd.Series([f"a{i} b{i}" for i in range(10)])
+        is_text, metrics = _is_text_column("notes", series)
+
+        assert metrics["avg_words"] < TEXT_AVG_WORDS_THRESHOLD
+        assert metrics["unique_ratio"] == 1.0
+        assert is_text is False
+        assert analyze_columns(pd.DataFrame({"notes": series}))[0]["dtype"] == "categorical"
+
+    def test_below_unique_ratio_threshold_is_categorical(self):
+        values = ["a a a", "b b b"]
+        series = pd.Series([values[i % 2] for i in range(10)])
+        is_text, metrics = _is_text_column("notes", series)
+
+        assert metrics["avg_words"] >= TEXT_AVG_WORDS_THRESHOLD
+        assert metrics["unique_ratio"] < TEXT_UNIQUE_RATIO_THRESHOLD
+        assert is_text is False
+        assert analyze_columns(pd.DataFrame({"notes": series}))[0]["dtype"] == "categorical"
+
+    def test_empty_and_whitespace_values_reported_in_empty_ratio(self):
+        df = pd.DataFrame({
+            "komentar": ["", "   ", None, "sangat bagus sekali"],
+        })
+        results = analyze_columns(df)
+        col = results[0]
+
+        assert col["dtype"] == "text"
+        assert col["empty_ratio"] == 0.75
+        assert col["avg_words"] == 3.0
+        json.dumps(results, allow_nan=False)
+
+    def test_all_null_text_column_is_strict_json_safe(self):
+        df = pd.DataFrame({"komentar": [None, None, None]})
+        results = analyze_columns(df)
+        col = results[0]
+
+        assert col["dtype"] == "text"
+        assert col["empty_ratio"] == 1.0
+        assert col["avg_chars"] == 0.0
+        assert col["avg_words"] == 0.0
+        assert col["unique_ratio"] == 0.0
+        assert col["recommended_imputer"] == "constant_empty"
+        json.dumps(results, allow_nan=False)
+
+    def test_build_profile_and_analyze_columns_agree(self):
+        df = pd.DataFrame({
+            "review": _long_reviews(10),
+            "city": ["A", "B"] * 5,
+            "age": list(range(10)),
+        })
+        profile = build_profile(df)
+        advisor = {c["column"]: c["dtype"] for c in analyze_columns(df)}
+
+        assert set(profile["text_cols"]) == {
+            name for name, dtype in advisor.items() if dtype == "text"
+        }
+
+
+# ── to_string_records ─────────────────────────────────────
+
+
+class TestToStringRecords:
+    def test_to_string_records_handles_categorical_missing(self):
+        frame = pd.DataFrame({
+            "sentimen": pd.Categorical(["positive", None, "negative"]),
+        })
+
+        records = to_string_records(frame)
+
+        assert records == [
+            {"sentimen": "positive"},
+            {"sentimen": ""},
+            {"sentimen": "negative"},
+        ]
+
+    def test_to_string_records_does_not_warn_on_mixed_missing(self):
+        frame = pd.DataFrame({
+            "age": [25, None],
+            "name": ["alice", None],
+        })
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            records = to_string_records(frame)
+
+        assert records == [
+            {"age": "25.0", "name": "alice"},
+            {"age": "", "name": ""},
+        ]
+        assert not caught
+
+    def test_to_string_records_empty_frame_returns_empty_list(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            records = to_string_records(pd.DataFrame())
+
+        assert records == []
+        assert not caught

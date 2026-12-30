@@ -1,11 +1,13 @@
 ---
 id: pipeline.regenerate-step.user
-version: 1
+version: 2
 owner: user
 ---
 
 Dataset profile:
 {{profile_json}}
+
+{{error_context}}
 
 Task: Generate Python preprocessing code for step type:
 {{step_type}}
@@ -20,6 +22,8 @@ Existing Python code for this step:
 ```
 Modify or update the existing code above according to the selected technique and supplied parameters while preserving data loading and pipeline integrity.
 {{/if}}
+
+{{label_transform_instruction}}
 
 {{#if parameters}}
 User-specified parameters:

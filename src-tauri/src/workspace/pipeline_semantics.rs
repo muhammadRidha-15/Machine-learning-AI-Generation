@@ -1,241 +1,147 @@
 // filepath: src-tauri/src/workspace/pipeline_semantics.rs
 //! # Pipeline Semantics & Smart Placement Engine
 //!
-//! **Modul Utama Penentu Posisi Otomatis Step Card Machine Learning.**
-//!
-//! Modul ini bertugas menganalisis urutan langkah pipeline MLFlow Studio secara cerdas.
-//! Mencegah kesalahan fatal (seperti menyisipkan langkah sebelum memuat data atau
-//! melakukan transformasi stateful sebelum pemisahan data) dan
-//! secara otomatis menentukan lokasi terbaik untuk *Custom Step* atau *Standard Step*
-//! berdasarkan konteks instruksi pengguna (misal: "setelah drop_irrelevant", "print dataset").
-//!
-//! ### Hirarki Urutan Standar ML (Two-Zone Precedence, Prioritas 0 s/d 12):
-//! - **0: DataIngestion** -> `load_data`, `merge_data` (Harus selalu langkah pertama)
-//! - **1: StatelessCleaning** -> Pembersihan data stateless, drop kolom ID/konstan (`drop_columns`, `clean_text`)
-//! - **2: DataSplitting** -> Pemisahan label index data latih & uji (`split_data`, `data_splitting`)
-//! - **3: StatefulCleaning** -> Imputasi `missing_values`, `outlier_handling` (fit HANYA pada baris train)
-//! - **4: FeatureTransformation** -> `encoding` kategorikal, pengolahan `datetime_text` (fit HANYA pada baris train)
-//! - **5: FeatureEngineering** -> Rekayasa fitur baru, reduksi dimensi `dimensionality_reduction` (PCA)
-//! - **6: Scaling** -> Normalisasi & standardisasi angka (`scaling`, `scaling_normalization`) (fit HANYA pada baris train)
-//! - **7: ClassBalancing** -> Penanganan data tidak seimbang (`class_balancing`, SMOTE pada baris train)
-//! - **8: TrainTestData** -> Ekstraksi variabel subset X & y (`train_test_data`, `train_test_split`)
-//! - **9: CustomProcessing** -> Langkah kustom pengguna, inspeksi data, cetak (`custom`, `print df`)
-//! - **10: ModelTraining** -> Pelatihan algoritma (`model_training`, `training`)
-//! - **11: ModelEvaluation** -> Evaluasi dan visualisasi hasil (`evaluation`, `model_evaluation`, `plot_*`)
+//! Penentu posisi otomatis StepCard berdasarkan **4 Jangkar Wajib** dan
+//! **3 Zona Fase Semantik** dari `step_catalog` (`DEC-051`):
+//! - Slot 0: Jangkar `load_data` (selalu indeks 0)
+//! - Slot 1: Zona `pre_split` (transformasi stateless baris-per-baris)
+//! - Slot 2: Jangkar `split_data` (batas anti-leakage)
+//! - Slot 3: Zona `post_split_feature` (transformasi stateful train-only)
+//! - Slot 4: Jembatan `train_test_data` (ekstraksi subset X/y)
+//! - Slot 5: Jangkar `training` / `model_comparison`
+//! - Slot 6: Jangkar `evaluation`
+//! - Slot 7: Zona `post_training` (diagnostik & visualisasi plot)
 
 use crate::models::PlannedStep;
+use crate::workspace::step_catalog::{
+    canonicalize_step_type, resolve_phase, StepCatalogEntry, StepPhase,
+};
 
-/// Kategori prioritas langkah pipeline Machine Learning.
-/// Angka lebih kecil menandakan langkah yang harus dieksekusi lebih awal.
+/// Slot urutan berbasis 4 jangkar + jembatan `train_test_data` + 3 zona fase.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum StepCategoryRank {
-    /// Rank 0: Pemuatan Dataset Utama (`load_data`, `merge_data`)
-    DataIngestion = 0,
-    /// Rank 1: Pembersihan Data Stateless / Drop Kolom (`drop_columns`, `clean_text`)
-    StatelessCleaning = 1,
-    /// Rank 2: Data Splitting (`split_data`, `data_splitting`)
-    DataSplitting = 2,
-    /// Rank 3: Pembersihan Stateful / Imputasi / Outlier (`imputation`, `missing_values`, `outlier_handling`)
-    StatefulCleaning = 3,
-    /// Rank 4: Transformasi Fitur & Encoding (`encoding`, `categorical_encoding`, `datetime_text`)
-    FeatureTransformation = 4,
-    /// Rank 5: Rekayasa Fitur & Reduksi Dimensi (`feature_engineering`, `dimensionality_reduction`)
-    FeatureEngineering = 5,
-    /// Rank 6: Skaling & Normalisasi (`scaling`, `scaling_normalization`)
-    Scaling = 6,
-    /// Rank 7: Penyeimbangan Kelas (`class_balancing`)
-    ClassBalancing = 7,
-    /// Rank 8: TrainTestData (`train_test_data`, `train_test_split`)
-    TrainTestData = 8,
-    /// Rank 9: Eksekusi Kustom / Inspeksi Data (`custom`, `print df`)
-    CustomProcessing = 9,
-    /// Rank 10: Pelatihan Model ML (`model_training`, `training`)
-    ModelTraining = 10,
-    /// Rank 11: Evaluasi & Metrik Model (`evaluation`, `model_evaluation`, `plot_*`)
-    ModelEvaluation = 11,
+pub(crate) enum PipelineZoneSlot {
+    LoadData = 0,
+    PreSplit = 1,
+    SplitData = 2,
+    PostSplitFeature = 3,
+    TrainTestData = 4,
+    Training = 5,
+    Evaluation = 6,
+    PostTraining = 7,
 }
 
-impl StepCategoryRank {
-    /// Menentukan Rank berdasarkan kata kunci `step_type` bawaan.
+impl PipelineZoneSlot {
     pub(crate) fn from_step_type(step_type: &str) -> Self {
-        match step_type.trim().to_lowercase().as_str() {
-            "load_data" | "merge_data" => Self::DataIngestion,
-            "drop_columns" | "drop_irrelevant" | "clean_text" => Self::StatelessCleaning,
-            "split_data" | "data_splitting" => Self::DataSplitting,
-            "imputation" | "outlier_handling" | "missing_values" => Self::StatefulCleaning,
-            "encoding" | "categorical_encoding" | "datetime_text" => Self::FeatureTransformation,
-            "feature_engineering" | "dimensionality_reduction" => Self::FeatureEngineering,
-            "scaling" | "scaling_normalization" => Self::Scaling,
-            "class_balancing" => Self::ClassBalancing,
-            "train_test_data" | "train_test_split" | "data_splitting_leakage" => Self::TrainTestData,
-            "model_training" | "training" | "model_comparison" => Self::ModelTraining,
-            "evaluation" | "model_evaluation" => Self::ModelEvaluation,
-            s if s.starts_with("plot_") => Self::ModelEvaluation,
-            _ => Self::CustomProcessing,
+        Self::from_step_type_with_catalog(step_type, &[])
+    }
+
+    /// Menentukan zona untuk `step_type` dengan menghormati fase katalog non-builtin
+    /// (`custom_step_catalog`/`session_step_catalog`).
+    pub(crate) fn from_step_type_with_catalog(
+        step_type: &str,
+        catalog_entries: &[StepCatalogEntry],
+    ) -> Self {
+        let canonical = canonicalize_step_type(step_type);
+        match canonical.as_str() {
+            "load_data" => Self::LoadData,
+            "split_data" => Self::SplitData,
+            "train_test_data" => Self::TrainTestData,
+            "training" | "model_comparison" => Self::Training,
+            "evaluation" => Self::Evaluation,
+            _ => match resolve_phase(&canonical, None, catalog_entries) {
+                StepPhase::PreSplit => Self::PreSplit,
+                StepPhase::PostSplitFeature => Self::PostSplitFeature,
+                StepPhase::PostTraining => Self::PostTraining,
+            },
         }
     }
 
-    /// Menentukan Rank secara cerdas dengan menganalisis instruksi & nama langkah custom.
-    ///
-    /// Contoh:
-    /// - `step_type: "custom"`, `instruction: "hapus kolom ID yang tidak relevan"` -> Dikategorikan sebagai `StatelessCleaning` (Rank 1).
-    /// - `step_type: "custom"`, `instruction: "buat fitur baru rasio harga"` -> Dikategorikan sebagai `FeatureEngineering` (Rank 5).
-    pub(crate) fn infer_rank_from_context(
+    #[allow(dead_code)]
+    pub(crate) fn infer_from_context(
         step_type: &str,
         step_name: Option<&str>,
         instruction: Option<&str>,
     ) -> Self {
-        let base_rank = Self::from_step_type(step_type);
+        Self::infer_from_context_with_catalog(step_type, step_name, instruction, &[])
+    }
 
-        // Jika bukan custom step, gunakan rank bawaannya
-        if base_rank != Self::CustomProcessing {
-            return base_rank;
+    pub(crate) fn infer_from_context_with_catalog(
+        step_type: &str,
+        step_name: Option<&str>,
+        instruction: Option<&str>,
+        catalog_entries: &[StepCatalogEntry],
+    ) -> Self {
+        let canonical = canonicalize_step_type(step_type);
+        if canonical != "custom" && canonical != "custom_transformation" {
+            return Self::from_step_type_with_catalog(&canonical, catalog_entries);
         }
 
-        // Gabungkan teks nama dan instruksi untuk analisis kata kunci (NLP sederhana)
-        let combined_text =
-            format!("{} {}", step_name.unwrap_or(""), instruction.unwrap_or("")).to_lowercase();
+        let combined = format!(
+            "{} {}",
+            step_name.unwrap_or(""),
+            instruction.unwrap_or("")
+        )
+        .to_lowercase();
 
-        // 1. Deteksi Operasi Pembersihan Stateless / Drop Kolom (Rank 1)
-        if combined_text.contains("drop")
-            || combined_text.contains("buang")
-            || combined_text.contains("hapus")
-            || combined_text.contains("remove")
+        if combined.contains("drop")
+            || combined.contains("buang")
+            || combined.contains("hapus")
+            || combined.contains("remove")
         {
-            return Self::StatelessCleaning;
+            return Self::PreSplit;
         }
-
-        // 2. Deteksi Operasi Pemisahan Index Data (Rank 2)
-        if combined_text.contains("split_data")
-            || combined_text.contains("bagi dataset")
-            || combined_text.contains("train_test_split")
-        {
-            return Self::DataSplitting;
+        if combined.contains("split_data") || combined.contains("bagi dataset") {
+            return Self::SplitData;
         }
-
-        // 3. Deteksi Operasi Imputasi / Outlier Stateful (Rank 3)
-        if combined_text.contains("impute")
-            || combined_text.contains("missing")
-            || combined_text.contains("outlier")
-            || combined_text.contains("isi kosong")
-        {
-            return Self::StatefulCleaning;
-        }
-
-        // 4. Deteksi Operasi Transformasi / Encoding (Rank 4)
-        if combined_text.contains("encode")
-            || combined_text.contains("kategori")
-            || combined_text.contains("onehot")
-            || combined_text.contains("label")
-            || combined_text.contains("convert")
-        {
-            return Self::FeatureTransformation;
-        }
-
-        // 5. Deteksi Operasi Rekayasa Fitur / Dimensi (Rank 5)
-        if combined_text.contains("pca")
-            || combined_text.contains("fitur baru")
-            || combined_text.contains("feature")
-            || combined_text.contains("reduksi")
-        {
-            return Self::FeatureEngineering;
-        }
-
-        // 6. Deteksi Operasi Scaling / Normalisasi (Rank 6)
-        if combined_text.contains("scale")
-            || combined_text.contains("normalize")
-            || combined_text.contains("standard")
-        {
-            return Self::Scaling;
-        }
-
-        // 7. Deteksi Operasi Ekstraksi Train/Test Subset (Rank 8)
-        if combined_text.contains("train_test_data") || combined_text.contains("siapkan x_train") {
+        if combined.contains("train_test_data") || combined.contains("siapkan x_train") {
             return Self::TrainTestData;
         }
+        if combined.contains("evaluasi") || combined.contains("plot_") {
+            return Self::PostTraining;
+        }
 
-        // Jika hanya inspeksi/print data tanpa mengubah struktur (e.g., "print df"), tetap CustomProcessing (Rank 9)
-        Self::CustomProcessing
+        // Default aman untuk step custom tak dikenal: post_split_feature (anti-leakage)
+        Self::PostSplitFeature
     }
 }
 
 /// Memeriksa apakah teks instruksi pengguna menyebutkan nama/jenis langkah tertentu sebagai acuan (*anchor*).
-///
-/// Contoh acuan:
-/// - "setelah drop_irrelevant" -> Mencari step yang mengandung "drop_irrelevant", kembalikan indeks berikutnya.
-/// - "sebelum scaling" -> Mencari step yang mengandung "scaling", kembalikan indeks step tersebut.
-pub(crate) fn find_anchor_position(existing_steps: &[PlannedStep], text_context: &str) -> Option<usize> {
+pub(crate) fn find_anchor_position(
+    existing_steps: &[PlannedStep],
+    text_context: &str,
+) -> Option<usize> {
     let lower_text = text_context.to_lowercase();
 
-    // Pola 1: "setelah <target>" atau "after <target>"
-    if let Some(after_pos) = lower_text
-        .find("setelah ")
-        .or_else(|| lower_text.find("after "))
-    {
-        let keyword_start = after_pos
-            + if lower_text.contains("setelah ") {
-                8
-            } else {
-                6
-            };
-        let raw_target = lower_text[keyword_start..]
-            .split_whitespace()
-            .next()
-            .unwrap_or("");
-        let clean_target =
-            raw_target.trim_matches(|c: char| !c.is_alphanumeric() && c != '_' && c != '-');
+    for (marker, offset, insert_after) in [
+        ("setelah ", 8usize, true),
+        ("after ", 6usize, true),
+        ("sebelum ", 8usize, false),
+        ("before ", 7usize, false),
+    ] {
+        if let Some(pos) = lower_text.find(marker) {
+            let raw_target = lower_text[pos + offset..]
+                .split_whitespace()
+                .next()
+                .unwrap_or("");
+            let clean_target =
+                raw_target.trim_matches(|c: char| !c.is_alphanumeric() && c != '_' && c != '-');
+            let canonical_target = canonicalize_step_type(clean_target);
 
-        if !clean_target.is_empty() {
-            for (idx, step) in existing_steps.iter().enumerate() {
-                let name_lower = step.step_name.to_lowercase();
-                let type_lower = step.step_type.to_lowercase();
+            if !clean_target.is_empty() {
+                for (idx, step) in existing_steps.iter().enumerate() {
+                    let name_lower = step.step_name.to_lowercase();
+                    let type_lower = step.step_type.to_lowercase();
+                    let canonical_step = canonicalize_step_type(&step.step_type);
 
-                let matches = name_lower.contains(clean_target)
-                    || type_lower.contains(clean_target)
-                    || (clean_target.contains("load")
-                        && (type_lower == "load_data" || name_lower.contains("import")))
-                    || (clean_target.contains("merge")
-                        && (type_lower == "merge_data" || name_lower.contains("gabung")));
+                    let matches = name_lower.contains(clean_target)
+                        || type_lower.contains(clean_target)
+                        || canonical_step == canonical_target
+                        || (clean_target.contains("load")
+                            && (canonical_step == "load_data" || name_lower.contains("import")));
 
-                if matches {
-                    return Some(idx + 1); // Sisipkan tepat SETELAH step target
-                }
-            }
-        }
-    }
-
-    // Pola 2: "sebelum <target>" atau "before <target>"
-    if let Some(before_pos) = lower_text
-        .find("sebelum ")
-        .or_else(|| lower_text.find("before "))
-    {
-        let keyword_start = before_pos
-            + if lower_text.contains("sebelum ") {
-                8
-            } else {
-                7
-            };
-        let raw_target = lower_text[keyword_start..]
-            .split_whitespace()
-            .next()
-            .unwrap_or("");
-        let clean_target =
-            raw_target.trim_matches(|c: char| !c.is_alphanumeric() && c != '_' && c != '-');
-
-        if !clean_target.is_empty() {
-            for (idx, step) in existing_steps.iter().enumerate() {
-                let name_lower = step.step_name.to_lowercase();
-                let type_lower = step.step_type.to_lowercase();
-
-                let matches = name_lower.contains(clean_target)
-                    || type_lower.contains(clean_target)
-                    || (clean_target.contains("load")
-                        && (type_lower == "load_data" || name_lower.contains("import")))
-                    || (clean_target.contains("merge")
-                        && (type_lower == "merge_data" || name_lower.contains("gabung")));
-
-                if matches {
-                    return Some(idx); // Sisipkan tepat SEBELUM step target
+                    if matches {
+                        return Some(if insert_after { idx + 1 } else { idx });
+                    }
                 }
             }
         }
@@ -244,94 +150,121 @@ pub(crate) fn find_anchor_position(existing_steps: &[PlannedStep], text_context:
     None
 }
 
-/// **Fungsi Utama Penentu Posisi Otomatis (Smart Placement Resolver)**
-///
-/// Menghitung indeks posisi 0-based terbaik untuk menyisipkan `new_step_type` ke dalam daftar `existing_steps`.
-///
-/// **Keunggulan:**
-/// 1. Menjamin langkah tidak pernah mendahului pemuatan data (`load_data` / `merge_data`).
-/// 2. Mendukung deteksi acuan eksplisit (misal: "setelah drop_irrelevant").
-/// 3. Otomatis menyesuaikan posisi custom step berbasis kata kunci konteks (misal: `drop` dimasukkan ke fase cleaning).
+/// Menghitung indeks posisi 0-based terbaik untuk menyisipkan `new_step_type` ke dalam `existing_steps`.
 #[allow(dead_code)]
-pub(crate) fn resolve_optimal_step_position(existing_steps: &[PlannedStep], new_step_type: &str) -> usize {
+pub(crate) fn resolve_optimal_step_position(
+    existing_steps: &[PlannedStep],
+    new_step_type: &str,
+) -> usize {
     resolve_optimal_step_position_with_context(existing_steps, new_step_type, None, None)
 }
 
-/// Penentu posisi otomatis lengkap dengan konteks nama dan instruksi pengguna.
+/// Penentu posisi otomatis berbasis 4 jangkar & 3 zona fase dengan dukungan konteks instruksi.
 pub(crate) fn resolve_optimal_step_position_with_context(
     existing_steps: &[PlannedStep],
     new_step_type: &str,
     step_name: Option<&str>,
     instruction: Option<&str>,
 ) -> usize {
+    resolve_optimal_step_position_with_catalog(
+        existing_steps,
+        new_step_type,
+        step_name,
+        instruction,
+        &[],
+    )
+}
+
+/// Penentu posisi otomatis yang menghormati fase entri katalog non-builtin.
+pub(crate) fn resolve_optimal_step_position_with_catalog(
+    existing_steps: &[PlannedStep],
+    new_step_type: &str,
+    step_name: Option<&str>,
+    instruction: Option<&str>,
+    catalog_entries: &[StepCatalogEntry],
+) -> usize {
     if existing_steps.is_empty() {
         return 0;
     }
 
-    let target_rank =
-        StepCategoryRank::infer_rank_from_context(new_step_type, step_name, instruction);
-
-    // Langkah load_data selalu di posisi 0
-    if target_rank == StepCategoryRank::DataIngestion {
+    let target_slot = PipelineZoneSlot::infer_from_context_with_catalog(
+        new_step_type,
+        step_name,
+        instruction,
+        catalog_entries,
+    );
+    if target_slot == PipelineZoneSlot::LoadData {
         return 0;
     }
 
-    // Batas minimum wajib: harus setelah seluruh langkah DataIngestion
     let min_position = existing_steps
         .iter()
         .enumerate()
         .filter(|(_, s)| {
-            let rank = StepCategoryRank::from_step_type(&s.step_type);
-            rank == StepCategoryRank::DataIngestion
+            PipelineZoneSlot::from_step_type_with_catalog(&s.step_type, catalog_entries)
+                == PipelineZoneSlot::LoadData
         })
         .map(|(idx, _)| idx + 1)
         .max()
         .unwrap_or(0);
 
-    // Cek 1: Apakah pengguna menyebutkan acuan eksplisit dalam instruksi/nama? (misal: "setelah drop_irrelevant")
     let combined_text = format!("{} {}", step_name.unwrap_or(""), instruction.unwrap_or(""));
-    if let Some(anchor_pos) = find_anchor_position(existing_steps, &combined_text) {
-        if anchor_pos >= min_position {
-            return if anchor_pos > existing_steps.len() {
-                existing_steps.len()
-            } else {
-                anchor_pos
-            };
-        }
-    }
-
-    // Cek 2: Tentukan posisi terbaik berbasis hirarki rank ML
-    let mut optimal_pos = min_position;
-
-    for (idx, step) in existing_steps.iter().enumerate() {
-        let current_rank = StepCategoryRank::from_step_type(&step.step_type);
-
-        if current_rank <= target_rank {
-            optimal_pos = idx + 1;
-        } else {
-            // Menemukan langkah dengan rank lebih tinggi (misal: ModelTraining saat menyisipkan Scaling).
-            // Hentikan ekspansi dan sisipkan tepat sebelum langkah ber-rank tinggi tersebut.
-            if optimal_pos < min_position {
-                optimal_pos = min_position;
+    let anchor_pos = find_anchor_position(existing_steps, &combined_text)
+        .filter(|pos| *pos >= min_position);
+    let mut optimal_pos = match anchor_pos {
+        Some(pos) => pos.min(existing_steps.len()),
+        None => {
+            let mut pos = min_position;
+            for (idx, step) in existing_steps.iter().enumerate() {
+                let current_slot =
+                    PipelineZoneSlot::from_step_type_with_catalog(&step.step_type, catalog_entries);
+                if current_slot <= target_slot {
+                    pos = idx + 1;
+                } else {
+                    if pos < min_position {
+                        pos = min_position;
+                    }
+                    break;
+                }
             }
-            break;
+            pos
+        }
+    };
+
+    let canonical_new = canonicalize_step_type(new_step_type);
+    if canonical_new == "text_cleaning" {
+        // Label teks dibuat dari teks yang sudah dibersihkan: sisipkan sebelum data_labeling.
+        if let Some(label_idx) = existing_steps
+            .iter()
+            .position(|s| canonicalize_step_type(&s.step_type) == "data_labeling")
+        {
+            if PipelineZoneSlot::from_step_type_with_catalog(
+                &existing_steps[label_idx].step_type,
+                catalog_entries,
+            ) == PipelineZoneSlot::PreSplit
+            {
+                optimal_pos = optimal_pos.min(label_idx).max(min_position);
+            }
+        }
+    } else if canonical_new == "data_labeling" {
+        if let Some(text_idx) = existing_steps
+            .iter()
+            .rposition(|s| canonicalize_step_type(&s.step_type) == "text_cleaning")
+        {
+            optimal_pos = optimal_pos.max(text_idx + 1);
+        }
+        if let Some(split_idx) = existing_steps.iter().position(|s| {
+            PipelineZoneSlot::from_step_type_with_catalog(&s.step_type, catalog_entries)
+                == PipelineZoneSlot::SplitData
+        }) {
+            optimal_pos = optimal_pos.min(split_idx);
         }
     }
 
-    if optimal_pos > existing_steps.len() {
-        existing_steps.len()
-    } else {
-        optimal_pos
-    }
+    optimal_pos.min(existing_steps.len())
 }
 
-/// **Pipeline Order Validator**
-///
-/// Memeriksa daftar langkah pipeline yang telah dirancang untuk mendeteksi potensi anomali urutan:
-/// 1. Memastikan langkah pemuatan data (`load_data`) berada di indeks 0.
-/// 2. Memberi peringatan jika transformasi stateful (imputasi, encoding, scaling) berada sebelum `split_data`.
-/// 3. Memberi peringatan jika pelatihan model dilakukan sebelum pemisahan train/test subset.
-/// 4. Memberi peringatan jika evaluasi atau plot dijalankan sebelum pelatihan model.
+/// Memeriksa daftar langkah pipeline terhadap 4 jangkar wajib & 3 zona fase anti-leakage.
 #[allow(dead_code)]
 pub(crate) fn validate_pipeline_order(steps: &[PlannedStep]) -> Vec<String> {
     let mut warnings = Vec::new();
@@ -339,65 +272,86 @@ pub(crate) fn validate_pipeline_order(steps: &[PlannedStep]) -> Vec<String> {
         return warnings;
     }
 
-    // 1. Verifikasi step pertama adalah data ingestion
     if let Some(first) = steps.first() {
-        let first_rank = StepCategoryRank::from_step_type(&first.step_type);
-        if first_rank != StepCategoryRank::DataIngestion {
+        if PipelineZoneSlot::from_step_type(&first.step_type) != PipelineZoneSlot::LoadData {
             warnings.push("Langkah pertama sebaiknya memuat data (load_data).".to_string());
         }
     }
 
-    let split_pos = steps.iter().position(|s| {
-        let r = StepCategoryRank::from_step_type(&s.step_type);
-        r == StepCategoryRank::DataSplitting
-    });
-
+    let split_pos = steps
+        .iter()
+        .position(|s| PipelineZoneSlot::from_step_type(&s.step_type) == PipelineZoneSlot::SplitData);
     let train_test_pos = steps.iter().position(|s| {
-        let r = StepCategoryRank::from_step_type(&s.step_type);
-        r == StepCategoryRank::TrainTestData
+        PipelineZoneSlot::from_step_type(&s.step_type) == PipelineZoneSlot::TrainTestData
     });
+    let training_pos = steps
+        .iter()
+        .position(|s| PipelineZoneSlot::from_step_type(&s.step_type) == PipelineZoneSlot::Training);
 
-    let training_pos = steps.iter().position(|s| {
-        let r = StepCategoryRank::from_step_type(&s.step_type);
-        r == StepCategoryRank::ModelTraining
-    });
-
-    // 2. Deteksi stateful transformations yang mendahului split_data
     if let Some(split_idx) = split_pos {
         for (idx, step) in steps.iter().enumerate() {
-            if idx < split_idx {
-                let rank = StepCategoryRank::from_step_type(&step.step_type);
-                if rank >= StepCategoryRank::StatefulCleaning && rank <= StepCategoryRank::Scaling {
-                    warnings.push(format!(
-                        "Langkah '{}' berada sebelum 'split_data' — risiko data leakage jika statistik data uji ikut terhitung.",
-                        step.step_name
-                    ));
-                }
+            if idx < split_idx
+                && PipelineZoneSlot::from_step_type(&step.step_type)
+                    == PipelineZoneSlot::PostSplitFeature
+            {
+                warnings.push(format!(
+                    "Langkah '{}' berada sebelum 'split_data' — risiko data leakage jika statistik data uji ikut terhitung.",
+                    step.step_name
+                ));
             }
         }
     }
 
-    // 3. Verifikasi training tidak mendahului train_test_data atau split_data
     if let Some(train_idx) = training_pos {
         if let Some(tt_idx) = train_test_pos {
             if train_idx < tt_idx {
-                warnings.push("Langkah pelatihan model mendahului penyiapan subset train/test data.".to_string());
+                warnings.push(
+                    "Langkah pelatihan model mendahului penyiapan subset train/test data."
+                        .to_string(),
+                );
             }
         } else if let Some(split_idx) = split_pos {
             if train_idx < split_idx {
-                warnings.push("Langkah pelatihan model mendahului pemisahan data train/test (split_data).".to_string());
+                warnings.push(
+                    "Langkah pelatihan model mendahului pemisahan data train/test (split_data)."
+                        .to_string(),
+                );
             }
         }
     }
 
-    // 4. Verifikasi evaluasi tidak mendahului training
     if let Some(train_idx) = training_pos {
         for (idx, step) in steps.iter().enumerate() {
-            let rank = StepCategoryRank::from_step_type(&step.step_type);
-            if rank == StepCategoryRank::ModelEvaluation && idx < train_idx {
+            let slot = PipelineZoneSlot::from_step_type(&step.step_type);
+            if matches!(slot, PipelineZoneSlot::Evaluation | PipelineZoneSlot::PostTraining)
+                && idx < train_idx
+            {
                 warnings.push(format!(
                     "Langkah evaluasi/visualisasi '{}' berada sebelum pelatihan model.",
                     step.step_name
+                ));
+            }
+        }
+    }
+
+    let labeling_pos = steps
+        .iter()
+        .position(|s| canonicalize_step_type(&s.step_type) == "data_labeling");
+    if let Some(labeling_idx) = labeling_pos {
+        if split_pos.is_some_and(|split_idx| labeling_idx > split_idx) {
+            warnings.push(format!(
+                "Langkah '{}' (data_labeling) berada setelah split_data — data_labeling harus di zona pre_split sebelum split_data.",
+                steps[labeling_idx].step_name
+            ));
+        }
+        if let Some(text_idx) = steps
+            .iter()
+            .position(|s| canonicalize_step_type(&s.step_type) == "text_cleaning")
+        {
+            if labeling_idx < text_idx {
+                warnings.push(format!(
+                    "Langkah '{}' (data_labeling) berada sebelum text_cleaning — label teks harus dibuat dari teks yang sudah dibersihkan.",
+                    steps[labeling_idx].step_name
                 ));
             }
         }
@@ -412,7 +366,7 @@ mod tests {
 
     fn make_step(step_type: &str, step_name: &str, order: i32) -> PlannedStep {
         PlannedStep {
-            id: format!("step-{}", order),
+            id: format!("step-{order}"),
             step_type: step_type.to_string(),
             step_name: step_name.to_string(),
             step_order: order,
@@ -443,10 +397,8 @@ mod tests {
             make_step("model_training", "Pelatihan Model", 4),
         ];
 
-        // "imputation" rank (3) > "split_data" rank (2) dan < "encoding" rank (4), disisipkan di posisi 3
-        assert_eq!(resolve_optimal_step_position(&steps, "imputation"), 3);
-
-        // "scaling" rank (6) > "encoding" rank (4) dan < "model_training" rank (10), disisipkan di posisi 4
+        // Kedua step berada di zona post_split_feature -> ditempatkan setelah split_data & sebelum training
+        assert_eq!(resolve_optimal_step_position(&steps, "imputation"), 4);
         assert_eq!(resolve_optimal_step_position(&steps, "scaling"), 4);
     }
 
@@ -460,10 +412,7 @@ mod tests {
             make_step("model_training", "Pelatihan Model", 4),
         ];
 
-        // "split_data" rank (2) > "drop_columns" rank (1) & < "imputation" rank (3) -> disisipkan di posisi 2 (sebelum imputation)
         assert_eq!(resolve_optimal_step_position(&steps, "split_data"), 2);
-
-        // "train_test_data" rank (8) > "scaling" rank (6) & < "model_training" rank (10) -> disisipkan di posisi 4 (setelah scaling, sebelum training)
         assert_eq!(resolve_optimal_step_position(&steps, "train_test_data"), 4);
     }
 
@@ -474,7 +423,6 @@ mod tests {
             make_step("model_training", "Pelatihan Model", 1),
         ];
 
-        // Langkah apapun tidak boleh ditempatkan di indeks 0
         assert_eq!(resolve_optimal_step_position(&steps, "imputation"), 1);
         assert_eq!(resolve_optimal_step_position(&steps, "scaling"), 1);
     }
@@ -487,8 +435,6 @@ mod tests {
             make_step("model_training", "Pelatihan Model", 2),
         ];
 
-        // Custom step dengan instruksi "drop kolom ID" harus dikenali sebagai StatelessCleaning (Rank 1)
-        // Sehingga diletakkan di posisi 1 (sebelum split_data)
         let pos = resolve_optimal_step_position_with_context(
             &steps,
             "custom",
@@ -496,6 +442,77 @@ mod tests {
             Some("Hapus kolom student_id yang tidak relevan"),
         );
         assert_eq!(pos, 1);
+    }
+
+    #[test]
+    fn catalog_phase_controls_placement_of_custom_and_candidate_steps() {
+        use crate::workspace::step_catalog::{CatalogOrigin, StepCatalogEntry, StepPhase};
+
+        let entry = |step_type: &str, phase: StepPhase, origin: CatalogOrigin| StepCatalogEntry {
+            step_type: step_type.into(),
+            display_name: step_type.into(),
+            phase,
+            description: String::new(),
+            default_technique: None,
+            origin,
+            status: "active".into(),
+            usage_count: 0,
+        };
+        let catalog = vec![
+            entry("pre_split_clean", StepPhase::PreSplit, CatalogOrigin::Custom),
+            entry(
+                "post_split_scaler",
+                StepPhase::PostSplitFeature,
+                CatalogOrigin::Candidate,
+            ),
+            entry(
+                "post_train_report",
+                StepPhase::PostTraining,
+                CatalogOrigin::Custom,
+            ),
+        ];
+        let steps = vec![
+            make_step("load_data", "Import Data", 0),
+            make_step("drop_columns", "Drop ID", 1),
+            make_step("split_data", "Split Data", 2),
+            make_step("imputation", "Imputasi", 3),
+            make_step("training", "Pelatihan Model", 4),
+            make_step("evaluation", "Evaluasi", 5),
+        ];
+
+        // PreSplit -> sebelum split_data (indeks 2)
+        assert_eq!(
+            resolve_optimal_step_position_with_catalog(
+                &steps,
+                "pre_split_clean",
+                None,
+                None,
+                &catalog
+            ),
+            2
+        );
+        // PostSplitFeature -> setelah split_data/imputation, sebelum training (indeks 4)
+        assert_eq!(
+            resolve_optimal_step_position_with_catalog(
+                &steps,
+                "post_split_scaler",
+                None,
+                None,
+                &catalog
+            ),
+            4
+        );
+        // PostTraining -> setelah evaluation (indeks 6)
+        assert_eq!(
+            resolve_optimal_step_position_with_catalog(
+                &steps,
+                "post_train_report",
+                None,
+                None,
+                &catalog
+            ),
+            6
+        );
     }
 
     #[test]
@@ -507,7 +524,6 @@ mod tests {
             make_step("model_training", "Pelatihan Model", 3),
         ];
 
-        // Instruksi "tampilkan dataframe setelah drop_irrelevant" harus menyisipkan tepat di indeks 2
         let pos = resolve_optimal_step_position_with_context(
             &steps,
             "custom",
@@ -531,15 +547,18 @@ mod tests {
         ];
 
         let warnings = validate_pipeline_order(&steps);
-        assert!(warnings.is_empty(), "Expected no warnings for valid pipeline sequence, got: {:?}", warnings);
+        assert!(
+            warnings.is_empty(),
+            "Expected no warnings for valid pipeline sequence, got: {warnings:?}"
+        );
     }
 
     #[test]
     fn test_validate_pipeline_order_warnings() {
         let steps = vec![
-            make_step("scaling", "StandardScaler", 0), // Not load_data & scaling before split
+            make_step("scaling", "StandardScaler", 0),
             make_step("split_data", "Split Data", 1),
-            make_step("evaluation", "Evaluasi Model", 2), // Evaluation before training
+            make_step("evaluation", "Evaluasi Model", 2),
             make_step("model_training", "Pelatihan Model", 3),
         ];
 
@@ -547,5 +566,121 @@ mod tests {
         assert!(warnings.len() >= 2);
         assert!(warnings.iter().any(|w| w.contains("load_data")));
         assert!(warnings.iter().any(|w| w.contains("sebelum pelatihan model")));
+    }
+
+    #[test]
+    fn text_steps_resolve_to_pre_split_and_post_split_feature_zones() {
+        let steps = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("drop_columns", "Drop ID Columns", 1),
+            make_step("split_data", "Split Data", 2),
+            make_step("imputation", "Median Imputer", 3),
+            make_step("training", "Pelatihan Model", 4),
+            make_step("evaluation", "Evaluasi Model", 5),
+        ];
+
+        // text_cleaning stateless -> sebelum split_data
+        assert_eq!(resolve_optimal_step_position(&steps, "text_cleaning"), 2);
+        // text_vectorization stateful -> setelah split_data/imputation, sebelum training
+        assert_eq!(resolve_optimal_step_position(&steps, "text_vectorization"), 4);
+    }
+
+    #[test]
+    fn data_labeling_lands_in_pre_split_after_text_cleaning() {
+        let steps = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("text_cleaning", "Bersihkan Teks", 1),
+            make_step("split_data", "Split Data", 2),
+            make_step("training", "Pelatihan Model", 3),
+        ];
+
+        assert_eq!(resolve_optimal_step_position(&steps, "data_labeling"), 2);
+        assert_eq!(resolve_optimal_step_position(&steps, "auto_labeling"), 2);
+
+        let valid = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("text_cleaning", "Bersihkan Teks", 1),
+            make_step("data_labeling", "Buat Label", 2),
+            make_step("split_data", "Split Data", 3),
+            make_step("training", "Pelatihan Model", 4),
+            make_step("evaluation", "Evaluasi Model", 5),
+        ];
+        assert!(
+            validate_pipeline_order(&valid).is_empty(),
+            "data_labeling sebelum split_data tidak boleh menghasilkan warning"
+        );
+    }
+
+    #[test]
+    fn data_labeling_order_warnings_cover_split_and_text_cleaning_boundaries() {
+        let after_split = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("split_data", "Split Data", 1),
+            make_step("data_labeling", "Buat Label", 2),
+            make_step("training", "Pelatihan Model", 3),
+        ];
+        let warnings = validate_pipeline_order(&after_split);
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("data_labeling") && w.contains("split_data")),
+            "data_labeling setelah split_data wajib diperingatkan: {warnings:?}"
+        );
+
+        let before_text_cleaning = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("data_labeling", "Buat Label", 1),
+            make_step("text_cleaning", "Bersihkan Teks", 2),
+            make_step("split_data", "Split Data", 3),
+            make_step("training", "Pelatihan Model", 4),
+        ];
+        let warnings = validate_pipeline_order(&before_text_cleaning);
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("data_labeling") && w.contains("text_cleaning")),
+            "data_labeling sebelum text_cleaning wajib diperingatkan: {warnings:?}"
+        );
+    }
+
+    #[test]
+    fn text_cleaning_inserts_before_existing_data_labeling() {
+        let steps = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("data_labeling", "Buat Label", 1),
+            make_step("split_data", "Split Data", 2),
+            make_step("training", "Pelatihan Model", 3),
+        ];
+
+        assert_eq!(resolve_optimal_step_position(&steps, "text_cleaning"), 1);
+        assert_eq!(resolve_optimal_step_position(&steps, "clean_text"), 1);
+    }
+
+    #[test]
+    fn validate_pipeline_order_accepts_text_steps_and_flags_vectorization_before_split() {
+        let valid = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("text_cleaning", "Bersihkan Teks", 1),
+            make_step("split_data", "Split Data", 2),
+            make_step("text_vectorization", "TF-IDF", 3),
+            make_step("train_test_data", "Train Test Data", 4),
+            make_step("training", "Pelatihan Model", 5),
+            make_step("evaluation", "Evaluasi Model", 6),
+        ];
+        assert!(
+            validate_pipeline_order(&valid).is_empty(),
+            "urutan teks sah tidak boleh menghasilkan warning"
+        );
+
+        let leaky = vec![
+            make_step("load_data", "Import Dataset", 0),
+            make_step("text_vectorization", "TF-IDF", 1),
+            make_step("split_data", "Split Data", 2),
+            make_step("training", "Pelatihan Model", 3),
+        ];
+        let warnings = validate_pipeline_order(&leaky);
+        assert!(warnings
+            .iter()
+            .any(|w| w.contains("TF-IDF") && w.contains("data leakage")));
     }
 }

@@ -3,15 +3,14 @@ import { usePipelineStore } from '../../../stores/pipeline'
 import { UploadDropzone } from './upload/UploadDropzone'
 
 interface CSVUploaderProps {
-  onUploadComplete?: () => void | Promise<void>
   onOpenProject?: (path: string) => void | Promise<void>
 }
 
-export function CSVUploader({ onUploadComplete, onOpenProject }: CSVUploaderProps) {
+export function CSVUploader({ onOpenProject }: CSVUploaderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const isProcessingRef = useRef(false)
 
-  const { uploadCSV, addSecondaryFile, datasetProfile, csvPath, isLoading, loadingMessage, error, clearError } = usePipelineStore()
+  const { uploadCSV, isLoading, loadingMessage, error, clearError } = usePipelineStore()
 
   const handleSelectedPath = async (path: string) => {
     if (isProcessingRef.current) return
@@ -22,23 +21,9 @@ export function CSVUploader({ onUploadComplete, onOpenProject }: CSVUploaderProp
         await onOpenProject?.(path)
         return
       }
-      if (datasetProfile) {
-        if (path === csvPath) {
-          // Dataset yang sama disembunyikan/diabaikan
-          return
-        }
-        // Masukkan file baru ke Secondary Files Storage (staging)
-        addSecondaryFile(path)
-      } else {
-        await uploadCSV(path)
-        if (usePipelineStore.getState().datasetProfile) {
-          try {
-            await onUploadComplete?.()
-          } catch (error) {
-            console.error('Error requesting initial project save:', error)
-          }
-        }
-      }
+      if (usePipelineStore.getState().datasetProfile) return
+
+      await uploadCSV(path)
     } finally {
       isProcessingRef.current = false
     }

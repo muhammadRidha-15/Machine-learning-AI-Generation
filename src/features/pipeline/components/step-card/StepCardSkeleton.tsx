@@ -1,11 +1,14 @@
-import { LuLoaderCircle, LuSparkles } from 'react-icons/lu'
+import { LuLoaderCircle, LuSparkles, LuSquare } from 'react-icons/lu'
+import { Button } from '../../../../shared/components/ui'
 
 interface StepCardSkeletonProps {
   stepName: string
   techniqueName?: string | null
+  cancelling?: boolean
+  onCancel?: () => void
 }
 
-export function StepCardSkeleton({ stepName, techniqueName }: StepCardSkeletonProps) {
+export function StepCardSkeleton({ stepName, techniqueName, cancelling = false, onCancel }: StepCardSkeletonProps) {
   return (
     <div
       style={{
@@ -40,24 +43,37 @@ export function StepCardSkeleton({ stepName, techniqueName }: StepCardSkeletonPr
           </div>
         </div>
 
-        {techniqueName && (
-          <span
-            style={{
-              fontSize: '12px',
-              fontWeight: 500,
-              padding: '2px 8px',
-              borderRadius: 'var(--radius-full)',
-              backgroundColor: 'var(--color-surface)',
-              color: 'var(--color-primary)',
-              border: '1px solid var(--color-border)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-            }}
-          >
-            <LuSparkles size={13} /> {techniqueName}
-          </span>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {techniqueName && (
+            <span
+              style={{
+                fontSize: '12px',
+                fontWeight: 500,
+                padding: '2px 8px',
+                borderRadius: 'var(--radius-full)',
+                backgroundColor: 'var(--color-surface)',
+                color: 'var(--color-primary)',
+                border: '1px solid var(--color-border)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+            >
+              <LuSparkles size={13} /> {techniqueName}
+            </span>
+          )}
+          {onCancel && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onCancel}
+              isLoading={cancelling}
+              leftIcon={<LuSquare size={12} />}
+            >
+              {cancelling ? 'Menghentikan...' : 'Hentikan'}
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Skeleton Body Content */}

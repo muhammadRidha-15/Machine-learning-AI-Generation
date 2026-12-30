@@ -9,10 +9,11 @@ import {
   LuBrain,
   LuArrowRight,
   LuCircleHelp,
+  LuSquare,
 } from 'react-icons/lu'
 import { IoBulbSharp } from 'react-icons/io5'
 import { usePipelineStore } from '../../../stores/pipeline'
-import { sendInterviewMessage, finalizeObjectiveSpec } from '../interview.service'
+import { cancelInterviewMessage, sendInterviewMessage, finalizeObjectiveSpec } from '../interview.service'
 import type { InterviewChatMessage, ObjectiveSpec } from '../interview.types'
 import { ObjectiveSpecCard } from './ObjectiveSpecCard'
 import { Button, Card, Input } from '../../../shared/components/ui'
@@ -22,33 +23,28 @@ import { CopyableMarkdown } from '../../../shared/components/chat/CopyableMarkdo
 const STARTER_PROMPTS = [
   {
     icon: IoBulbSharp,
-    label: 'Apa yang bisa dibuat dengan Machine Learning dari dataset ini?',
-    prompt: 'Tolong analisis dataset ini dan tunjukkan apa saja yang bisa dibangun dengan Machine Learning.',
+    label: 'Apa saja yang bisa saya klasifikasikan dari dataset ini?',
+    prompt: 'Apa saja yang bisa saya klasifikasikan dari dataset ini? Berikan 3–5 kandidat tujuan klasifikasi yang jelas beserta target, alasan dari profil dataset, dan risikonya.',
   },
   {
     icon: LuSparkles,
-    label: 'Saya ingin memprediksi sesuatu dari data ini',
-    prompt: 'Saya ingin memprediksi nilai tertentu dari data ini. Bantu saya menentukan apa yang paling relevan untuk diprediksi.',
+    label: 'Saya belum tahu targetnya, sarankan tujuan klasifikasi yang paling masuk akal.',
+    prompt: 'Saya belum tahu targetnya. Sarankan tujuan klasifikasi yang paling masuk akal untuk dataset ini beserta target dan alasannya.',
   },
   {
     icon: LuBrain,
-    label: 'Saya ingin mengelompokkan data ini menjadi beberapa kategori',
-    prompt: 'Saya ingin mengelompokkan data ini menjadi beberapa kategori atau segmen. Apa yang bisa kita lakukan?',
+    label: 'Saya ingin membuat target baru dari kolom yang ada.',
+    prompt: 'Saya ingin membuat target baru dari kolom yang ada di dataset ini. Bantu saya memilih target baru dan aturan pelabelan lokalnya.',
   },
   {
     icon: LuCircleHelp,
-    label: 'Faktor atau kolom apa yang paling berpengaruh di dataset ini?',
-    prompt: 'Saya ingin mengetahui faktor atau kolom apa yang paling berpengaruh terhadap hasil tertentu di dataset ini.',
-  },
-  {
-    icon: IoBulbSharp,
-    label: 'Ini dataset tugas kuliah saya, bantu saya mulai dari awal',
-    prompt: 'Ini adalah dataset untuk tugas kuliah saya. Tolong bantu saya memulai analisis Machine Learning dari awal.',
+    label: 'Saya sudah punya tujuan, bantu tentukan target dan kelasnya.',
+    prompt: 'Saya sudah punya tujuan klasifikasi. Bantu saya menentukan target kolom dan kelas-kelasnya.',
   },
   {
     icon: LuSparkles,
-    label: 'Saya belum yakin, tolong rekomendasikan pendekatan ML terbaik',
-    prompt: 'Saya belum yakin mau menganalisis apa. Tolong rekomendasikan pendekatan Machine Learning terbaik untuk dataset ini.',
+    label: 'Bantu saya menentukan kelas dan aturan pelabelan untuk target baru.',
+    prompt: 'Bantu saya menentukan kelas dan aturan pelabelan untuk target baru yang akan dibuat dari kolom yang ada.',
   },
 ]
 
@@ -61,10 +57,11 @@ export function ObjectiveInterview() {
   const [currentSpec, setCurrentSpec] = useState<ObjectiveSpec | null>(null)
 
   const scrollContainerRef = useRef<HTMLDivElement>(null)
+  const activeInterviewIdRef = useRef<string | null>(null)
+  const mountedRef = useRef(false)
 
   const projectGeneration = usePipelineStore((s) => s.projectGeneration)
-  const generationRef = useRef(projectGeneration)
-  generationRef.current = projectGeneration
+  const previousGenerationRef = useRef(projectGeneration)
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const setObjective = usePipelineStore((s) => s.setObjective)
   const setTargetColumn = usePipelineStore((s) => s.setTargetColumn)
@@ -84,6 +81,36 @@ export function ObjectiveInterview() {
     container?.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
   }
 
+  const cancelActiveRequest = (interviewId: string) => {
+    if (activeInterviewIdRef.current === interviewId) {
+      activeInterviewIdRef.current = null
+    }
+    try {
+      void Promise.resolve(cancelInterviewMessage(interviewId)).catch(() => undefined)
+    } catch {
+      // Best-effort cancellation; local UI is already cleared.
+    }
+  }
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      const activeId = activeInterviewIdRef.current
+      if (activeId) cancelActiveRequest(activeId)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (previousGenerationRef.current === projectGeneration) return
+    previousGenerationRef.current = projectGeneration
+    const activeId = activeInterviewIdRef.current
+    if (activeId) {
+      cancelActiveRequest(activeId)
+      setIsLoading(false)
+    }
+  }, [projectGeneration])
+
   useEffect(() => {
     scrollToBottom()
   }, [history, isLoading, isComplete, currentSpec, quickReply])
@@ -91,21 +118,30 @@ export function ObjectiveInterview() {
   const handleSendMessage = async (messageText: string) => {
     if (!messageText.trim() || isLoading) return
 
-    const requestGeneration = projectGeneration
+    const generation = usePipelineStore.getState().projectGeneration
+    if (generation !== projectGeneration) return
+    const interviewId = crypto.randomUUID()
     const userMessage: InterviewChatMessage = {
       role: 'user',
       content: messageText.trim(),
     }
 
     const updatedHistory = [...history, userMessage]
+    activeInterviewIdRef.current = interviewId
     setHistory(updatedHistory)
     setInputText('')
     setQuickReply(null)
     setIsLoading(true)
 
+    const isActiveRequest = () => (
+      mountedRef.current &&
+      activeInterviewIdRef.current === interviewId &&
+      usePipelineStore.getState().projectGeneration === generation
+    )
+
     try {
-      const response = await sendInterviewMessage(userMessage.content, history)
-      if (generationRef.current !== requestGeneration) return
+      const response = await sendInterviewMessage(userMessage.content, history, interviewId)
+      if (!isActiveRequest()) return
 
       const assistantMessage: InterviewChatMessage = {
         role: 'assistant',
@@ -118,13 +154,11 @@ export function ObjectiveInterview() {
         setQuickReply(response.suggested_quick_reply)
       }
       if (response.is_complete && response.spec) {
-        if (['clustering', 'unsupervised'].includes(response.spec.problem_type.toLowerCase())) {
-          response.spec = { ...response.spec, training_mode: 'single', multi_model_candidates: [] }
-        }
         await finalizeObjectiveSpec(response.spec)
-        if (generationRef.current !== requestGeneration) return
+        if (!isActiveRequest()) return
         setChatHistory(completedHistory.map((message) => ({
-          ...message,
+          role: message.role,
+          content: message.content,
           id: crypto.randomUUID(),
           timestamp: new Date(),
         })))
@@ -151,7 +185,7 @@ export function ObjectiveInterview() {
         void fetchDatasetAlgorithms()
       }
     } catch (err) {
-      if (generationRef.current !== requestGeneration) return
+      if (!isActiveRequest()) return
       console.error('Interview chat error:', err)
       const errorMessage: InterviewChatMessage = {
         role: 'assistant',
@@ -159,8 +193,39 @@ export function ObjectiveInterview() {
       }
       setHistory([...updatedHistory, errorMessage])
     } finally {
-      if (generationRef.current === requestGeneration) setIsLoading(false)
+      if (activeInterviewIdRef.current === interviewId) {
+        activeInterviewIdRef.current = null
+        if (mountedRef.current) setIsLoading(false)
+      }
     }
+  }
+
+  const handleStopResponse = () => {
+    const activeId = activeInterviewIdRef.current
+    if (!activeId) return
+    cancelActiveRequest(activeId)
+    setHistory((current) => {
+      const next = [...current]
+      for (let index = next.length - 1; index >= 0; index -= 1) {
+        if (next[index].role === 'user') {
+          next[index] = { ...next[index], cancelled: true }
+          break
+        }
+      }
+      return [...next, { role: 'assistant', content: 'Pesan dibatalkan', cancelled: true }]
+    })
+    setQuickReply(null)
+    setIsLoading(false)
+  }
+
+  const handleResetChat = () => {
+    const activeId = activeInterviewIdRef.current
+    if (activeId) cancelActiveRequest(activeId)
+    setIsLoading(false)
+    setHistory([])
+    setIsComplete(false)
+    setCurrentSpec(null)
+    setQuickReply(null)
   }
 
 
@@ -195,12 +260,7 @@ export function ObjectiveInterview() {
 
         {history.length > 0 && (
           <Button
-            onClick={() => {
-              setHistory([])
-              setIsComplete(false)
-              setCurrentSpec(null)
-              setQuickReply(null)
-            }}
+            onClick={handleResetChat}
             className="!gap-1.5 !rounded-md !border !border-border !bg-surface-raised !px-3 !py-1.5 !text-xs !font-normal !text-text-secondary"
             title="Mulai Ulang Percakapan"
           >
@@ -224,8 +284,8 @@ export function ObjectiveInterview() {
               </h3>
               <p className="m-0 max-w-[480px] text-xs leading-[1.5] text-text-secondary">
                 {datasetProfile
-                  ? `Dataset Anda (${datasetProfile.shape[0]} baris, ${datasetProfile.shape[1]} kolom) siap dianalisis. Pilih salah satu pertanyaan template di bawah atau ketik tujuan Anda di kolom input.`
-                  : 'Pilih salah satu pertanyaan template di bawah atau ketik tujuan Anda di kolom input.'}
+                  ? `Dataset Anda (${datasetProfile.shape[0]} baris, ${datasetProfile.shape[1]} kolom) siap dianalisis. Target klasifikasi boleh kolom yang sudah ada atau kolom target baru; target baru akan dibuat dengan pelabelan lokal deterministik. Pilih salah satu pertanyaan template di bawah atau ketik tujuan Anda di kolom input.`
+                  : 'Dataset siap dianalisis. Target klasifikasi boleh kolom yang sudah ada atau kolom target baru; target baru akan dibuat dengan pelabelan lokal deterministik. Pilih salah satu pertanyaan template di bawah atau ketik tujuan Anda di kolom input.'}
               </p>
             </div>
 
@@ -268,6 +328,11 @@ export function ObjectiveInterview() {
                   <div className="min-w-0 rounded-[12px_12px_2px_12px] bg-primary px-4 py-3 text-[13px] leading-[1.6] whitespace-pre-wrap text-white break-words">
                     {msg.content}
                   </div>
+                  {msg.cancelled && (
+                    <span className="text-[11px] italic leading-[1.4] text-text-tertiary opacity-70">
+                      Pesan dibatalkan
+                    </span>
+                  )}
                   <ChatCopyButton text={msg.content} label="Salin pesan" />
                 </div>
               ) : (
@@ -275,7 +340,7 @@ export function ObjectiveInterview() {
                   <div className="min-w-0 rounded-[2px_12px_12px_12px] border border-border bg-ground px-4 py-3 text-text-primary">
                     <CopyableMarkdown content={msg.content} />
                   </div>
-                  <ChatCopyButton text={msg.content} label="Salin pesan" />
+                  {!msg.cancelled && <ChatCopyButton text={msg.content} label="Salin pesan" />}
                 </div>
               )}
 
@@ -289,13 +354,15 @@ export function ObjectiveInterview() {
         })}
 
         {isLoading && (
-          <div className="flex items-center gap-2 self-start">
-            <div className="flex size-7 items-center justify-center rounded-sm bg-primary-subtle text-primary-text">
+          <div className="flex items-start gap-2 self-start">
+            <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-primary-subtle text-primary-text">
               <LuBot className="size-4" />
             </div>
             <div className="flex items-center gap-2 rounded-[2px_12px_12px_12px] border border-border bg-ground px-4 py-3 text-xs text-text-secondary">
-              <LuLoaderCircle className="size-3.5 animate-spin" />
-              AI sedang menganalisis dataset...
+              <span className="flex items-center gap-2">
+                <LuLoaderCircle className="size-3.5 animate-spin" />
+                AI sedang menganalisis dataset...
+              </span>
             </div>
           </div>
         )}
@@ -351,19 +418,27 @@ export function ObjectiveInterview() {
             className="!min-w-0 !w-auto !flex-1 !border-0 !bg-transparent !p-0 !text-sm !leading-[1.5] focus:!ring-0 disabled:!opacity-100"
           />
 
-          <Button
-            type="button"
-            onClick={() => handleSendMessage(inputText)}
-            disabled={isLoading || !inputText.trim()}
-            className="!size-8 !shrink-0 !rounded-md !border-0 !p-0 disabled:!bg-border disabled:!text-text-tertiary disabled:!opacity-100"
-            title="Kirim Pesan"
-          >
-            {isLoading ? (
-              <LuLoaderCircle className="size-3.5 animate-spin" />
-            ) : (
+          {isLoading ? (
+            <Button
+              type="button"
+              onClick={handleStopResponse}
+              className="!size-8 !shrink-0 !rounded-md !border-0 !bg-error-subtle !p-0 !text-error hover:!bg-error-subtle hover:!opacity-80 active:!bg-error-subtle"
+              title="Hentikan respons AI"
+              aria-label="Hentikan respons AI"
+            >
+              <LuSquare className="size-3.5 fill-current" aria-hidden="true" />
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              onClick={() => handleSendMessage(inputText)}
+              disabled={!inputText.trim()}
+              className="!size-8 !shrink-0 !rounded-md !border-0 !p-0 disabled:!bg-border disabled:!text-text-tertiary disabled:!opacity-100"
+              title="Kirim Pesan"
+            >
               <LuSend className="size-3.5" />
-            )}
-          </Button>
+            </Button>
+          )}
         </div>
       </div>}
     </Card>

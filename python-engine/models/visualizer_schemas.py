@@ -31,14 +31,7 @@ class FeatureImportanceRequest(BaseModel):
     title: Optional[str] = "Feature Importance"
 
 
-class ResidualsRequest(BaseModel):
-    y_true: List[float]
-    y_pred: List[float]
-    title: Optional[str] = "Residuals Plot"
-
-
 class EvaluatePlotsRequest(BaseModel):
-    problem_type: str
     y_true: List[Any]
     y_pred: List[Any]
     y_score: Optional[Union[List[float], List[List[float]]]] = None

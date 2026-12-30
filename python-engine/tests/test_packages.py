@@ -21,10 +21,23 @@ def test_requirements_pin_required_boosting_packages():
         if line.strip() and not line.startswith("#")
     }
 
+    assert {"xgboost==2.1.1"}.issubset(dependencies)
+    assert not any(line.startswith(("lightgbm==", "catboost==")) for line in dependencies)
+
+
+def test_requirements_pin_catalog_default_packages():
+    requirements = Path(__file__).resolve().parents[1] / "requirements.txt"
+    dependencies = {
+        line.strip()
+        for line in requirements.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.startswith("#")
+    }
+
     assert {
-        "xgboost==2.1.1",
-        "lightgbm==4.5.0",
-        "catboost==1.2.7",
+        "imbalanced-learn==0.14.2",
+        "stopwordsiso==0.7.1",
+        "PySastrawi==1.2.1",
+        "vaderSentiment==3.3.2",
     }.issubset(dependencies)
 
 
@@ -41,13 +54,20 @@ def test_list_packages():
     assert len(packages) > 0
 
     req_names = {p["name"].lower() for p in packages if p["is_required"]}
-    assert {"pandas", "scikit-learn", "xgboost", "lightgbm", "catboost"}.issubset(req_names)
+    assert {"pandas", "scikit-learn", "xgboost"}.issubset(req_names)
+    assert {"lightgbm", "catboost"}.isdisjoint(req_names)
 
     optional_names = {p["name"].lower() for p in packages if p["is_optional"]}
-    assert {"xgboost", "lightgbm", "catboost", "prophet", "statsmodels", "scikit-surprise"}.isdisjoint(optional_names)
+    assert {"xgboost", "prophet", "statsmodels", "scikit-surprise"}.isdisjoint(optional_names)
+
+    by_name = {p["name"].lower(): p for p in packages}
+    assert by_name["scikit-learn"]["import_name"] == "sklearn"
+    assert by_name["imbalanced-learn"]["import_name"] == "imblearn"
+    assert by_name["imbalanced-learn"]["steps"] == ["class_balancing"]
+    assert "text_cleaning" in by_name["stopwordsiso"]["steps"]
 
 
-@pytest.mark.parametrize("package_name", ["xgboost", "lightgbm", "catboost", "XGBoost==2.1.1"])
+@pytest.mark.parametrize("package_name", ["xgboost", "XGBoost==2.1.1"])
 def test_required_boosting_packages_cannot_be_uninstalled(package_name):
     response = client.post("/packages/uninstall", json={"package_name": package_name})
 

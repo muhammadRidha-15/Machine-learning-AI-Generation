@@ -49,13 +49,34 @@ describe('workspace transactions', () => {
   it('plans without persisting and waits for explicit confirmation before promoting the plan', async () => {
     invoke.mockResolvedValueOnce(context).mockResolvedValueOnce({ spec, steps: [step], context }).mockResolvedValueOnce(undefined)
     await store().buildPreviewPlan()
-    expect(invoke).toHaveBeenLastCalledWith('cmd_preview_pipeline', expect.objectContaining({ spec }))
+    expect(invoke).toHaveBeenLastCalledWith('cmd_preview_pipeline', {
+      sessionId: context.session_id,
+      fingerprint: context.fingerprint,
+      spec,
+      userOverrodeWarning: false,
+    })
     expect(store().plannedSteps).toEqual([])
     expect(store().revision).toBe(0)
     await store().confirmPreviewPlan()
     expect(invoke).toHaveBeenLastCalledWith('cmd_confirm_pipeline_plan', expect.objectContaining({ sessionId: 's', fingerprint: context.fingerprint }))
     expect(store().plannedSteps).toEqual([step])
     expect(store().revision).toBe(1)
+  })
+
+  it('plans for the primary dataset without an objective spec', async () => {
+    usePipelineStore.setState({ objectiveSpec: null, targetColumns: ['target'] })
+    invoke.mockResolvedValueOnce(context).mockResolvedValueOnce([step])
+    await store().buildPreviewPlan()
+    expect(invoke).toHaveBeenLastCalledWith('cmd_plan_pipeline', {
+      targetColumns: ['target'],
+      objective: 'Prediksi target target',
+      algorithm: 'Random Forest',
+      trainingMode: 'single',
+      multiModelCandidates: [],
+      userOverrodeWarning: false,
+      preview: true,
+    })
+    expect(store().previewPlan).toEqual([step])
   })
 
   it('retains active steps when confirmation fails and reports recovery', async () => {

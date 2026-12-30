@@ -10,8 +10,6 @@ export const PLOT_TITLE_MAP: Record<string, string> = {
   plot_pr_curve: 'Precision-Recall Curve',
   feature_importance: 'Feature Importance',
   plot_feature_importance: 'Feature Importance',
-  residuals: 'Residuals Plot',
-  plot_residuals: 'Residuals Plot',
   plot_prediction_vs_actual: 'Prediksi vs Aktual',
   prediction_vs_actual: 'Prediksi vs Aktual',
 }

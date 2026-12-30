@@ -9,32 +9,20 @@ from models.packages_schemas import (
     PackageItem,
     PackageListResponse,
 )
+from utils.library_catalog import optional_entries, required_entries
 
 router = APIRouter()
 
 _SAFE_PACKAGE_NAME = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$")
 
-_REQUIRED_BOOSTING_PACKAGES = ("xgboost", "lightgbm", "catboost")
+_REQUIRED_BOOSTING_PACKAGES = ("xgboost",)
 
-REQUIRED_PACKAGES = [
-    "pandas",
-    "numpy",
-    "scipy",
-    "scikit-learn",
-    "matplotlib",
-    "seaborn",
-    "imbalanced-learn",
-    *_REQUIRED_BOOSTING_PACKAGES,
-]
+# Derived from the curated catalog so validator, listings, and prompt hints agree.
+REQUIRED_ENTRIES = required_entries()
+OPTIONAL_ENTRIES = optional_entries()
 
-OPTIONAL_PACKAGES = [
-    "shap",
-    "lime",
-    "optuna",
-    "polars",
-    "plotly",
-    "ydata-profiling",
-]
+REQUIRED_PACKAGES = [entry.pip_name for entry in REQUIRED_ENTRIES]
+OPTIONAL_PACKAGES = [entry.pip_name for entry in OPTIONAL_ENTRIES]
 
 
 @router.post("/list", response_model=PackageListResponse)
@@ -56,7 +44,8 @@ async def list_packages():
         processed_names = set()
 
         # 1. Process Required Packages
-        for req in REQUIRED_PACKAGES:
+        for entry in REQUIRED_ENTRIES:
+            req = entry.pip_name
             req_lower = req.lower()
             processed_names.add(req_lower)
             if req_lower in installed_dict:
@@ -68,6 +57,8 @@ async def list_packages():
                         is_required=True,
                         is_optional=False,
                         status="installed",
+                        import_name=entry.import_name,
+                        steps=list(entry.steps),
                     )
                 )
             else:
@@ -78,11 +69,14 @@ async def list_packages():
                         is_required=True,
                         is_optional=False,
                         status="missing",
+                        import_name=entry.import_name,
+                        steps=list(entry.steps),
                     )
                 )
 
         # 2. Process Optional Packages
-        for opt in OPTIONAL_PACKAGES:
+        for entry in OPTIONAL_ENTRIES:
+            opt = entry.pip_name
             opt_lower = opt.lower()
             processed_names.add(opt_lower)
             if opt_lower in installed_dict:
@@ -94,6 +88,8 @@ async def list_packages():
                         is_required=False,
                         is_optional=True,
                         status="installed",
+                        import_name=entry.import_name,
+                        steps=list(entry.steps),
                     )
                 )
             else:
@@ -104,6 +100,8 @@ async def list_packages():
                         is_required=False,
                         is_optional=True,
                         status="missing",
+                        import_name=entry.import_name,
+                        steps=list(entry.steps),
                     )
                 )
 

@@ -18,7 +18,6 @@ import type {
   RecommendedAlgorithm,
   DatasetAlgorithmCandidate,
   CustomStepAnalysisResult,
-  SecondaryFile,
   ObjectiveSpec,
 } from '../../types'
 import type {
@@ -47,13 +46,14 @@ export interface NavigationSlice {
 }
 
 export interface DatasetSlice {
+  pendingDatasetReview: import('../../features/dataset-access/datasetReview').DatasetReview | null
+  isNewReviewedImport: boolean
+  confirmDatasetReview: (selected: number[]) => Promise<void>
+  cancelDatasetReview: () => void
   csvPath: string | null
   datasetProfile: DatasetProfile | null
   datasetAccessMode: DatasetAccessMode | null
   isDatasetAccessModalOpen: boolean
-  secondaryFiles: SecondaryFile[]
-  selectedPreviewVar: string
-  setSelectedPreviewVar: (varName: string) => void
   targetColumn: string | null
   targetColumns: string[]
   objective: string
@@ -76,9 +76,6 @@ export interface DatasetSlice {
   resetWorkspaceState: () => void
   saveDatasetAccessMode: (mode: DatasetAccessMode) => Promise<void>
   setDatasetAccessModalOpen: (open: boolean) => void
-  addSecondaryFile: (filePath: string, config?: Partial<SecondaryFile>) => void
-  updateSecondaryFile: (filePath: string, config: Partial<SecondaryFile>) => void
-  removeSecondaryFile: (filePath: string) => void
   interpretObjective: (objective: string) => Promise<void>
   buildPreviewPlan: (spec?: ObjectiveSpec) => Promise<void>
   confirmPreviewPlan: () => Promise<void>
@@ -89,7 +86,7 @@ export interface SessionSlice {
   sessionsList: Session[]
   resetPipeline: () => Promise<void>
   fetchSessionsList: () => Promise<void>
-  loadSession: (sessionId: string) => Promise<void>
+  loadSession: (sessionId: string, fromProjectImport?: boolean) => Promise<boolean>
 }
 
 export interface AlgorithmSlice {
@@ -125,6 +122,7 @@ export interface StepSlice {
   setLoading: (isLoading: boolean, message?: string | null) => void
   error: string | null
   regeneratingStepIds: string[]
+  cancellingStepIds: string[]
   customStepReview: { stepId: string; stepName: string; result: CustomStepAnalysisResult } | null
   clearError: () => void
   planPipeline: (targetColumns: string[], objective: string) => Promise<void>
@@ -138,6 +136,7 @@ export interface StepSlice {
   rerunStepAndCascade: (stepId: string) => Promise<void>
   runAllSteps: () => Promise<void>
   stopPipeline: () => void
+  cancelStepExecution: (stepId: string) => Promise<void>
   insertStep: (stepData: { step_type: string; step_name: string; target_position: number; generated_script?: string; reason?: string }) => Promise<PlannedStep | null>
   deleteStep: (stepId: string) => Promise<void>
   addCustomStep: (name: string, mode: 'custom' | 'ai_generate', instruction?: string, targetPosition?: number) => Promise<void>
@@ -158,7 +157,8 @@ export interface ChatSlice {
   chatHistory: ChatMessage[]
   isSendingChat: boolean
   setChatHistory: (history: ChatMessage[]) => void
-  sendChat: (message: string) => Promise<void>
+  sendChat: (message: string, automaticStepId?: string, targetStepId?: string) => Promise<void>
+  applyChatCodeToStep: (stepId: string, script: string) => Promise<{ success: boolean; error?: string }>
 }
 
 export interface ProviderSlice {

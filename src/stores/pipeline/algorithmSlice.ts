@@ -2,6 +2,7 @@ import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
 import type { DatasetAlgorithmCandidate, RecommendedAlgorithm, PlannedStep } from '../../types'
 import type { AlgorithmSlice, PipelineStore } from './types'
+import { taskTypeFor } from '../../shared/types/taskTypes'
 
 export const createAlgorithmSlice: StateCreator<
   PipelineStore,
@@ -115,11 +116,11 @@ export const createAlgorithmSlice: StateCreator<
   },
 
   recommendAlgorithm: async () => {
-    const { objective, targetColumn, datasetProfile, goalMode, projectGeneration } = get()
+    const { objective, targetColumn, datasetProfile, projectGeneration } = get()
     if (get().isApplyingAlgorithmChange || get().objectiveSpec) return get().algorithm
     const initialAlgorithm = get().algorithm
     const current = () => get().projectGeneration === projectGeneration && !get().objectiveSpec && !get().isApplyingAlgorithmChange && get().algorithm === initialAlgorithm
-    if (!goalMode || !datasetProfile) return null
+    if (!datasetProfile) return null
 
     const objectiveText = objective || (targetColumn ? `Prediksi kolom ${targetColumn}` : 'Analisis dataset')
 
@@ -132,11 +133,7 @@ export const createAlgorithmSlice: StateCreator<
     } catch (e) {
       console.warn('AI recommendation fallback:', e)
       const probType = (datasetProfile.problem_type || '').toLowerCase()
-      const fallbackAlgo = (probType === 'clustering' || probType === 'unsupervised' || goalMode === 'whole_data')
-        ? 'K-Means Clustering'
-        : probType === 'regression'
-        ? 'Random Forest Regressor'
-        : 'Random Forest'
+      const fallbackAlgo = taskTypeFor(probType).fallbackAlgorithm
 
       if (!current()) return null
       set({

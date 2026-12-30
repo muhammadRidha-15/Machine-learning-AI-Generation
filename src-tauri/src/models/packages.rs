@@ -10,6 +10,12 @@ pub struct PackageItem {
     #[serde(default)]
     pub is_optional: bool,
     pub status: String,
+    /// Top-level Python import name from the curated catalog (empty for custom packages).
+    #[serde(default)]
+    pub import_name: String,
+    /// Pipeline steps this library is relevant to (empty when always applicable).
+    #[serde(default)]
+    pub steps: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

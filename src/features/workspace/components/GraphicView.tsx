@@ -3,19 +3,13 @@ import { LuActivity, LuInfo } from 'react-icons/lu'
 import { FaRegChartBar } from 'react-icons/fa'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { SidebarPlotPreview } from '../../training/components/SidebarPlotPreview'
-import { isPlotStepType } from '../../../types'
-import { normalizePlots } from '../../../shared/utils/plotUtils'
+import { collectStepPlotItems } from '../../../shared/utils/executionOutput'
 
 export function GraphicView() {
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
   const plannedSteps = usePipelineStore((s) => s.plannedSteps)
 
-  const hasPlots = plannedSteps.some(
-    (step) =>
-      isPlotStepType(step.step_type) &&
-      step.execution_result?.plots &&
-      normalizePlots(step.execution_result.plots).length > 0,
-  )
+  const hasPlots = collectStepPlotItems(plannedSteps).length > 0
 
   if (!datasetProfile) {
     return (
@@ -56,9 +50,11 @@ export function GraphicView() {
 
   const numCount = datasetProfile.numeric_cols.length
   const catCount = datasetProfile.categorical_cols.length
+  const textCount = datasetProfile.text_cols?.length ?? 0
   const totalCols = datasetProfile.columns.length
   const numPct = Math.round((numCount / (totalCols || 1)) * 100)
   const catPct = Math.round((catCount / (totalCols || 1)) * 100)
+  const textPct = Math.round((textCount / (totalCols || 1)) * 100)
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -116,23 +112,40 @@ export function GraphicView() {
             style={{
               width: `${catPct}%`,
               height: '100%',
-              backgroundColor: '#a855f7',
+              backgroundColor: 'var(--color-accent)',
               transition: 'width 300ms ease',
             }}
             title={`Kategorikal: ${catCount} (${catPct}%)`}
           />
+          {textCount > 0 && (
+            <div
+              style={{
+                width: `${textPct}%`,
+                height: '100%',
+                backgroundColor: 'var(--color-info)',
+                transition: 'width 300ms ease',
+              }}
+              title={`Teks: ${textCount} (${textPct}%)`}
+            />
+          )}
         </div>
 
         {/* Legend */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', fontSize: '12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--color-primary)' }} />
             <span style={{ color: 'var(--color-text-secondary)' }}>Numerik ({numCount})</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#a855f7' }} />
+            <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--color-accent)' }} />
             <span style={{ color: 'var(--color-text-secondary)' }}>Kategorikal ({catCount})</span>
           </div>
+          {textCount > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--color-info)' }} />
+              <span style={{ color: 'var(--color-text-secondary)' }}>Teks ({textCount})</span>
+            </div>
+          )}
         </div>
       </div>
 

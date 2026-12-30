@@ -26,67 +26,154 @@ describe('ProviderTabPanel (TASK-068 / TASK-069)', () => {
 
   it('clears an active provider without testing the connection and activates 9router', async () => {
     mockTauriInvoke.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === 'cmd_get_active_provider') return Promise.resolve('gemini')
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('deepseek')
       if (cmd === 'cmd_get_provider_config') return Promise.resolve({
-        apiKey: args?.provider === 'gemini' ? 'old-key' : '',
-        baseUrl: args?.provider === 'gemini' ? 'https://example.com' : null,
+        apiKey: args?.provider === 'deepseek' ? 'old-key' : '',
+        baseUrl: args?.provider === 'deepseek' ? 'https://example.com' : null,
       })
       if (cmd === 'cmd_fetch_provider_models') return Promise.resolve([])
       return Promise.resolve(null)
     })
     render(<ProviderTabPanel />)
-    fireEvent.change(await screen.findByLabelText(/API Key Google Gemini/i), { target: { value: '' } })
-    fireEvent.change(screen.getByLabelText(/Endpoint URL Google Gemini/i), { target: { value: '' } })
+    fireEvent.change(await screen.findByLabelText(/API Key DeepSeek/i), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText(/Endpoint URL DeepSeek/i), { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: /Simpan & Aktifkan Provider/i }))
     await waitFor(() => expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_set_provider_config',
-      expect.objectContaining({ provider: 'gemini', apiKey: '', baseUrl: '' })))
+      expect.objectContaining({ provider: 'deepseek', apiKey: '', baseUrl: '' })))
     await waitFor(() => expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_set_active_provider', { provider: '9router' }))
     expect(mockTauriInvoke).not.toHaveBeenCalledWith('cmd_test_provider_connection', expect.anything())
   })
 
   it('clears the active provider through the settings save path', async () => {
     mockTauriInvoke.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === 'cmd_get_active_provider') return Promise.resolve('gemini')
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('deepseek')
       if (cmd === 'cmd_get_provider_config') return Promise.resolve({
-        apiKey: args?.provider === 'gemini' ? 'old-key' : '',
-        baseUrl: args?.provider === 'gemini' ? 'https://example.com' : null,
+        apiKey: args?.provider === 'deepseek' ? 'old-key' : '',
+        baseUrl: args?.provider === 'deepseek' ? 'https://example.com' : null,
       })
       if (cmd === 'cmd_fetch_provider_models') return Promise.resolve([])
       return Promise.resolve(null)
     })
     const ref = { current: null as any }
     render(<ProviderTabPanel ref={ref} />)
-    fireEvent.change(await screen.findByLabelText(/API Key Google Gemini/i), { target: { value: '' } })
-    fireEvent.change(screen.getByLabelText(/Endpoint URL Google Gemini/i), { target: { value: '' } })
+    fireEvent.change(await screen.findByLabelText(/API Key DeepSeek/i), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText(/Endpoint URL DeepSeek/i), { target: { value: '' } })
     expect((await ref.current.validate()).valid).toBe(true)
     await act(async () => {
       expect((await ref.current.save()).success).toBe(true)
     })
     expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_set_provider_config',
-      expect.objectContaining({ provider: 'gemini', apiKey: '', baseUrl: '' }))
+      expect.objectContaining({ provider: 'deepseek', apiKey: '', baseUrl: '' }))
     expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_set_active_provider', { provider: '9router' })
     expect(mockTauriInvoke).not.toHaveBeenCalledWith('cmd_test_provider_connection', expect.anything())
   })
 
-  it('rejects a provider with only one of API key and base URL on activation', async () => {
-    mockTauriInvoke.mockImplementation((cmd: string) => {
-      if (cmd === 'cmd_get_active_provider') return Promise.resolve('gemini')
-      if (cmd === 'cmd_get_provider_config') return Promise.resolve({ apiKey: '', baseUrl: '' })
+  it('rejects a provider with base URL but no API key on activation', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('deepseek')
+      if (cmd === 'cmd_get_provider_config') {
+        return Promise.resolve(
+          args?.provider === 'deepseek'
+            ? { apiKey: '', baseUrl: 'https://custom.example/v1' }
+            : { apiKey: '', baseUrl: null }
+        )
+      }
       return Promise.resolve(null)
     })
     render(<ProviderTabPanel />)
-    fireEvent.change(await screen.findByLabelText(/API Key Google Gemini/i), { target: { value: 'key' } })
+    fireEvent.change(await screen.findByLabelText(/Endpoint URL DeepSeek/i), {
+      target: { value: 'https://custom.example/v1' },
+    })
     fireEvent.click(screen.getByRole('button', { name: /Simpan & Aktifkan Provider/i }))
-    expect(await screen.findByText(/Jika mengisi Base URL, API Key juga wajib/i)).toBeInTheDocument()
+    expect(await screen.findByText('Jika mengisi Base URL, API Key wajib diisi')).toBeInTheDocument()
     expect(mockTauriInvoke).not.toHaveBeenCalledWith('cmd_set_provider_config', expect.anything())
   })
 
-  it('resolves metadata strictly for 9router, gemini, claude, and openai in PROVIDERS registry', () => {
-    const expectedIds: ProviderId[] = ['9router', 'gemini', 'claude', 'openai']
+  it('sends the draft custom base URL when fetching models for OpenAI Compatible', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('openai')
+      if (cmd === 'cmd_get_provider_config') {
+        return Promise.resolve(
+          args?.provider === 'openai'
+            ? { apiKey: 'sk-test', model: '', baseUrl: 'https://llm.internal.example/v1' }
+            : { apiKey: '', model: '', baseUrl: null }
+        )
+      }
+      if (cmd === 'cmd_fetch_provider_models') return Promise.resolve(['custom-model'])
+      return Promise.resolve(null)
+    })
+    render(<ProviderTabPanel />)
+    const apiKeyInput = (await screen.findByLabelText(/API Key OpenAI Compatible/i)) as HTMLInputElement
+    fireEvent.blur(apiKeyInput)
+    await waitFor(() => {
+      expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_fetch_provider_models', {
+        provider: 'openai',
+        apiKey: 'sk-test',
+        baseUrl: 'https://llm.internal.example/v1',
+      })
+    })
+  })
+
+  it('sends explicit empty baseUrl when draft base URL is cleared for OpenAI Compatible', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('openai')
+      if (cmd === 'cmd_get_provider_config') {
+        return Promise.resolve(
+          args?.provider === 'openai'
+            ? { apiKey: 'sk-test', model: '', baseUrl: 'https://old.example/v1' }
+            : { apiKey: '', model: '', baseUrl: null }
+        )
+      }
+      if (cmd === 'cmd_fetch_provider_models') return Promise.resolve(['default-model'])
+      return Promise.resolve(null)
+    })
+    render(<ProviderTabPanel />)
+    const endpointInput = await screen.findByLabelText(/Endpoint URL OpenAI Compatible/i)
+    fireEvent.change(endpointInput, { target: { value: '' } })
+    mockTauriInvoke.mockClear()
+    fireEvent.blur(screen.getByLabelText(/API Key OpenAI Compatible/i))
+    await waitFor(() => {
+      expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_fetch_provider_models', {
+        provider: 'openai',
+        apiKey: 'sk-test',
+        baseUrl: '',
+      })
+    })
+  })
+
+  it('sends empty baseUrl when draft base URL is whitespace-only for DeepSeek', async () => {
+    mockTauriInvoke.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'cmd_get_active_provider') return Promise.resolve('deepseek')
+      if (cmd === 'cmd_get_provider_config') {
+        return Promise.resolve(
+          args?.provider === 'deepseek'
+            ? { apiKey: 'sk-test', model: '', baseUrl: 'https://old.example/v1' }
+            : { apiKey: '', model: '', baseUrl: null }
+        )
+      }
+      if (cmd === 'cmd_fetch_provider_models') return Promise.resolve(['deepseek-chat'])
+      return Promise.resolve(null)
+    })
+    render(<ProviderTabPanel />)
+    const endpointInput = await screen.findByLabelText(/Endpoint URL DeepSeek/i)
+    fireEvent.change(endpointInput, { target: { value: '   ' } })
+    mockTauriInvoke.mockClear()
+    fireEvent.blur(screen.getByLabelText(/API Key DeepSeek/i))
+    await waitFor(() => {
+      expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_fetch_provider_models', {
+        provider: 'deepseek',
+        apiKey: 'sk-test',
+        baseUrl: '',
+      })
+    })
+  })
+
+  it('resolves metadata strictly for 9router, deepseek, and openai in PROVIDERS registry', () => {
+    const expectedIds: ProviderId[] = ['9router', 'deepseek', 'openai']
     const registeredIds = PROVIDERS.map((p) => p.id)
 
     expect(registeredIds).toEqual(expectedIds)
-    expect(PROVIDERS).toHaveLength(4)
+    expect(PROVIDERS).toHaveLength(3)
 
     for (const provider of PROVIDERS) {
       expect(provider.id).toBeDefined()
@@ -99,7 +186,7 @@ describe('ProviderTabPanel (TASK-068 / TASK-069)', () => {
     }
   })
 
-  it('resolves decrypted plaintext configurations for all 4 providers on mount to seed baseline and draft maps', async () => {
+  it('resolves decrypted plaintext configurations for all 3 providers on mount to seed baseline and draft maps', async () => {
     mockTauriInvoke.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
       if (cmd === 'cmd_get_active_provider') {
         return Promise.resolve('9router')
@@ -119,8 +206,7 @@ describe('ProviderTabPanel (TASK-068 / TASK-069)', () => {
 
     await waitFor(() => {
       expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_get_provider_config', { provider: '9router' })
-      expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_get_provider_config', { provider: 'gemini' })
-      expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_get_provider_config', { provider: 'claude' })
+      expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_get_provider_config', { provider: 'deepseek' })
       expect(mockTauriInvoke).toHaveBeenCalledWith('cmd_get_provider_config', { provider: 'openai' })
     })
 
@@ -171,10 +257,10 @@ describe('ProviderTabPanel (TASK-068 / TASK-069)', () => {
   })
 
   it('initializes provider picker to active provider from store or defaults to 9router', async () => {
-    // Case A: active provider in store is 'claude'
+    // Case A: active provider in store is 'openai'
     mockTauriInvoke.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
       if (cmd === 'cmd_get_active_provider') {
-        return Promise.resolve('claude')
+        return Promise.resolve('openai')
       }
       if (cmd === 'cmd_get_provider_config') {
         const provider = args?.provider as string
@@ -189,8 +275,8 @@ describe('ProviderTabPanel (TASK-068 / TASK-069)', () => {
     const { unmount } = render(<ProviderTabPanel />)
 
     await waitFor(() => {
-      const claudePickerButton = screen.getByRole('button', { name: /Anthropic Claude/i })
-      expect(claudePickerButton).toHaveAttribute('data-selected', 'true')
+      const openaiPickerButton = screen.getByRole('button', { name: /OpenAI Compatible/i })
+      expect(openaiPickerButton).toHaveAttribute('data-selected', 'true')
     })
 
     unmount()
@@ -313,14 +399,14 @@ describe('ProviderTabPanel (TASK-068 / TASK-069)', () => {
     fireEvent.change(apiKeyInput9Router, { target: { value: 'draft-key-9router' } })
     expect(apiKeyInput9Router.value).toBe('draft-key-9router')
 
-    // Switch to Gemini in picker
-    const geminiButton = screen.getByRole('button', { name: /Google Gemini/i })
-    fireEvent.click(geminiButton)
+    // Switch to DeepSeek in picker
+    const deepseekButton = screen.getByRole('button', { name: /DeepSeek/i })
+    fireEvent.click(deepseekButton)
 
-    const apiKeyInputGemini = (await screen.findByLabelText(/API Key/i)) as HTMLInputElement
-    expect(apiKeyInputGemini.value).toBe('')
-    fireEvent.change(apiKeyInputGemini, { target: { value: 'draft-key-gemini' } })
-    expect(apiKeyInputGemini.value).toBe('draft-key-gemini')
+    const apiKeyInputDeepseek = (await screen.findByLabelText(/API Key/i)) as HTMLInputElement
+    expect(apiKeyInputDeepseek.value).toBe('')
+    fireEvent.change(apiKeyInputDeepseek, { target: { value: 'draft-key-deepseek' } })
+    expect(apiKeyInputDeepseek.value).toBe('draft-key-deepseek')
 
     // Switch back to 9router in picker
     const routerButton = screen.getByRole('button', { name: /9Router Gateway/i })
@@ -330,10 +416,10 @@ describe('ProviderTabPanel (TASK-068 / TASK-069)', () => {
     const restored9RouterInput = (await screen.findByLabelText(/API Key/i)) as HTMLInputElement
     expect(restored9RouterInput.value).toBe('draft-key-9router')
 
-    // Switch back to Gemini
-    fireEvent.click(geminiButton)
-    const restoredGeminiInput = (await screen.findByLabelText(/API Key/i)) as HTMLInputElement
-    expect(restoredGeminiInput.value).toBe('draft-key-gemini')
+    // Switch back to DeepSeek
+    fireEvent.click(deepseekButton)
+    const restoredDeepseekInput = (await screen.findByLabelText(/API Key/i)) as HTMLInputElement
+    expect(restoredDeepseekInput.value).toBe('draft-key-deepseek')
   })
 
   it('restores uncommitted draft values without triggering backend re-fetch overwrites when switching back to previously edited provider', async () => {
@@ -356,9 +442,9 @@ describe('ProviderTabPanel (TASK-068 / TASK-069)', () => {
     const input = screen.getByLabelText(/API Key/i) as HTMLInputElement
     fireEvent.change(input, { target: { value: 'my-edited-draft' } })
 
-    // Switch to Claude
-    const claudeButton = screen.getByRole('button', { name: /Anthropic Claude/i })
-    fireEvent.click(claudeButton)
+    // Switch to OpenAI Compatible
+    const openaiButton = screen.getByRole('button', { name: /OpenAI Compatible/i })
+    fireEvent.click(openaiButton)
 
     // Switching should NOT invoke cmd_get_provider_config
     expect(mockTauriInvoke).not.toHaveBeenCalledWith('cmd_get_provider_config', expect.anything())
@@ -487,14 +573,14 @@ describe('ProviderTabPanel SettingsPanelHandle & onDirtyChange (TASK-071 / TASK-
 
     await screen.findByLabelText(/API Key/i)
 
-    // Switch to Gemini and modify draft to have invalid empty key with changed model (modified draft)
-    const geminiButton = screen.getByRole('button', { name: /Google Gemini/i })
-    fireEvent.click(geminiButton)
+    // Switch to DeepSeek and modify draft to have invalid empty key with changed model (modified draft)
+    const deepseekButton = screen.getByRole('button', { name: /DeepSeek/i })
+    fireEvent.click(deepseekButton)
 
-    const geminiKeyInput = screen.getByLabelText(/API Key/i) as HTMLInputElement
+    const deepseekKeyInput = screen.getByLabelText(/API Key/i) as HTMLInputElement
     // Type and clear or enter whitespace
-    fireEvent.change(geminiKeyInput, { target: { value: '   ' } })
-    fireEvent.change(screen.getByLabelText(/Endpoint URL Google Gemini/i), { target: { value: 'https://example.com' } })
+    fireEvent.change(deepseekKeyInput, { target: { value: '   ' } })
+    fireEvent.change(screen.getByLabelText(/Endpoint URL DeepSeek/i), { target: { value: 'https://example.com' } })
 
     // Switch back to 9router in UI
     const routerButton = screen.getByRole('button', { name: /9Router Gateway/i })
@@ -513,9 +599,9 @@ describe('ProviderTabPanel SettingsPanelHandle & onDirtyChange (TASK-071 / TASK-
     expect(mockTauriInvoke).not.toHaveBeenCalledWith('cmd_set_provider_config', expect.anything())
     expect(mockTauriInvoke).not.toHaveBeenCalledWith('cmd_set_active_provider', expect.anything())
 
-    // UI picker should have switched to invalid provider (Gemini)
+    // UI picker should have switched to invalid provider (DeepSeek)
     await waitFor(() => {
-      expect(geminiButton).toHaveAttribute('data-selected', 'true')
+      expect(deepseekButton).toHaveAttribute('data-selected', 'true')
     })
 
     // Offending field should be focused
@@ -567,11 +653,7 @@ describe('ProviderTabPanel SettingsPanelHandle & onDirtyChange (TASK-071 / TASK-
     // Expect cmd_set_provider_config NOT called for unmodified providers
     expect(mockTauriInvoke).not.toHaveBeenCalledWith(
       'cmd_set_provider_config',
-      expect.objectContaining({ provider: 'gemini' })
-    )
-    expect(mockTauriInvoke).not.toHaveBeenCalledWith(
-      'cmd_set_provider_config',
-      expect.objectContaining({ provider: 'claude' })
+      expect.objectContaining({ provider: 'deepseek' })
     )
     expect(mockTauriInvoke).not.toHaveBeenCalledWith(
       'cmd_set_provider_config',

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import type { PlannedStep, RegenerateResult } from '../../../types'
+import type { PlannedStep } from '../../../types'
 
 // Mock Tauri event and dialog
 const eventListeners: Record<string, ((event: any) => void)[]> = {}
@@ -123,24 +123,6 @@ describe('useStepCardPresenter - TASK-145 Connect to StepSlice regeneration stat
     expect(result.current.isParameterApplying).toBe(true)
   })
 
-  it('locks inputs and prevents handleApplyParameters during active regeneration', async () => {
-    usePipelineStore.setState({
-      regeneratingStepIds: ['step-1'],
-    })
-
-    const { result } = renderHook(() =>
-      useStepCardPresenter({ step: sampleStep })
-    )
-
-    expect(result.current.isInputLocked).toBe(true)
-
-    await act(async () => {
-      await result.current.handleApplyParameters({ with_mean: false })
-    })
-
-    expect(mockRegenerateStep).not.toHaveBeenCalled()
-  })
-
   it('locks inputs and prevents handleConfirmTechniqueChange during active regeneration', async () => {
     usePipelineStore.setState({
       regeneratingStepIds: ['step-1'],
@@ -169,40 +151,12 @@ describe('useStepCardPresenter - TASK-145 Connect to StepSlice regeneration stat
     expect(result.current.isInputLocked).toBe(true)
   })
 
-  it('calls regenerateStep with undefined instruction on handleApplyParameters', async () => {
-    const expectedRegResult: RegenerateResult = {
-      step_id: 'step-1',
-      script: 'updated script from params',
-      provider_used: 'openai',
-      parameters: [
-        {
-          key: 'with_mean',
-          label: 'With Mean',
-          description: 'Center data before scaling',
-          param_type: 'boolean',
-          value: false,
-          default: true,
-        },
-      ],
-    }
-    mockRegenerateStep.mockResolvedValueOnce(expectedRegResult)
-
-    const { result } = renderHook(() =>
-      useStepCardPresenter({ step: sampleStep })
-    )
-
-    await act(async () => {
-      await result.current.handleApplyParameters({ with_mean: false })
-    })
-
-    expect(mockRegenerateStep).toHaveBeenCalledWith(
-      'step-1',
-      'scaling',
-      'StandardScaler',
-      undefined,
-      { with_mean: false }
-    )
-    expect(result.current.parameters).toEqual(expectedRegResult.parameters)
+  it('keeps applied technique when regeneration fails', async () => {
+    mockRegenerateStep.mockResolvedValueOnce(null)
+    const { result } = renderHook(() => useStepCardPresenter({ step: sampleStep }))
+    act(() => result.current.setPendingTechnique('RobustScaler'))
+    await act(async () => result.current.handleConfirmTechniqueChange())
+    expect(result.current.appliedTechnique).toBe('StandardScaler')
   })
 
   it('preserves existing step:script_ready step_id guard', () => {

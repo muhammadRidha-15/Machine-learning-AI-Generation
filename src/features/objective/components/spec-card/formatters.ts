@@ -112,7 +112,7 @@ export function extractStepTechnique(step: PlannedStep): string {
   if (step.step_type === 'load_data') return 'Load CSV Data'
   if (step.step_type === 'model_comparison') return '5-Fold Cross Validation'
   if (step.step_type === 'training') return 'Model Training Fit'
-  if (step.step_type === 'evaluation') return 'Classification / Regression Metrics'
+  if (step.step_type === 'evaluation') return 'Classification Metrics'
   if (step.step_type === 'train_test_split' || step.step_type === 'split_data') return 'Train/Test Split (80/20)'
   return step.step_name
 }

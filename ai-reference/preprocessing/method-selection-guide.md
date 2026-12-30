@@ -53,7 +53,7 @@
 ## C. Feature Scaling
 
 - **StandardScaler (z-score normalization)**
-  - Kondisi: Model sensitif skala (Linear/Ridge/Lasso/Logistic/SVM/KNN/MLP) DAN `outlier_ratio < 0.05` DAN `|skewness| < 1.0`
+  - Kondisi: Model sensitif skala (Logistic Regression/SVM/MLP) DAN `outlier_ratio < 0.05` DAN `|skewness| < 1.0`
   - Alasan: Mengubah fitur ke mean=0, std=1, cocok distribusi Gaussian dan model jarak Euclidean.
 
 - **RobustScaler (IQR-based)**
@@ -65,7 +65,7 @@
   - Alasan: Normalisasi ke [0,1], cocok untuk bounded feature dan NN activation.
 
 - **No Scaling / Passthrough**
-  - Kondisi: Algoritma tree-based (Decision Tree, Random Forest, Gradient Boosting, XGBoost, LightGBM, CatBoost)
+  - Kondisi: Algoritma tree-based (Random Forest, XGBoost)
   - Alasan: Split pohon berbasis ranking threshold, tidak terpengaruh skala fitur.
 
 ---
@@ -116,7 +116,7 @@
 ### Multi-Model Empirical Comparison (5-Fold CV)
 - Kondisi: User ingin perbandingan empiris berbasis validasi silang, atau algoritma optimal tidak diketahui
 - Kandidat Default:
-  - **Klasifikasi:** `[Logistic Regression, Random Forest Classifier, Gradient Boosting Classifier]`
+  - **Klasifikasi:** `[XGBoost, Random Forest, Logistic Regression, Support Vector Machine (SVM), Neural Network (MLP Classifier)]`
   - **Regresi:** `[Ridge, Random Forest Regressor, Gradient Boosting Regressor]`
 - Strategi Cross-Validation:
   - Klasifikasi: `StratifiedKFold(n_splits=5)` dengan metrik `f1_weighted` atau `accuracy`
@@ -174,6 +174,88 @@ Jika `training_mode == "multi"`:
 Jika `training_mode == "single"`:
 - Step `training` tetap single model fit
 - Tidak ada `model_comparison`
+
+---
+
+## J. Text Cleaning & Text Vectorization (Free Text Columns)
+
+> Berlaku hanya bila profil dataset memiliki `text_cols` tidak kosong. Kolom teks bebas dikenali profiler dengan `dtypes = "text"` dan agregat `avg_chars`, `avg_words`, `unique_ratio`, `empty_ratio`.
+
+### Text Cleaning (`text_cleaning`, stateless `pre_split`)
+
+- **Normalisasi Dasar (selalu)**
+  - Kondisi: setiap kolom pada `text_cols`
+  - Alasan: lowercase, hapus HTML/URL/mention/hashtag/emoji, dan rapikan whitespace membuat vocabulary konsisten tanpa menyentuh target.
+
+- **Stopword Removal Bahasa Indonesia/Inggris**
+  - Kondisi: `avg_words ≥ 5` DAN bahasa teks dominan Indonesia atau Inggris
+  - Alasan: kata fungsi frekuensi tinggi tidak membedakan kelas; daftar stopword Indonesia harus lokal (scikit-learn tidak menyediakan `indonesian`).
+
+- **Deduplikasi Teks (`deduplicate`)**
+  - Kondisi: `unique_ratio < 0.6` DAN `avg_words ≥ 3` (teks panjang berulang, mis. ulasan duplikat)
+  - Alasan: baris teks identik menambah bobot palsu pada TF-IDF; hindari deduplikasi untuk teks pendek karena bisa membuang banyak baris.
+
+- **Tanpa Stemming (default)**
+  - Kondisi: seluruh dataset
+  - Alasan: stemming Indonesia agresif dan menambah dependency; default aman adalah tanpa stemming.
+
+### Text Vectorization (`text_vectorization`, stateful `post_split_feature`)
+
+- **TF-IDF (`TfidfVectorizer`)**
+  - Kondisi: `avg_words ≥ 3` DAN `unique_ratio ≥ 0.3`
+  - Alasan: pembobotan IDF menurunkan kata umum dan menyorot kata pembeda kelas; default utama untuk teks bebas.
+
+- **CountVectorizer**
+  - Kondisi: `avg_words < 3` ATAU `empty_ratio ≥ 0.2` (teks sangat pendek/sparse)
+  - Alasan: frekuensi mentah cukup ketika dokumen hampir tidak memiliki konteks kata.
+
+- **`max_features`**
+  - Kondisi: default `2000`; naik ke `3000`–`5000` hanya bila `avg_words ≥ 20` DAN jumlah baris besar; turun ke `500`–`1000` (minimum `100`) bila baris < 1000
+  - Alasan: membatasi dimensi fitur agar model tetap cepat dan tidak overfit. Batas keras `5000`.
+
+- **`ngram_range = (ngram_min, ngram_max)`**
+  - Kondisi: `(1, 2)` bila `avg_words ≥ 5` DAN `unique_ratio ≥ 0.4`; selain itu `(1, 1)`
+  - Alasan: bigram menangkap negasi/frasa ("tidak bagus") tetapi menggandakan dimensi; teks pendek cukup unigram.
+
+- **`min_df`**
+  - Kondisi: `2` bila jumlah baris ≥ 500; `1` untuk dataset kecil
+  - Alasan: membuang token yang hanya muncul sekali (noise) pada dataset besar.
+
+- **`stop_words`**
+  - Kondisi: `none` bila `avg_words < 5`; `indonesian` (daftar lokal) atau `english` bila `avg_words ≥ 5`
+  - Alasan: stopword harus cocok bahasa teks; daftar Indonesia disediakan lokal dan tidak diteruskan mentah ke `TfidfVectorizer`.
+
+- **Kontrak Anti-Leakage**
+  - Kondisi: seluruh vektorisasi
+  - Alasan: `fit` hanya pada `df['split_set'] == 'train'`, lalu `transform` seluruh baris; vocabulary data uji tidak boleh masuk. One-Hot Encoding / `pd.get_dummies` pada kolom teks mentah dilarang.
+
+---
+
+## K. Data Labeling (Target Baru dari Aturan Lokal)
+
+> Berlaku hanya bila `target_label_transform` aktif atau profil dataset belum memiliki kolom target klasifikasi. `data_labeling` berjalan di zona `pre_split`, setelah `text_cleaning` dan sebelum `split_data`.
+
+### Threshold / Binning Numerik (`binary_threshold`)
+- **Kondisi:** kolom numerik/ordinal (mis. `rating`, `score`, `usia`) yang maknanya bisa dikelompokkan menjadi kelas.
+- **Alasan:** ambang deterministik memetakan nilai ke kelas target baru (`np.where`, `np.select`, `pd.cut`). Kolom sumber numerik yang menjadi rumus label **wajib dibuang** setelah labeling agar model tidak menghafal kolom tersebut (target leakage).
+
+### Value Mapping
+- **Kondisi:** kolom kategorikal/ordinal lama yang perlu dipetakan ke nama kelas baru (mis. `{"ya": "positif", "tidak": "negatif"}`).
+- **Alasan:** `Series.map`/`replace` eksplisit lebih aman daripada menebak; nilai tak dikenal memakai kelas default/fallback. Kolom sumber kategori dibuang setelah mapping bila menjadi identitas label.
+
+### Keyword / Regex Rules (`keyword_rules`)
+- **Kondisi:** kolom teks bebas tanpa label (komentar, ulasan, keluhan).
+- **Alasan:** `.str.contains`/`re` per kelas cepat dan dapat diaudit; sediakan kelas default (mis. `netral`) bila tidak ada kata kunci cocok. Kolom teks **tetap dipertahankan** untuk `text_vectorization`, label bersifat pseudo-label/weak label.
+
+### Lexicon Sentimen Offline (`lexicon_sentiment`)
+- **Kondisi:** teks opini Bahasa Inggris (vaderSentiment) atau Indonesia (kamus polaritas + negasi lokal).
+- **Alasan:** skor polaritas offline 0 token AI. Inggris: `SentimentIntensityAnalyzer().polarity_scores(text)["compound"]` dengan ambang `≥ 0.05` positif, `≤ -0.05` negatif, selain itu netral. Indonesia: kamus polaritas ringkas + penanganan negasi (`tidak`, `bukan`, `kurang`) membalik polaritas kata berikutnya sebelum dijumlahkan; tanpa akses jaringan.
+
+### Kontrak Wajib Data Labeling
+- Konversi label ke string/kategori stabil; cek `df[target].isna().sum() == 0` dan `df[target].nunique() >= 2`; jika hanya 1 kelas, `raise ValueError` yang meminta menyesuaikan threshold/kata kunci sebelum `split_data`.
+- Cetak distribusi kelas dan buat 1 grafik inline bar chart jumlah sampel per kelas (`plt.tight_layout(); plt.show(); plt.close()`, READ-ONLY).
+- Catat transparan bahwa label adalah hasil rule/lexicon auto-labeling (pseudo-label), bukan anotasi manual manusia.
+- Kolom teks bebas tetap dipertahankan; kolom numerik deterministik yang menjadi rumus label dibuang (anti-leakage). Jangan memakai statistik data uji untuk labeling.
 
 ---
 

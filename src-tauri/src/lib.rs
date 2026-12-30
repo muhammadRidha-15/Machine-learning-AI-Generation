@@ -2,7 +2,6 @@ mod ai;
 mod commands;
 mod db;
 mod diagnostics;
-mod mcp;
 mod models;
 mod security;
 mod sidecar;
@@ -60,7 +59,7 @@ pub fn run() {
                     .db()
                     .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
                 let active_p = db
-                    .get_active_provider()
+                    .normalize_active_provider()
                     .unwrap_or_else(|_| "9router".to_string());
 
                 {
@@ -87,22 +86,18 @@ pub fn run() {
                         }
                     }
 
-                    if let Ok(conf) = db.get_provider_config("gemini") {
+                    if let Ok(conf) = db.get_provider_config("deepseek") {
                         if let Some(key) = conf.api_key {
                             if !key.is_empty() {
-                                router.gemini = Some(crate::ai::gemini::GeminiClient::new(key));
-                            }
-                        }
-                    }
-
-                    if let Ok(conf) = db.get_provider_config("claude") {
-                        if let Some(key) = conf.api_key {
-                            if !key.is_empty() {
-                                let mut c = crate::ai::claude::ClaudeClient::new(key);
+                                let mut client = crate::ai::openai::OpenAIClient::deepseek(key);
+                                client.set_base_url(
+                                    conf.base_url.as_deref(),
+                                    crate::ai::openai::DEEPSEEK_BASE_URL,
+                                );
                                 if !conf.selected_model.is_empty() {
-                                    c = c.with_model(conf.selected_model);
+                                    client = client.with_model(conf.selected_model);
                                 }
-                                router.claude = Some(c);
+                                router.deepseek = Some(client);
                             }
                         }
                     }
@@ -111,6 +106,10 @@ pub fn run() {
                         if let Some(key) = conf.api_key {
                             if !key.is_empty() {
                                 let mut o = crate::ai::openai::OpenAIClient::new(key);
+                                o.set_base_url(
+                                    conf.base_url.as_deref(),
+                                    crate::ai::openai::OPENAI_DEFAULT_BASE_URL,
+                                );
                                 if !conf.selected_model.is_empty() {
                                     o = o.with_model(conf.selected_model);
                                 }
@@ -125,19 +124,6 @@ pub fn run() {
 
             app.manage(app_state);
             setup_project_tray(app)?;
-
-            // Spawn MCP server (stdio transport, background task)
-            // CATATAN: stdout dikuasai rmcp saat MCP aktif — jangan println! ke stdout.
-            {
-                let mcp_state = std::sync::Arc::new(
-                    app.state::<AppState>().inner().clone(),
-                );
-                tauri::async_runtime::spawn(async move {
-                    if let Err(e) = crate::mcp::start(mcp_state).await {
-                        eprintln!("[MCP] server error: {e}");
-                    }
-                });
-            }
 
             let app_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {

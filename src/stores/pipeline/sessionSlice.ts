@@ -53,15 +53,15 @@ export const createSessionSlice: StateCreator<
     }
   },
 
-  loadSession: async (sessionId: string) => {
-    if (get().isApplyingAlgorithmChange || get().isLoading || get().isPlanningPreview) return
+  loadSession: async (sessionId: string, fromProjectImport = false) => {
+    if (get().isApplyingAlgorithmChange || (get().isLoading && !fromProjectImport) || get().isPlanningPreview) return false
     let generation = get().projectGeneration
     set({ isLoading: true, error: null })
     try {
       const restored = await tauriInvoke<SessionRestorePayload>('cmd_load_session', { sessionId })
-      if (get().projectGeneration !== generation) return
+      if (get().projectGeneration !== generation) return false
       const objective = restored.objective ?? null
-      // Clustering projects persist an empty target column, which must fall back
+      // Older projects may persist an empty target column, which must fall back
       // to the dataset's first candidate instead of restoring as "".
       const initialTarget =
         objective?.target_column || restored.dataset_profile?.target_candidates?.[0] || null
@@ -85,6 +85,7 @@ export const createSessionSlice: StateCreator<
         role: c.role === 'assistant' ? 'assistant' : 'user',
         content: c.content,
         timestamp: c.created_at ? new Date(c.created_at) : new Date(),
+        related_step_id: c.related_step_id ?? null,
       }))
 
       get().resetWorkspaceState()
@@ -117,12 +118,14 @@ export const createSessionSlice: StateCreator<
         steps,
         chatHistory: restoredChat,
         currentView: 'pipeline',
-        loadingMessage: null,
+        loadingMessage: fromProjectImport ? get().loadingMessage : null,
         regeneratingStepIds: [],
       })
       get().recordPersistedMutation()
+      return true
     } catch (e) {
       if (get().projectGeneration === generation) set({ error: String(e) })
+      return false
     } finally {
       if (get().projectGeneration === generation && !get().loadingMessage) set({ isLoading: false })
     }

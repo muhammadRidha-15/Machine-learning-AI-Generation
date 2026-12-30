@@ -67,13 +67,13 @@ fn normalizes_latest_strategy_without_overwriting_objective_or_targets() {
     draft.training_mode = Some("multi".into());
     draft.multi_model_candidates = Some(vec![
         " Random Forest ".into(),
-        "Ridge".into(),
+        "Logistic Regression".into(),
         "Random Forest".into(),
     ]);
     let multi = normalize_strategy(&single, draft).expect("multi");
     assert_eq!(
         multi.multi_model_candidates,
-        Some(vec!["Random Forest".into(), "Ridge".into()])
+        Some(vec!["Logistic Regression".into(), "Random Forest".into()])
     );
     assert!(!strategy_matches(&single, &multi));
 }

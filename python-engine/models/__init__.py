@@ -18,6 +18,7 @@ from models.session_schemas import (
 from models.executor_schemas import (
     ExecuteRequest,
 )
+from models.validate_schemas import ParameterLiteralRequest, ValidateRequest, ValidateResponse, ValidationReason
 from models.packages_schemas import (
     PackageActionRequest,
     PackageActionResponse,
@@ -32,7 +33,6 @@ from models.visualizer_schemas import (
     EvaluatePlotsRequest,
     FeatureImportanceRequest,
     PrecisionRecallRequest,
-    ResidualsRequest,
     RocCurveRequest,
 )
 
@@ -54,6 +54,10 @@ __all__ = [
     "SessionMutationResponse",
     # Executor (1)
     "ExecuteRequest",
+    "ParameterLiteralRequest",
+    "ValidateRequest",
+    "ValidateResponse",
+    "ValidationReason",
     # Packages (4)
     "PackageItem",
     "PackageListResponse",
@@ -61,11 +65,10 @@ __all__ = [
     "PackageActionResponse",
     # Training (1)
     "TrainRequest",
-    # Visualizer (6)
+    # Visualizer (5)
     "ConfusionMatrixRequest",
     "RocCurveRequest",
     "PrecisionRecallRequest",
     "FeatureImportanceRequest",
-    "ResidualsRequest",
     "EvaluatePlotsRequest",
 ]

@@ -1,11 +1,13 @@
 ---
 id: pipeline.run-step.user
-version: 2
+version: 3
 owner: user
 ---
 
 Dataset profile:
 {{profile_json}}
+
+{{runtime_state}}
 
 Target Column (DO NOT DROP):
 {{target_column}}
@@ -19,10 +21,12 @@ Technique: {{technique}}
 
 {{candidate_spec}}
 
+{{label_transform_instruction}}
+
 {{#if parameters}}
 User-configured parameters:
 {{parameters}}
 Use these exact parameter values in your generated code.
 {{/if}}
 
-Use the dataset profile, target column, and execution history to choose exact columns and a realistic implementation. Ensure {{target_column}} remains in df after transformation. Return JSON with explanation, code, and parameters array.
+Use the dataset profile, target column, and execution history to choose exact columns and a realistic implementation. Ensure {{target_column}} remains in df after transformation (the `data_labeling` step is the one exception: it creates or updates {{target_column}} when it does not exist yet). Return JSON with explanation, code, and parameters array.

@@ -32,11 +32,17 @@ Muat skill melalui tool `skill` sebelum langkah kerja yang dicakup skill. Skill 
 
 Muat semua skill yang cocok bila task melintasi beberapa kondisi. Jangan memanggil skill yang hanya tercantum di dokumen lama tetapi tidak tersedia.
 
+## Dokumentasi Dependensi (Context7 MCP)
+
+- Gunakan Context7 sebelum menyarankan atau mengubah penggunaan API, konfigurasi, atau perintah library, framework, SDK, dan CLI. Cari ID dengan `resolve-library-id`, lalu ambil dokumentasi dengan `query-docs`. Jika versi tercantum di proyek, gunakan versi itu saat kueri.
+- Jika Context7 tidak tersedia, pakai dokumentasi resmi dan catat fallback di ringkasan. Untuk logika internal yang tidak bergantung pada API eksternal, cukup gunakan kode dan dokumentasi proyek.
+
 ## Siklus Kerja
 
 - **Rencana**: pastikan tujuan, ruang lingkup, dependensi, dan acceptance criteria jelas. Minta keputusan pengguna bila pilihan produk/arsitektur belum ditentukan.
 - **Implementasi**: gunakan pola dan komponen yang sudah ada; buat diff sekecil mungkin.
 - **Verifikasi**: jalankan pemeriksaan yang relevan, lalu periksa diff dan hasil tes. Jangan mengklaim lolos bila belum dijalankan.
+- **Tes tiket berdurasi panjang**: setelah implementasi, jalankan tes cepat yang relevan. Jika tes wajib diperkirakan terlalu lama, serahkan ke pengguna di balasan akhir: sebutkan perintah atau langkah tes, direktori kerja, dan kriteria lulus. Minta pengguna balas `lulus` atau kirim output error jika gagal. Tandai tiket **implementasi selesai, verifikasi menunggu konfirmasi pengguna**. Akhiri giliran tanpa menunggu atau polling; jangan tandai tiket selesai sebelum tes wajib terkonfirmasi.
 - **Review**: bila diminta review, nilai kesesuaian standar proyek dan pemenuhan spesifikasi secara terpisah.
 - **Selesai**: ringkas file yang berubah, verifikasi, dan keputusan atau batasan yang masih terbuka.
 
@@ -113,7 +119,7 @@ Jangan mengubah dokumen tersebut bila tidak ada perubahan yang perlu dicatat.
 
 | Dokumen | Path |
 | --- | --- |
-| Project code (referensi lama) | `C:\ProjectCoding\Ai-Dekstop-ML\` |
+| Project code (workspace aktif) | Root worktree Git saat ini (`git rev-parse --show-toplevel`) |
 | Obsidian vault | `D:\Obsidian\Project1\SkripsiML\` |
 | AI context | `D:\Obsidian\Project1\SkripsiML\AI-CONTEXT.md` |
 | Struktur file | `D:\Obsidian\Project1\SkripsiML\File_Structure.md` |

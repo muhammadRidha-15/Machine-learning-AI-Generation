@@ -2,3 +2,4 @@
 
 export { MemorySettingsSection } from './MemorySettingsSection'
 export type { MemorySettingsSectionProps } from './MemorySettingsSection'
+export { StepCatalogSection } from './StepCatalogSection'

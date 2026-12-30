@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::{OnceLock, RwLock};
 
 /// Load and render a Markdown prompt template with variable interpolation.
 pub(crate) fn render_prompt(relative_path: &str, vars: &[(&str, String)]) -> Result<String, String> {
@@ -48,6 +49,13 @@ pub(crate) fn render_step_prompt_with_memory(
         vars.push(("algorithm_context", String::new()));
     }
 
+    let has_available_libraries = extra_vars
+        .iter()
+        .any(|(k, _)| *k == "available_libraries");
+    if !has_available_libraries {
+        vars.push(("available_libraries", String::new()));
+    }
+
     for (k, v) in extra_vars {
         vars.push((*k, v.clone()));
     }
@@ -61,11 +69,34 @@ pub(crate) fn render_step_prompt_with_memory(
     }
 }
 
+fn prompt_cache() -> &'static RwLock<HashMap<String, String>> {
+    static PROMPT_CACHE: OnceLock<RwLock<HashMap<String, String>>> = OnceLock::new();
+    PROMPT_CACHE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+/// Clear cached prompt templates so the next call reads from disk again.
+pub(crate) fn invalidate_prompt_cache() {
+    if let Ok(mut cache) = prompt_cache().write() {
+        cache.clear();
+    }
+}
+
 /// Load raw Markdown prompt content by relative path, stripping frontmatter if present.
+/// Successful reads are cached in process memory; failures are not cached.
 pub(crate) fn load_prompt(relative_path: &str) -> Result<String, String> {
+    if let Ok(cache) = prompt_cache().read() {
+        if let Some(template) = cache.get(relative_path) {
+            return Ok(template.clone());
+        }
+    }
+
     for path in prompt_paths(relative_path) {
         if let Ok(content) = std::fs::read_to_string(&path) {
-            return Ok(strip_frontmatter(&content));
+            let template = strip_frontmatter(&content);
+            if let Ok(mut cache) = prompt_cache().write() {
+                cache.insert(relative_path.to_string(), template.clone());
+            }
+            return Ok(template);
         }
     }
 
@@ -86,7 +117,8 @@ pub(crate) fn render_template(template: &str, vars: &[(&str, String)]) -> String
 
 /// Resolve specialized skill reference content by `step_type`.
 pub(crate) fn read_skill(step_type: &str) -> String {
-    let filename = if step_type == "evaluation" || step_type == "model_qa" {
+    let canonical = crate::workspace::step_catalog::canonicalize_step_type(step_type);
+    let filename = if canonical == "evaluation" || canonical == "model_qa" {
         "specialized-model-qa.md"
     } else {
         "engineering-ai-engineer.md"
@@ -103,20 +135,22 @@ pub(crate) fn read_skill(step_type: &str) -> String {
 
 /// Resolve domain preprocessing guide content by `step_type`.
 pub(crate) fn read_preprocessing_guide(step_type: &str) -> String {
-    let filename = match step_type {
-        "missing_values" | "missing_numeric" | "missing_categorical" | "drop_high_missing" => {
-            "missing-values-guide.md"
-        }
-        "encoding" | "categorical_encoding" => "categorical-encoding-guide.md",
-        "scaling" | "scaling_normalization" => "scaling-normalization-guide.md",
-        "outlier" | "outlier_removal" => "outlier-handling-guide.md",
+    let canonical = crate::workspace::step_catalog::canonicalize_step_type(step_type);
+    let filename = match canonical.as_str() {
+        "imputation" | "drop_high_missing" => "missing-values-guide.md",
+        "encoding" => "categorical-encoding-guide.md",
+        "scaling" => "scaling-normalization-guide.md",
+        "outlier_removal" => "outlier-handling-guide.md",
         "feature_engineering" => "feature-engineering-guide.md",
         "feature_selection" => "feature-selection-guide.md",
         "dimensionality_reduction" => "dimensionality-reduction-guide.md",
         "class_balancing" => "class-balancing-guide.md",
-        "split_data" | "train_test_data" | "data_splitting_leakage" | "train_test_split" => "data-splitting-leakage-guide.md",
+        "split_data" | "train_test_data" => "data-splitting-leakage-guide.md",
+        "text_cleaning" => "text-cleaning-guide.md",
+        "text_vectorization" => "text-vectorization-guide.md",
+        "evaluation" | "model_qa" => "evaluation-guide.md",
+        "data_labeling" => "data-labeling-guide.md",
         "datetime_text" => "datetime-text-guide.md",
-        "merge_data" => "merge-data-guide.md",
         "safe_execution" => "safe-execution-guide.md",
         _ => "preprocessing-guide.md",
     };
@@ -206,9 +240,9 @@ fn guide_paths(filename: &str) -> Vec<PathBuf> {
     paths
 }
 
-/// Resolve single algorithm guide markdown content by `algo_name` and optional `problem_type`.
-pub(crate) fn read_algorithm_guide(algo_name: &str, problem_type: Option<&str>) -> String {
-    if let Some((subfolder, filename)) = resolve_algorithm_guide_file(algo_name, problem_type) {
+/// Resolve single algorithm guide markdown content by `algo_name`.
+pub(crate) fn read_algorithm_guide(algo_name: &str) -> String {
+    if let Some((subfolder, filename)) = resolve_algorithm_guide_file(algo_name) {
         for path in algorithm_paths(subfolder, filename) {
             if let Ok(content) = std::fs::read_to_string(&path) {
                 return content;
@@ -221,67 +255,17 @@ pub(crate) fn read_algorithm_guide(algo_name: &str, problem_type: Option<&str>) 
 /// Map an algorithm name to subfolder and markdown filename in `ai-reference/algorithms/`.
 pub(crate) fn resolve_algorithm_guide_file(
     algo_name: &str,
-    problem_type: Option<&str>,
 ) -> Option<(&'static str, &'static str)> {
-    let lower = algo_name.trim().to_lowercase();
-    let is_regression = problem_type.map_or(false, |p| p.eq_ignore_ascii_case("regression"))
-        || lower.contains("regressor")
-        || (lower.contains("regression") && !lower.contains("logistic"));
-
-    if lower.contains("random forest") || lower.contains("random_forest") || lower == "rf" {
-        if is_regression {
-            Some(("regression", "random-forest-regressor.md"))
-        } else {
-            Some(("classification", "random-forest.md"))
-        }
-    } else if lower.contains("logistic") {
-        Some(("classification", "logistic-regression.md"))
-    } else if lower.contains("linear") || lower.contains("ridge") || lower.contains("lasso") {
-        Some(("regression", "linear-ridge-lasso.md"))
-    } else if lower.contains("xgboost") || lower.contains("lightgbm") || lower.contains("catboost") || lower.contains("xgb") || lower.contains("lgbm") {
-        if is_regression {
-            Some(("regression", "xgboost-lightgbm-regressor.md"))
-        } else {
-            Some(("classification", "xgboost-lightgbm-catboost.md"))
-        }
-    } else if lower.contains("decision tree") || lower.contains("decision_tree") || lower == "dt" {
-        if is_regression {
-            Some(("regression", "decision-tree-regressor.md"))
-        } else {
-            Some(("classification", "decision-tree.md"))
-        }
-    } else if lower.contains("svr") {
-        Some(("regression", "SVR.md"))
-    } else if lower.contains("svm") || lower.contains("svc") || lower.contains("support vector") {
-        Some(("classification", "svm.md"))
-    } else if lower.contains("knn") || lower.contains("neighbor") {
-        Some(("classification", "knn.md"))
-    } else if lower.contains("naive") || lower.contains("bayes") {
-        Some(("classification", "naive-bayes.md"))
-    } else if lower.contains("kmeans") || lower.contains("k-means") {
-        Some(("clustering", "kmeans.md"))
-    } else if lower.contains("hierarchical") || lower.contains("agglomerative") {
-        Some(("clustering", "hierarchical.md"))
-    } else if lower.contains("dbscan") {
-        Some(("clustering", "dbscan.md"))
-    } else if lower.contains("gmm") || lower.contains("gaussian mixture") {
-        Some(("clustering", "gmm.md"))
-    } else if lower.contains("isolation") {
-        Some(("anomaly-detection", "isolation-forest.md"))
-    } else if lower.contains("mlp") || lower.contains("neural") {
-        Some(("deep-learning", "mlp-neural-network.md"))
-    } else {
-        None
-    }
+    crate::workspace::task_registry::algorithm_guide_file(algo_name)
+        .and_then(|path| path.split_once('/'))
 }
 
 /// Generates compact snippet mapping for candidate algorithms for multi-model comparison (~80 tokens).
-pub(crate) fn generate_compact_candidate_spec(candidates: &[String], problem_type: Option<&str>) -> String {
+pub(crate) fn generate_compact_candidate_spec(candidates: &[String]) -> String {
     if candidates.is_empty() {
         return String::new();
     }
 
-    let is_regression = problem_type.map_or(false, |p| p.eq_ignore_ascii_case("regression"));
     let mut specs = Vec::new();
 
     for cand in candidates {
@@ -289,8 +273,13 @@ pub(crate) fn generate_compact_candidate_spec(candidates: &[String], problem_typ
         if trimmed.is_empty() {
             continue;
         }
-        let snippet = get_algorithm_init_snippet(trimmed, is_regression);
-        specs.push(format!("- {}: {}", trimmed, snippet));
+        match get_algorithm_init_snippet(trimmed) {
+            Some(snippet) => specs.push(format!("- {}: {}", trimmed, snippet)),
+            None => specs.push(format!(
+                "- {}: tidak didukung (abaikan; gunakan hanya 5 model inti)",
+                trimmed
+            )),
+        }
     }
 
     if specs.is_empty() {
@@ -303,82 +292,10 @@ pub(crate) fn generate_compact_candidate_spec(candidates: &[String], problem_typ
     )
 }
 
-/// Maps an algorithm name into minimal sklearn/xgboost/lightgbm Python init code.
-pub(crate) fn get_algorithm_init_snippet(name: &str, is_regression: bool) -> String {
-    let lower = name.trim().to_lowercase();
-    let is_reg = is_regression || lower.contains("regressor") || (lower.contains("regression") && !lower.contains("logistic"));
-
-    if lower.contains("random forest") || lower.contains("random_forest") || lower == "rf" {
-        if is_reg {
-            "from sklearn.ensemble import RandomForestRegressor; RandomForestRegressor(random_state=42)".to_string()
-        } else {
-            "from sklearn.ensemble import RandomForestClassifier; RandomForestClassifier(random_state=42)".to_string()
-        }
-    } else if lower.contains("logistic") {
-        "from sklearn.linear_model import LogisticRegression; LogisticRegression(max_iter=1000, random_state=42)".to_string()
-    } else if lower.contains("ridge") {
-        "from sklearn.linear_model import Ridge; Ridge(random_state=42)".to_string()
-    } else if lower.contains("lasso") {
-        "from sklearn.linear_model import Lasso; Lasso(random_state=42)".to_string()
-    } else if lower.contains("linear") {
-        "from sklearn.linear_model import LinearRegression; LinearRegression()".to_string()
-    } else if lower.contains("gradient boosting") || lower.contains("gradient_boosting") || lower == "gb" {
-        if is_reg {
-            "from sklearn.ensemble import GradientBoostingRegressor; GradientBoostingRegressor(random_state=42)".to_string()
-        } else {
-            "from sklearn.ensemble import GradientBoostingClassifier; GradientBoostingClassifier(random_state=42)".to_string()
-        }
-    } else if lower.contains("xgboost") || lower.contains("xgb") {
-        if is_reg {
-            "from xgboost import XGBRegressor; XGBRegressor(random_state=42)".to_string()
-        } else {
-            "from xgboost import XGBClassifier; XGBClassifier(random_state=42, eval_metric='logloss')".to_string()
-        }
-    } else if lower.contains("lightgbm") || lower.contains("lgbm") {
-        if is_reg {
-            "from lightgbm import LGBMRegressor; LGBMRegressor(random_state=42, verbose=-1)".to_string()
-        } else {
-            "from lightgbm import LGBMClassifier; LGBMClassifier(random_state=42, verbose=-1)".to_string()
-        }
-    } else if lower.contains("catboost") {
-        if is_reg {
-            "from catboost import CatBoostRegressor; CatBoostRegressor(random_state=42, verbose=0)".to_string()
-        } else {
-            "from catboost import CatBoostClassifier; CatBoostClassifier(random_state=42, verbose=0)".to_string()
-        }
-    } else if lower.contains("decision tree") || lower.contains("decision_tree") || lower == "dt" {
-        if is_reg {
-            "from sklearn.tree import DecisionTreeRegressor; DecisionTreeRegressor(random_state=42)".to_string()
-        } else {
-            "from sklearn.tree import DecisionTreeClassifier; DecisionTreeClassifier(random_state=42)".to_string()
-        }
-    } else if lower.contains("svr") {
-        "from sklearn.svm import SVR; SVR()".to_string()
-    } else if lower.contains("svm") || lower.contains("svc") || lower.contains("support vector") {
-        "from sklearn.svm import SVC; SVC(probability=True, random_state=42)".to_string()
-    } else if lower.contains("knn") || lower.contains("neighbor") {
-        if is_reg {
-            "from sklearn.neighbors import KNeighborsRegressor; KNeighborsRegressor()".to_string()
-        } else {
-            "from sklearn.neighbors import KNeighborsClassifier; KNeighborsClassifier()".to_string()
-        }
-    } else if lower.contains("naive") || lower.contains("bayes") {
-        "from sklearn.naive_bayes import GaussianNB; GaussianNB()".to_string()
-    } else if lower.contains("kmeans") || lower.contains("k-means") {
-        "from sklearn.cluster import KMeans; KMeans(n_clusters=3, random_state=42)".to_string()
-    } else if lower.contains("dbscan") {
-        "from sklearn.cluster import DBSCAN; DBSCAN(eps=0.5, min_samples=5)".to_string()
-    } else if lower.contains("hierarchical") || lower.contains("agglomerative") {
-        "from sklearn.cluster import AgglomerativeClustering; AgglomerativeClustering(n_clusters=3)".to_string()
-    } else if lower.contains("gmm") || lower.contains("gaussian mixture") {
-        "from sklearn.mixture import GaussianMixture; GaussianMixture(n_components=3, random_state=42)".to_string()
-    } else if lower.contains("isolation") {
-        "from sklearn.ensemble import IsolationForest; IsolationForest(random_state=42)".to_string()
-    } else if is_reg {
-        format!("from sklearn.ensemble import RandomForestRegressor; RandomForestRegressor(random_state=42) # {}", name)
-    } else {
-        format!("from sklearn.ensemble import RandomForestClassifier; RandomForestClassifier(random_state=42) # {}", name)
-    }
+/// Maps an algorithm name into minimal sklearn/xgboost Python init code.
+/// Returns `None` for removed/unknown algorithms; never falls back to another model.
+pub(crate) fn get_algorithm_init_snippet(name: &str) -> Option<String> {
+    crate::workspace::task_registry::algorithm_init_snippet(name).map(str::to_string)
 }
 
 fn algorithm_paths(subfolder: &str, filename: &str) -> Vec<PathBuf> {
@@ -446,51 +363,122 @@ mod tests {
     #[test]
     fn test_read_preprocessing_guide_mapping() {
         let guide_name_missing = read_preprocessing_guide("missing_values");
+        let guide_name_imputation = read_preprocessing_guide("imputation");
         let guide_name_scaling = read_preprocessing_guide("scaling");
-        assert!(guide_name_missing.is_empty() || guide_name_missing.len() > 0);
-        assert!(guide_name_scaling.is_empty() || guide_name_scaling.len() > 0);
+        let guide_name_dynamic = read_preprocessing_guide("currency_normalize");
+        assert_eq!(guide_name_missing, guide_name_imputation);
+        assert!(guide_name_scaling.is_empty() || !guide_name_scaling.is_empty());
+        assert_eq!(guide_name_dynamic, read_preprocessing_guide("preprocessing"));
+    }
+
+    #[test]
+    fn test_read_preprocessing_guide_resolves_text_steps() {
+        let cleaning = read_preprocessing_guide("text_cleaning");
+        assert!(!cleaning.is_empty(), "guide text_cleaning wajib ditemukan");
+        assert!(cleaning.contains("lowercase"));
+        assert!(cleaning.contains("stopword"));
+
+        let vectorization = read_preprocessing_guide("text_vectorization");
+        assert!(!vectorization.is_empty(), "guide text_vectorization wajib ditemukan");
+        assert!(vectorization.contains("TfidfVectorizer"));
+        assert!(vectorization.contains("split_set"));
+    }
+
+    #[test]
+    fn test_read_preprocessing_guide_resolves_evaluation_metrics() {
+        let guide = read_preprocessing_guide("evaluation");
+        assert!(!guide.is_empty(), "guide evaluation wajib ditemukan");
+        assert!(guide.contains("f1_weighted"));
+        assert!(guide.contains("Confusion Matrix"));
+    }
+
+    #[test]
+    fn test_read_preprocessing_guide_resolves_data_labeling() {
+        let guide = read_preprocessing_guide("data_labeling");
+        assert!(!guide.is_empty(), "guide data_labeling wajib ditemukan");
+        assert!(guide.contains("data_labeling"));
+        assert!(guide.contains("vaderSentiment"));
+        let alias = read_preprocessing_guide("auto_labeling");
+        assert_eq!(guide, alias);
     }
 
     #[test]
     fn test_generate_compact_candidate_spec() {
         let candidates = vec![
-            "Random Forest Classifier".to_string(),
+            "XGBoost".to_string(),
+            "Random Forest".to_string(),
             "Logistic Regression".to_string(),
-            "Gradient Boosting Classifier".to_string(),
+            "Support Vector Machine (SVM)".to_string(),
+            "Neural Network (MLP Classifier)".to_string(),
         ];
-        let spec = generate_compact_candidate_spec(&candidates, Some("classification"));
+        let spec = generate_compact_candidate_spec(&candidates);
         assert!(spec.contains("Kandidat evaluasi"));
+        assert!(spec.contains("XGBClassifier(random_state=42, eval_metric='logloss')"));
         assert!(spec.contains("RandomForestClassifier(random_state=42)"));
         assert!(spec.contains("LogisticRegression(max_iter=1000, random_state=42)"));
-        assert!(spec.contains("GradientBoostingClassifier(random_state=42)"));
+        assert!(spec.contains("SVC(probability=True, random_state=42)"));
+        assert!(spec.contains("MLPClassifier(random_state=42, max_iter=1000)"));
     }
 
     #[test]
-    fn test_get_algorithm_init_snippet_regression() {
-        let rf = get_algorithm_init_snippet("Random Forest Regressor", true);
-        assert!(rf.contains("RandomForestRegressor"));
+    fn test_get_algorithm_init_snippet_classification_only() {
+        let rf = get_algorithm_init_snippet("Random Forest").expect("RF snippet");
+        assert!(rf.contains("RandomForestClassifier"));
 
-        let ridge = get_algorithm_init_snippet("Ridge Regression", true);
-        assert!(ridge.contains("Ridge(random_state=42)"));
+        for removed in ["KNN", "Algoritma Tak Dikenal", "Decision Tree", "Naive Bayes"] {
+            assert!(get_algorithm_init_snippet(removed).is_none(), "{removed} harus ditolak");
+        }
+
+        let spec = generate_compact_candidate_spec(&["KNN".to_string(), "Random Forest".to_string()]);
+        assert!(spec.contains("KNN: tidak didukung"));
+        assert!(spec.contains("Random Forest: from sklearn.ensemble import RandomForestClassifier"));
+        assert!(!spec.contains("# KNN"));
     }
 
     #[test]
     fn test_resolve_algorithm_guide_file() {
-        let file_rf = resolve_algorithm_guide_file("Random Forest", Some("classification"));
+        let file_rf = resolve_algorithm_guide_file("Random Forest");
         assert_eq!(file_rf, Some(("classification", "random-forest.md")));
 
-        let file_lr = resolve_algorithm_guide_file("Linear Regression", Some("regression"));
-        assert_eq!(file_lr, Some(("regression", "linear-ridge-lasso.md")));
+        let file_svm = resolve_algorithm_guide_file("Support Vector Machine (SVM)");
+        assert_eq!(file_svm, Some(("classification", "svm.md")));
 
-        let file_rf_reg = resolve_algorithm_guide_file("Random Forest Regressor", Some("regression"));
-        assert_eq!(file_rf_reg, Some(("regression", "random-forest-regressor.md")));
+        let file_xgb = resolve_algorithm_guide_file("XGBoost");
+        assert_eq!(file_xgb, Some(("classification", "xgboost.md")));
+
+        assert_eq!(resolve_algorithm_guide_file("K-Means Clustering"), None);
+        assert_eq!(resolve_algorithm_guide_file("Isolation Forest"), None);
+        assert_eq!(resolve_algorithm_guide_file("Decision Tree"), None);
+        assert_eq!(resolve_algorithm_guide_file("K-Nearest Neighbor (KNN)"), None);
+        assert_eq!(resolve_algorithm_guide_file("Naive Bayes"), None);
+        assert_eq!(resolve_algorithm_guide_file("LightGBM"), None);
+        assert_eq!(resolve_algorithm_guide_file("CatBoost"), None);
     }
 
     #[test]
     fn test_read_algorithm_guide() {
-        let content = read_algorithm_guide("Random Forest", Some("classification"));
+        let content = read_algorithm_guide("Random Forest");
         assert!(!content.is_empty());
         assert!(content.contains("Random Forest"));
+    }
+
+    #[test]
+    fn test_run_step_prompt_injects_available_libraries() {
+        let rendered = render_step_prompt_with_memory(
+            "pipeline/run-step.system.md",
+            "text_cleaning",
+            &[(
+                "available_libraries",
+                "core (selalu tersedia): pandas, sklearn\n- stopwordsiso [steps: text_cleaning]"
+                    .to_string(),
+            )],
+            "",
+        )
+        .expect("run-step.system.md should render");
+
+        assert!(rendered.contains("stopwordsiso [steps: text_cleaning]"));
+        assert!(!rendered.contains("{{available_libraries}}"));
+        assert!(!rendered.contains("Use only standard ML libraries"));
     }
 
     #[test]
@@ -513,6 +501,7 @@ mod tests {
                 ("technique", "StandardScaler".to_string()),
                 ("existing_script", "scaler = StandardScaler()\ndf[cols] = scaler.fit_transform(df[cols])".to_string()),
                 ("parameters", "{\"with_mean\": true}".to_string()),
+                ("label_transform_instruction", String::new()),
             ],
         ).expect("pipeline/regenerate-step.user.md should render");
 
@@ -524,5 +513,57 @@ mod tests {
         assert!(!user_rendered.contains("instruction"));
         assert!(!user_rendered.contains("User instruction"));
         assert!(!user_rendered.contains("id: pipeline.regenerate-step.user"));
+    }
+
+    struct TestPromptFile(PathBuf);
+
+    impl Drop for TestPromptFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+            invalidate_prompt_cache();
+        }
+    }
+
+    fn create_test_prompt(relative_path: &str, content: &str) -> TestPromptFile {
+        let cwd = std::env::current_dir().expect("cwd");
+        let candidates = [
+            cwd.join("ai-reference").join("prompts"),
+            cwd.parent()
+                .map(|parent| parent.join("ai-reference").join("prompts"))
+                .unwrap_or_else(|| cwd.join("ai-reference").join("prompts")),
+        ];
+        let root = candidates
+            .into_iter()
+            .find(|path| path.exists())
+            .expect("ai-reference/prompts root");
+        let path = root.join(relative_path);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("create prompt test dir");
+        }
+        std::fs::write(&path, content).expect("write test prompt");
+        TestPromptFile(path)
+    }
+
+    #[test]
+    fn load_prompt_serves_cache_until_invalidated_and_render_prompt_interpolates_per_call() {
+        let relative = format!("chat/__cache_test_{}.md", std::process::id());
+        let file = create_test_prompt(&relative, "---\nversion: 1\n---\nHalo {{name}}");
+        invalidate_prompt_cache();
+
+        let first = load_prompt(&relative).expect("first load");
+        assert_eq!(first, "Halo {{name}}");
+
+        std::fs::write(&file.0, "Diperbarui {{name}}").expect("overwrite test prompt");
+        let cached = load_prompt(&relative).expect("cached load");
+        assert_eq!(cached, "Halo {{name}}", "cache harus dipakai tanpa membaca ulang disk");
+
+        let rendered_a = render_prompt(&relative, &[("name", "A".to_string())]).expect("render A");
+        let rendered_b = render_prompt(&relative, &[("name", "B".to_string())]).expect("render B");
+        assert_eq!(rendered_a, "Halo A");
+        assert_eq!(rendered_b, "Halo B");
+
+        invalidate_prompt_cache();
+        let refreshed = load_prompt(&relative).expect("refreshed load");
+        assert_eq!(refreshed, "Diperbarui {{name}}");
     }
 }

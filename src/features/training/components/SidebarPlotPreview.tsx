@@ -1,31 +1,15 @@
 // filepath: src/features/training/components/SidebarPlotPreview.tsx
 import { useState } from 'react'
-import { LuMaximize2, LuX, LuSparkles, LuActivity } from 'react-icons/lu'
+import { LuMaximize2, LuSparkles, LuActivity } from 'react-icons/lu'
 import { usePipelineStore } from '../../../stores/pipeline'
-import { normalizePlots, plotTitle } from '../../../shared/utils/plotUtils'
-import { isPlotStepType } from '../../../types'
-
-interface PlotItem {
-  stepName: string
-  key: string
-  title: string
-  url: string
-}
+import { collectStepPlotItems, type StepPlotItem } from '../../../shared/utils/executionOutput'
+import { Modal } from '../../../shared/components/ui'
 
 export function SidebarPlotPreview() {
   const plannedSteps = usePipelineStore((s) => s.plannedSteps)
-  const [selectedPlot, setSelectedPlot] = useState<{ title: string; url: string } | null>(null)
+  const [selectedPlot, setSelectedPlot] = useState<StepPlotItem | null>(null)
 
-  const stepPlots: PlotItem[] = plannedSteps
-    .filter((step) => isPlotStepType(step.step_type) && step.execution_result?.plots)
-    .flatMap((step) =>
-      normalizePlots(step.execution_result?.plots).map((entry) => ({
-        stepName: step.step_name,
-        key: entry.key,
-        title: plotTitle(step.step_type) || entry.title,
-        url: entry.url,
-      })),
-    )
+  const stepPlots = collectStepPlotItems(plannedSteps)
 
   if (stepPlots.length === 0) return null
 
@@ -36,25 +20,25 @@ export function SidebarPlotPreview() {
         <div className="flex items-center gap-2">
           <LuActivity className="w-4 h-4 text-[var(--color-primary)]" />
           <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-primary)]">
-            Preview Plot Evaluasi
+            Galeri Grafik Step
           </h3>
         </div>
         <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--color-primary-subtle)] text-[var(--color-primary)]">
-          {stepPlots.length} Plot
+          {stepPlots.length} Grafik
         </span>
       </div>
 
       {/* Plot Grid */}
       <div className="grid grid-cols-2 gap-2">
-        {stepPlots.map(({ stepName, key, title, url }, idx) => (
+        {stepPlots.map((item) => (
           <div
-            key={`${key}-${idx}`}
-            onClick={() => setSelectedPlot({ title: `${stepName}: ${title}`, url })}
+            key={item.key}
+            onClick={() => setSelectedPlot(item)}
             className="group relative cursor-pointer overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] transition-all hover:border-[var(--color-primary)]"
           >
             <img
-              src={url}
-              alt={title}
+              src={item.url}
+              alt={`${item.stepName}: ${item.title}`}
               className="h-20 w-full object-cover transition-transform duration-200 group-hover:scale-105"
             />
             <div className="absolute inset-0 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 flex items-center justify-center">
@@ -62,49 +46,39 @@ export function SidebarPlotPreview() {
             </div>
             <div className="p-1.5 bg-[var(--color-surface)]/90 backdrop-blur-sm border-t border-[var(--color-border-subtle)]">
               <p className="text-[10px] font-medium text-[var(--color-text-primary)] truncate">
-                {title}
+                {item.title}
               </p>
-              <p className="text-[9px] text-[var(--color-text-tertiary)] truncate">{stepName}</p>
+              <p className="text-[9px] text-[var(--color-text-tertiary)] truncate">{item.stepName}</p>
             </div>
           </div>
         ))}
       </div>
 
       {/* Lightbox Modal */}
-      {selectedPlot && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in duration-150"
-          onClick={() => setSelectedPlot(null)}
-        >
-          <div
-            className="relative max-w-3xl w-full bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl p-6 overflow-hidden shadow-2xl space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] pb-3">
-              <div className="flex items-center gap-2">
-                <LuSparkles className="w-4 h-4 text-[var(--color-primary)]" />
-                <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
-                  {selectedPlot.title}
-                </h3>
+      <Modal isOpen={selectedPlot !== null} onClose={() => setSelectedPlot(null)} size="xl">
+        {selectedPlot && (
+          <>
+            <Modal.Header>
+              <div className="flex items-center gap-2 min-w-0">
+                <LuSparkles className="w-4 h-4 shrink-0 text-[var(--color-primary)]" />
+                <Modal.Title className="text-sm truncate">
+                  {selectedPlot.stepName}: {selectedPlot.title}
+                </Modal.Title>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedPlot(null)}
-                className="p-1.5 text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)] rounded-lg hover:bg-[var(--color-surface-hover)] cursor-pointer"
-              >
-                <LuX className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex justify-center bg-black/40 rounded-xl p-3 max-h-[70vh] overflow-auto">
-              <img
-                src={selectedPlot.url}
-                alt={selectedPlot.title}
-                className="max-h-[60vh] w-auto object-contain rounded-lg shadow-lg"
-              />
-            </div>
-          </div>
-        </div>
-      )}
+              <Modal.CloseButton />
+            </Modal.Header>
+            <Modal.Body>
+              <div className="flex justify-center bg-black/40 rounded-xl p-3 max-h-[70vh] overflow-auto">
+                <img
+                  src={selectedPlot.url}
+                  alt={`${selectedPlot.stepName}: ${selectedPlot.title}`}
+                  className="max-h-[60vh] w-auto object-contain rounded-lg shadow-lg"
+                />
+              </div>
+            </Modal.Body>
+          </>
+        )}
+      </Modal>
     </div>
   )
 }

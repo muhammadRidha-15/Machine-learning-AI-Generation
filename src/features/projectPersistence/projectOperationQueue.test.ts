@@ -76,6 +76,7 @@ function createDependencies(overrides: Partial<ProjectOperationQueueDependencies
   const scheduler = new FakeScheduler()
   const state: {
     projectGeneration: number
+    isLoading: boolean
     revision: number
     exportedRevision: number | null
     dirty: boolean
@@ -84,6 +85,7 @@ function createDependencies(overrides: Partial<ProjectOperationQueueDependencies
     activePathTrust: 'none' | 'trusted' | 'untrusted' | 'missing'
   } = {
     projectGeneration: 1,
+    isLoading: false,
     revision: 3,
     exportedRevision: 1,
     dirty: true,
@@ -98,7 +100,7 @@ function createDependencies(overrides: Partial<ProjectOperationQueueDependencies
     approvalToken: 'approved-token',
   }
   const bridge = {
-    inspectTarget: vi.fn(async () => inspection),
+    inspectTarget: vi.fn(async (_path: string): Promise<ProjectTargetInspection> => inspection),
     exportProject: vi.fn(async () => exportResult),
     importProject: vi.fn(async () => importResult),
   }
@@ -281,6 +283,78 @@ describe('ProjectOperationQueue', () => {
       'approved-token',
     )
     expect(dependencies.dialogs.approveOverwrite).not.toHaveBeenCalled()
+  })
+
+  it.each(['overwrite', 'save-as', 'cancel'] as const)('resolves first-save filename conflicts through %s', async (choice) => {
+    const { dependencies, bridge, scheduler, state } = createDependencies()
+    const originalPath = state.activePath!
+    const alternatePath = 'C:/projects/another.mlflow'
+    state.activePath = null
+    state.exportedRevision = null
+    const dialog = new ProjectFileDialogController()
+    dependencies.dialogs.resolveTargetInspection = dialog.dialogs.resolveTargetInspection
+    vi.mocked(dependencies.dialogs.chooseSavePath)
+      .mockResolvedValueOnce(originalPath).mockResolvedValueOnce(alternatePath)
+    bridge.inspectTarget.mockImplementation(async (path) => {
+      if (path === alternatePath) return { status: 'missing', displayPath: alternatePath }
+      return { status: 'conflict', displayPath: originalPath, fingerprint, approvalToken: 'approved-token' }
+    })
+
+    const pending = new ProjectOperationQueue(dependencies).request({ kind: 'manual-save' })
+    scheduler.flush()
+    await vi.waitFor(() => expect(dialog.getSnapshot().targetInspection?.displayPath).toBe(originalPath))
+    expect(bridge.exportProject).not.toHaveBeenCalled()
+    dialog.resolveTarget(choice)
+
+    if (choice === 'cancel') {
+      await expect(pending).resolves.toEqual({ status: 'cancelled' })
+      expect(bridge.exportProject).not.toHaveBeenCalled()
+      return
+    }
+    await expect(pending).resolves.toEqual({ status: 'exported' })
+    expect(bridge.exportProject).toHaveBeenCalledExactlyOnceWith(
+      choice === 'overwrite' ? originalPath : alternatePath,
+      choice === 'overwrite' ? 'approved-token' : undefined,
+    )
+  })
+
+  it('settles a failed Save picker and allows a retry', async () => {
+    const { dependencies, bridge, scheduler, state } = createDependencies()
+    state.activePath = null
+    state.exportedRevision = null
+    const queue = new ProjectOperationQueue(dependencies)
+    vi.mocked(dependencies.dialogs.chooseSavePath).mockRejectedValueOnce(new Error('picker failed'))
+    const failed = queue.request({ kind: 'manual-save' })
+    scheduler.flush()
+    await expect(failed).resolves.toEqual({ status: 'failed', error: 'picker failed' })
+    expect(bridge.exportProject).not.toHaveBeenCalled()
+
+    const retry = queue.request({ kind: 'manual-save' })
+    scheduler.flush()
+    await expect(retry).resolves.toEqual({ status: 'exported' })
+  })
+
+  it('ignores an export that finishes after the workspace is replaced', async () => {
+    const { dependencies, bridge, persistence, scheduler, state } = createDependencies()
+    let finishExport!: (result: ExportReconciliation) => void
+    bridge.exportProject.mockImplementationOnce(() => new Promise((resolve) => { finishExport = resolve }))
+    const saving = new ProjectOperationQueue(dependencies).request({ kind: 'manual-save' })
+    scheduler.flush()
+    await vi.waitFor(() => expect(bridge.exportProject).toHaveBeenCalledOnce())
+    state.projectGeneration += 1
+    finishExport(exportResult)
+    await expect(saving).resolves.toEqual({ status: 'stale-project' })
+    expect(persistence.reconcileExportResult).not.toHaveBeenCalled()
+  })
+
+  it('does not report an unverified publish as a successful save', async () => {
+    const { dependencies, bridge, persistence, scheduler } = createDependencies()
+    const unverified = { ...exportResult, status: 'published-unverified' as const }
+    bridge.exportProject.mockResolvedValueOnce(unverified)
+    const saving = new ProjectOperationQueue(dependencies).request({ kind: 'manual-save' })
+    scheduler.flush()
+    await expect(saving).resolves.toMatchObject({ status: 'failed' })
+    expect(persistence.reconcileExportResult).toHaveBeenCalledWith(expect.anything(), unverified)
   })
 
   it('reuses the matching target approval token without prompting on autosave', async () => {

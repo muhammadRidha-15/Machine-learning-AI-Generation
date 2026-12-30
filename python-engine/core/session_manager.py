@@ -12,6 +12,7 @@ from .execution_policy import ExecutionPolicy
 from .jupyter_observability import log_kernel_event
 from .diagnostics_context import emit
 from .stateful_execution import StatefulExecutionAdapter
+from .profiling import build_runtime_summary
 from utils.validator import validate_script
 
 
@@ -64,7 +65,13 @@ class SessionManager:
             self._session_locks[session_id] = threading.RLock()
         return session_id, adapter.get_metadata()
 
-    def execute_step(self, session_id: str, code: str, target_column: Optional[str] = None) -> dict:
+    def execute_step(
+        self,
+        session_id: str,
+        code: str,
+        target_column: Optional[str] = None,
+        step_type: Optional[str] = None,
+    ) -> dict:
         adapter, lock = self._session(session_id)
         validation = validate_script(code)
         if not validation.is_safe:
@@ -82,8 +89,12 @@ class SessionManager:
         try:
             if target_column and not adapter.target_column:
                 adapter.set_target_column(target_column)
-            result = adapter.execute(code)
-            result["new_profile"] = adapter.get_metadata() if result.get("success") else None
+            result = adapter.execute(code, step_type=step_type)
+            profile = adapter.get_metadata() if result.get("success") else None
+            result["new_profile"] = profile
+            result["runtime_summary"] = (
+                build_runtime_summary(profile) if profile else None
+            )
             return result
         finally:
             lock.release()
@@ -94,10 +105,10 @@ class SessionManager:
             adapter.reset()
             return adapter.get_metadata() or {}
 
-    def interrupt_session(self, session_id: str) -> None:
+    def interrupt_session(self, session_id: str) -> dict:
         adapter, _ = self._session(session_id)
         # An interrupt must reach a cell that currently owns the session lock.
-        adapter.interrupt()
+        return adapter.cancel_active_execution()
 
     def restart_session(self, session_id: str) -> dict:
         adapter, lock = self._session(session_id)
@@ -136,10 +147,10 @@ class SessionManager:
         with lock:
             return adapter.get_metadata()
 
-    def get_df_preview(self, session_id: str, limit: int = 10, offset: int = 0, df_name: str = "df") -> Optional[dict]:
+    def get_df_preview(self, session_id: str, limit: int = 10, offset: int = 0) -> Optional[dict]:
         adapter, lock = self._session(session_id)
         with lock:
-            return adapter.get_preview(limit=limit, offset=offset, df_name=df_name)
+            return adapter.get_preview(limit=limit, offset=offset)
 
     def end_session(self, session_id: str) -> None:
         with self._lock:

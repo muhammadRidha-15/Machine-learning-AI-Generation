@@ -1,20 +1,15 @@
 import { tauriInvoke } from '../../shared/utils/tauri'
 import type { StateCreator } from 'zustand'
-import type { DatasetProfile, ObjectiveResult, SecondaryFile, PlannedStep, StepStatus } from '../../types'
+import type { ObjectiveResult, PlannedStep, StepStatus } from '../../types'
 import type { DatasetSlice, PipelineStore } from './types'
 import { getAlgorithmChangeContext, previewPipeline } from '../../features/objective/algorithmChange.service'
 import { getAlgorithmStrategyError } from '../../features/objective/algorithmStrategy'
+import { prepareDatasetReview, prepareReviewedDataset } from '../../features/dataset-access/datasetReview'
 import { datasetAccessService } from '../../features/dataset-access/datasetAccess.service'
 
-export const generateLoadDataScript = (primaryCsvPath: string | null, secondaryFiles: SecondaryFile[]) => {
+export const generateLoadDataScript = (primaryCsvPath: string | null) => {
   const cleanPrimary = (primaryCsvPath || '').replace(/\\/g, '/')
-  let script = `import pandas as pd\n\ndf = pd.read_csv(r"${cleanPrimary}")\nprint(f"Dataset utama (df) berhasil di-load: {df.shape[0]} baris, {df.shape[1]} kolom")`
-  secondaryFiles.forEach((file) => {
-    const cleanSec = file.filePath.replace(/\\/g, '/')
-    const varName = file.varName || 'df2'
-    script += `\n\n# Load ${file.fileName} (${varName})\n${varName} = pd.read_csv(r"${cleanSec}")\nprint(f"Dataset sekunder (${varName}) berhasil di-load: {${varName}.shape[0]} baris, {${varName}.shape[1]} kolom")`
-  })
-  return script
+  return `import pandas as pd\n\ndf = pd.read_csv(r"${cleanPrimary}")\nprint(f"Dataset utama (df) berhasil di-load: {df.shape[0]} baris, {df.shape[1]} kolom")`
 }
 
 export const initialWorkspaceState = {
@@ -22,8 +17,8 @@ export const initialWorkspaceState = {
   datasetProfile: null,
   datasetAccessMode: null,
   isDatasetAccessModalOpen: false,
-  secondaryFiles: [] as SecondaryFile[],
-  selectedPreviewVar: 'df',
+  pendingDatasetReview: null,
+  isNewReviewedImport: false,
   targetColumn: null,
   targetColumns: [] as string[],
   objective: '',
@@ -67,7 +62,6 @@ export const createDatasetSlice: StateCreator<
   let previewRequest = 0
   return ({
   ...initialWorkspaceState,
-  setSelectedPreviewVar: (varName) => set({ selectedPreviewVar: varName }),
   setTargetColumn: (col) => {
     if (get().isApplyingAlgorithmChange) return
     set({ targetColumn: col })
@@ -93,103 +87,47 @@ export const createDatasetSlice: StateCreator<
   },
   setDatasetAccessModalOpen: (open) => set({ isDatasetAccessModalOpen: open }),
 
-  addSecondaryFile: (filePath: string, config) => {
-    if (get().isApplyingAlgorithmChange) return
-    const state = get()
-    if (state.secondaryFiles.some((f) => f.filePath === filePath) || filePath === state.csvPath) {
-      return
-    }
-
-    const fileName = filePath.split(/[/\\]/).pop() || 'secondary.csv'
-    const nextIdx = state.secondaryFiles.length + 2
-    const assignedVarName = config?.varName || `df${nextIdx}`
-    const newFile: SecondaryFile = {
-      filePath,
-      fileName,
-      varName: assignedVarName,
-    }
-    const updatedSecFiles = [...state.secondaryFiles, newFile]
-
-    set({ secondaryFiles: updatedSecFiles })
-    get().recordPersistedMutation()
-
-    const loadStep = state.plannedSteps.find((s) => s.step_type === 'load_data')
-    if (loadStep) {
-      const updatedScript = generateLoadDataScript(state.csvPath, updatedSecFiles)
-      void state.saveStepScript(loadStep.id, updatedScript)
-    }
-
-    void tauriInvoke<DatasetProfile>('cmd_profile_secondary_csv', { path: filePath })
-      .then((secProf) => {
-        const currentProfile = get().datasetProfile
-        if (!currentProfile) return
-        const existingSecProfiles = currentProfile.secondary_profiles || {}
-        set({
-          datasetProfile: {
-            ...currentProfile,
-            secondary_profiles: {
-              ...existingSecProfiles,
-              [assignedVarName]: secProf,
-            },
-          },
-        })
-      })
-      .catch((err) => {
-        console.warn('Auto profile secondary CSV failed:', err)
-      })
-  },
-
-  updateSecondaryFile: (filePath: string, config) => {
-    if (get().isApplyingAlgorithmChange) return
-    set((state) => ({
-      secondaryFiles: state.secondaryFiles.map((f) =>
-        f.filePath === filePath ? { ...f, ...config } : f
-      ),
-    }))
-    get().recordPersistedMutation()
-  },
-
-  removeSecondaryFile: (filePath: string) => {
-    if (get().isApplyingAlgorithmChange) return
-    const state = get()
-    const updatedSecFiles = state.secondaryFiles.filter((f) => f.filePath !== filePath)
-
-    set({ secondaryFiles: updatedSecFiles })
-    get().recordPersistedMutation()
-
-    const loadStep = state.plannedSteps.find((s) => s.step_type === 'load_data')
-    if (loadStep) {
-      const updatedScript = generateLoadDataScript(state.csvPath, updatedSecFiles)
-      void state.saveStepScript(loadStep.id, updatedScript)
-    }
-
-    void tauriInvoke('cmd_sync_secondary_csvs', { paths: updatedSecFiles.map((f) => f.filePath) })
-  },
-
   uploadCSV: async (path) => {
-    if (get().isApplyingAlgorithmChange) return
+    const before = get()
+    if (before.isApplyingAlgorithmChange || before.isLoading || before.pendingDatasetReview) return
     set({ isLoading: true, error: null })
     try {
-      const profile = await tauriInvoke<DatasetProfile>('cmd_upload_csv', { path })
-      const initialTarget = profile.target_candidates && profile.target_candidates.length > 0 ? profile.target_candidates[0] : null
-      const initialTargets = initialTarget ? [initialTarget] : []
+      const pendingDatasetReview = await prepareDatasetReview(path)
+      if (get().projectGeneration === before.projectGeneration) set({ pendingDatasetReview })
+    } catch (error) {
+      if (get().projectGeneration === before.projectGeneration) set({ error: String(error) })
+    } finally {
+      if (get().projectGeneration === before.projectGeneration) set({ isLoading: false })
+    }
+  },
 
+  cancelDatasetReview: () => {
+    if (!get().isLoading) set({ pendingDatasetReview: null })
+  },
+
+  confirmDatasetReview: async (selected) => {
+    const { pendingDatasetReview, isLoading, isApplyingAlgorithmChange, projectGeneration } = get()
+    if (!pendingDatasetReview || isLoading || isApplyingAlgorithmChange || !selected.length) return
+    set({ isLoading: true })
+    try {
+      const { csv_path, profile } = await prepareReviewedDataset(pendingDatasetReview, selected)
+      if (get().projectGeneration !== projectGeneration || get().pendingDatasetReview !== pendingDatasetReview) return
+      const target = profile.target_candidates?.[0] ?? null
       get().resetWorkspaceState()
       get().beginNewProject()
       set({
-        csvPath: path,
+        csvPath: csv_path,
         datasetProfile: profile,
-        datasetAccessMode: null,
-        isDatasetAccessModalOpen: true,
-        targetColumn: initialTarget,
-        targetColumns: initialTargets,
+        datasetAccessMode: 'reviewed_columns',
+        isNewReviewedImport: true,
+        isLoading: false,
+        targetColumn: target,
+        targetColumns: target ? [target] : [],
       })
       get().recordPersistedMutation()
       void get().fetchDatasetAlgorithms()
-    } catch (e) {
-      set({ error: String(e) })
     } finally {
-      set({ isLoading: false })
+      if (get().projectGeneration === projectGeneration) set({ isLoading: false })
     }
   },
 
@@ -256,7 +194,6 @@ export const createDatasetSlice: StateCreator<
         trainingMode,
         multiModelCandidates,
         userOverrodeWarning,
-        secondaryFiles,
       } = state
 
       const effectiveTargets = objectiveSpec?.target_column
@@ -280,7 +217,7 @@ export const createDatasetSlice: StateCreator<
       if (!isCurrent()) return
       if (before.currentSession && context.session_id !== before.currentSession.id) throw new Error('Sesi aktif berubah. Buka kembali proyek.')
       if (spec) {
-        const result = await previewPipeline(spec, context, secondaryFiles.map(f => f.filePath), userOverrodeWarning)
+        const result = await previewPipeline(spec, context, userOverrodeWarning)
         if (!isCurrent()) return
         if (result.steps.length === 0) throw new Error('Rencana pipeline kosong. Coba rancang ulang.')
         set({ objectiveSpec: result.spec, algorithm: result.spec.algorithm ?? null,
@@ -298,7 +235,6 @@ export const createDatasetSlice: StateCreator<
         trainingMode: trainingMode,
         multiModelCandidates: multiModelCandidates,
         userOverrodeWarning,
-        secondaryFiles: secondaryFiles.map((f) => f.filePath),
         preview: true,
       })
 

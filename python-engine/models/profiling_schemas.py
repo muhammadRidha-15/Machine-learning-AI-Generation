@@ -6,6 +6,11 @@ class ProfileRequest(BaseModel):
     csv_path: str
 
 
+class DatasetProjectionRequest(ProfileRequest):
+    fingerprint: str
+    selected: list[int]
+
+
 class ColumnAdvisorRequest(BaseModel):
     csv_path: str
     target_column: Optional[str] = None

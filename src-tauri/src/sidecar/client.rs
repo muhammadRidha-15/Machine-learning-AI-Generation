@@ -11,6 +11,27 @@ pub(crate) struct SidecarContext {
     pub(crate) execution_id: uuid::Uuid,
 }
 
+/// Hasil `POST /validate`: penolakan AST dapat di-retry, kegagalan transport tidak.
+#[derive(Debug)]
+pub(crate) enum ScriptValidation {
+    Valid { body: Value, allowed_imports: Vec<String> },
+    Rejected { message: String, allowed_imports: Vec<String> },
+    Transport(String),
+}
+
+fn parse_allowed_imports(body: &Value) -> Vec<String> {
+    body.get("allowed_imports")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn with_context(builder: reqwest::RequestBuilder, context: Option<&SidecarContext>) -> reqwest::RequestBuilder {
     match context {
         Some(context) => builder
@@ -20,10 +41,39 @@ fn with_context(builder: reqwest::RequestBuilder, context: Option<&SidecarContex
     }
 }
 
+const DEFAULT_TRAINING_TIMEOUT_SECONDS: u64 = 300;
+const TRAINING_TIMEOUT_MARGIN_SECONDS: u64 = 120;
+const INTERRUPT_CLIENT_TIMEOUT_SECONDS: u64 = 120;
+
+fn is_training_step_type(step_type: &str) -> bool {
+    matches!(
+        step_type,
+        "training" | "model_training" | "model_comparison" | "hyperparameter_tuning"
+    )
+}
+
+fn parse_training_timeout(value: Option<&str>) -> u64 {
+    value
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .filter(|seconds| *seconds > 0)
+        .unwrap_or(DEFAULT_TRAINING_TIMEOUT_SECONDS)
+}
+
+fn configured_training_timeout_seconds() -> u64 {
+    parse_training_timeout(std::env::var("JUPYTER_TRAINING_TIMEOUT_SECONDS").ok().as_deref())
+}
+
+pub(crate) fn training_client_timeout_seconds() -> u64 {
+    configured_training_timeout_seconds() + TRAINING_TIMEOUT_MARGIN_SECONDS
+}
+
 pub struct PythonSidecarClient {
     base_url: String,
     client: Client,
     ping_client: Client,
+    training_client: Client,
+    interrupt_client: Client,
+    training_timeout: Duration,
 }
 
 impl PythonSidecarClient {
@@ -38,11 +88,29 @@ impl PythonSidecarClient {
             .build()
             .expect("Failed to build Ping HTTP client");
 
+        let training_timeout = Duration::from_secs(training_client_timeout_seconds());
+        let training_client = Client::builder()
+            .timeout(training_timeout)
+            .build()
+            .unwrap_or_else(|_| Client::new());
+        let interrupt_client = Client::builder()
+            .timeout(Duration::from_secs(INTERRUPT_CLIENT_TIMEOUT_SECONDS))
+            .build()
+            .unwrap_or_else(|_| Client::new());
+
         PythonSidecarClient {
             base_url: base_url.to_string(),
             client,
             ping_client,
+            training_client,
+            interrupt_client,
+            training_timeout,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn training_timeout(&self) -> Duration {
+        self.training_timeout
     }
 
     pub(crate) async fn ping(&self) -> anyhow::Result<()> {
@@ -94,6 +162,28 @@ impl PythonSidecarClient {
         Err(anyhow::anyhow!(
             "Sidecar Python (port 47821) tidak merespons.\nPastikan Python terinstall dan dependensi di folder python-engine sudah siap."
         ))
+    }
+
+    pub(crate) async fn dataset_review_header<T: serde::de::DeserializeOwned>(
+        &self, csv_path: &str,
+    ) -> anyhow::Result<T> {
+        self.ensure_alive().await?;
+        Ok(self.client.post(format!("{}/profile/dataset-header", self.base_url))
+            .json(&serde_json::json!({ "csv_path": csv_path }))
+            .send().await?.error_for_status()?.json().await?)
+    }
+
+    pub(crate) async fn project_dataset(
+        &self, csv_path: &str, fingerprint: &str, selected: &[usize], output: &std::path::Path,
+    ) -> anyhow::Result<()> {
+        self.ensure_alive().await?;
+        let response = self.client.post(format!("{}/profile/dataset-projection", self.base_url))
+            .json(&serde_json::json!({
+                "csv_path": csv_path, "fingerprint": fingerprint, "selected": selected,
+            }))
+            .send().await?.error_for_status()?;
+        tokio::fs::write(output, response.bytes().await?).await?;
+        Ok(())
     }
 
     pub(crate) async fn profile_dataset(&self, csv_path: &str) -> anyhow::Result<Value> {
@@ -191,6 +281,75 @@ impl PythonSidecarClient {
         ))
     }
 
+    pub(crate) async fn validate_script_outcome(
+        &self,
+        template: &str,
+        code: &str,
+        step_type: Option<&str>,
+    ) -> ScriptValidation {
+        let url = format!("{}/validate", self.base_url);
+        let response = self
+            .client
+            .post(&url)
+            .json(&serde_json::json!({"template": template, "code": code, "step_type": step_type}))
+            .send()
+            .await;
+        let resp = match response {
+            Ok(resp) => resp,
+            Err(error) => return ScriptValidation::Transport(error.to_string()),
+        };
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            return ScriptValidation::Transport(format!("HTTP {status}: {body}"));
+        }
+        let body: Value = match resp.json().await {
+            Ok(body) => body,
+            Err(error) => return ScriptValidation::Transport(error.to_string()),
+        };
+        let Some(valid) = body.get("valid").and_then(Value::as_bool) else {
+            return ScriptValidation::Transport(format!("Respons validasi tidak valid: {body}"));
+        };
+        let allowed_imports = parse_allowed_imports(&body);
+        if valid {
+            return ScriptValidation::Valid { body, allowed_imports };
+        }
+        let detail = body.get("reasons").and_then(Value::as_array).map(|reasons| {
+            reasons.iter()
+                .filter_map(|reason| reason.get("message").and_then(Value::as_str))
+                .collect::<Vec<_>>()
+                .join("; ")
+        }).unwrap_or_default();
+        let message = if detail.is_empty() {
+            format!("Sidecar validation rejected: {body}")
+        } else {
+            detail
+        };
+        ScriptValidation::Rejected { message, allowed_imports }
+    }
+
+    pub(crate) async fn validate_script(
+        &self,
+        template: &str,
+        code: &str,
+        step_type: Option<&str>,
+    ) -> anyhow::Result<Value> {
+        match self.validate_script_outcome(template, code, step_type).await {
+            ScriptValidation::Valid { body, .. } => Ok(body),
+            ScriptValidation::Rejected { message, .. } | ScriptValidation::Transport(message) => {
+                Err(anyhow::anyhow!("{message}"))
+            }
+        }
+    }
+
+    pub(crate) async fn parameter_literals(
+        &self, code: &str, step_type: &str, names: &[&str],
+    ) -> anyhow::Result<std::collections::BTreeMap<String, Value>> {
+        Ok(self.client.post(format!("{}/validate/parameter-literals", self.base_url))
+            .json(&serde_json::json!({"code": code, "step_type": step_type, "names": names}))
+            .send().await?.error_for_status()?.json().await?)
+    }
+
     pub(crate) async fn execute_step(
         &self,
         script: &str,
@@ -199,7 +358,12 @@ impl PythonSidecarClient {
         context: Option<&SidecarContext>,
     ) -> anyhow::Result<Value> {
         let url = format!("{}/execute/step", self.base_url);
-        let resp = with_context(self.client.post(&url), context)
+        let client = if is_training_step_type(step_type) {
+            &self.training_client
+        } else {
+            &self.client
+        };
+        let resp = with_context(client.post(&url), context)
             .json(&serde_json::json!({
                 "script": script,
                 "csv_path": csv_path,
@@ -214,6 +378,17 @@ impl PythonSidecarClient {
         }
         let body: Value = resp.json().await?;
         Ok(body)
+    }
+
+    pub(crate) async fn interrupt_session(&self, session_id: &str) -> anyhow::Result<Value> {
+        let url = format!("{}/session/{}/interrupt", self.base_url, session_id);
+        let resp = self.interrupt_client.post(&url).send().await?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(anyhow::anyhow!("Interrupt session failed ({}): {}", status, body));
+        }
+        Ok(resp.json().await?)
     }
 
     pub(crate) async fn reset_session_kernel(&self, session_id: &str) -> anyhow::Result<Value> {
@@ -277,12 +452,23 @@ impl PythonSidecarClient {
     }
 
     /// Execute code in persistent kernel session
-    pub(crate) async fn execute_in_session(&self, session_id: &str, code: &str, context: Option<&SidecarContext>) -> anyhow::Result<Value> {
+    pub(crate) async fn execute_in_session(
+        &self,
+        session_id: &str,
+        code: &str,
+        step_type: Option<&str>,
+        context: Option<&SidecarContext>,
+    ) -> anyhow::Result<Value> {
         self.ensure_alive().await?;
 
         let url = format!("{}/session/{}/execute", self.base_url, session_id);
-        let resp = with_context(self.client.post(&url), context)
-            .json(&serde_json::json!({ "code": code }))
+        let client = if step_type.is_some_and(is_training_step_type) {
+            &self.training_client
+        } else {
+            &self.client
+        };
+        let resp = with_context(client.post(&url), context)
+            .json(&serde_json::json!({ "code": code, "step_type": step_type }))
             .send()
             .await?;
         if !resp.status().is_success() {
@@ -326,14 +512,12 @@ impl PythonSidecarClient {
         session_id: &str,
         limit: Option<usize>,
         offset: Option<usize>,
-        df_name: Option<&str>,
     ) -> anyhow::Result<Value> {
         let limit_val = limit.unwrap_or(10);
         let offset_val = offset.unwrap_or(0);
-        let name_val = df_name.unwrap_or("df");
         let url = format!(
-            "{}/session/{}/preview?limit={}&offset={}&df_name={}",
-            self.base_url, session_id, limit_val, offset_val, name_val
+            "{}/session/{}/preview?limit={}&offset={}",
+            self.base_url, session_id, limit_val, offset_val
         );
         let resp = self.client.get(&url).send().await?;
         if !resp.status().is_success() {
@@ -415,13 +599,14 @@ impl PythonSidecarClient {
         random_state: Option<u64>,
         cv_folds: Option<u64>,
         candidates: Option<Vec<String>>,
+        text_columns: Option<&[String]>,
     ) -> Result<Value, String> {
         self.ensure_alive()
             .await
             .map_err(|e| format!("Sidecar unavailable: {}", e))?;
 
         let url = format!("{}/trainer/train", self.base_url);
-        let payload = serde_json::json!({
+        let mut payload = serde_json::json!({
             "csv_path": csv_path,
             "target_column": target_column,
             "task_type": task_type,
@@ -432,9 +617,14 @@ impl PythonSidecarClient {
             "random_state": random_state.unwrap_or(42),
             "cv_folds": cv_folds.unwrap_or(5),
         });
+        if let Some(cols) = text_columns {
+            if !cols.is_empty() {
+                payload["text_columns"] = serde_json::json!(cols);
+            }
+        }
 
         let resp = self
-            .client
+            .training_client
             .post(&url)
             .json(&payload)
             .send()
@@ -551,6 +741,40 @@ impl PythonSidecarClient {
 #[cfg(test)]
 mod correlation_tests {
     use super::*;
+
+    #[test]
+    fn training_http_timeout_exceeds_python_training_timeout() {
+        let client = PythonSidecarClient::new("http://127.0.0.1:47821");
+        assert!(client.training_timeout() > Duration::from_secs(DEFAULT_TRAINING_TIMEOUT_SECONDS));
+        assert_eq!(
+            client.training_timeout(),
+            Duration::from_secs(DEFAULT_TRAINING_TIMEOUT_SECONDS + TRAINING_TIMEOUT_MARGIN_SECONDS)
+        );
+        assert!(TRAINING_TIMEOUT_MARGIN_SECONDS >= 120);
+        assert!(INTERRUPT_CLIENT_TIMEOUT_SECONDS >= 120);
+    }
+
+    #[test]
+    fn training_timeout_env_parsing_falls_back_and_scales_the_client_timeout() {
+        assert_eq!(parse_training_timeout(Some("420")), 420);
+        assert_eq!(parse_training_timeout(Some("  75 ")), 75);
+        assert_eq!(parse_training_timeout(Some("0")), DEFAULT_TRAINING_TIMEOUT_SECONDS);
+        assert_eq!(parse_training_timeout(Some("invalid")), DEFAULT_TRAINING_TIMEOUT_SECONDS);
+        assert_eq!(parse_training_timeout(None), DEFAULT_TRAINING_TIMEOUT_SECONDS);
+        assert!(parse_training_timeout(Some("420")) + TRAINING_TIMEOUT_MARGIN_SECONDS > 420);
+    }
+
+    #[tokio::test]
+    async fn connection_refused_is_transport_not_rejection() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        drop(listener);
+        let client = PythonSidecarClient::new(&format!("http://{addr}"));
+        let outcome = client
+            .validate_script_outcome("", "x = 1", Some("training"))
+            .await;
+        assert!(matches!(outcome, ScriptValidation::Transport(_)), "{outcome:?}");
+    }
 
     #[test]
     fn context_headers_are_optional_and_identify_the_attempt() {

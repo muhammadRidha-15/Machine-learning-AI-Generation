@@ -57,10 +57,11 @@ export function useStepCardPresenter({
   const [selectedTechnique, setSelectedTechnique] = useState<string>(initialTech)
   const [pendingTechnique, setPendingTechnique] = useState<string | null>(null)
   const [isRegenerating, setIsRegenerating] = useState(false)
-  const [parameters, setParameters] = useState(step.parameters ?? result?.parameters ?? [])
 
   const rawRegeneratingStepIds = usePipelineStore((s) => s.regeneratingStepIds)
   const regenerateStep = usePipelineStore((s) => s.regenerateStep)
+  const cancelStepExecution = usePipelineStore((s) => s.cancelStepExecution)
+  const cancellingStepIds = usePipelineStore((s) => s.cancellingStepIds)
   const isLoading = usePipelineStore((s) => s.isLoading)
 
   const regeneratingStepIds = useMemo(() => {
@@ -141,13 +142,7 @@ export function useStepCardPresenter({
     if (fullEditMode || Boolean(step.generated_script)) {
       setScriptVisible(true)
     }
-
-    if (step.parameters && step.parameters.length > 0) {
-      setParameters(step.parameters)
-    } else if (step.execution_result?.parameters && step.execution_result.parameters.length > 0) {
-      setParameters(step.execution_result.parameters)
-    }
-  }, [step.id, step.generated_script, step.execution_result, step.user_decision, step.status, step.parameters, fullEditMode, setRunning])
+  }, [step.id, step.generated_script, step.execution_result, step.user_decision, step.status, fullEditMode, setRunning])
 
   useEffect(() => {
     setAppliedTechnique(initialTech)
@@ -155,13 +150,10 @@ export function useStepCardPresenter({
   }, [step.id, initialTech])
 
   useEffect(() => {
-    const unlisten = listen<{ step_id: string; script: string; parameters?: any }>('step:script_ready', (event) => {
+    const unlisten = listen<{ step_id: string; script: string }>('step:script_ready', (event) => {
       if (event.payload.step_id === step.id) {
         setScript(event.payload.script)
         setScriptVisible(true)
-        if (event.payload.parameters) {
-          setParameters(event.payload.parameters)
-        }
       }
     })
     return () => {
@@ -176,9 +168,6 @@ export function useStepCardPresenter({
         setScriptVisible(true)
         setResult(null)
         setDecided(false)
-        if (event.payload.parameters) {
-          setParameters(event.payload.parameters)
-        }
       }
     })
     return () => {
@@ -191,8 +180,9 @@ export function useStepCardPresenter({
     setIsRegenerating(true)
     try {
       const regResult = await regenerateStep(step.id, step.step_type, pendingTechnique)
-      if (regResult?.parameters) {
-        setParameters(regResult.parameters)
+      if (!regResult) {
+        setPendingTechnique(null)
+        return
       }
       setAppliedTechnique(pendingTechnique)
       setSelectedTechnique(pendingTechnique)
@@ -202,21 +192,8 @@ export function useStepCardPresenter({
     }
   }
 
-  async function handleApplyParameters(updatedParams: Record<string, any>) {
-    if (isInputLocked) return
-    const regResult = await regenerateStep(step.id, step.step_type, appliedTechnique || selectedTechnique, undefined, updatedParams)
-    if (regResult?.parameters && regResult.parameters.length > 0) {
-      setParameters(regResult.parameters)
-    } else {
-      setParameters((prevParams) =>
-        prevParams.map((p) =>
-          updatedParams[p.key] !== undefined
-            ? { ...p, value: updatedParams[p.key] as any }
-            : p
-        )
-      )
-    }
-  }
+  const isCancelling = (cancellingStepIds ?? []).includes(step.id)
+  const handleCancel = () => cancelStepExecution(step.id)
 
   const currentStatus = running
     ? 'running'
@@ -243,7 +220,6 @@ export function useStepCardPresenter({
       }[currentStatus] || 'Menunggu'
 
   const sampleData = result?.new_profile?.sample ?? []
-  const secondaryProfiles = result?.new_profile?.secondary_profiles
   const explanationText = result?.explanation || step.reason || null
 
   return {
@@ -266,23 +242,22 @@ export function useStepCardPresenter({
     pendingTechnique,
     setPendingTechnique,
     isRegenerating: isCurrentlyRegenerating,
+    isCancelling,
+    handleCancel,
     isInputLocked,
     isParameterApplying,
-    parameters,
     isSingleEditing,
     editedScript,
     isLoading,
     statusColor,
     statusLabel,
     sampleData,
-    secondaryProfiles,
     explanationText,
     handleRun,
     handleRerun,
     handleResetSession,
     handleDownloadDataset,
     handleConfirmTechniqueChange,
-    handleApplyParameters,
     handleStartSingleEdit,
     handleApplySingleEdit,
     handleCancelSingleEdit,

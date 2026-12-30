@@ -1,28 +1,33 @@
 // filepath: src/commands/pipeline/planning.rs
 
+use std::collections::HashMap;
 use tauri::{Emitter, State};
 use crate::state::AppState;
-use crate::ai::dataset_access::{column_advisor_json_for_prompt, DatasetAccessMode};
-use crate::models::{PlannedStep, RawPlannedStep, DatasetProfile, ColumnAdvisorResult, StepParameter};
+use crate::models::{PlannedStep, RawPlannedStep, DatasetProfile, StepParameter};
 use crate::models::memory::ProceduralSnippet;
 use crate::ai::parser::extract_json;
-use crate::ai::prompt_engine::render_prompt;
 use crate::ai::router::TaskType;
 use crate::workspace::pipeline_semantics::resolve_optimal_step_position_with_context;
+use crate::workspace::step_catalog::{
+    self, builtin_catalog_entries, canonicalize_step_type, enforce_pipeline_structure,
+    format_catalog_index, is_valid_step_slug, lookup_builtin, resolve_phase, CatalogMode,
+    SessionCatalogStep, StepCatalogEntry, StepPhase,
+};
+use crate::workspace::task_registry;
+
+use super::planning_prompts::{
+    build_label_transform_instruction, build_step_a_prompts, build_step_b_prompts,
+    PlanningPromptContext, PlanningStrategy,
+};
 
 use uuid::Uuid;
 
 // ─── Plot Step Catalog ─────────────────────────────────────────────────────
 //
-// Single source of truth untuk semua step visualisasi.
-// Tambah entry baru di sini jika ada plot type baru — tidak perlu ubah logic lain.
+// Katalog plot hidup di `workspace/task_registry.rs` (satu sumber per jenis tugas).
 
-struct PlotStepDef {
-    step_type: &'static str,
-    step_name: &'static str,
-    reason: &'static str,
-    technique: &'static str,
-    technique_reason: &'static str,
+fn plot_steps_for(problem_type: &str) -> &'static [task_registry::PlotStepDef] {
+    task_registry::for_problem_type(Some(problem_type)).plot_steps
 }
 
 /// Memeriksa apakah library step relevan dengan profil dataset secara rule-based (zero AI call).
@@ -52,80 +57,7 @@ fn is_library_step_relevant(lib_step: &ProceduralSnippet, profile: &DatasetProfi
     true
 }
 
-const PLOT_STEPS_CLASSIFICATION: &[PlotStepDef] = &[
-    PlotStepDef {
-        step_type: "plot_confusion_matrix",
-        step_name: "Visualisasi Matriks Konfusi (Confusion Matrix)",
-        reason: "Memvisualisasikan matriks konfusi untuk mengevaluasi klasifikasi tepat vs salah per kategori target.",
-        technique: "confusion matrix heatmap",
-        technique_reason: "Heatmap matriks konfusi menunjukkan distribusi prediksi benar dan salah secara intuitif.",
-    },
-    PlotStepDef {
-        step_type: "plot_roc_curve",
-        step_name: "Visualisasi Kurva ROC (Receiver Operating Characteristic)",
-        reason: "Memvisualisasikan trade-off antara True Positive Rate dan False Positive Rate.",
-        technique: "ROC AUC curve plot",
-        technique_reason: "ROC curve mengukur kemampuan model membedakan kelas positif dan negatif secara visual.",
-    },
-    PlotStepDef {
-        step_type: "plot_feature_importance",
-        step_name: "Visualisasi Feature Importance",
-        reason: "Menampilkan grafik kontribusi relatif setiap fitur terhadap keputusan model klasifikasi.",
-        technique: "feature importance bar chart",
-        technique_reason: "Bar chart feature importance membantu interpretasi model dan seleksi fitur lebih lanjut.",
-    },
-];
-
-const PLOT_STEPS_REGRESSION: &[PlotStepDef] = &[
-    PlotStepDef {
-        step_type: "plot_residuals",
-        step_name: "Visualisasi Analisis Residual (Residuals Plot)",
-        reason: "Memvisualisasikan sebaran residual error untuk mendeteksi heteroskedastisitas atau pola eror model regresi.",
-        technique: "residuals scatter plot",
-        technique_reason: "Residual plot mengungkap apakah error model tersebar acak (ideal) atau mengikuti pola tertentu.",
-    },
-    PlotStepDef {
-        step_type: "plot_prediction_vs_actual",
-        step_name: "Visualisasi Prediksi vs Nilai Aktual",
-        reason: "Memvisualisasikan korelasi antara nilai aktual dan hasil prediksi model regresi.",
-        technique: "prediction vs actual plot",
-        technique_reason: "Scatter plot prediksi vs aktual menunjukkan seberapa dekat prediksi model dengan nilai nyata.",
-    },
-    PlotStepDef {
-        step_type: "plot_feature_importance",
-        step_name: "Visualisasi Feature Importance",
-        reason: "Menampilkan grafik kontribusi relatif setiap fitur terhadap model regresi.",
-        technique: "feature importance bar chart",
-        technique_reason: "Bar chart feature importance membantu interpretasi model dan validasi relevansi fitur regresi.",
-    },
-];
-
-const PLOT_STEPS_CLUSTERING: &[PlotStepDef] = &[
-    PlotStepDef {
-        step_type: "plot_cluster_scatter",
-        step_name: "Visualisasi Sebaran Klaster (Cluster Scatter Plot)",
-        reason: "Memvisualisasikan distribusi dan pemisahan klaster hasil pengelompokan data.",
-        technique: "cluster 2D projection scatter plot",
-        technique_reason: "Scatter plot proyeksi 2D (PCA/t-SNE) memperlihatkan batas dan kerapatan antar klaster.",
-    },
-    PlotStepDef {
-        step_type: "plot_silhouette",
-        step_name: "Visualisasi Analisis Silhouette",
-        reason: "Mengukur seberapa mirip suatu objek dengan klasternya sendiri dibandingkan dengan klaster lain.",
-        technique: "silhouette score analysis plot",
-        technique_reason: "Silhouette plot membantu mengevaluasi kualitas pemisahan klaster dan mendeteksi klaster tumpang tindih.",
-    },
-];
-
-fn plot_steps_for(problem_type: &str) -> &'static [PlotStepDef] {
-    match problem_type.to_lowercase().as_str() {
-        "regression" => PLOT_STEPS_REGRESSION,
-        "clustering" | "unsupervised" => PLOT_STEPS_CLUSTERING,
-        _ => PLOT_STEPS_CLASSIFICATION,
-    }
-}
-
-fn make_plot_step(def: &PlotStepDef, order: i32) -> PlannedStep {
+fn make_plot_step(def: &task_registry::PlotStepDef, order: i32) -> PlannedStep {
     PlannedStep {
         id: Uuid::new_v4().to_string(),
         step_type: def.step_type.to_string(),
@@ -149,30 +81,17 @@ fn ensure_recommended_technique(step_type: &str, ai_value: Option<String>) -> Op
         return Some(value);
     }
 
-    match step_type {
-        "load_data" => Some("pd.read_csv".to_string()),
-        "merge_data" => Some("pd.merge / pd.concat".to_string()),
-        "missing_values" => Some("median imputation".to_string()),
-        "missing_numeric" => Some("median imputation".to_string()),
-        "missing_categorical" => Some("mode imputation".to_string()),
-        "drop_irrelevant" => Some("drop ID columns".to_string()),
-        "encoding" | "categorical_encoding" => Some("one-hot encoding".to_string()),
-        "scaling" | "scaling_normalization" => Some("RobustScaler".to_string()),
-        "outlier_removal" | "outlier" => Some("IQR method".to_string()),
-        "feature_engineering" => Some("datetime features".to_string()),
-        "feature_selection" => Some("SelectKBest".to_string()),
-        "dimensionality_reduction" => Some("PCA".to_string()),
-        "class_balancing" => Some("class_weight balanced".to_string()),
-        "data_splitting_leakage" | "train_test_split" => Some("train/test split".to_string()),
-        "training" => Some("scikit-learn fit".to_string()),
-        "evaluation" => Some("evaluation metrics & plots".to_string()),
-        "datetime_text" => Some("datetime parts".to_string()),
-        _ => PLOT_STEPS_CLASSIFICATION.iter()
-            .chain(PLOT_STEPS_REGRESSION.iter())
-            .chain(PLOT_STEPS_CLUSTERING.iter())
-            .find(|d| d.step_type == step_type)
-            .map(|d| d.technique.to_string()),
+    if step_type.eq_ignore_ascii_case("missing_categorical") {
+        return Some("mode imputation".to_string());
     }
+    if step_type.eq_ignore_ascii_case("datetime_text") {
+        return Some("datetime parts".to_string());
+    }
+
+    lookup_builtin(step_type)
+        .and_then(|def| def.default_technique)
+        .map(str::to_string)
+        .or_else(|| task_registry::find_plot_step(step_type).map(|d| d.technique.to_string()))
 }
 
 fn ensure_technique_reason(step_type: &str, ai_value: Option<String>) -> Option<String> {
@@ -180,40 +99,24 @@ fn ensure_technique_reason(step_type: &str, ai_value: Option<String>) -> Option<
         return Some(value);
     }
 
-    match step_type {
-        "load_data" => Some("Membaca file CSV awal ke DataFrame primary `df`.".to_string()),
-        "merge_data" => Some("Menggabungkan dataset utama (df) dan dataset sekunder.".to_string()),
-        "missing_values" | "missing_numeric" => Some("Median stabil untuk data numerik dan tidak terlalu terpengaruh outlier.".to_string()),
-        "missing_categorical" => Some("Mode cocok untuk mengisi kategori dengan nilai paling umum.".to_string()),
-        "drop_irrelevant" => Some("Menghapus kolom ID, konstan, duplikat, atau leakage membuat fitur lebih bersih.".to_string()),
-        "encoding" | "categorical_encoding" => Some("One-hot encoding menjaga kategori tanpa membuat urutan palsu.".to_string()),
-        "scaling" | "scaling_normalization" => Some("RobustScaler lebih aman jika dataset mengandung outlier.".to_string()),
-        "outlier_removal" | "outlier" => Some("IQR method sederhana dan efektif untuk mendeteksi nilai ekstrem.".to_string()),
-        "feature_engineering" => Some("Feature engineering membuat sinyal baru dari kolom yang sudah ada tanpa mengubah target.".to_string()),
-        "feature_selection" => Some("SelectKBest membantu memilih fitur paling informatif untuk model.".to_string()),
-        "dimensionality_reduction" => Some("PCA membantu mengurangi fitur numerik berdimensi tinggi setelah scaling.".to_string()),
-        "class_balancing" => Some("Class weight balanced aman sebagai langkah awal untuk target klasifikasi tidak seimbang.".to_string()),
-        "data_splitting_leakage" | "train_test_split" => Some("Split dan train-only fitting mencegah data leakage saat evaluasi model.".to_string()),
-        "training" => Some("Melatih model machine learning pada dataset fitur yang telah dipreproses.".to_string()),
-        "evaluation" => Some("Menghitung metrik kuantitatif dan membuat visualisasi plot evaluasi performa model.".to_string()),
-        _ => PLOT_STEPS_CLASSIFICATION.iter()
-            .chain(PLOT_STEPS_REGRESSION.iter())
-            .chain(PLOT_STEPS_CLUSTERING.iter())
-            .find(|d| d.step_type == step_type)
-            .map(|d| d.technique_reason.to_string()),
+    if step_type.eq_ignore_ascii_case("missing_categorical") {
+        return Some("Mode cocok untuk mengisi kategori dengan nilai paling umum.".to_string());
     }
+
+    lookup_builtin(step_type)
+        .and_then(|def| def.technique_reason)
+        .map(str::to_string)
+        .or_else(|| task_registry::find_plot_step(step_type).map(|d| d.technique_reason.to_string()))
 }
 
 fn resolve_planning_target(
     profile: &DatasetProfile,
     session: &crate::workspace::session::WorkspaceSession,
     target_columns: Vec<String>,
-) -> Result<(Vec<String>, bool), String> {
+) -> Result<Vec<String>, String> {
     let mut resolved_targets = target_columns;
-    let prob_type = profile.problem_type.as_deref().unwrap_or("classification").to_lowercase();
-    let is_clustering = prob_type == "clustering" || prob_type == "unsupervised";
 
-    if resolved_targets.is_empty() && !is_clustering {
+    if resolved_targets.is_empty() {
         if let Ok(Some(existing_target)) = session.get_target_column() {
             if !existing_target.is_empty() {
                 resolved_targets.push(existing_target);
@@ -226,134 +129,69 @@ fn resolve_planning_target(
         }
     }
 
-    if is_clustering {
-        resolved_targets.clear();
-        let _ = session.set_target_column(String::new());
-    } else if let Some(target_col) = resolved_targets.first() {
+    if let Some(target_col) = resolved_targets.first() {
         let _ = session.set_target_column(target_col.clone());
     }
 
-    Ok((resolved_targets, is_clustering))
+    Ok(resolved_targets)
 }
 
-struct PlanningStrategy<'a> {
-    algorithm: &'a str,
-    mode: &'a str,
-    candidates: &'a str,
+pub(crate) fn is_supported_pipeline_step(step_type: &str) -> bool {
+    let step_type = step_type.trim();
+    !step_type.eq_ignore_ascii_case("download_model") && !step_type.eq_ignore_ascii_case("merge_data")
 }
 
-fn build_step_a_prompts(
+/// Filters Step B `columns_affected` to actual profile columns, never target columns.
+/// Drops `drop_columns` steps that end up with no valid column.
+fn sanitize_step_columns_against_profile(
+    planned_steps: &mut Vec<PlannedStep>,
     profile: &DatasetProfile,
     resolved_targets: &[String],
-    user_objective: &str,
-    strategy: &PlanningStrategy<'_>,
-    dataset_access_mode: DatasetAccessMode,
-) -> Result<(String, String), String> {
-    let profile = dataset_access_mode.profile_for_prompt(profile);
-    let target_columns_text = if resolved_targets.is_empty() {
-        "none (whole data analysis)".to_string()
-    } else {
-        resolved_targets.join(", ")
-    };
-
-    let effective_objective = if user_objective.trim().is_empty() {
-        if resolved_targets.is_empty() {
-            "Analisis dataset dan bangun model Machine Learning yang optimal.".to_string()
-        } else {
-            format!("Prediksi target kolom: {}", resolved_targets.join(", "))
+) -> Vec<String> {
+    let mut warnings = Vec::new();
+    planned_steps.retain_mut(|step| {
+        let mut removed = Vec::new();
+        if let Some(columns) = step.columns_affected.as_mut() {
+            columns.retain_mut(|column| {
+                *column = column.trim().to_string();
+                let is_actual = profile.columns.iter().any(|actual| actual == column);
+                let is_target = resolved_targets.iter().any(|target| target == column);
+                if is_actual && !is_target {
+                    true
+                } else {
+                    removed.push(column.clone());
+                    false
+                }
+            });
         }
-    } else {
-        user_objective.to_string()
-    };
-
-    let profile_summary = serde_json::json!({
-        "num_rows": profile.shape.get(0).copied().unwrap_or(0),
-        "num_columns": profile.shape.get(1).copied().unwrap_or(0),
-        "numeric_columns_count": profile.numeric_cols.len(),
-        "categorical_columns_count": profile.categorical_cols.len(),
-        "problem_type": profile.problem_type.as_deref().unwrap_or("classification"),
-        "has_missing_values": profile.missing_values.as_object().map_or(false, |m| !m.is_empty()),
-    });
-
-    let system_prompt = render_prompt("pipeline/plan-pipeline-steps.system.md", &[])?;
-    let user_prompt = render_prompt(
-        "pipeline/plan-pipeline-steps.user.md",
-        &[
-            ("dataset_profile_summary", serde_json::to_string_pretty(&profile_summary).unwrap_or_default()),
-            ("objective", effective_objective),
-            ("target_columns", target_columns_text),
-            ("training_mode", strategy.mode.to_string()),
-            ("algorithm", strategy.algorithm.to_string()),
-            ("multi_model_candidates", strategy.candidates.to_string()),
-        ],
-    )?;
-
-    Ok((system_prompt, user_prompt))
-}
-
-fn build_step_b_prompts(
-    step_list: &[RawPlannedStep],
-    column_advisor: &[ColumnAdvisorResult],
-    profile: &DatasetProfile,
-    resolved_targets: &[String],
-    user_objective: &str,
-    strategy: &PlanningStrategy<'_>,
-    dataset_access_mode: DatasetAccessMode,
-) -> Result<(String, String), String> {
-    let profile = dataset_access_mode.profile_for_prompt(profile);
-    let guide_path = std::path::Path::new("ai-reference/preprocessing/method-selection-guide.md");
-    let skill_reference = std::fs::read_to_string(guide_path)
-        .unwrap_or_else(|_| "Master guide not found.".to_string());
-
-    let target_columns_text = if resolved_targets.is_empty() {
-        "none (whole data analysis)".to_string()
-    } else {
-        resolved_targets.join(", ")
-    };
-
-    let effective_objective = if user_objective.trim().is_empty() {
-        if resolved_targets.is_empty() {
-            "Analisis dataset dan bangun model Machine Learning yang optimal.".to_string()
-        } else {
-            format!("Prediksi target kolom: {}", resolved_targets.join(", "))
+        for column in removed {
+            warnings.push(format!(
+                "step '{}' ({}): kolom '{}' tidak ada di profil dataset atau merupakan target; diabaikan.",
+                step.step_name, step.step_type, column
+            ));
         }
-    } else {
-        user_objective.to_string()
-    };
-
-    let profile_summary = serde_json::json!({
-        "num_rows": profile.shape.get(0).copied().unwrap_or(0),
-        "num_columns": profile.shape.get(1).copied().unwrap_or(0),
-        "problem_type": profile.problem_type.as_deref().unwrap_or("classification"),
+        if step.step_type == "drop_columns"
+            && !step
+                .columns_affected
+                .as_ref()
+                .is_some_and(|columns| !columns.is_empty())
+        {
+            warnings.push(format!(
+                "step drop_columns '{}' dibuang karena tidak memiliki kolom valid di profil dataset.",
+                step.step_name
+            ));
+            return false;
+        }
+        true
     });
-
-    let system_prompt = render_prompt(
-        "pipeline/plan-pipeline-methods.system.md",
-        &[("skill_reference", skill_reference)],
-    )?;
-    let user_prompt = render_prompt(
-        "pipeline/plan-pipeline-methods.user.md",
-        &[
-            ("step_list", serde_json::to_string_pretty(&step_list).unwrap_or_default()),
-            ("column_advisor_results", column_advisor_json_for_prompt(dataset_access_mode, column_advisor)),
-            ("dataset_profile_summary", serde_json::to_string_pretty(&profile_summary).unwrap_or_default()),
-            ("objective", effective_objective),
-            ("algorithm", strategy.algorithm.to_string()),
-            ("training_mode", strategy.mode.to_string()),
-            ("target_columns", target_columns_text),
-            ("multi_model_candidates", strategy.candidates.to_string()),
-        ],
-    )?;
-
-    Ok((system_prompt, user_prompt))
+    for (idx, step) in planned_steps.iter_mut().enumerate() {
+        step.step_order = (idx + 1) as i32;
+    }
+    warnings
 }
 
-fn is_supported_pipeline_step(step_type: &str) -> bool {
-    !step_type.trim().eq_ignore_ascii_case("download_model")
-}
-
-fn enforce_training_strategy(steps: &mut Vec<PlannedStep>, is_clustering: bool, mode: &str, algorithm: &str) {
-    steps.retain(|step| if is_clustering || mode != "multi" {
+fn enforce_training_strategy(steps: &mut Vec<PlannedStep>, mode: &str, algorithm: &str) {
+    steps.retain(|step| if mode != "multi" {
         step.step_type != "model_comparison"
     } else { step.step_type != "training" && step.step_type != "model_training" });
     for (idx, step) in steps.iter_mut().enumerate() {
@@ -370,7 +208,6 @@ fn enforce_training_strategy(steps: &mut Vec<PlannedStep>, is_clustering: bool, 
 fn ensure_required_pipeline_steps(
     planned_steps: &mut Vec<PlannedStep>,
     profile: &DatasetProfile,
-    is_clustering: bool,
     algorithm: &str,
     load_script: String,
     training_mode: &str,
@@ -382,7 +219,7 @@ fn ensure_required_pipeline_steps(
     let has_comparison = planned_steps.iter().any(|s| s.step_type == "model_comparison");
     let has_eval = planned_steps.iter().any(|s| s.step_type == "evaluation");
 
-    if !has_split_data && !is_clustering {
+    if !has_split_data {
         let optimal_pos = resolve_optimal_step_position_with_context(planned_steps, "split_data", None, None);
         planned_steps.insert(optimal_pos, PlannedStep {
             id: Uuid::new_v4().to_string(),
@@ -400,7 +237,7 @@ fn ensure_required_pipeline_steps(
         });
     }
 
-    if !has_train_test_data && !is_clustering {
+    if !has_train_test_data {
         let optimal_pos = resolve_optimal_step_position_with_context(planned_steps, "train_test_data", None, None);
         planned_steps.insert(optimal_pos, PlannedStep {
             id: Uuid::new_v4().to_string(),
@@ -419,7 +256,7 @@ fn ensure_required_pipeline_steps(
     }
 
     if training_mode == "multi" {
-        if !has_comparison && !is_clustering {
+        if !has_comparison {
             let optimal_pos = resolve_optimal_step_position_with_context(planned_steps, "model_comparison", None, None);
             planned_steps.insert(optimal_pos, PlannedStep {
                 id: Uuid::new_v4().to_string(),
@@ -455,43 +292,26 @@ fn ensure_required_pipeline_steps(
                     max: None,
                     step: None,
                     unit: None,
+                    source: Default::default(),
+                    ignored: false,
                 });
             }
         }
     } else if !has_training {
         let alg_name = if algorithm.trim().is_empty() || algorithm == "Tidak Spesifik" {
-            if is_clustering {
-                "K-Means Clustering".to_string()
-            } else {
-                "random_forest".to_string()
-            }
+            "random_forest".to_string()
         } else {
             algorithm.to_string()
-        };
-        let step_title = if is_clustering {
-            "Pemodelan Klastering Unsupervised".to_string()
-        } else {
-            "Pelatihan Model Machine Learning".to_string()
-        };
-        let step_reason = if is_clustering {
-            format!("Menerapkan algoritma {} untuk segmentasi klaster data.", alg_name)
-        } else {
-            format!("Melatih algoritma {} pada data pelatihan yang sudah ter-preprocess.", alg_name)
-        };
-        let step_tech_reason = if is_clustering {
-            "Algoritma klastering diproses pada seluruh fitur dataset yang telah dipreproses.".to_string()
-        } else {
-            "Algoritma terpilih diproses pada subset data latih (X_train, y_train).".to_string()
         };
         planned_steps.push(PlannedStep {
             id: Uuid::new_v4().to_string(),
             step_type: "training".to_string(),
-            step_name: step_title,
+            step_name: "Pelatihan Model Machine Learning".to_string(),
             step_order: (planned_steps.len() + 1) as i32,
-            reason: step_reason,
+            reason: format!("Melatih algoritma {} pada data pelatihan yang sudah ter-preprocess.", alg_name),
             user_decision: None,
             recommended_technique: Some(alg_name),
-            technique_reason: Some(step_tech_reason),
+            technique_reason: Some("Algoritma terpilih diproses pada subset data latih (X_train, y_train).".to_string()),
             generated_script: None,
             parameters: None,
             memory_used: None,
@@ -500,29 +320,14 @@ fn ensure_required_pipeline_steps(
     }
 
     if !has_eval {
-        let eval_name = if is_clustering {
-            "Evaluasi Klaster (Silhouette & Davies-Bouldin)".to_string()
-        } else {
-            "Evaluasi Metrik & Visualisasi Performa Model".to_string()
-        };
-        let eval_reason = if is_clustering {
-            "Menghitung metrik kohesi dan separasi klaster (Silhouette score, Calinski-Harabasz).".to_string()
-        } else {
-            "Menghitung metrik kuantitatif dan membuat plot visualisasi (Confusion Matrix / Residuals, Feature Importance).".to_string()
-        };
-        let eval_tech = if is_clustering {
-            "clustering metrics & silhouette analysis".to_string()
-        } else {
-            "metrics & diagnostic plots".to_string()
-        };
         planned_steps.push(PlannedStep {
             id: Uuid::new_v4().to_string(),
             step_type: "evaluation".to_string(),
-            step_name: eval_name,
+            step_name: "Evaluasi Metrik & Visualisasi Performa Model".to_string(),
             step_order: (planned_steps.len() + 1) as i32,
-            reason: eval_reason,
+            reason: "Menghitung metrik kuantitatif dan membuat plot visualisasi (Confusion Matrix, ROC, Feature Importance).".to_string(),
             user_decision: None,
-            recommended_technique: Some(eval_tech),
+            recommended_technique: Some("metrics & diagnostic plots".to_string()),
             technique_reason: Some("Evaluasi holistik dengan grafik visual dan metrik presisi.".to_string()),
             generated_script: None,
             parameters: None,
@@ -651,7 +456,6 @@ pub async fn cmd_plan_pipeline(
     training_mode: Option<String>,
     multi_model_candidates: Option<Vec<String>>,
     user_overrode_warning: bool,
-    secondary_files: Option<Vec<String>>,
     preview: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<Vec<PlannedStep>, String> {
@@ -659,7 +463,7 @@ pub async fn cmd_plan_pipeline(
     let mut staged = state.inner().clone();
     staged.session = state.session.detached()?;
     prepare_pipeline(app, PipelinePlanRequest { target_columns, objective, algorithm, training_mode,
-        multi_model_candidates, user_overrode_warning, secondary_files }, &staged, !preview.unwrap_or(false)).await
+        multi_model_candidates, user_overrode_warning }, &staged, !preview.unwrap_or(false)).await
 }
 
 pub(crate) struct PipelinePlanRequest {
@@ -669,7 +473,115 @@ pub(crate) struct PipelinePlanRequest {
     pub(crate) training_mode: Option<String>,
     pub(crate) multi_model_candidates: Option<Vec<String>>,
     pub(crate) user_overrode_warning: bool,
-    pub(crate) secondary_files: Option<Vec<String>>,
+}
+
+fn normalize_and_collect_candidates(
+    raw_steps: &mut [RawPlannedStep],
+    catalog_entries: &[StepCatalogEntry],
+    declared_phases: &mut HashMap<String, StepPhase>,
+    candidates: &mut Vec<SessionCatalogStep>,
+) {
+    for step in raw_steps.iter_mut() {
+        let canonical = canonicalize_step_type(&step.step_type);
+        step.step_type = canonical.clone();
+
+        let resolved = resolve_phase(&canonical, step.phase.as_deref(), catalog_entries);
+        declared_phases.entry(canonical.clone()).or_insert(resolved);
+
+        let is_known_catalog = lookup_builtin(&canonical).is_some()
+            || canonical.starts_with("plot_")
+            || canonical == "custom"
+            || canonical == "custom_transformation"
+            || catalog_entries.iter().any(|entry| {
+                entry.step_type == canonical
+                    && entry.origin != step_catalog::CatalogOrigin::Candidate
+            });
+
+        if !is_known_catalog
+            && is_valid_step_slug(&canonical)
+            && !candidates.iter().any(|c| c.step_type == canonical)
+        {
+            let description = step
+                .catalog_description
+                .as_deref()
+                .map(str::trim)
+                .filter(|d| !d.is_empty())
+                .unwrap_or_else(|| step.reason.trim());
+            let description = if description.is_empty() {
+                format!("Langkah kustom '{}'.", step.step_name)
+            } else {
+                description.to_string()
+            };
+            candidates.push(SessionCatalogStep {
+                step_type: canonical,
+                display_name: step.step_name.trim().to_string(),
+                phase: resolved,
+                description,
+                default_technique: step
+                    .recommended_technique
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|t| !t.is_empty())
+                    .map(str::to_string),
+                origin: "candidate".to_string(),
+            });
+        }
+    }
+}
+
+pub(crate) fn finalize_planned_steps(
+    planned_steps: &mut Vec<PlannedStep>,
+    profile: &DatasetProfile,
+    algorithm: &str,
+    load_script: String,
+    training_mode: &str,
+    resolved_candidates: &[String],
+    declared_phases: &HashMap<String, StepPhase>,
+    catalog_entries: &[StepCatalogEntry],
+) -> Vec<String> {
+    for step in planned_steps.iter_mut() {
+        step.step_type = canonicalize_step_type(&step.step_type);
+    }
+    ensure_required_pipeline_steps(
+        planned_steps,
+        profile,
+        algorithm,
+        load_script,
+        training_mode,
+        resolved_candidates,
+    );
+    planned_steps.retain(|step| is_supported_pipeline_step(&step.step_type));
+    enforce_training_strategy(planned_steps, training_mode, algorithm);
+    enforce_pipeline_structure(planned_steps, declared_phases, catalog_entries)
+}
+
+/// Menyimpan definisi step baru **hanya** di `session_step_catalog` sesi aktif.
+///
+/// Tidak pernah menulis ke `custom_step_catalog` global, tidak pada preview
+/// (`persist == false`), dan tidak pada `CatalogMode::FrozenBenchmark`.
+fn persist_session_candidates(
+    state: &AppState,
+    session_id: Option<&str>,
+    candidates: &[SessionCatalogStep],
+    persist: bool,
+) {
+    if !persist || state.catalog_mode != CatalogMode::Interactive || candidates.is_empty() {
+        return;
+    }
+    let Some(session_id) = session_id else {
+        return;
+    };
+    let Ok(db) = state.db() else {
+        return;
+    };
+    for candidate in candidates {
+        if let Err(err) = db.upsert_session_catalog_step(session_id, candidate) {
+            eprintln!(
+                "[planning] Warning: gagal simpan session_step_catalog '{}': {err}",
+                candidate.step_type
+            );
+        }
+    }
 }
 
 pub(crate) async fn prepare_pipeline(
@@ -679,7 +591,7 @@ pub(crate) async fn prepare_pipeline(
     persist: bool,
 ) -> Result<Vec<PlannedStep>, String> {
     let PipelinePlanRequest { target_columns, objective, algorithm, training_mode,
-        multi_model_candidates, user_overrode_warning, secondary_files } = request;
+        multi_model_candidates, user_overrode_warning } = request;
     // ── Fase 1, Tahap 1: Analisis Karakteristik Dataset & Profil Kolom ──
     emit_planning_progress(
         &app,
@@ -691,13 +603,17 @@ pub(crate) async fn prepare_pipeline(
         "Menganalisis karakteristik dataset dan parameter target...",
     );
 
-    if let Some(ref sec) = secondary_files {
-        let _ = state.session.set_secondary_csvs(sec.clone());
-    }
-
-    let profile = state.session.ensure_secondary_profiles(&state.python_client).await?;
+    let profile = state.session.require_dataset_profile()?;
     let dataset_access_mode = state.session.require_dataset_access_mode()?;
-    let (resolved_targets, is_clustering) = resolve_planning_target(&profile, &state.session, target_columns)?;
+    let resolved_targets = resolve_planning_target(&profile, &state.session, target_columns)?;
+    let label_transform = state
+        .session
+        .get_objective_spec()
+        .ok()
+        .flatten()
+        .and_then(|spec| spec.target_label_transform);
+    let label_transform_instruction =
+        build_label_transform_instruction(&profile, &resolved_targets, label_transform.as_ref());
 
     // Get column advisor results from session (lazy fetch with fallback)
     let primary_target = resolved_targets.first().map(|s| s.as_str());
@@ -717,24 +633,26 @@ pub(crate) async fn prepare_pipeline(
     let training_mode = training_mode.as_deref().unwrap_or("single");
     let resolved_candidates: Vec<String> = match &multi_model_candidates {
         Some(cands) if !cands.is_empty() => cands.clone(),
-        _ => {
-            if profile.problem_type.as_deref() == Some("regression") {
-                vec![
-                    "Random Forest Regressor".to_string(),
-                    "Ridge Regression".to_string(),
-                    "Gradient Boosting Regressor".to_string(),
-                ]
-            } else {
-                vec![
-                    "Random Forest Classifier".to_string(),
-                    "Logistic Regression".to_string(),
-                    "Gradient Boosting Classifier".to_string(),
-                ]
-            }
-        }
+        _ => task_registry::default_candidates(profile.problem_type.as_deref()),
     };
     let multi_model_list = resolved_candidates.join(", ");
     let strategy = PlanningStrategy { algorithm: &algorithm, mode: training_mode, candidates: &multi_model_list };
+
+    let active_session_id = state
+        .session
+        .get_current_session()
+        .ok()
+        .flatten()
+        .map(|s| s.id);
+    let catalog_entries = state
+        .db()
+        .ok()
+        .and_then(|db| {
+            db.list_visible_step_catalog(active_session_id.as_deref(), state.catalog_mode)
+                .ok()
+        })
+        .unwrap_or_else(builtin_catalog_entries);
+    let step_catalog_index = format_catalog_index(&catalog_entries, state.catalog_mode);
 
     // ── Fase 1, Tahap 2: AI Merancang Arsitektur Pipeline (AI Call 1) ──
     emit_planning_progress(
@@ -747,7 +665,18 @@ pub(crate) async fn prepare_pipeline(
         "AI sedang merancang urutan card tahapan pipeline...",
     );
 
-    let (system_a, user_a) = build_step_a_prompts(&profile, &resolved_targets, &objective, &strategy, dataset_access_mode)?;
+    let (system_a, user_a) = build_step_a_prompts(&PlanningPromptContext {
+        profile: &profile,
+        resolved_targets: &resolved_targets,
+        user_objective: &objective,
+        strategy: &strategy,
+        dataset_access_mode,
+        label_transform_instruction: &label_transform_instruction,
+        step_catalog_index: &step_catalog_index,
+        step_list: &[],
+        column_advisor: &[],
+        available_libraries: "",
+    })?;
     let router = {
         let r = state.ai_router()?;
         r.clone()
@@ -759,6 +688,15 @@ pub(crate) async fn prepare_pipeline(
 
     let mut step_list_raw: Vec<RawPlannedStep> = extract_json(&ai_response_a.content)?;
     step_list_raw.retain(|step| is_supported_pipeline_step(&step.step_type));
+
+    let mut declared_phases = HashMap::new();
+    let mut candidate_steps = Vec::new();
+    normalize_and_collect_candidates(
+        &mut step_list_raw,
+        &catalog_entries,
+        &mut declared_phases,
+        &mut candidate_steps,
+    );
 
     emit_planning_progress(
         &app,
@@ -782,13 +720,35 @@ pub(crate) async fn prepare_pipeline(
         "AI sedang menyelaraskan parameter teknis card pipeline...",
     );
 
-    let (system_b, user_b) = build_step_b_prompts(&step_list_raw, &column_advisor, &profile, &resolved_targets, &objective, &strategy, dataset_access_mode)?;
+    let available_libraries =
+        crate::commands::pipeline::execution::available_libraries::resolve_available_libraries(
+            state,
+        )
+        .await;
+    let (system_b, user_b) = build_step_b_prompts(&PlanningPromptContext {
+        profile: &profile,
+        resolved_targets: &resolved_targets,
+        user_objective: &objective,
+        strategy: &strategy,
+        dataset_access_mode,
+        label_transform_instruction: &label_transform_instruction,
+        step_catalog_index: &step_catalog_index,
+        step_list: &step_list_raw,
+        column_advisor: &column_advisor,
+        available_libraries: &available_libraries,
+    })?;
     let ai_response_b = router.route(TaskType::CodeGeneration, &user_b, &system_b)
         .await
         .map_err(|e| format!("Step B AI error: {}", e))?;
     state.session.track_usage_and_emit(&app, ai_response_b.prompt_tokens, ai_response_b.completion_tokens);
 
-    let raw_steps: Vec<RawPlannedStep> = extract_json(&ai_response_b.content)?;
+    let mut raw_steps: Vec<RawPlannedStep> = extract_json(&ai_response_b.content)?;
+    normalize_and_collect_candidates(
+        &mut raw_steps,
+        &catalog_entries,
+        &mut declared_phases,
+        &mut candidate_steps,
+    );
     let mut planned_steps: Vec<PlannedStep> = raw_steps.into_iter().enumerate().map(|(idx, step)| {
         let rec_tech = ensure_recommended_technique(&step.step_type, step.recommended_technique);
         let rec_reason = ensure_technique_reason(&step.step_type, step.technique_reason);
@@ -805,6 +765,8 @@ pub(crate) async fn prepare_pipeline(
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             }])
         } else {
             None
@@ -824,6 +786,14 @@ pub(crate) async fn prepare_pipeline(
             columns_affected: step.columns_affected,
         }
     }).collect();
+
+    for warning in sanitize_step_columns_against_profile(
+        &mut planned_steps,
+        &profile,
+        &resolved_targets,
+    ) {
+        eprintln!("[planning] Warning: {warning}");
+    }
 
     emit_planning_progress(
         &app,
@@ -848,21 +818,23 @@ pub(crate) async fn prepare_pipeline(
     );
 
     let load_script = state.session.build_load_data_script()?;
-    ensure_required_pipeline_steps(
+    // Procedural Library Snippets (dimasukkan sebelum penegakan zona fase)
+    inject_validated_library_steps(&state.db, &mut planned_steps, &profile);
+    let structure_warnings = finalize_planned_steps(
         &mut planned_steps,
         &profile,
-        is_clustering,
         &algorithm,
         load_script,
         training_mode,
         &resolved_candidates,
+        &declared_phases,
+        &catalog_entries,
     );
+    for warning in &structure_warnings {
+        eprintln!("[planning] {warning}");
+    }
 
-    // Procedural Library Snippets
-    inject_validated_library_steps(&state.db, &mut planned_steps, &profile);
-    planned_steps.retain(|step| is_supported_pipeline_step(&step.step_type));
-    enforce_training_strategy(&mut planned_steps, is_clustering, training_mode, &algorithm);
-
+    // ── Simpan ke Database ──
     emit_planning_progress(
         &app,
         "planning",
@@ -874,8 +846,17 @@ pub(crate) async fn prepare_pipeline(
     );
     tokio::time::sleep(tokio::time::Duration::from_millis(350)).await;
 
-    // ── Simpan ke Database ──
     if !persist { return Ok(planned_steps); }
+
+    // Simpan definisi step baru hanya di `session_step_catalog` (origin = 'candidate'),
+    // TIDAK pernah ke `custom_step_catalog` global saat planning, dan TIDAK pada preview
+    // (`persist == false`) maupun mode benchmark beku.
+    persist_session_candidates(
+        state,
+        active_session_id.as_deref(),
+        &candidate_steps,
+        persist,
+    );
 
     if let Some(session) = state.session.get_current_session()? {
         let db = state.db()?;
@@ -928,6 +909,9 @@ pub(crate) async fn prepare_pipeline(
 mod tests {
     use super::*;
 
+    use crate::ai::dataset_access::DatasetAccessMode;
+    use crate::models::ColumnAdvisorResult;
+
     fn profile() -> DatasetProfile {
         serde_json::from_value(serde_json::json!({
             "shape": [10, 2], "columns": ["x", "target"], "dtypes": {}, "missing_values": {}, "missing_ratio": {},
@@ -936,13 +920,41 @@ mod tests {
         })).expect("profile")
     }
 
+    fn prompt_context<'a>(
+        profile: &'a DatasetProfile,
+        targets: &'a [String],
+        objective: &'a str,
+        strategy: &'a PlanningStrategy<'a>,
+        mode: DatasetAccessMode,
+        index: &'a str,
+        instruction: &'a str,
+    ) -> PlanningPromptContext<'a> {
+        PlanningPromptContext {
+            profile,
+            resolved_targets: targets,
+            user_objective: objective,
+            strategy,
+            dataset_access_mode: mode,
+            label_transform_instruction: instruction,
+            step_catalog_index: index,
+            step_list: &[],
+            column_advisor: &[],
+            available_libraries: "",
+        }
+    }
+
     #[test]
     fn planner_prompts_receive_latest_strategy_even_when_objective_mentions_the_old_one() {
         let objective = "Interview recommended XGBoost multi-model";
         for mode in ["single", "multi"] {
             let strategy = PlanningStrategy { algorithm: "Random Forest", mode, candidates: "Random Forest, Logistic Regression" };
-            let (_, structure) = build_step_a_prompts(&profile(), &["target".into()], objective, &strategy, DatasetAccessMode::SampleData).expect("structure");
-            let (_, methods) = build_step_b_prompts(&[], &[], &profile(), &["target".into()], objective, &strategy, DatasetAccessMode::SampleData).expect("methods");
+            let index = format_catalog_index(&builtin_catalog_entries(), step_catalog::CatalogMode::Interactive);
+            let (_, structure) = build_step_a_prompts(&prompt_context(
+                &profile(), &["target".into()], objective, &strategy, DatasetAccessMode::SampleData, &index, "",
+            )).expect("structure");
+            let (_, methods) = build_step_b_prompts(&prompt_context(
+                &profile(), &["target".into()], objective, &strategy, DatasetAccessMode::SampleData, "", "",
+            )).expect("methods");
             for prompt in [structure, methods] {
                 assert!(prompt.contains("Algoritma single: Random Forest"));
                 assert!(prompt.contains("Kandidat multi: Random Forest, Logistic Regression"));
@@ -950,6 +962,71 @@ mod tests {
                 assert!(!prompt.contains("{{algorithm}}"));
             }
         }
+    }
+
+    #[test]
+    fn label_transform_instruction_reaches_both_planner_prompts() {
+        let transform = crate::models::LabelTransform {
+            transform_type: "keyword_rules".into(),
+            column: "review".into(),
+            threshold: None,
+            operator: None,
+            label_true: None,
+            label_false: None,
+            classes: Some(vec!["positif".into(), "negatif".into()]),
+            rule_summary: Some("kata 'bagus' -> positif".into()),
+            source_kind: Some("text".into()),
+            fallback_label: None,
+            weak_label: Some(true),
+        };
+        let instruction =
+            build_label_transform_instruction(&profile(), &["sentiment".into()], Some(&transform));
+        assert!(instruction.contains("keyword_rules"));
+        assert!(instruction.contains("positif, negatif"));
+        assert!(instruction.contains("target_column_exists: false"));
+
+        let strategy = PlanningStrategy { algorithm: "Random Forest", mode: "single", candidates: "" };
+        let index = format_catalog_index(&builtin_catalog_entries(), step_catalog::CatalogMode::Interactive);
+        let (_, structure) = build_step_a_prompts(&prompt_context(
+            &profile(), &["sentiment".into()], "Analisis sentimen", &strategy,
+            DatasetAccessMode::SampleData, &index, &instruction,
+        ))
+        .expect("structure");
+        let (_, methods) = build_step_b_prompts(&prompt_context(
+            &profile(), &["sentiment".into()], "Analisis sentimen", &strategy,
+            DatasetAccessMode::SampleData, "", &instruction,
+        ))
+        .expect("methods");
+        for prompt in [structure, methods] {
+            assert!(prompt.contains("keyword_rules"));
+            assert!(prompt.contains("positif, negatif"));
+            assert!(!prompt.contains("{{label_transform_instruction}}"));
+        }
+
+        let none = build_label_transform_instruction(&profile(), &["target".into()], None);
+        assert!(none.contains("Tidak ada transformasi label target aktif"));
+        assert!(none.contains("target_column_exists: true"));
+
+        let threshold_only = crate::models::LabelTransform {
+            transform_type: "binary_threshold".into(),
+            column: "rating".into(),
+            threshold: Some(4.0),
+            operator: Some(">=".into()),
+            label_true: None,
+            label_false: None,
+            classes: None,
+            rule_summary: None,
+            source_kind: None,
+            fallback_label: None,
+            weak_label: None,
+        };
+        let threshold_instruction = build_label_transform_instruction(
+            &profile(),
+            &["sentiment".into()],
+            Some(&threshold_only),
+        );
+        assert!(threshold_instruction.contains("operator perbandingan: >="));
+        assert!(threshold_instruction.contains("threshold: 4"));
     }
 
     #[test]
@@ -977,18 +1054,24 @@ mod tests {
             has_high_cardinality: Some(false),
             recommended_encoder: Some("OneHotEncoder".into()),
             encoder_reason: None,
+            avg_chars: None,
+            avg_words: None,
+            unique_ratio: None,
+            empty_ratio: None,
             recommended_imputer: None,
             imputer_reason: None,
         }];
         let strategy = PlanningStrategy { algorithm: "Random Forest", mode: "single", candidates: "" };
-        let (_, structure) = build_step_b_prompts(
-            &[], &advisor, &profile(), &["target".into()], "Prediksi", &strategy,
-            DatasetAccessMode::StructureOnly,
-        ).expect("structure");
-        let (_, sample) = build_step_b_prompts(
-            &[], &advisor, &profile(), &["target".into()], "Prediksi", &strategy,
-            DatasetAccessMode::SampleData,
-        ).expect("sample");
+        let advisor_profile = profile();
+        let advisor_targets = vec!["target".to_string()];
+        let mut context = prompt_context(
+            &advisor_profile, &advisor_targets, "Prediksi", &strategy, DatasetAccessMode::StructureOnly, "", "",
+        );
+        context.column_advisor = &advisor;
+        let (_, structure) = build_step_b_prompts(&context).expect("structure");
+        let mut sample_context = context;
+        sample_context.dataset_access_mode = DatasetAccessMode::SampleData;
+        let (_, sample) = build_step_b_prompts(&sample_context).expect("sample");
         assert!(!structure.contains("TOP_VALUE_SENTINEL_932"));
         assert!(sample.contains("TOP_VALUE_SENTINEL_932"));
     }
@@ -1009,8 +1092,8 @@ mod tests {
         for mode in ["single", "multi"] {
             let mut steps = vec![wrong_training.clone(), old_comparison.clone()];
             let candidates = vec!["Random Forest".into(), "Logistic Regression".into()];
-            ensure_required_pipeline_steps(&mut steps, &profile(), false, "Random Forest", String::new(), mode, &candidates);
-            enforce_training_strategy(&mut steps, false, mode, "Random Forest");
+            ensure_required_pipeline_steps(&mut steps, &profile(), "Random Forest", String::new(), mode, &candidates);
+            enforce_training_strategy(&mut steps, mode, "Random Forest");
             if mode == "single" {
                 let training = steps.iter().find(|s| s.step_type == "training").expect("training");
                 assert_eq!(training.recommended_technique.as_deref(), Some("Random Forest"));
@@ -1037,15 +1120,427 @@ mod tests {
         let profile = DatasetProfile {
             shape: vec![10, 2], columns: vec![], dtypes: serde_json::json!({}),
             missing_values: serde_json::json!({}), missing_ratio: serde_json::json!({}),
-            numeric_cols: vec![], categorical_cols: vec![], unique_counts: serde_json::json!({}),
+            numeric_cols: vec![], categorical_cols: vec![], text_cols: vec![],
+            unique_counts: serde_json::json!({}),
             sample: serde_json::json!([]), problem_type: Some("classification".into()),
-            target_candidates: vec![], secondary_profiles: None,
+            target_candidates: vec![],
         };
         let mut steps = Vec::new();
-        ensure_required_pipeline_steps(&mut steps, &profile, false, "random_forest", String::new(), "single", &[]);
+        ensure_required_pipeline_steps(&mut steps, &profile, "random_forest", String::new(), "single", &[]);
         assert!(steps.iter().any(|step| step.step_type == "training"));
         assert!(steps.iter().any(|step| step.step_type == "evaluation"));
         assert!(steps.iter().all(|step| is_supported_pipeline_step(&step.step_type)));
         assert!(!is_supported_pipeline_step(" DOWNLOAD_MODEL "));
+        assert!(!is_supported_pipeline_step(" MERGE_DATA "));
+        assert!(is_supported_pipeline_step("custom"));
+    }
+
+    #[test]
+    fn text_cols_are_visible_to_both_planning_prompts_and_do_not_force_text_steps() {
+        let text_profile = serde_json::from_value(serde_json::json!({
+            "shape": [200, 3], "columns": ["review", "x", "target"],
+            "dtypes": {"review": "text"},
+            "missing_values": {}, "missing_ratio": {},
+            "numeric_cols": ["x"], "categorical_cols": [], "unique_counts": {}, "sample": [],
+            "text_cols": ["review"], "problem_type": "classification", "target_candidates": ["target"]
+        }))
+        .expect("profile with text");
+        let strategy = PlanningStrategy { algorithm: "Random Forest", mode: "single", candidates: "" };
+        let index = format_catalog_index(&builtin_catalog_entries(), step_catalog::CatalogMode::Interactive);
+
+        let (system_a, user_a) = build_step_a_prompts(&prompt_context(
+            &text_profile, &["target".into()], "Analisis sentimen ulasan", &strategy,
+            DatasetAccessMode::SampleData, &index, "",
+        ))
+        .expect("step a prompts");
+        assert!(user_a.contains("text_cols"));
+        assert!(user_a.contains("\"review\""));
+        assert!(user_a.contains("text_cleaning | pre_split |"));
+        assert!(user_a.contains("text_vectorization | post_split_feature |"));
+        assert!(system_a.contains("text_cleaning") && system_a.contains("text_vectorization"));
+
+        let text_targets = vec!["target".to_string()];
+        let mut text_context = prompt_context(
+            &text_profile, &text_targets, "Analisis sentimen ulasan", &strategy,
+            DatasetAccessMode::SampleData, "", "",
+        );
+        text_context.available_libraries = "core (selalu tersedia): pandas\n- imblearn [steps: class_balancing]";
+        let (system_b, user_b) = build_step_b_prompts(&text_context)
+        .expect("step b prompts");
+        assert!(system_b.contains("imblearn [steps: class_balancing]"));
+        assert!(!system_b.contains("{{available_libraries}}"));
+        assert!(user_b.contains("text_cols"));
+        assert!(user_b.contains("\"review\""));
+        assert!(system_b.contains("text_cleaning") && system_b.contains("text_vectorization"));
+
+        // Pemilihan langkah teks tetap milik planner, bukan pemaksaan deterministik.
+        let mut steps = Vec::new();
+        ensure_required_pipeline_steps(&mut steps, &text_profile, "Random Forest", String::new(), "single", &[]);
+        assert!(steps.iter().all(|s| s.step_type != "text_cleaning" && s.step_type != "text_vectorization"));
+
+        let mut steps_without_text = Vec::new();
+        ensure_required_pipeline_steps(&mut steps_without_text, &profile(), "Random Forest", String::new(), "single", &[]);
+        assert!(steps_without_text
+            .iter()
+            .all(|s| s.step_type != "text_cleaning" && s.step_type != "text_vectorization"));
+    }
+
+    #[test]
+    fn step_a_prompt_injects_catalog_index_and_example_places_imputation_after_split() {
+        let strategy = PlanningStrategy { algorithm: "Random Forest", mode: "single", candidates: "" };
+        let mut entries = builtin_catalog_entries();
+        entries.push(StepCatalogEntry {
+            step_type: "currency_parse".into(),
+            display_name: "Parse Mata Uang".into(),
+            phase: StepPhase::PreSplit,
+            description: "Bersihkan simbol mata uang menjadi float.".into(),
+            default_technique: None,
+            origin: step_catalog::CatalogOrigin::Custom,
+            status: "active".into(),
+            usage_count: 2,
+        });
+        let index = format_catalog_index(&entries, step_catalog::CatalogMode::Interactive);
+        let (system, user) = build_step_a_prompts(&prompt_context(
+            &profile(),
+            &["target".into()],
+            "Prediksi target",
+            &strategy,
+            DatasetAccessMode::SampleData,
+            &index,
+            "",
+        ))
+        .expect("step a prompts");
+
+        assert!(user.contains("imputation | post_split_feature |"));
+        assert!(user.contains("currency_parse | pre_split | Bersihkan simbol mata uang menjadi float."));
+        assert!(!user.contains("{{step_catalog_index}}"));
+        assert!(system.contains("Reuse-First"));
+
+        let split_pos = system.find("\"step_type\": \"split_data\"").expect("split_data in example");
+        let imp_pos = system.find("\"step_type\": \"imputation\"").expect("imputation in example");
+        assert!(split_pos < imp_pos, "contoh JSON wajib menaruh imputation setelah split_data");
+    }
+
+    #[test]
+    fn finalize_planned_steps_canonicalizes_aliases_and_enforces_anchors_and_phases() {
+        let catalog = builtin_catalog_entries();
+        let mut raw = vec![
+            RawPlannedStep {
+                step_type: "missing_values".into(),
+                step_name: "Imputasi".into(),
+                reason: "Isi null".into(),
+                recommended_technique: None,
+                technique_reason: None,
+                columns_affected: None,
+                phase: None,
+                catalog_description: None,
+            },
+            RawPlannedStep {
+                step_type: "currency_normalize".into(),
+                step_name: "Normalisasi Mata Uang".into(),
+                reason: "Bersihkan simbol Rp".into(),
+                recommended_technique: Some("regex strip".into()),
+                technique_reason: None,
+                columns_affected: None,
+                phase: None, // hilang -> wajib fallback aman ke post_split_feature
+                catalog_description: Some("Konversi string mata uang ke numerik.".into()),
+            },
+            RawPlannedStep {
+                step_type: "drop_irrelevant".into(),
+                step_name: "Drop ID".into(),
+                reason: "Hapus kolom ID".into(),
+                recommended_technique: None,
+                technique_reason: None,
+                columns_affected: None,
+                phase: None,
+                catalog_description: None,
+            },
+            RawPlannedStep {
+                step_type: "split_data".into(),
+                step_name: "Split".into(),
+                reason: "Bagi 80/20".into(),
+                recommended_technique: None,
+                technique_reason: None,
+                columns_affected: None,
+                phase: None,
+                catalog_description: None,
+            },
+        ];
+
+        let mut declared = HashMap::new();
+        let mut candidates = Vec::new();
+        normalize_and_collect_candidates(&mut raw, &catalog, &mut declared, &mut candidates);
+        assert_eq!(candidates.len(), 1);
+        assert_eq!(candidates[0].step_type, "currency_normalize");
+        assert_eq!(candidates[0].phase, StepPhase::PostSplitFeature);
+        assert_eq!(candidates[0].origin, "candidate");
+
+        let mut planned: Vec<PlannedStep> = raw
+            .into_iter()
+            .enumerate()
+            .map(|(idx, s)| PlannedStep {
+                id: format!("s-{idx}"),
+                step_type: s.step_type,
+                step_name: s.step_name,
+                step_order: idx as i32,
+                reason: s.reason,
+                user_decision: None,
+                recommended_technique: s.recommended_technique,
+                technique_reason: s.technique_reason,
+                generated_script: None,
+                parameters: None,
+                memory_used: None,
+                columns_affected: s.columns_affected,
+            })
+            .collect();
+
+        let warnings = finalize_planned_steps(
+            &mut planned,
+            &profile(),
+            "Random Forest",
+            "df = pd.read_csv('data.csv')".into(),
+            "single",
+            &[],
+            &declared,
+            &catalog,
+        );
+
+        let types: Vec<&str> = planned.iter().map(|s| s.step_type.as_str()).collect();
+        assert_eq!(types[0], "load_data");
+        let drop_idx = types.iter().position(|t| *t == "drop_columns").expect("drop_columns");
+        let split_idx = types.iter().position(|t| *t == "split_data").expect("split_data");
+        let imp_idx = types.iter().position(|t| *t == "imputation").expect("imputation");
+        let curr_idx = types.iter().position(|t| *t == "currency_normalize").expect("currency_normalize");
+        let tt_idx = types.iter().position(|t| *t == "train_test_data").expect("train_test_data");
+        let train_idx = types.iter().position(|t| *t == "training").expect("training");
+        let eval_idx = types.iter().position(|t| *t == "evaluation").expect("evaluation");
+
+        assert!(drop_idx < split_idx);
+        assert!(split_idx < imp_idx && imp_idx < tt_idx);
+        assert!(split_idx < curr_idx && curr_idx < tt_idx);
+        assert!(tt_idx < train_idx && train_idx < eval_idx);
+        assert!(warnings.iter().any(|w| w.contains("imputation")));
+        assert!(warnings.iter().any(|w| w.contains("currency_normalize")));
+    }
+
+    #[test]
+    fn finalize_planned_steps_orders_text_steps_around_split_and_warns_on_leakage() {
+        let catalog = builtin_catalog_entries();
+        let mut declared = HashMap::new();
+        let mut raw = vec![
+            RawPlannedStep {
+                step_type: "load_data".into(),
+                step_name: "Load".into(),
+                reason: "Muat CSV".into(),
+                recommended_technique: None,
+                technique_reason: None,
+                columns_affected: None,
+                phase: None,
+                catalog_description: None,
+            },
+            RawPlannedStep {
+                step_type: "split_data".into(),
+                step_name: "Split".into(),
+                reason: "Bagi 80/20".into(),
+                recommended_technique: None,
+                technique_reason: None,
+                columns_affected: None,
+                phase: None,
+                catalog_description: None,
+            },
+            RawPlannedStep {
+                step_type: "text_cleaning".into(),
+                step_name: "Bersihkan Teks".into(),
+                reason: "Lowercase dan normalisasi".into(),
+                recommended_technique: None,
+                technique_reason: None,
+                columns_affected: None,
+                phase: None,
+                catalog_description: None,
+            },
+            RawPlannedStep {
+                step_type: "text_vectorization".into(),
+                step_name: "TF-IDF".into(),
+                reason: "Vektorisasi teks".into(),
+                recommended_technique: Some("TF-IDF vectorization".into()),
+                technique_reason: None,
+                columns_affected: None,
+                phase: None,
+                catalog_description: None,
+            },
+            RawPlannedStep {
+                step_type: "train_test_data".into(),
+                step_name: "Subset".into(),
+                reason: "Ekstrak X/y".into(),
+                recommended_technique: None,
+                technique_reason: None,
+                columns_affected: None,
+                phase: None,
+                catalog_description: None,
+            },
+            RawPlannedStep {
+                step_type: "training".into(),
+                step_name: "Latih".into(),
+                reason: "Latih model".into(),
+                recommended_technique: None,
+                technique_reason: None,
+                columns_affected: None,
+                phase: None,
+                catalog_description: None,
+            },
+        ];
+        let mut candidates = Vec::new();
+        normalize_and_collect_candidates(&mut raw, &catalog, &mut declared, &mut candidates);
+        let mut planned: Vec<PlannedStep> = raw
+            .into_iter()
+            .enumerate()
+            .map(|(idx, s)| PlannedStep {
+                id: format!("s-{idx}"),
+                step_type: s.step_type,
+                step_name: s.step_name,
+                step_order: idx as i32,
+                reason: s.reason,
+                user_decision: None,
+                recommended_technique: s.recommended_technique,
+                technique_reason: s.technique_reason,
+                generated_script: None,
+                parameters: None,
+                memory_used: None,
+                columns_affected: s.columns_affected,
+            })
+            .collect();
+
+        let warnings = finalize_planned_steps(
+            &mut planned,
+            &profile(),
+            "Random Forest",
+            "df = pd.read_csv('data.csv')".into(),
+            "single",
+            &[],
+            &declared,
+            &catalog,
+        );
+
+        let types: Vec<&str> = planned.iter().map(|s| s.step_type.as_str()).collect();
+        let position = |target: &str| types.iter().position(|t| *t == target).expect(target);
+        assert!(position("text_cleaning") < position("split_data"));
+        assert!(position("text_vectorization") > position("split_data"));
+        assert!(position("text_vectorization") < position("train_test_data"));
+        assert!(position("training") < position("evaluation"));
+        assert!(warnings.iter().any(|w| w.contains("text_cleaning")));
+    }
+
+    fn candidate_step() -> SessionCatalogStep {
+        SessionCatalogStep {
+            step_type: "currency_normalize".into(),
+            display_name: "Normalisasi Mata Uang".into(),
+            phase: StepPhase::PostSplitFeature,
+            description: "Konversi string mata uang ke numerik.".into(),
+            default_technique: None,
+            origin: "candidate".into(),
+        }
+    }
+
+    fn test_state() -> AppState {
+        let db = crate::db::Database::open(std::path::Path::new(":memory:")).expect("db");
+        db.create_session("sess-preview", "data.csv").expect("session");
+        AppState::test_state(db).expect("state")
+    }
+
+    #[test]
+    fn planner_prompts_include_actual_columns_excluded_targets_and_no_hardcoded_id() {
+        let strategy = PlanningStrategy { algorithm: "Random Forest", mode: "single", candidates: "" };
+        let index = format_catalog_index(&builtin_catalog_entries(), step_catalog::CatalogMode::Interactive);
+        let targets = vec!["target".to_string()];
+        let profile = profile();
+        let context = prompt_context(
+            &profile,
+            &targets,
+            "Prediksi target",
+            &strategy,
+            DatasetAccessMode::ReviewedColumns,
+            &index,
+            "",
+        );
+        let (system_a, user_a) = build_step_a_prompts(&context).expect("step a");
+        let (system_b, user_b) = build_step_b_prompts(&context).expect("step b");
+        for prompt in [&user_a, &user_b] {
+            assert!(prompt.contains("\"column_names\""));
+            assert!(prompt.contains("\"x\""));
+            assert!(prompt.contains("\"excluded_target_columns\""));
+            assert!(prompt.contains("\"target\""));
+        }
+        assert!(user_b.contains("tidak menyertakan kolom target"));
+        assert!(!system_a.contains("student_id"));
+        assert!(!system_b.contains("student_id"));
+    }
+
+    #[test]
+    fn step_b_columns_are_filtered_to_actual_non_target_profile_columns() {
+        let make_step = |step_type: &str, columns: Option<Vec<&str>>| PlannedStep {
+            id: step_type.to_string(),
+            step_type: step_type.to_string(),
+            step_name: step_type.to_string(),
+            step_order: 0,
+            reason: String::new(),
+            user_decision: None,
+            recommended_technique: None,
+            technique_reason: None,
+            generated_script: None,
+            parameters: None,
+            memory_used: None,
+            columns_affected: columns
+                .map(|cols| cols.into_iter().map(str::to_string).collect()),
+        };
+        let mut steps = vec![
+            make_step("drop_columns", Some(vec!["student_id"])),
+            make_step("imputation", Some(vec!["x", "student_id", "target"])),
+            make_step("drop_columns", Some(vec!["x", "target"])),
+            make_step("scaling", None),
+        ];
+        let targets = vec!["target".to_string()];
+        let warnings = sanitize_step_columns_against_profile(&mut steps, &profile(), &targets);
+        let types: Vec<&str> = steps.iter().map(|step| step.step_type.as_str()).collect();
+        assert_eq!(types, vec!["imputation", "drop_columns", "scaling"]);
+        assert_eq!(steps[0].columns_affected, Some(vec!["x".to_string()]));
+        assert_eq!(steps[1].columns_affected, Some(vec!["x".to_string()]));
+        assert_eq!(steps[0].step_order, 1);
+        assert!(warnings.iter().any(|warning| warning.contains("student_id")));
+        assert!(warnings.iter().any(|warning| warning.contains("dibuang")));
+    }
+
+    #[test]
+    fn preview_and_frozen_benchmark_never_persist_session_candidates() {
+        let candidates = vec![candidate_step()];
+
+        let preview_state = test_state();
+        persist_session_candidates(&preview_state, Some("sess-preview"), &candidates, false);
+        assert!(preview_state
+            .db()
+            .expect("db")
+            .list_session_catalog_steps("sess-preview")
+            .expect("list")
+            .is_empty());
+
+        let frozen_state = test_state().with_catalog_mode(CatalogMode::FrozenBenchmark);
+        persist_session_candidates(&frozen_state, Some("sess-preview"), &candidates, true);
+        assert!(frozen_state
+            .db()
+            .expect("db")
+            .list_session_catalog_steps("sess-preview")
+            .expect("list")
+            .is_empty());
+
+        let persist_state = test_state();
+        persist_session_candidates(&persist_state, Some("sess-preview"), &candidates, true);
+        assert_eq!(
+            persist_state
+                .db()
+                .expect("db")
+                .list_session_catalog_steps("sess-preview")
+                .expect("list")
+                .len(),
+            1
+        );
     }
 }

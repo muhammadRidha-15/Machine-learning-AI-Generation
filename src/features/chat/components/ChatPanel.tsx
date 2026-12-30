@@ -1,16 +1,28 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { tauriInvoke } from '../../../shared/utils/tauri'
 import { usePipelineStore } from '../../../stores/pipeline'
+import { Select } from '../../../shared/components/ui/Select'
+import type { PlannedStep } from '../../../types'
 import { ChatMessageItem } from './chat/ChatMessageItem'
 import { ChatTypingIndicator } from './chat/ChatTypingIndicator'
 import { ChatScrollButton } from './chat/ChatScrollButton'
 import { ChatInputArea } from './chat/ChatInputArea'
+
+function isEligibleTargetStep(step: PlannedStep) {
+  return (
+    (step.status === 'failed' || step.status === 'pending') &&
+    step.step_type !== 'load_data' &&
+    step.render_mode !== 'template'
+  )
+}
 
 export function ChatPanel() {
   const [localSending, setLocalSending] = useState(false)
   const [activeModel, setActiveModel] = useState('...')
   const [showScrollBtn, setShowScrollBtn] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
+  const [targetStepId, setTargetStepId] = useState<string | null>(null)
+  const targetTouchedRef = useRef(false)
 
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   // true = user sudah di bawah (atau belum scroll sama sekali)
@@ -22,8 +34,24 @@ export function ChatPanel() {
     chatHistory,
     isSendingChat,
     sendChat,
+    plannedSteps,
   } = usePipelineStore()
   const sending = isSendingChat || localSending
+  const eligibleTargetSteps = plannedSteps.filter(isEligibleTargetStep)
+
+  // Auto-pilih satu-satunya step failed yang eligible, kecuali user sudah memilih/mengosongkan eksplisit.
+  useEffect(() => {
+    const eligible = plannedSteps.filter(isEligibleTargetStep)
+    if (targetTouchedRef.current) {
+      if (targetStepId && !eligible.some((s) => s.id === targetStepId)) {
+        targetTouchedRef.current = false
+        setTargetStepId(null)
+      }
+      return
+    }
+    const failed = eligible.filter((s) => s.status === 'failed')
+    setTargetStepId(failed.length === 1 ? failed[0].id : null)
+  }, [plannedSteps, targetStepId])
 
   // ── Model label ────────────────────────────────────────────
   useEffect(() => {
@@ -110,7 +138,7 @@ export function ChatPanel() {
     setUnreadCount(0)
     setTimeout(scrollMessagesToBottom, 50)
     try {
-      await sendChat(msg)
+      await sendChat(msg, undefined, targetStepId ?? undefined)
     } finally {
       setLocalSending(false)
     }
@@ -220,6 +248,41 @@ export function ChatPanel() {
         unreadCount={unreadCount}
         onClick={scrollToBottom}
       />
+
+      {eligibleTargetSteps.length > 0 && (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          padding: '8px 16px 0',
+          backgroundColor: 'var(--color-surface)',
+          flexShrink: 0,
+        }}>
+          <label
+            htmlFor="chat-target-step"
+            style={{ fontSize: '12px', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}
+          >
+            Target step
+          </label>
+          <Select
+            id="chat-target-step"
+            aria-label="Target step"
+            value={targetStepId ?? ''}
+            onChange={(e) => {
+              targetTouchedRef.current = true
+              setTargetStepId(e.target.value || null)
+            }}
+            className="!w-auto max-w-full !py-1 !text-xs"
+          >
+            <option value="">Tanpa target step</option>
+            {eligibleTargetSteps.map((step) => (
+              <option key={step.id} value={step.id}>
+                {step.step_name} · {step.status === 'failed' ? 'gagal' : 'pending'}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
 
       <ChatInputArea sending={sending} onSend={handleSend} />
 

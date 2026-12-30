@@ -12,8 +12,8 @@ Project high-dimensional numerical features into a lower-dimensional space while
 ## When to Use
 - Numerical features are very numerous (> 50–100 columns) and heavily correlated.
 - Training time is excessively long and features can be reduced without losing significant signal.
-- Algorithm used is sensitive to the curse of dimensionality: linear models, SVM, KNN, KMeans.
-- **Tree-based models (XGBoost, Random Forest, LightGBM) typically do not require dimensionality reduction.**
+- Algorithm used is sensitive to the curse of dimensionality: linear models, SVM, MLP, KMeans.
+- **Tree-based models (XGBoost, Random Forest) typically do not require dimensionality reduction.**
 
 ## Decision Logic
 
@@ -135,6 +135,24 @@ X_train_ipca = ipca.transform(X_train_scaled)
 X_test_ipca  = ipca.transform(X_test_scaled)
 ```
 
+## Diagnostic Plot (Optional, Max 1 Chart)
+Compact read-only scree/cumulative explained-variance curve, fit on train rows only:
+
+```python
+import matplotlib.pyplot as plt
+import numpy as np
+plot_df = df[df["split_set"] == "train"] if "split_set" in df.columns else df
+pca_plot = PCA(random_state=42).fit(plot_df[num_cols])
+cumvar = np.cumsum(pca_plot.explained_variance_ratio_)
+plt.figure(figsize=(6, 3))
+plt.plot(range(1, len(cumvar) + 1), cumvar, marker="o")
+plt.axhline(0.95, linestyle="--", color="gray")
+plt.xlabel("Jumlah Komponen"); plt.ylabel("Explained Variance Ratio Kumulatif")
+plt.title("Kurva Explained Variance PCA (Train)")
+plt.tight_layout(); plt.show(); plt.close()
+```
+Keep plotting read-only (do not transform or mutate `df` inside the plotting block).
+
 ## Execution Order
 After missing values, encoding, and scaling. Before model training.
 Mandatory order: `missing_values → encoding → scaling → PCA → model`.
@@ -144,6 +162,31 @@ Mandatory order: `missing_values → encoding → scaling → PCA → model`.
 - **PCA on sparse data**: use TruncatedSVD — standard PCA requires a dense matrix.
 - **Business interpretation of components**: post-PCA feature names are lost — cannot explain "feature X is important".
 - **Fitting PCA on full dataset**: data leakage — PCA must be fit only on the train set.
+
+## Diagnostic Plot (Inline)
+
+Optional single read-only scree/cumulative explained-variance chart. Fit PCA/SVD on training rows only.
+
+```python
+import matplotlib.pyplot as plt
+import numpy as np
+from sklearn.decomposition import PCA
+from sklearn.preprocessing import StandardScaler
+
+plot_df = df[df["split_set"] == "train"] if "split_set" in df.columns else df
+num = [c for c in plot_df.select_dtypes("number").columns if c != target_col]
+if num:
+    X = StandardScaler().fit_transform(plot_df[num].dropna())
+    cum = np.cumsum(PCA().fit(X).explained_variance_ratio_)
+    plt.figure(figsize=(6, 3))
+    plt.plot(range(1, len(cum) + 1), cum, marker="o")
+    plt.axhline(0.95, color="gray", linestyle="--")
+    plt.xlabel("jumlah komponen")
+    plt.ylabel("kumulatif explained variance")
+    plt.tight_layout(); plt.show(); plt.close()
+```
+
+Never fit PCA on the full dataset just to render the chart; the block must not mutate `df`.
 
 ## JSON Step Relevance
 ```json

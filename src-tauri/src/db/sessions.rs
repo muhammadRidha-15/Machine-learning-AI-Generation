@@ -2,7 +2,7 @@
 
 use super::connection::Database;
 use crate::ai::DatasetAccessMode;
-use crate::models::{ProjectStep, SessionInfo};
+use crate::models::{ProjectSessionCatalogStep, ProjectStep, SessionInfo};
 use rusqlite::{params, Result};
 
 impl Database {
@@ -10,6 +10,20 @@ impl Database {
         self.conn.execute(
             "INSERT INTO sessions (id, dataset_name, status, training_started) VALUES (?1, ?2, 'active', 0)",
             params![id, dataset_name],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn create_reviewed_session(
+        &self,
+        id: &str,
+        dataset_name: &str,
+        dataset_path: &str,
+    ) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO sessions (id, dataset_name, status, training_started, dataset_path, dataset_access_mode)
+             VALUES (?1, ?2, 'active', 0, ?3, ?4)",
+            params![id, dataset_name, dataset_path, DatasetAccessMode::ReviewedColumns.as_str()],
         )?;
         Ok(())
     }
@@ -44,6 +58,7 @@ impl Database {
         algorithm: Option<&str>,
         dataset_access_mode: Option<DatasetAccessMode>,
         steps: &[ProjectStep],
+        session_step_catalog: &[ProjectSessionCatalogStep],
     ) -> Result<()> {
         let transaction = self.conn.transaction()?;
         transaction.execute(
@@ -66,27 +81,21 @@ impl Database {
                 params![step.id, session_id, step.step_order, step.step_type, step.step_name, step.status, step.generated_script, step.user_decision, step.reason, step.technique_reason, step.recommended_technique],
             )?;
             if let Some(parameters) = &step.parameters {
-                for parameter in parameters {
-                    let options = parameter
-                        .options
-                        .as_ref()
-                        .map(|value| serde_json::to_string(value).unwrap_or_default());
-                    let value = serde_json::to_string(&parameter.value).unwrap_or_default();
-                    let default_value =
-                        serde_json::to_string(&parameter.default).unwrap_or_default();
-                    transaction.execute(
-                        "INSERT INTO step_parameters (step_id, param_key, param_label, param_description, param_type, value, default_value, options, min_value, max_value, step_value, unit)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-                        params![step.id, parameter.key, parameter.label, parameter.description, parameter.param_type, value, default_value, options, parameter.min, parameter.max, parameter.step, parameter.unit],
-                    )?;
-                }
+                // Restore the existing snapshot, including legacy rows for no-parameter steps.
+                super::pipeline_steps::insert_step_parameters(&transaction, &step.id, parameters)?;
             }
         }
+        // Pulihkan katalog lokal sesi dari arsip .mlflow tanpa pernah mempromosikan ke global.
+        super::step_catalog::restore_session_catalog_in_tx(&transaction, session_id, session_step_catalog)?;
         transaction.commit()
     }
 
     pub(crate) fn discard_restored_project_session(&mut self, session_id: &str) -> Result<()> {
         let transaction = self.conn.transaction()?;
+        transaction.execute(
+            "DELETE FROM session_step_catalog WHERE session_id = ?1",
+            params![session_id],
+        )?;
         transaction.execute(
             "DELETE FROM step_parameters WHERE step_id IN (SELECT id FROM pipeline_steps WHERE session_id = ?1)",
             params![session_id],

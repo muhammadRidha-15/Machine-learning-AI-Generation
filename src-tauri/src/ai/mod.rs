@@ -13,8 +13,6 @@ pub(crate) use memory::chat_memory;
 pub(crate) use memory::memory_retriever;
 pub(crate) use memory::self_learning;
 
-pub(crate) use providers::claude;
-pub(crate) use providers::gemini;
 pub(crate) use providers::openai;
 pub(crate) use providers::router;
 pub(crate) use providers::router9_client;

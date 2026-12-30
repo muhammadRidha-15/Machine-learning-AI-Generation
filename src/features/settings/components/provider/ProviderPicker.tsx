@@ -31,20 +31,15 @@ const PROVIDER_VISUALS: Record<ProviderId, ProviderVisualConfig> = {
     acronymClasses: 'bg-primary-subtle text-primary',
     subtitle: 'localhost:20128',
   },
-  gemini: {
-    acronym: 'G',
+  deepseek: {
+    acronym: 'DS',
     acronymClasses: 'bg-info-subtle text-info',
-    subtitle: 'Direct Cloud API',
-  },
-  claude: {
-    acronym: 'CL',
-    acronymClasses: 'bg-warning-subtle text-warning',
-    subtitle: 'api.anthropic.com',
+    subtitle: 'api.deepseek.com',
   },
   openai: {
     acronym: 'OA',
     acronymClasses: 'bg-success-subtle text-success',
-    subtitle: 'api.openai.com',
+    subtitle: 'Custom endpoint',
   },
 }
 
@@ -80,7 +75,7 @@ export function ProviderPicker({
         </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {providers.map((p) => {
           const isSelected = selectedId === p.id
           const isActive = activeId === p.id

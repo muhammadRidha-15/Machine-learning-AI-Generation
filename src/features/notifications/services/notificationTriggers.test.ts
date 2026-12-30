@@ -191,7 +191,7 @@ describe('notificationTriggers & IncidentManager', () => {
           phase: 'attempt',
           outcome: 'failed',
           cause_category: 'network',
-          provider: 'claude',
+          provider: 'deepseek',
         },
       ]
       const toast = mapAiFailureToToast(event, attempts)
@@ -223,7 +223,7 @@ describe('notificationTriggers & IncidentManager', () => {
         phase: 'terminal',
         outcome: 'success',
         fallback_used: true,
-        provider: 'claude',
+        provider: 'deepseek',
       }
 
       handleDiagnosticsEvent(attemptEvent)
@@ -261,7 +261,7 @@ describe('notificationTriggers & IncidentManager', () => {
         phase: 'terminal',
         outcome: 'success',
         fallback_used: true,
-        provider: 'gemini',
+        provider: 'deepseek',
       }
 
       // Direct unit check on mapping helper
@@ -302,7 +302,7 @@ describe('notificationTriggers & IncidentManager', () => {
         phase: 'terminal',
         outcome: 'success',
         fallback_used: true,
-        provider: 'claude',
+        provider: 'deepseek',
       }
       handleDiagnosticsEvent(attempt1)
       handleDiagnosticsEvent(terminal1)
@@ -329,7 +329,7 @@ describe('notificationTriggers & IncidentManager', () => {
         phase: 'terminal',
         outcome: 'success',
         fallback_used: true,
-        provider: 'claude',
+        provider: 'deepseek',
       }
       handleDiagnosticsEvent(attempt2)
       handleDiagnosticsEvent(terminal2)
@@ -353,7 +353,7 @@ describe('notificationTriggers & IncidentManager', () => {
       })
       expect(mgr.getIncident(primaryKey)?.status).toBe('active')
 
-      // Fallback request succeeds using claude
+      // Fallback request succeeds using deepseek
       const attempt: DiagnosticsUiEvent = {
         schema_version: 1,
         event_id: 'e1',
@@ -374,7 +374,7 @@ describe('notificationTriggers & IncidentManager', () => {
         phase: 'terminal',
         outcome: 'success',
         fallback_used: true,
-        provider: 'claude',
+        provider: 'deepseek',
       }
       handleDiagnosticsEvent(attempt, mgr)
       handleDiagnosticsEvent(terminal, mgr)

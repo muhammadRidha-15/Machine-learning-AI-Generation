@@ -1,6 +1,7 @@
-import { LuArrowRight } from 'react-icons/lu'
+import { LuArrowRight, LuTriangleAlert } from 'react-icons/lu'
 import { Button, Card } from '../../../shared/components/ui'
 import { usePipelineStore } from '../../../stores/pipeline'
+import { isSupportedAlgorithm } from '../../../types/algorithms'
 import type { ObjectiveSpec } from '../interview.types'
 import { useAlgorithmDraft } from '../hooks/useAlgorithmDraft'
 import { getAlgorithmOptions } from '../getAlgorithmOptions'
@@ -31,13 +32,27 @@ export function ObjectiveSpecCard({ spec, onEdit, onConfirm, isConfirmLoading = 
     void state.buildPreviewPlan({ ...draft.activeSpec, algorithm: draft.draft.algorithm,
       training_mode: draft.draft.mode, multi_model_candidates: [...draft.draft.candidates] })
   }
-  const options = getAlgorithmOptions(draft.activeSpec, state.algorithmRecommendation, state.datasetAlgorithmCandidates, draft.isClustering, draft.isRegression)
+  const options = getAlgorithmOptions(draft.activeSpec, state.algorithmRecommendation, state.datasetAlgorithmCandidates, draft.taskType)
+  const legacyAlgorithms = [
+    draft.activeAlgorithm,
+    ...(draft.activeSpec.training_mode === 'multi' ? draft.activeSpec.multi_model_candidates ?? [] : []),
+  ].filter((name): name is string => Boolean(name) && !isSupportedAlgorithm(name))
+  const uniqueLegacyAlgorithms = [...new Set(legacyAlgorithms)]
   return (
     <Card className="mt-3 flex min-w-0 flex-col gap-3 border-primary bg-ground p-4">
       <ObjectiveSpecHeader spec={draft.activeSpec} currentDisplayAlgo={draft.activeAlgorithm || 'Belum dipilih'} />
+      {uniqueLegacyAlgorithms.length > 0 && (
+        <div role="alert" className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
+          <LuTriangleAlert className="mt-0.5 shrink-0" aria-hidden="true" />
+          <p className="m-0 leading-relaxed">
+            Algoritma lama <strong>{uniqueLegacyAlgorithms.join(', ')}</strong> tidak lagi didukung.
+            Pilih salah satu dari {draft.taskType.defaultCandidates.length} model inti ({draft.taskType.defaultCandidates.join(', ')}) sebelum melatih ulang.
+          </p>
+        </div>
+      )}
       {!isLocked && <>
         <TrainingStrategy mode={draft.draft.mode} algorithm={draft.draft.algorithm} candidates={draft.draft.candidates}
-          clustering={draft.isClustering} regression={draft.isRegression} disabled={draft.busy || draft.modalOpen}
+          taskType={draft.taskType} disabled={draft.busy || draft.modalOpen}
           onMode={mode => draft.edit({ mode })} onCandidates={candidates => draft.edit({ candidates })} />
         <AlgorithmSelectionGrid scoredAlgorithms={options} selectedAlgorithm={draft.draft.algorithm}
           currentDisplayAlgo={draft.activeAlgorithm} onSelectAlgorithm={algorithm => draft.edit({ algorithm })}

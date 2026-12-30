@@ -28,7 +28,16 @@ CREATE TABLE IF NOT EXISTS pipeline_steps (
     execution_output TEXT,
     user_decision    TEXT,
     decided_at       DATETIME,
-    memory_used      TEXT
+    memory_used      TEXT,
+    render_mode      TEXT,
+    template_id      INTEGER,
+    template_version INTEGER,
+    fallback_used    INTEGER,
+    fallback_reason  TEXT,
+    token_input      INTEGER,
+    token_output     INTEGER,
+    llm_calls        INTEGER,
+    ast_retry_count  INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS step_parameters (
@@ -44,7 +53,44 @@ CREATE TABLE IF NOT EXISTS step_parameters (
     max_value         REAL,
     step_value        REAL,
     unit              TEXT,
+    source            TEXT NOT NULL DEFAULT 'ai' CHECK (source IN ('ai', 'user', 'script', 'template')),
+    ignored           INTEGER NOT NULL DEFAULT 0 CHECK (ignored IN (0, 1)),
     PRIMARY KEY (step_id, param_key)
+);
+
+-- A completed review may have an empty parameter list. NULL means retryable.
+CREATE TABLE IF NOT EXISTS step_parameter_review_selections (
+    step_id TEXT NOT NULL REFERENCES pipeline_steps(id) ON DELETE CASCADE,
+    script_hash TEXT NOT NULL,
+    selected_ids_json TEXT,
+    llm_calls INTEGER NOT NULL,
+    token_input INTEGER,
+    token_output INTEGER,
+    duration_ms INTEGER NOT NULL,
+    PRIMARY KEY (step_id, script_hash)
+);
+
+CREATE TABLE IF NOT EXISTS custom_step_catalog (
+    step_type         TEXT PRIMARY KEY,
+    display_name      TEXT NOT NULL,
+    phase             TEXT NOT NULL CHECK (phase IN ('pre_split', 'post_split_feature', 'post_training')),
+    description       TEXT NOT NULL,
+    default_technique TEXT,
+    status            TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')),
+    usage_count       INTEGER NOT NULL DEFAULT 1,
+    created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS session_step_catalog (
+    session_id        TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    step_type         TEXT NOT NULL,
+    display_name      TEXT NOT NULL,
+    phase             TEXT NOT NULL CHECK (phase IN ('pre_split', 'post_split_feature', 'post_training')),
+    description       TEXT NOT NULL,
+    default_technique TEXT,
+    origin            TEXT NOT NULL DEFAULT 'candidate' CHECK (origin IN ('candidate', 'promoted_snapshot')),
+    PRIMARY KEY (session_id, step_type)
 );
 
 -- ─── Core: Chat ───────────────────────────────────────────────────────────────
@@ -69,6 +115,60 @@ CREATE TABLE IF NOT EXISTS ai_config (
     base_url     TEXT,
     last_used    DATETIME,
     total_calls  INTEGER DEFAULT 0
+);
+
+-- Experience memory is separate from the legacy episodic and procedural stores.
+CREATE TABLE IF NOT EXISTS pipeline_templates (
+    id INTEGER PRIMARY KEY,
+    step_type TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('draft', 'active', 'superseded')),
+    code_template TEXT NOT NULL,
+    params_schema TEXT NOT NULL,
+    capabilities TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    activated_at DATETIME,
+    UNIQUE (step_type, version)
+);
+
+CREATE TABLE IF NOT EXISTS experience_evaluations (
+    id INTEGER PRIMARY KEY,
+    origin TEXT NOT NULL CHECK (origin IN ('interactive', 'seed', 'benchmark')),
+    arm TEXT CHECK (arm IN ('ai_only', 'memory_fallback')),
+    dataset_fp TEXT,
+    dataset_name TEXT,
+    problem_type TEXT,
+    candidate_id TEXT,
+    template_id INTEGER,
+    template_version INTEGER,
+    render_mode TEXT,
+    fallback_used INTEGER,
+    fallback_reason TEXT,
+    feature_version TEXT,
+    split_kind TEXT,
+    test_size_bucket TEXT,
+    cv_folds INTEGER,
+    seed INTEGER,
+    metric_name TEXT,
+    metric_direction TEXT,
+    cv_score REAL,
+    test_score REAL,
+    baseline_score REAL,
+    status TEXT,
+    token_input INTEGER,
+    token_output INTEGER,
+    llm_calls INTEGER,
+    ast_retry_count INTEGER NOT NULL DEFAULT 0,
+    token_explain_input INTEGER,
+    token_explain_output INTEGER,
+    explain_calls INTEGER,
+    review_calls INTEGER,
+    review_token_input INTEGER,
+    review_token_output INTEGER,
+    review_duration_ms INTEGER,
+    review_candidates INTEGER,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ─── Phase 5: Memory Layer ────────────────────────────────────────────────────
@@ -167,13 +267,33 @@ CREATE TABLE IF NOT EXISTS chat_context_memory (
 );
 
 -- ─── Seed: AI Config ─────────────────────────────────────────────────────────
-INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('gemini', 0);
 INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('9router', 1);
-INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('claude', 0);
+INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('deepseek', 0);
 INSERT OR IGNORE INTO ai_config (provider, is_active) VALUES ('openai', 0);
 ";
 
 pub const CREATE_INDEXES: &str = "
+CREATE INDEX IF NOT EXISTS idx_templates_step_status
+    ON pipeline_templates(step_type, status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_templates_one_active
+    ON pipeline_templates(step_type) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS idx_experience_dataset_arm
+    ON experience_evaluations(dataset_fp, arm);
+CREATE INDEX IF NOT EXISTS idx_experience_template_version
+    ON experience_evaluations(template_id, template_version);
+
+-- Append-only evaluation log (`DEC-042`): rows are execution facts, never rewritten.
+CREATE TRIGGER IF NOT EXISTS experience_evaluations_append_only_update
+    BEFORE UPDATE ON experience_evaluations
+BEGIN
+    SELECT RAISE(ABORT, 'experience_evaluations is append-only');
+END;
+CREATE TRIGGER IF NOT EXISTS experience_evaluations_append_only_delete
+    BEFORE DELETE ON experience_evaluations
+BEGIN
+    SELECT RAISE(ABORT, 'experience_evaluations is append-only');
+END;
+
 CREATE INDEX IF NOT EXISTS idx_steps_session
     ON pipeline_steps(session_id);
 CREATE INDEX IF NOT EXISTS idx_chat_session
@@ -198,4 +318,8 @@ CREATE INDEX IF NOT EXISTS idx_chat_context_type
     ON chat_context_memory(context_type);
 CREATE INDEX IF NOT EXISTS idx_chat_context_key
     ON chat_context_memory(context_key);
+CREATE INDEX IF NOT EXISTS idx_custom_step_catalog_status
+    ON custom_step_catalog(status);
+CREATE INDEX IF NOT EXISTS idx_session_step_catalog_session
+    ON session_step_catalog(session_id);
 ";

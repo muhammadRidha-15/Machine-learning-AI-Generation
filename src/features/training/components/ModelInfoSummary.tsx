@@ -1,6 +1,7 @@
 // filepath: src/features/training/components/ModelInfoSummary.tsx
 import { LuTarget, LuClock, LuLayers, LuSparkles } from 'react-icons/lu'
 import { IoBulbSharp } from 'react-icons/io5'
+import { taskTypeFor } from '../../../shared/types/taskTypes'
 
 export interface ModelInfoSummaryProps {
   algorithm?: string
@@ -22,7 +23,7 @@ export function ModelInfoSummary({
   onAskAI,
 }: ModelInfoSummaryProps) {
   const formattedAlgorithm = algorithm.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-  const isClassification = problemType.toLowerCase() === 'classification'
+  const taskType = taskTypeFor(problemType)
 
   const formattedDuration = durationMs
     ? durationMs > 1000
@@ -38,13 +39,9 @@ export function ModelInfoSummary({
             {formattedAlgorithm}
           </span>
           <span
-            className={`text-xs font-medium px-2.5 py-0.5 rounded-md border ${
-              isClassification
-                ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20'
-                : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
-            }`}
+            className={`text-xs font-medium px-2.5 py-0.5 rounded-md border ${taskType.badgeClass}`}
           >
-            {isClassification ? 'Classification' : 'Regression'}
+            {taskType.label}
           </span>
           {modelId && (
             <span className="text-[11px] font-mono text-[var(--color-text-tertiary)] bg-[var(--color-surface-raised)] px-2 py-0.5 rounded border border-[var(--color-border-subtle)]">

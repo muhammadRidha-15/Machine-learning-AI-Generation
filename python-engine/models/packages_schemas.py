@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class PackageItem(BaseModel):
@@ -7,6 +7,8 @@ class PackageItem(BaseModel):
     is_required: bool
     is_optional: bool = False
     status: str
+    import_name: str = ""
+    steps: list[str] = Field(default_factory=list)
 
 
 class PackageListResponse(BaseModel):

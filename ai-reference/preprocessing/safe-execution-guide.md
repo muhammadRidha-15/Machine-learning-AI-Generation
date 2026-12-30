@@ -30,7 +30,7 @@ pandas, numpy, sklearn, scipy, imblearn, matplotlib, seaborn, math, json, warnin
 | `import socket`, `import urllib`, `import requests` | Network access |
 | `import pickle` | Arbitrary code execution during load |
 | `open()`, `eval()`, `exec()` | Disk access and dynamic execution |
-| `globals()`, `locals()` | Unsafe namespace reflection — reference DataFrames directly (`df`, `df2`, `df3`) |
+| `globals()`, `locals()` | Unsafe namespace reflection — reference variables directly |
 | `pd.read_csv()`, `pd.read_excel()` | File access — data is already in `df` / kernel memory |
 | `df.to_csv()`, `df.to_excel()` | Writing to disk |
 
@@ -90,18 +90,19 @@ subset["age"] = subset["age"].clip(upper=120)  # does not modify original df
 
 ### 5. Encoding Must Be Safe & Cardinality-Aware
 - Low-cardinality columns (`unique_counts <= 10`): Use `pd.get_dummies` or `OneHotEncoder(handle_unknown="ignore", sparse_output=False)`.
-- High-cardinality columns (`unique_counts > 10`): Use **Target Encoding** or **Frequency Encoding** to prevent column inflation.
+- High-cardinality columns (`unique_counts > 10`): Use **Frequency Encoding** (default) or **Target Encoding** to prevent column inflation. Both maps MUST be fit on training rows only (`split_set == 'train'`, `X_train`, or `is_train`); test rows are transformed with the train map.
 
 ```python
-# CORRECT — Target Encoding for High-Cardinality Column (e.g. Airline)
+# CORRECT — Train-only Frequency / Target Encoding for High-Cardinality Column (e.g. Airline)
+is_train = df["split_set"] == "train"
 for col in high_card_cols:
     if target_col in df.columns:
-        mean_map = df.groupby(col)[target_col].mean().to_dict()
-        overall_mean = df[target_col].mean()
+        mean_map = df.loc[is_train].groupby(col)[target_col].mean().to_dict()
+        overall_mean = df.loc[is_train, target_col].mean()
         df[col] = df[col].map(mean_map).fillna(overall_mean)
     else:
-        # Fallback to frequency encoding if target column is not present
-        freq_map = df[col].value_counts(normalize=True).to_dict()
+        # Fallback to train-only frequency encoding if target column is not present
+        freq_map = df.loc[is_train, col].value_counts(normalize=True).to_dict()
         df[col] = df[col].map(freq_map).fillna(0)
 ```
 

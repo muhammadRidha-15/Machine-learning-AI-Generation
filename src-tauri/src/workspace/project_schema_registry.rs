@@ -973,6 +973,7 @@ mod tests {
                 dataset_name: "dataset.csv".to_string(),
                 algorithm: None,
                 dataset_access_mode: None,
+                session_step_catalog: Vec::new(),
             },
             steps: Vec::new(),
             execution_manifest: serde_json::json!({ "execution_manifest_version": EXECUTION_MANIFEST_VERSION, "steps": [] }),

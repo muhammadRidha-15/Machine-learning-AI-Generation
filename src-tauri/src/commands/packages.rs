@@ -32,7 +32,11 @@ pub async fn cmd_install_package(
     package_name: String,
     state: State<'_, AppState>,
 ) -> Result<PackageActionResponse, String> {
-    state.python_client.install_package(&package_name).await
+    let response: PackageActionResponse = state.python_client.install_package(&package_name).await?;
+    if response.success {
+        let _ = state.session.clear_available_libraries();
+    }
+    Ok(response)
 }
 
 #[tauri::command]
@@ -40,5 +44,9 @@ pub async fn cmd_uninstall_package(
     package_name: String,
     state: State<'_, AppState>,
 ) -> Result<PackageActionResponse, String> {
-    state.python_client.uninstall_package(&package_name).await
+    let response: PackageActionResponse = state.python_client.uninstall_package(&package_name).await?;
+    if response.success {
+        let _ = state.session.clear_available_libraries();
+    }
+    Ok(response)
 }

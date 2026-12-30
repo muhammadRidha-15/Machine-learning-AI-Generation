@@ -7,14 +7,28 @@ import { usePipelineStore } from '../../../../stores/pipeline'
 interface DeleteStepButtonProps {
   stepId: string
   status: string
+  stepType: string
 }
 
-export function DeleteStepButton({ stepId, status }: DeleteStepButtonProps) {
+export const MANDATORY_STEP_ANCHORS = new Set([
+  'load_data',
+  'split_data',
+  'train_test_data',
+  'training',
+  'model_comparison',
+  'evaluation',
+])
+
+export function canDeleteStep(status: string, stepType: string): boolean {
+  return (status === 'pending' || status === 'failed') && !MANDATORY_STEP_ANCHORS.has(stepType)
+}
+
+export function DeleteStepButton({ stepId, status, stepType }: DeleteStepButtonProps) {
   const [showConfirm, setShowConfirm] = useState(false)
   const deleteStep = usePipelineStore((s) => s.deleteStep)
   const isLoading = usePipelineStore((s) => s.isLoading)
 
-  if (status !== 'pending') return null
+  if (!canDeleteStep(status, stepType)) return null
 
   const handleDelete = async (e: React.MouseEvent) => {
     e.stopPropagation()

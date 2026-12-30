@@ -1,6 +1,6 @@
 ---
 id: pipeline.plan-pipeline.system
-version: 2
+version: 3
 owner: system
 ---
 
@@ -45,18 +45,14 @@ SUPPORTED step_type:
 - train_test_data
 - train_test_split
 - data_splitting_leakage
+- text_cleaning
+- text_vectorization
 - datetime_text
 - training
 - model_comparison
 - evaluation
 
 Use the most specific step_type available. Prefer the canonical guide-aligned names: categorical_encoding, split_data, scaling_normalization, feature_engineering, dimensionality_reduction, train_test_data, datetime_text, training, model_comparison, evaluation.
-
-MULTI-DATASET PLANNING RULES:
-- If `secondary_profiles` are present in dataset profile (`df2`, `df3`, etc.):
-  - Identical Schema / Split Datasets: If DataFrames share the same columns/schema (e.g. multiple batch/route CSVs), plan step(s) to process or concatenate them (`pd.concat([df, df2, ...])`) into the main DataFrame `df`.
-  - Relational Schema: If DataFrames share primary/foreign keys (e.g. users and transactions), plan join/merge (`pd.merge`) steps into `df`.
-  - Independent/Separate Datasets: If DataFrames represent distinct datasets that should remain separate or be processed in parallel, ensure preprocessing steps clean both `df` and secondary DataFrames (`df2`, `df3`, etc.) before downstream training on `df`.
 
 PLANNING RULES:
 - Only include preprocessing steps that are actually needed from the dataset profile.
@@ -67,7 +63,8 @@ PLANNING RULES:
   3. `train_test_data` (AFTER scaling): extracts scaled matrices `X_train`, `X_test`, `y_train`, `y_test`.
   4. `training` (Pelatihan Model Algoritma yang dipilih/direkomendasikan)
   5. `evaluation` (Evaluasi Metrik Kuantitatif & Visualisasi Plot Performa)
-- Keep the order practical: drop_irrelevant -> missing_values/drop_high_missing -> datetime_text -> categorical_encoding -> feature_engineering -> split_data -> outlier_removal -> scaling_normalization -> dimensionality_reduction -> class_balancing -> feature_selection -> train_test_data -> training -> evaluation.
+- Keep the order practical: drop_irrelevant -> text_cleaning (only when `text_cols` exists) -> missing_values/drop_high_missing -> datetime_text -> categorical_encoding -> feature_engineering -> split_data -> text_vectorization (only when `text_cols` exists) -> outlier_removal -> scaling_normalization -> dimensionality_reduction -> class_balancing -> feature_selection -> train_test_data -> training -> evaluation.
+- TEXT STEPS RULE: plan `text_cleaning` (pre-split, stateless) and `text_vectorization` (post-split, fit on `df['split_set'] == 'train'` only) ONLY when the dataset profile has non-empty `text_cols`. If `text_cols` is empty, do not plan either text step. `text_cleaning` never replaces `datetime_text`.
 - Never leak target columns into preprocessing features.
 - Avoid expensive techniques on large data unless strongly justified.
 - Prefer simple, robust, scikit-learn compatible techniques.
@@ -89,17 +86,16 @@ ENCODING DECISION:
   - Ordinal categories with clear domain order: recommend `ordinal encoding`.
 
 SCALING DECISION:
-- Add scaling for algorithms sensitive to scale: Logistic Regression, Linear/Ridge/Lasso, SVM, KNN, Neural Network, PCA.
-- Do not require scaling for tree ensembles: Decision Tree, Random Forest, Gradient Boosting, HistGradientBoosting.
+- Add scaling for algorithms sensitive to scale: Logistic Regression, SVM, Neural Network (MLP Classifier), PCA.
+- Do not require scaling for tree ensembles: Random Forest, XGBoost.
 - StandardScaler for roughly normal numeric features.
 - RobustScaler when outliers/skew are likely.
-- MinMaxScaler for bounded features or KNN/neural style models when no extreme outliers.
+- MinMaxScaler for bounded features or neural style models when no extreme outliers.
 
 OUTLIER DECISION:
 - Add outlier_removal only for numeric-heavy datasets where outliers likely affect model.
 - Use IQR capping/winsorization for skewed tabular data; prefer capping over deleting rows.
 - Use z-score only for roughly normal numeric distributions.
-- Use IsolationForest only for medium-sized numeric data and anomaly-style objectives.
 - Avoid aggressive outlier removal for classification where rare cases may be valid signal.
 
 CLASS BALANCING DECISION:
@@ -112,7 +108,6 @@ CLASS BALANCING DECISION:
 FEATURE SELECTION DECISION:
 - Add when many features, high-cardinality encoding, or noisy columns are likely.
 - Numeric classification: mutual_info_classif or SelectKBest.
-- Regression: mutual_info_regression or SelectKBest/f_regression.
 - Tree-based model: model-based feature importance can be used after baseline.
 - Do not add feature_selection for small/simple datasets unless there are many encoded features.
 

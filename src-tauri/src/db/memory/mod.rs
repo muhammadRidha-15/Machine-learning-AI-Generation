@@ -4,10 +4,12 @@
 
 pub(crate) mod chat;
 pub(crate) mod episodic;
+pub(crate) mod evaluations;
 pub(crate) mod failures;
 pub(crate) mod patches;
 pub(crate) mod procedural;
 pub(crate) mod stats;
+pub(crate) mod templates;
 
 #[allow(unused_imports)]
 pub(crate) use chat::*;

@@ -34,6 +34,8 @@ async def train_endpoint(request: TrainRequest):
                 cv_folds=cv_folds_count,
                 hyperparams=hparams,
                 task_id=request.task_id,
+                text_columns=request.text_columns,
+                text_params=request.text_params,
             )
         else:
             algo = candidate_list[0] if (candidate_list and len(candidate_list) == 1) else (request.algorithm or "Random Forest")
@@ -47,6 +49,8 @@ async def train_endpoint(request: TrainRequest):
                 cv_folds=cv_folds_count,
                 hyperparams=hparams,
                 task_id=request.task_id,
+                text_columns=request.text_columns,
+                text_params=request.text_params,
             )
         return result
     except FileNotFoundError as e:

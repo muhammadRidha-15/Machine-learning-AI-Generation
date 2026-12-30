@@ -7,6 +7,7 @@ import { ModelInfoSummary } from './ModelInfoSummary'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { LuDownload, LuLayers, LuSparkles } from 'react-icons/lu'
 import { IoBulbSharp } from 'react-icons/io5'
+import { taskTypeFor } from '../../../shared/types/taskTypes'
 
 export interface ModelTrainingResult {
   model_id?: string
@@ -76,12 +77,10 @@ export function ModelEvaluationDashboard({
   const confusionMatrix = result?.confusion_matrix || metrics?.confusion_matrix || null
   const modelId = result?.model_id
 
-  const isClassification = problemType === 'classification'
+  const taskType = taskTypeFor(problemType)
 
   // Standard metric keys ordering
-  const primaryMetricKeys = isClassification
-    ? ['accuracy', 'f1', 'precision', 'recall', 'roc_auc']
-    : ['r2', 'mae', 'rmse', 'mse']
+  const primaryMetricKeys = taskType.primaryMetricKeys
 
   const metricTitles: Record<string, string> = {
     accuracy: 'Accuracy',
@@ -89,10 +88,6 @@ export function ModelEvaluationDashboard({
     recall: 'Recall',
     f1: 'F1-Score',
     roc_auc: 'ROC-AUC',
-    r2: 'R² Score',
-    mae: 'MAE',
-    mse: 'MSE',
-    rmse: 'RMSE',
   }
 
   // Filter available metrics to render
@@ -184,7 +179,7 @@ export function ModelEvaluationDashboard({
             Metrik Evaluasi Kuantitatif
           </h4>
           <span className="text-[11px] text-[var(--color-text-tertiary)]">
-            {isClassification ? 'Klasifikasi' : 'Regresi'} Metric Suite
+            {taskType.label} Metric Suite
           </span>
         </div>
 
@@ -196,7 +191,6 @@ export function ModelEvaluationDashboard({
                 keyName={keyName}
                 name={name}
                 value={value}
-                problemType={problemType}
               />
             ))}
           </div>

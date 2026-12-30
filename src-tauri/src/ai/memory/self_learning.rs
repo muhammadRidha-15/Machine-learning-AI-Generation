@@ -145,12 +145,27 @@ pub(crate) fn save_user_step_on_improvement(
     Ok(Some(id))
 }
 
+/// Quality gate `verified` adalah satu-satunya alasan menaikkan custom step ke
+/// library; nilai tidak terukur, non-finite, atau tidak positif tetap `None`.
+fn promotion_improvement(score_improvement: Option<f64>) -> Option<f64> {
+    score_improvement.filter(|value| value.is_finite() && *value > 0.0)
+}
+
 /// Memvalidasi semua custom step di sesi pasca eksekusi evaluation yang sukses.
+///
+/// `score_improvement` adalah selisih nyata `test_score - baseline_score` dari
+/// finalisasi; `None` berarti quality gate tidak `verified` (atau belum diukur),
+/// sehingga tidak ada custom step yang boleh masuk library.
 pub(crate) async fn validate_custom_steps_after_evaluation(
     app: &AppHandle,
     state: &AppState,
     session_id: &str,
+    score_improvement: Option<f64>,
 ) -> Result<(), String> {
+    let Some(score_improvement) = promotion_improvement(score_improvement) else {
+        return Ok(());
+    };
+
     let custom_steps = {
         let db = state.db()?;
         let steps = db
@@ -228,7 +243,7 @@ pub(crate) async fn validate_custom_steps_after_evaluation(
                         .suggested_trigger_condition
                         .unwrap_or_else(|| step.reason.clone()),
                     dataset_pattern: None,
-                    score_improvement: 0.01,
+                    score_improvement,
                     session_id: session_id.to_string(),
                     is_user_created: true,
                     is_library_validated: true,
@@ -257,6 +272,16 @@ mod tests {
         let db = Database::open(Path::new(":memory:")).unwrap();
         db.conn.execute_batch("PRAGMA foreign_keys = OFF;").unwrap();
         db
+    }
+
+    #[test]
+    fn promotion_improvement_requires_a_real_positive_gain() {
+        assert_eq!(promotion_improvement(Some(0.28)), Some(0.28));
+        assert_eq!(promotion_improvement(None), None);
+        assert_eq!(promotion_improvement(Some(0.0)), None);
+        assert_eq!(promotion_improvement(Some(-0.1)), None);
+        assert_eq!(promotion_improvement(Some(f64::NAN)), None);
+        assert_eq!(promotion_improvement(Some(f64::INFINITY)), None);
     }
 
     #[test]

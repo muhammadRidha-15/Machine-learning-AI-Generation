@@ -16,11 +16,16 @@ export const providerApi = {
   getProviderConfig: (provider: ProviderId) =>
     tauriInvoke<ProviderBackendConfig>('cmd_get_provider_config', { provider }),
 
-  fetchProviderModels: (provider: ProviderId, apiKey: string) =>
-    tauriInvoke<string[]>('cmd_fetch_provider_models', {
+  fetchProviderModels: (provider: ProviderId, apiKey: string, baseUrl?: string) => {
+    if (provider === '9router') {
+      return tauriInvoke<string[]>('cmd_fetch_provider_models', { provider, apiKey })
+    }
+    return tauriInvoke<string[]>('cmd_fetch_provider_models', {
       provider,
       apiKey,
-    }),
+      baseUrl: baseUrl?.trim() ?? '',
+    })
+  },
 
   saveProviderConfig: (
     provider: ProviderId,

@@ -199,68 +199,26 @@ def plot_feature_importance(
     return fig_to_base64(fig)
 
 
-def plot_residuals(
-    y_true: Union[List[float], np.ndarray],
-    y_pred: Union[List[float], np.ndarray],
-    title: str = "Residuals Plot",
-) -> str:
-    """Generate regression actual vs predicted & residual distribution plot as base64 string."""
-    y_true_arr = np.asarray(y_true, dtype=float)
-    y_pred_arr = np.asarray(y_pred, dtype=float)
-    residuals = y_true_arr - y_pred_arr
-
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.5))
-
-    # Subplot 1: Actual vs Predicted
-    ax1.scatter(y_pred_arr, y_true_arr, alpha=0.6, edgecolors="k", linewidths=0.5, color="steelblue")
-    min_val = min(y_true_arr.min(), y_pred_arr.min())
-    max_val = max(y_true_arr.max(), y_pred_arr.max())
-    ax1.plot([min_val, max_val], [min_val, max_val], "r--", lw=1.5, label="Perfect Fit (y = x)")
-    ax1.set_xlabel("Predicted Values")
-    ax1.set_ylabel("Actual Values")
-    ax1.set_title("Actual vs Predicted")
-    ax1.legend()
-    ax1.grid(True, linestyle=":", alpha=0.6)
-
-    # Subplot 2: Residuals Distribution & Residuals vs Predicted
-    sns.histplot(residuals, kde=True, ax=ax2, color="mediumpurple", bins="auto")
-    ax2.set_xlabel("Residual (Actual - Predicted)")
-    ax2.set_ylabel("Frequency")
-    ax2.set_title("Residual Distribution")
-    ax2.axvline(0, color="red", linestyle="--", linewidth=1.5)
-    ax2.grid(True, linestyle=":", alpha=0.6)
-
-    fig.suptitle(title, fontsize=14, y=1.02)
-    fig.tight_layout()
-
-    return fig_to_base64(fig)
-
-
 def generate_evaluation_plots(
-    problem_type: str,
     y_true: Any,
     y_pred: Any,
     y_score: Optional[Any] = None,
     feature_names: Optional[List[str]] = None,
     importances: Optional[Union[List[float], np.ndarray]] = None,
 ) -> Dict[str, str]:
-    """Generate dictionary of all applicable evaluation plots based on problem type."""
+    """Generate dictionary of all applicable evaluation plots (klasifikasi)."""
     plots: Dict[str, str] = {}
-    is_classification = problem_type.lower() == "classification"
 
-    if is_classification:
-        plots["confusion_matrix"] = plot_confusion_matrix(y_true, y_pred)
-        if y_score is not None:
-            try:
-                plots["roc_curve"] = plot_roc_curve(y_true, y_score)
-            except Exception:
-                pass
-            try:
-                plots["precision_recall_curve"] = plot_precision_recall_curve(y_true, y_score)
-            except Exception:
-                pass
-    else:
-        plots["residuals"] = plot_residuals(y_true, y_pred)
+    plots["confusion_matrix"] = plot_confusion_matrix(y_true, y_pred)
+    if y_score is not None:
+        try:
+            plots["roc_curve"] = plot_roc_curve(y_true, y_score)
+        except Exception:
+            pass
+        try:
+            plots["precision_recall_curve"] = plot_precision_recall_curve(y_true, y_score)
+        except Exception:
+            pass
 
     if feature_names is not None and importances is not None and len(feature_names) > 0:
         try:

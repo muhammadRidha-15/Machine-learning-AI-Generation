@@ -46,6 +46,8 @@ pub struct ProjectStep {
     pub user_decision: Option<String>,
     pub generated_script: Option<String>,
     pub parameters: Option<Vec<StepParameter>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub render_mode: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -73,6 +75,22 @@ pub struct ProjectDataset {
     pub source_path_hint: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectSessionCatalogStep {
+    pub step_type: String,
+    pub display_name: String,
+    pub phase: String,
+    pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_technique: Option<String>,
+    #[serde(default = "default_session_catalog_origin")]
+    pub origin: String,
+}
+
+fn default_session_catalog_origin() -> String {
+    "candidate".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectSession {
     #[serde(default)]
@@ -81,6 +99,8 @@ pub struct ProjectSession {
     pub algorithm: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dataset_access_mode: Option<DatasetAccessMode>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub session_step_catalog: Vec<ProjectSessionCatalogStep>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

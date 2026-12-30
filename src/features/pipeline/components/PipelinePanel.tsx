@@ -9,13 +9,12 @@ import { CustomStepReviewModal } from './CustomStepReviewModal'
 export function PipelinePanel() {
   const csvPath = usePipelineStore((s) => s.csvPath)
   const datasetProfile = usePipelineStore((s) => s.datasetProfile)
-  const secondaryFiles = usePipelineStore((s) => s.secondaryFiles)
   const plannedSteps = usePipelineStore((s) => s.plannedSteps)
 
   const initialLoadStep = useMemo(() => {
     if (!datasetProfile) return null
-    return createInitialLoadStep(datasetProfile, csvPath, secondaryFiles)
-  }, [datasetProfile, csvPath, secondaryFiles])
+    return createInitialLoadStep(datasetProfile, csvPath)
+  }, [datasetProfile, csvPath])
 
   const hasFullPipeline = plannedSteps.some((s) => s.step_type !== 'load_data')
   const displaySteps = plannedSteps.length > 0 ? plannedSteps : (initialLoadStep ? [initialLoadStep] : [])

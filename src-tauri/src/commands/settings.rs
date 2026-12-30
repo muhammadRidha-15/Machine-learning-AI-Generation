@@ -3,10 +3,36 @@
 use tauri::State;
 use crate::state::AppState;
 use crate::db::ai_config::ProviderConfig;
-use crate::ai::claude::ClaudeClient;
-use crate::ai::gemini::GeminiClient;
-use crate::ai::openai::OpenAIClient;
+use crate::ai::openai::{
+    normalize_base_url, OpenAIClient, DEEPSEEK_BASE_URL, OPENAI_DEFAULT_BASE_URL,
+};
+use crate::ai::providers::is_supported_provider;
 use crate::ai::router9_client::NineRouterClient;
+
+/// Validate base URL against the effective API key for the provider.
+fn validate_provider_base_url(
+    provider: &str,
+    api_key: Option<&str>,
+    stored_key: Option<&str>,
+    base_url: Option<&str>,
+) -> Result<(), String> {
+    let Some(url) = base_url.map(str::trim).filter(|url| !url.is_empty()) else {
+        return Ok(());
+    };
+    let has_effective_key = match api_key {
+        Some(key) => !key.trim().is_empty(),
+        None => stored_key.is_some_and(|key| !key.trim().is_empty()),
+    };
+    if has_effective_key {
+        return Ok(());
+    }
+    let is_nine_router_default = provider == "9router"
+        && url.trim_end_matches('/') == "http://localhost:20128/v1";
+    if is_nine_router_default {
+        return Ok(());
+    }
+    Err("Base URL tidak boleh diisi tanpa API Key".to_string())
+}
 
 fn apply_nine_router_base_url(
     client: &mut NineRouterClient,
@@ -19,6 +45,17 @@ fn apply_nine_router_base_url(
         } else {
             url.trim().trim_end_matches('/').to_string()
         };
+    }
+}
+
+fn apply_openai_base_url(
+    client: &mut OpenAIClient,
+    requested: Option<&str>,
+    persisted: Option<&str>,
+    default: &str,
+) {
+    if let Some(url) = requested.or(persisted) {
+        client.base_url = normalize_base_url(Some(url), default);
     }
 }
 
@@ -79,8 +116,24 @@ pub async fn cmd_set_provider_config(
     base_url: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
+    if !is_supported_provider(&provider) {
+        return Err("Provider tidak dikenal".to_string());
+    }
     let key_str = api_key.as_deref().unwrap_or("").trim();
     let model_str = model.as_deref().unwrap_or("").trim();
+
+    let stored_key = if api_key.is_none() {
+        let db = state.db()?;
+        db.get_provider_config(&provider).ok().and_then(|config| config.api_key)
+    } else {
+        None
+    };
+    validate_provider_base_url(
+        &provider,
+        api_key.as_deref(),
+        stored_key.as_deref(),
+        base_url.as_deref(),
+    )?;
 
     {
         let db = state.db()?;
@@ -101,8 +154,7 @@ pub async fn cmd_set_provider_config(
         match provider.as_str() {
             _ if clear_key => match provider.as_str() {
                 "9router" => router.nine_router = None,
-                "gemini" => router.gemini = None,
-                "claude" => router.claude = None,
+                "deepseek" => router.deepseek = None,
                 "openai" => router.openai = None,
                 _ => {}
             },
@@ -136,40 +188,47 @@ pub async fn cmd_set_provider_config(
                     }
                 }
             }
-            "gemini" => {
+            "deepseek" | "openai" => {
+                let is_deepseek = provider == "deepseek";
+                let default_base_url = if is_deepseek {
+                    DEEPSEEK_BASE_URL
+                } else {
+                    OPENAI_DEFAULT_BASE_URL
+                };
+                let persisted_base_url = if base_url.is_none() {
+                    state
+                        .db()?
+                        .get_provider_config(&provider)
+                        .ok()
+                        .and_then(|config| config.base_url)
+                } else {
+                    None
+                };
+                let client_slot = if is_deepseek {
+                    &mut router.deepseek
+                } else {
+                    &mut router.openai
+                };
                 if !key_str.is_empty() {
-                    let mut client = GeminiClient::new(key_str.to_string());
+                    let mut client = if is_deepseek {
+                        OpenAIClient::deepseek(key_str.to_string())
+                    } else {
+                        OpenAIClient::new(key_str.to_string())
+                    };
+                    apply_openai_base_url(
+                        &mut client,
+                        base_url.as_deref(),
+                        persisted_base_url.as_deref(),
+                        default_base_url,
+                    );
                     if !model_str.is_empty() {
                         client = client.with_model(model_str.to_string());
                     }
-                    router.gemini = Some(client);
-                } else if let Some(ref mut client) = router.gemini {
-                    if !model_str.is_empty() {
-                        client.model = model_str.to_string();
+                    *client_slot = Some(client);
+                } else if let Some(client) = client_slot {
+                    if let Some(url) = base_url.as_deref() {
+                        client.set_base_url(Some(url), default_base_url);
                     }
-                }
-            }
-            "claude" => {
-                if !key_str.is_empty() {
-                    let mut client = ClaudeClient::new(key_str.to_string());
-                    if !model_str.is_empty() {
-                        client = client.with_model(model_str.to_string());
-                    }
-                    router.claude = Some(client);
-                } else if let Some(ref mut client) = router.claude {
-                    if !model_str.is_empty() {
-                        client.model = model_str.to_string();
-                    }
-                }
-            }
-            "openai" => {
-                if !key_str.is_empty() {
-                    let mut client = OpenAIClient::new(key_str.to_string());
-                    if !model_str.is_empty() {
-                        client = client.with_model(model_str.to_string());
-                    }
-                    router.openai = Some(client);
-                } else if let Some(ref mut client) = router.openai {
                     if !model_str.is_empty() {
                         client.model = model_str.to_string();
                     }
@@ -190,6 +249,7 @@ pub async fn cmd_set_provider_config(
 pub async fn cmd_fetch_provider_models(
     provider: String,
     api_key: Option<String>,
+    base_url: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
     let key = if let Some(ref k) = api_key {
@@ -233,37 +293,40 @@ pub async fn cmd_fetch_provider_models(
                 .await
                 .map_err(|e| format!("Gagal mengambil model 9Router: {}", e))
         }
-        "openai" => {
+        "deepseek" | "openai" => {
+            let is_deepseek = provider == "deepseek";
+            let label = if is_deepseek { "DeepSeek" } else { "OpenAI" };
             if key.is_empty() {
-                return Err("API Key OpenAI belum diisi".to_string());
+                return Err(format!("API Key {} belum diisi", label));
             }
-            let client = OpenAIClient::new(key);
+            let default_base_url = if is_deepseek {
+                DEEPSEEK_BASE_URL
+            } else {
+                OPENAI_DEFAULT_BASE_URL
+            };
+            let stored_base_url = {
+                let db = state.db()?;
+                db.get_provider_config(&provider)
+                    .ok()
+                    .and_then(|config| config.base_url)
+            };
+            let mut client = if is_deepseek {
+                OpenAIClient::deepseek(key)
+            } else {
+                OpenAIClient::new(key)
+            };
+            apply_openai_base_url(
+                &mut client,
+                base_url.as_deref(),
+                stored_base_url.as_deref(),
+                default_base_url,
+            );
             client
                 .fetch_models()
                 .await
-                .map_err(|e| format!("Gagal mengambil model OpenAI: {}", e))
+                .map_err(|e| format!("Gagal mengambil model {}: {}", label, e))
         }
-        "claude" => {
-            if key.is_empty() {
-                return Err("API Key Claude belum diisi".to_string());
-            }
-            let client = ClaudeClient::new(key);
-            client
-                .fetch_models()
-                .await
-                .map_err(|e| format!("Gagal mengambil model Claude: {}", e))
-        }
-        "gemini" => {
-            if key.is_empty() {
-                return Err("API Key Gemini belum diisi".to_string());
-            }
-            let client = GeminiClient::new(key);
-            client
-                .fetch_models()
-                .await
-                .map_err(|e| format!("Gagal mengambil model Gemini: {}", e))
-        }
-        _ => Err(format!("Unknown provider: {}", provider)),
+        _ => Err("Provider tidak dikenal".to_string()),
     }
 }
 
@@ -280,6 +343,9 @@ pub async fn cmd_set_active_provider(
     provider: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
+    if !is_supported_provider(&provider) {
+        return Err("Provider tidak dikenal".to_string());
+    }
     {
         let db = state.db()?;
         db.set_active_provider(&provider).map_err(|e| e.to_string())?;
@@ -329,10 +395,9 @@ pub async fn cmd_get_active_model(
     state: State<'_, AppState>,
 ) -> Result<String, String> {
     let router = state.ai_router()?;
-    match router.active_provider.as_str() {
-        "claude" => Ok(router.claude.as_ref().map(|c| c.model.clone()).unwrap_or_default()),
+    match router.configured_provider() {
+        "deepseek" => Ok(router.deepseek.as_ref().map(|c| c.model.clone()).unwrap_or_default()),
         "openai" => Ok(router.openai.as_ref().map(|o| o.model.clone()).unwrap_or_default()),
-        "gemini" => Ok("gemini-1.5-flash".to_string()),
         _ => Ok(router.nine_router.as_ref().map(|nr| nr.model.clone()).unwrap_or_default()),
     }
 }
@@ -352,7 +417,7 @@ pub async fn cmd_fetch_9router_models(
     api_key: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
-    cmd_fetch_provider_models("9router".to_string(), api_key, state).await
+    cmd_fetch_provider_models("9router".to_string(), api_key, None, state).await
 }
 
 #[tauri::command]
@@ -371,14 +436,6 @@ pub async fn cmd_get_9router_key_hint(
     db.get_api_key_hint("9router").map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub async fn cmd_set_gemini_key(
-    api_key: String,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    cmd_set_provider_config("gemini".to_string(), Some(api_key), None, None, state).await
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -389,12 +446,36 @@ mod tests {
         apply_nine_router_base_url(&mut client, None, Some("https://gateway.example/v1/"));
         assert_eq!(client.base_url, "https://gateway.example/v1");
     }
-}
 
-#[tauri::command]
-pub async fn cmd_get_gemini_key_hint(
-    state: State<'_, AppState>,
-) -> Result<String, String> {
-    let db = state.db()?;
-    db.get_api_key_hint("gemini").map_err(|e| e.to_string())
+    #[test]
+    fn deepseek_and_openai_base_urls_normalize_with_provider_defaults() {
+        let mut deepseek = OpenAIClient::deepseek("key".into());
+        apply_openai_base_url(&mut deepseek, None, Some("https://proxy.example/v1/"), DEEPSEEK_BASE_URL);
+        assert_eq!(deepseek.base_url, "https://proxy.example/v1");
+        assert_eq!(deepseek.model, "deepseek-chat");
+
+        let mut openai = OpenAIClient::new("key".into());
+        apply_openai_base_url(&mut openai, Some("  "), None, OPENAI_DEFAULT_BASE_URL);
+        assert_eq!(openai.base_url, OPENAI_DEFAULT_BASE_URL);
+
+        apply_openai_base_url(&mut deepseek, Some("https://alt.example/v1"), None, DEEPSEEK_BASE_URL);
+        assert_eq!(deepseek.base_url, "https://alt.example/v1");
+    }
+
+    #[test]
+    fn base_url_without_effective_key_is_rejected_except_nine_router_default() {
+        let url = Some("https://proxy.example/v1");
+        assert!(validate_provider_base_url("deepseek", Some(""), None, url).is_err());
+        assert!(validate_provider_base_url("openai", Some("   "), None, url).is_err());
+        assert!(validate_provider_base_url("deepseek", None, None, url).is_err());
+        assert!(validate_provider_base_url("openai", None, Some(""), url).is_err());
+        assert!(validate_provider_base_url("openai", None, Some(" "), url).is_err());
+        assert!(validate_provider_base_url("deepseek", None, Some("stored-key"), url).is_ok());
+        assert!(validate_provider_base_url("openai", Some("new-key"), None, url).is_ok());
+        assert!(validate_provider_base_url("deepseek", None, None, Some("")).is_ok());
+        assert!(validate_provider_base_url("openai", Some(""), None, Some("   ")).is_ok());
+        assert!(validate_provider_base_url("9router", None, None, Some("http://localhost:20128/v1")).is_ok());
+        assert!(validate_provider_base_url("9router", Some(""), None, Some("http://localhost:20128/v1/")).is_ok());
+        assert!(validate_provider_base_url("9router", None, None, Some("https://custom.example/v1")).is_err());
+    }
 }

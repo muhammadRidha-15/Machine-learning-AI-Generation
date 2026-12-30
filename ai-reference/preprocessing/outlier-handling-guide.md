@@ -116,6 +116,20 @@ if dropped_ratio > 0.05:
     raise ValueError(f"Too many rows dropped: {dropped_ratio:.1%}. Use capping instead.")
 ```
 
+## Diagnostic Plot (Optional, Max 1 Chart)
+Compact read-only before-vs-after boxplot, computed on train rows when `split_set` exists:
+
+```python
+import matplotlib.pyplot as plt
+plot_df = df[df["split_set"] == "train"] if "split_set" in df.columns else df
+col = num_cols[0]
+fig, ax = plt.subplots(figsize=(6, 3))
+ax.boxplot([before[col].dropna(), plot_df[col].dropna()], tick_labels=["Sebelum", "Sesudah"])
+ax.set_title(f"Distribusi {col} Sebelum vs Sesudah Penanganan Outlier")
+plt.tight_layout(); plt.show(); plt.close()
+```
+Keep plotting read-only (`before` is a saved copy of the column taken before transformation).
+
 ## Execution Order
 After missing values. Before scaling so that scalers are not distorted by extreme values.
 
@@ -124,6 +138,29 @@ After missing values. Before scaling so that scalers are not distorted by extrem
 - **Mass deletion**: can unintentionally alter class/target distributions.
 - **Z-score on skewed data**: inaccurate if distribution deviates significantly from normal; use IQR.
 - **Anomaly detection**: outliers are the signal — do not clean them.
+
+## Diagnostic Plot (Inline)
+
+Optional single read-only boxplot/distribution comparing values before vs after outlier capping. Plot only training rows when `split_set` exists.
+
+```python
+import matplotlib.pyplot as plt
+
+plot_df = df[df["split_set"] == "train"] if "split_set" in df.columns else df
+col = next((c for c in plot_df.select_dtypes("number").columns if c != target_col), None)
+if col:
+    q1, q3 = plot_df[col].quantile([0.25, 0.75])
+    iqr = q3 - q1
+    before = plot_df[col].dropna()
+    after = before.clip(q1 - 1.5 * iqr, q3 + 1.5 * iqr)
+    plt.figure(figsize=(7, 3))
+    plt.boxplot([before, after])
+    plt.xticks([1, 2], ["before", "after"])
+    plt.title(f"Outlier capping: {col}")
+    plt.tight_layout(); plt.show(); plt.close()
+```
+
+The plotting block is read-only: it must not reassign columns or rows in `df`.
 
 ## JSON Step Relevance
 ```json

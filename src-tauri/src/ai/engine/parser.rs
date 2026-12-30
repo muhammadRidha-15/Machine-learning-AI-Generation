@@ -16,8 +16,8 @@ pub(crate) fn sanitize_generated_code(code: &str) -> String {
         (r"(?m)^\s*Import\b", "import"),
         (r"(?m)^\s*From\b", "from"),
         (r"\bPrint\s*\(", "print("),
-        (r"\bDf(\d+)?\s*=", "df$1 ="),
-        (r"\bDf(\d+)?\b", "df$1"),
+        (r"\bDf\s*=", "df ="),
+        (r"\bDf\b", "df"),
         (r"\bPd\.", "pd."),
         (r"\bNp\.", "np."),
     ];
@@ -75,6 +75,7 @@ pub struct ParsedCodeResponse {
     pub code: String,
     pub explanation: Option<String>,
     pub parameters: Option<Vec<StepParameter>>,
+    pub parameter_error: Option<String>,
 }
 
 /// Extract and deserialize JSON from content that may be wrapped in markdown code blocks
@@ -157,14 +158,35 @@ pub(crate) fn parse_code_response(content: &str) -> ParsedCodeResponse {
             .unwrap_or_else(|| strip_code_fence(trimmed));
         let code = sanitize_generated_code(&raw_code);
         let explanation = parsed["explanation"].as_str().map(|s| s.to_string());
-        let parameters = parsed
-            .get("parameters")
-            .and_then(|p| serde_json::from_value(p.clone()).ok());
+        let (parameters, parameter_error) = match parsed.get("parameters") {
+            None | Some(serde_json::Value::Null) => (None, None),
+            Some(serde_json::Value::Array(items)) => {
+                let decoded = items.iter().map(|item| {
+                    let mut item = item.clone();
+                    if let Some(fields) = item.as_object_mut() {
+                        // Provenance belongs to the application, not the AI response.
+                        fields.remove("source");
+                        fields.remove("ignored");
+                    }
+                    let key = item["key"].as_str().unwrap_or("tanpa nama").to_owned();
+                    serde_json::from_value(item).map_err(|_| format!("Parameter '{key}': struktur atau tipe metadata tidak sah"))
+                }).collect::<Result<Vec<_>, _>>();
+                match decoded {
+                    Ok(parameters) => (
+                        Some(crate::models::step_parameters::sanitize_ai_candidates(parameters)),
+                        None,
+                    ),
+                    Err(error) => (None, Some(error)),
+                }
+            }
+            Some(_) => (None, Some("Kandidat parameter harus berupa daftar".into())),
+        };
 
         ParsedCodeResponse {
             code,
             explanation,
             parameters,
+            parameter_error,
         }
     } else {
         let raw_code = strip_code_fence(trimmed);
@@ -172,6 +194,7 @@ pub(crate) fn parse_code_response(content: &str) -> ParsedCodeResponse {
             code: sanitize_generated_code(&raw_code),
             explanation: None,
             parameters: None,
+            parameter_error: None,
         }
     }
 }
@@ -180,6 +203,48 @@ pub(crate) fn parse_code_response(content: &str) -> ParsedCodeResponse {
 mod tests {
     use super::*;
     use serde_json::Value;
+
+    #[test]
+    fn preserves_imputation_select_options_for_validation() {
+        let response = serde_json::json!({
+            "code": "imputer = SimpleImputer(strategy='median')",
+            "parameters": [{
+                "key": "strategy",
+                "label": "Strategi imputasi",
+                "description": "Isi nilai kosong",
+                "param_type": "select",
+                "value": "median",
+                "default": "median",
+                "options": ["mean", "median", "most_frequent", "constant"]
+            }]
+        });
+        let parsed = parse_code_response(&response.to_string());
+        assert!(parsed.parameter_error.is_none());
+        let mut parameters = parsed.parameters.expect("select parameter decoded");
+        assert_eq!(parameters[0].options, Some(["mean", "median", "most_frequent", "constant"].map(str::to_owned).to_vec()));
+        assert!(crate::models::step_parameters::validate_parameters(&parameters).is_ok());
+        parameters[0].options = None;
+        assert!(crate::models::step_parameters::validate_parameters(&parameters).is_err());
+        parameters[0].options = Some(vec!["mean".into()]);
+        assert!(crate::models::step_parameters::validate_parameters(&parameters).is_err());
+    }
+
+    #[test]
+    fn parse_code_response_drops_empty_ai_parameter_candidates() {
+        let response = serde_json::json!({
+            "code": "df = df.drop(columns=[c for c in [] if c in df.columns])",
+            "parameters": [
+                {"key": "extra_drop", "label": "Extra Drop", "description": "", "param_type": "string", "value": "", "default": ""},
+                {"key": "kolom_dibuang", "label": "Kolom Dibuang", "description": "", "param_type": "string", "value": null, "default": null},
+                {"key": "keep", "label": "Keep", "description": "", "param_type": "string", "value": "ok", "default": "ok"}
+            ]
+        });
+        let parsed = parse_code_response(&response.to_string());
+        assert!(parsed.parameter_error.is_none());
+        let parameters = parsed.parameters.expect("parameters");
+        assert_eq!(parameters.len(), 1);
+        assert_eq!(parameters[0].key, "keep");
+    }
 
     #[test]
     fn test_extract_json_plain() {
@@ -264,8 +329,8 @@ mod tests {
 
     #[test]
     fn test_sanitize_capitalization_artifacts() {
-        let bad = "Import pandas as pd\n\nDf = pd.read_csv('a.csv')\nDf2 = pd.read_csv('b.csv')\nPrint(f'{df.shape}')";
-        let expected = "import pandas as pd\n\ndf = pd.read_csv('a.csv')\ndf2 = pd.read_csv('b.csv')\nprint(f'{df.shape}')";
+        let bad = "Import pandas as pd\n\nDf = pd.read_csv('a.csv')\nPrint(f'{df.shape}')";
+        let expected = "import pandas as pd\n\ndf = pd.read_csv('a.csv')\nprint(f'{df.shape}')";
         assert_eq!(sanitize_generated_code(bad), expected);
     }
 
@@ -277,15 +342,15 @@ mod tests {
 
     #[test]
     fn test_sanitize_globals_reflection() {
-        let bad = "model = globals().get('model')\ndf2 = globals()['df2']\nif 'model' in globals(): pass";
-        let expected = "model = model\ndf2 = df2\nif 'model' in dir(): pass";
+        let bad = "model = globals().get('model')\ndf = globals()['df']\nif 'model' in globals(): pass";
+        let expected = "model = model\ndf = df\nif 'model' in dir(): pass";
         assert_eq!(sanitize_generated_code(bad), expected);
     }
 
     #[test]
     fn test_sanitize_locals_reflection() {
-        let bad = "model = locals().get('model')\ndf2 = locals()['df2']\nif 'model' in locals(): pass";
-        let expected = "model = model\ndf2 = df2\nif 'model' in dir(): pass";
+        let bad = "model = locals().get('model')\ndf = locals()['df']\nif 'model' in locals(): pass";
+        let expected = "model = model\ndf = df\nif 'model' in dir(): pass";
         assert_eq!(sanitize_generated_code(bad), expected);
     }
 

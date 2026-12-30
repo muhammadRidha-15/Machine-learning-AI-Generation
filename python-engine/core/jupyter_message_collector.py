@@ -9,6 +9,10 @@ from queue import Empty
 from typing import Any, Callable
 
 
+class ExecutionCancelled(Exception):
+    """Raised when a manual cancel does not stop the kernel within the grace period."""
+
+
 _MIME_PRIORITY = ("image/png", "image/jpeg", "image/svg+xml", "text/html", "text/plain")
 _FILE_PATH = re.compile(r'File "[^"]+"')
 _WINDOWS_PATH = re.compile(r"[A-Za-z]:\\[^\s\"']+")
@@ -182,14 +186,25 @@ class JupyterMessageNormalizer:
 class JupyterMessageCollector:
     """Wait for the IOPub idle and shell reply that belong to one execute request."""
 
-    def __init__(self, client: Any, on_message: Callable[[dict[str, Any]], None] | None = None) -> None:
+    def __init__(
+        self,
+        client: Any,
+        on_message: Callable[[dict[str, Any]], None] | None = None,
+        abort_check: Callable[[], bool] | None = None,
+    ) -> None:
         self._client = client
         self._on_message = on_message
+        self._abort_check = abort_check
+
+    def _raise_if_aborted(self) -> None:
+        if self._abort_check is not None and self._abort_check():
+            raise ExecutionCancelled("EXECUTION_CANCELLED: execution cancelled")
 
     def collect(self, message_id: str, timeout: int) -> tuple[dict[str, Any], dict[str, Any]]:
         normalizer = JupyterMessageNormalizer()
         deadline = time.monotonic() + timeout
         while True:
+            self._raise_if_aborted()
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("EXECUTION_TIMEOUT: Step exceeded its execution limit")
@@ -213,9 +228,13 @@ class JupyterMessageCollector:
 
     def _wait_for_reply(self, message_id: str, deadline: float) -> dict[str, Any]:
         while True:
+            self._raise_if_aborted()
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("EXECUTION_TIMEOUT: Kernel reply was not received")
-            reply = self._client.get_shell_msg(timeout=remaining)
+            try:
+                reply = self._client.get_shell_msg(timeout=min(remaining, 0.5))
+            except Empty:
+                continue
             if reply.get("parent_header", {}).get("msg_id") == message_id:
                 return reply

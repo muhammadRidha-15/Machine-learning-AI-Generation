@@ -65,6 +65,26 @@ def test_trainer_endpoint_candidate_comparison(sample_csv):
     assert len(data["model_comparison"]) == 2
 
 
+@pytest.mark.parametrize(
+    "payload_override",
+    [
+        {"algorithm": "KNN"},
+        {"candidates": ["KNN"]},
+        {"candidates": ["KNN", "Random Forest"]},
+    ],
+)
+def test_trainer_endpoint_rejects_removed_algorithms(sample_csv, payload_override):
+    payload = {
+        "csv_path": sample_csv,
+        "target_column": "target",
+        "problem_type": "classification",
+        "cv_folds": 2,
+        **payload_override,
+    }
+    resp = client.post("/train", json=payload)
+    assert resp.status_code == 400
+
+
 def test_trainer_endpoint_validation_errors(sample_csv):
     """Verify error propagation when invalid input is provided."""
     # Missing csv_path
@@ -107,6 +127,23 @@ def test_profiler_dataset_and_advisor_endpoints(sample_csv):
     preview = resp.json()
     assert preview["total_rows"] == 10
     assert len(preview["data"]) == 5
+
+
+def test_profiler_preview_handles_categorical_missing(monkeypatch):
+    """Preview must render a categorical column with missing values as ""."""
+    frame = pd.DataFrame({"sentimen": pd.Categorical(["positive", None])})
+    monkeypatch.setattr("routers.profiler.read_csv_robust", lambda _path: frame.copy())
+
+    resp = client.post(
+        "/profile/preview",
+        json={"csv_path": "categorical.csv", "limit": 5, "offset": 0},
+    )
+
+    assert resp.status_code == 200
+    assert resp.json()["data"] == [
+        {"sentimen": "positive"},
+        {"sentimen": ""},
+    ]
 
 
 def test_profiler_error_handling():

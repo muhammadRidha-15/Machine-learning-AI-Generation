@@ -154,6 +154,7 @@ impl TemporaryImportState {
                 self.restored.manifest.session.algorithm.as_deref(),
                 self.restored.manifest.session.dataset_access_mode,
                 &self.restored.manifest.steps,
+                &self.restored.manifest.session.session_step_catalog,
             )
             .map_err(|error| error.to_string())?;
             db.restore_training_history(&self.session_id, self.restored.manifest.session.training_started)?;

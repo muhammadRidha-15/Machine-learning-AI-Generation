@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { usePipelineStore } from './stores/pipeline'
 import { createInitialLoadStep } from './features/pipeline/pipeline.service'
@@ -11,7 +11,7 @@ import { SettingsModal } from './features/settings'
 import { PromptPatchReviewModal } from './features/ai-memory'
 import { useAIStatus, useResizablePanel, useTokenUsage } from './shared/hooks'
 import { TokenBadge } from './shared/components/TokenBadge'
-import { Badge } from './shared/components/ui'
+import { Badge, Button } from './shared/components/ui'
 import {
   ActivityBar, type ActivityBarTab,
   SidebarHeader,
@@ -23,6 +23,7 @@ import {
 import { Navbar } from './features/navbar'
 import { LibraryManagerModal } from './features/library-manager'
 import { DatasetAccessConsentModal } from './features/dataset-access'
+import { DatasetReviewModal } from './features/dataset-access/DatasetReviewModal'
 import { useProjectFileManagement } from './features/projectPersistence'
 import { AI_STATUS_LABELS } from './shared/constants'
 import { appStyles } from './App.styles'
@@ -39,13 +40,13 @@ export default function App() {
   const interviewPhase = usePipelineStore((s) => s.interviewPhase)
   const objectiveSpec = usePipelineStore((s) => s.objectiveSpec)
   const csvPath = usePipelineStore((s) => s.csvPath)
-  const secondaryFiles = usePipelineStore((s) => s.secondaryFiles)
   const interpretObjective = usePipelineStore((s) => s.interpretObjective)
   const resetPipeline = usePipelineStore((s) => s.resetPipeline)
   const uploadCSV = usePipelineStore((s) => s.uploadCSV)
   const activePath = usePipelineStore((s) => s.activePath)
   const projectDirty = usePipelineStore((s) => s.dirty)
   const projectGeneration = usePipelineStore((s) => s.projectGeneration)
+  const { needsInitialSave, isSavingInitial } = projectPersistence
 
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [libraryModalOpen, setLibraryModalOpen] = useState(false)
@@ -54,8 +55,9 @@ export default function App() {
   const [showTokenBadge, setShowTokenBadge] = useState(true)
   const [activeSidebarTab, setActiveSidebarTab] = useState<ActivityBarTab>('files')
   const [isFullEditMode, setIsFullEditMode] = useState(false)
+  const choosingCsv = useRef(false)
 
-  const isInterviewing = Boolean(datasetProfile) && interviewPhase === 'interview' && plannedSteps.length === 0
+  const isInterviewing = Boolean(datasetProfile) && !needsInitialSave && interviewPhase === 'interview' && plannedSteps.length === 0
 
   const handleConfirmResetObjective = () => {
     if (pendingNewObjective) {
@@ -67,30 +69,33 @@ export default function App() {
 
   const initialLoadStep = useMemo<PlannedStep | null>(() => {
     if (!datasetProfile) return null
-    return createInitialLoadStep(datasetProfile, csvPath, secondaryFiles)
-  }, [datasetProfile, csvPath, secondaryFiles])
+    return createInitialLoadStep(datasetProfile, csvPath)
+  }, [datasetProfile, csvPath])
 
   const displaySteps = plannedSteps.length > 0 ? plannedSteps : (initialLoadStep ? [initialLoadStep] : [])
 
-  const requestInitialProjectSave = useCallback(async () => {
+  const saveAfterLegacyConsent = useCallback(async () => {
     const state = usePipelineStore.getState()
     if (!state.datasetProfile || !state.datasetAccessMode) return
     await projectPersistence.requestSave()
   }, [projectPersistence.requestSave])
 
   const handleNewFile = async () => {
+    const state = usePipelineStore.getState()
+    if (choosingCsv.current || state.pendingDatasetReview || state.isLoading) return
+    choosingCsv.current = true
     try {
       const selected = await open({
         filters: [{ name: 'CSV File', extensions: ['csv'] }],
         multiple: false,
       })
-      if (selected && typeof selected === 'string') {
-        await resetPipeline()
+      if (typeof selected === 'string' && usePipelineStore.getState().projectGeneration === state.projectGeneration) {
         await uploadCSV(selected)
-        await requestInitialProjectSave()
       }
     } catch (err) {
       console.error('Error selecting file:', err)
+    } finally {
+      choosingCsv.current = false
     }
   }
 
@@ -98,6 +103,7 @@ export default function App() {
   useEffect(() => {
     const steps = usePipelineStore.getState().plannedSteps
     setActiveSidebarTab(steps.length > 0 ? 'pipeline' : 'files')
+    setIsFullEditMode(false)
   }, [projectGeneration])
 
   // Disable accidental reload via Ctrl+R / F5 / Cmd+R to prevent white screen data loss
@@ -289,7 +295,6 @@ export default function App() {
                 {activeSidebarTab === 'files' && (
                   <FilesView
                     onSelectPreviewTab={() => handleSelectSidebarTab('preview')}
-                    onUploadComplete={requestInitialProjectSave}
                     onOpenProject={projectPersistence.requestOpen}
                   />
                 )}
@@ -322,7 +327,7 @@ export default function App() {
           height: '100%',
           overflow: 'hidden',
         }}>
-          {datasetProfile && (
+          {datasetProfile && !needsInitialSave && (
             <PipelineToolbar
               displaySteps={displaySteps}
               onOpenFullEdit={() => setIsFullEditMode(true)}
@@ -373,13 +378,21 @@ export default function App() {
                   Upload file CSV di panel kiri<br />untuk memulai analisis pipeline
                 </p>
               </div>
+            ) : needsInitialSave ? (
+              <section className="m-auto flex max-w-sm flex-col items-center gap-3 text-center">
+                <h1 className="text-base font-semibold">Simpan proyek untuk melanjutkan</h1>
+                <p className="text-sm text-text-secondary">Dataset kerja sudah siap. Simpan proyek sebagai file .mlflow untuk memulai Objective Interview.</p>
+                <Button type="button" isLoading={isSavingInitial} onClick={() => void projectPersistence.requestSave()}>
+                  {isSavingInitial ? 'Menyimpan proyek…' : 'Simpan proyek'}
+                </Button>
+              </section>
             ) : isFullEditMode ? (
               <FullEditorView
                 plannedSteps={displaySteps}
                 onClose={() => setIsFullEditMode(false)}
               />
-            ) : (interviewPhase === 'interview' && plannedSteps.length === 0) ? (
-              <ObjectiveInterview />
+            ) : isInterviewing ? (
+              <ObjectiveInterview key={projectGeneration} />
             ) : (
               <>
                 {/* Ringkasan Objective Spec Permanen */}
@@ -399,7 +412,7 @@ export default function App() {
         </div>
 
         {/* ── RIGHT PANEL — AI Chat ── */}
-        {showRight && (!isInterviewing || Boolean(objectiveSpec)) && (
+        {showRight && !needsInitialSave && (!isInterviewing || Boolean(objectiveSpec)) && (
           <>
             {/* ── DIVIDER RIGHT ── */}
             <div
@@ -428,7 +441,8 @@ export default function App() {
         onClose={() => setLibraryModalOpen(false)}
       />
 
-      <DatasetAccessConsentModal onConfirmed={requestInitialProjectSave} />
+      <DatasetAccessConsentModal onConfirmed={saveAfterLegacyConsent} />
+      <DatasetReviewModal />
 
       <PromptPatchReviewModal />
 

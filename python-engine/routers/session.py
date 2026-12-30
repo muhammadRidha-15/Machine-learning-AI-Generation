@@ -37,14 +37,29 @@ async def create_session(request: CreateSessionRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/{session_id}/execute", response_model=ExecuteStepResponse)
+@router.post("/{session_id}/execute", response_model=ExecuteStepResponse, response_model_exclude_none=True)
 async def execute_step(session_id: str, request: ExecuteStepRequest):
     """Execute code statefully in session kernel."""
     try:
         result = await asyncio.to_thread(
-            execution_engine.execute_session_step, session_id, request.code, request.target_column
+            execution_engine.execute_session_step,
+            session_id,
+            request.code,
+            request.target_column,
+            request.step_type,
         )
         return result
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/{session_id}/interrupt")
+async def interrupt_session(session_id: str):
+    """Interrupt the active execution in this session kernel."""
+    try:
+        return await asyncio.to_thread(execution_engine.interrupt_session, session_id)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
@@ -113,11 +128,11 @@ async def get_df_state(session_id: str):
 
 
 @router.get("/{session_id}/preview")
-async def get_df_preview(session_id: str, limit: int = 10, offset: int = 0, df_name: str = "df"):
+async def get_df_preview(session_id: str, limit: int = 10, offset: int = 0):
     """Get realtime DataFrame preview for session after execution steps."""
     try:
         preview = await asyncio.to_thread(
-            execution_engine.get_session_preview, session_id, limit, offset, df_name
+            execution_engine.get_session_preview, session_id, limit, offset
         )
         if preview is None:
             raise HTTPException(status_code=404, detail=f"Session {session_id} not found")

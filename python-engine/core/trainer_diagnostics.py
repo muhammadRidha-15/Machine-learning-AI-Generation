@@ -4,12 +4,13 @@ import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.inspection import permutation_importance
+from sklearn.dummy import DummyClassifier
 from sklearn.metrics import (
     accuracy_score, precision_score, recall_score, f1_score,
-    confusion_matrix, roc_auc_score, r2_score, mean_absolute_error,
-    mean_squared_error, silhouette_score, davies_bouldin_score
+    average_precision_score, confusion_matrix, roc_auc_score,
 )
 
+from core import task_types
 
 def get_clean_feature_names(preprocessor: ColumnTransformer) -> List[str]:
     try:
@@ -52,20 +53,31 @@ def extract_feature_importances(
     return [], []
 
 
+MAX_TEXT_FEATURE_WARNING = 5000
+
+def count_text_features(pipeline: Pipeline) -> int:
+    """Total vocabulary size produced by fitted text vectorizers."""
+    preprocessor = pipeline.named_steps.get("preprocessor")
+    total = 0
+    for _, transformer, _ in getattr(preprocessor, "transformers_", []) or []:
+        total += len(getattr(transformer, "vocabulary_", {}) or {})
+    return total
+
+
 def generate_quality_warnings(
-    problem_type: str,
     X: pd.DataFrame,
     y: np.ndarray,
     y_test: np.ndarray,
     metrics: Dict[str, Any],
     cv_score: Optional[float] = None,
+    text_cols: Optional[List[str]] = None,
+    text_feature_count: Optional[int] = None,
+    max_text_features: int = MAX_TEXT_FEATURE_WARNING,
 ) -> List[Dict[str, str]]:
     warnings = []
-    norm_prob = (problem_type or "").lower()
-    is_classif = "classif" in norm_prob
 
     if cv_score is not None:
-        test_score = metrics.get("accuracy" if is_classif else "r2")
+        test_score = metrics.get("accuracy")
         if test_score is not None and (cv_score - test_score) > 0.15:
             warnings.append({
                 "type": "overfitting",
@@ -74,35 +86,50 @@ def generate_quality_warnings(
                 "message": f"Skor validasi latih ({cv_score:.2f}) jauh lebih tinggi dibanding skor data uji ({test_score:.2f}). Model kemungkinan menghafal data latih.",
             })
 
-    if not is_classif and len(y_test) > 0:
-        y_range = float(np.max(y_test) - np.min(y_test))
-        mae, r2 = metrics.get("mae"), metrics.get("r2")
-        if r2 is not None and r2 < 0.30:
-            warnings.append({
-                "type": "low_r2",
-                "severity": "warning",
-                "title": "Kemampuan Prediksi Terbatas (R² Rendah)",
-                "message": f"Model hanya menjelaskan {r2*100:.1f}% variasi target (R² = {r2:.2f}). Pertimbangkan rekayasa fitur (feature engineering) atau model non-linier.",
-            })
-        if mae is not None and y_range > 0 and (mae / y_range) > 0.25:
-            warnings.append({
-                "type": "high_error",
-                "severity": "info",
-                "title": "Tingkat Kesalahan Rata-rata Cukup Besar",
-                "message": f"Rata-rata kesalahan prediksi (MAE: {mae:.2f}) mencapai {(mae/y_range)*100:.1f}% dari rentang data target ({y_range:.2f}).",
-            })
-
-    if is_classif and len(y_test) > 0:
+    if len(y_test) > 0:
         _, counts = np.unique(y_test, return_counts=True)
         if len(counts) > 1:
-            min_ratio = float(np.min(counts) / np.sum(counts))
-            if min_ratio < 0.15:
+            total = float(np.sum(counts))
+            min_ratio = float(np.min(counts) / total)
+            majority_ratio = float(np.max(counts) / total)
+            if min_ratio < 0.15 or majority_ratio >= 0.9:
                 warnings.append({
                     "type": "class_imbalance",
                     "severity": "warning",
                     "title": "Distribusi Kelas Tidak Seimbang",
-                    "message": f"Proporsi kelas minoritas hanya {min_ratio*100:.1f}%. Perhatikan metrik F1-Score dan Recall, karena Akurasi dapat memberikan kesimpulan yang bias.",
+                    "message": f"Proporsi kelas mayoritas {majority_ratio*100:.1f}% (minoritas {min_ratio*100:.1f}%). Gunakan F1-Macro dan metrik per kelas, karena Akurasi dapat memberikan kesimpulan yang bias.",
                 })
+        small_labels = [label for label, count in zip(*np.unique(y_test, return_counts=True)) if count < 2]
+        if small_labels:
+            labels = ", ".join(str(label) for label in small_labels[:5])
+            warnings.append({
+                "type": "small_class",
+                "severity": "warning",
+                "title": "Kelas dengan Sampel Uji Terlalu Sedikit",
+                "message": f"Kelas {labels} memiliki kurang dari 2 sampel uji. Precision/Recall/F1 per kelas tidak stabil; F1-Macro dan F1 weighted tetap dilaporkan apa adanya.",
+            })
+
+    for col in text_cols or []:
+        if col not in X.columns:
+            continue
+        series = X[col].astype("string")
+        empty = series.isna() | series.str.strip().eq("").fillna(True)
+        ratio = float(empty.mean()) if len(series) else 0.0
+        if ratio > 0:
+            warnings.append({
+                "type": "empty_text",
+                "severity": "warning",
+                "title": "Teks Kosong Terdeteksi",
+                "message": f"Kolom teks '{col}' memiliki {ratio*100:.1f}% nilai kosong. Nilai kosong diisi string kosong sebelum vektorisasi agar TF-IDF tidak gagal.",
+            })
+
+    if text_feature_count is not None and text_feature_count > max_text_features:
+        warnings.append({
+            "type": "text_feature_limit",
+            "severity": "warning",
+            "title": "Jumlah Fitur Teks Melewati Batas",
+            "message": f"Vektorisasi menghasilkan {text_feature_count} fitur teks (> {max_text_features}). Turunkan max_features atau kurangi jumlah kolom teks.",
+        })
 
     try:
         numeric_cols = [c for c in X.columns if pd.api.types.is_numeric_dtype(X[c])]
@@ -124,73 +151,128 @@ def generate_quality_warnings(
     return warnings
 
 
+def compute_dummy_majority_baseline(
+    y_train: np.ndarray,
+    y_test: np.ndarray,
+) -> Dict[str, Any]:
+    """Macro F1 `DummyClassifier(strategy="most_frequent")` fit on train, scored on test."""
+    y_train_arr = np.asarray(y_train)
+    y_test_arr = np.asarray(y_test)
+    dummy = DummyClassifier(strategy="most_frequent")
+    # DummyClassifier ignores X for most_frequent; placeholder shape matches y_train.
+    dummy.fit(np.zeros((len(y_train_arr), 1)), y_train_arr)
+    predictions = dummy.predict(np.zeros((len(y_test_arr), 1)))
+    score = round(
+        float(f1_score(y_test_arr, predictions, average="macro", zero_division=cast(Any, 0))),
+        4,
+    )
+    return {
+        "baseline_score": score,
+        "dummy_f1_macro": score,
+        "baseline_metric": "f1_macro",
+        "baseline_strategy": "dummy_most_frequent",
+    }
+
+
 def compute_evaluation_metrics(
     pipeline: Pipeline,
     X_test: pd.DataFrame,
     y_test: np.ndarray,
     preds: np.ndarray,
-    is_classification: bool,
     cv_score: Optional[float] = None,
     cv_metric: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], Optional[List[List[int]]], Optional[float]]:
-    if is_classification:
-        acc = float(accuracy_score(y_test, preds))
-        prec = float(precision_score(y_test, preds, average="weighted", zero_division=cast(Any, 0)))
-        rec = float(recall_score(y_test, preds, average="weighted", zero_division=cast(Any, 0)))
-        f1 = float(f1_score(y_test, preds, average="weighted", zero_division=cast(Any, 0)))
-        cm = confusion_matrix(y_test, preds).tolist()
-        metrics = {
-            "accuracy": round(acc, 4), "precision": round(prec, 4), "recall": round(rec, 4), "f1": round(f1, 4),
-            "cv_best_score": round(cv_score, 4) if cv_score is not None else None,
-            "cv_metric": cv_metric if cv_score is not None else None,
-        }
-        roc_auc = None
-        if len(np.unique(y_test)) == 2:
-            try:
-                if hasattr(pipeline, "predict_proba"):
-                    roc_auc = round(float(roc_auc_score(y_test, pipeline.predict_proba(X_test)[:, 1])), 4)
-                elif hasattr(pipeline, "decision_function"):
-                    roc_auc = round(float(roc_auc_score(y_test, pipeline.decision_function(X_test))), 4)
-            except Exception:
-                roc_auc = None
-        return metrics, cm, roc_auc
-    else:
-        r2 = float(r2_score(y_test, preds))
-        mae = float(mean_absolute_error(y_test, preds))
-        mse = float(mean_squared_error(y_test, preds))
-        metrics = {
-            "r2": round(r2, 4), "mae": round(mae, 4), "mse": round(mse, 4), "rmse": round(float(np.sqrt(mse)), 4),
-            "cv_best_score": round(cv_score, 4) if cv_score is not None else None,
-            "cv_metric": cv_metric if cv_score is not None else None,
-        }
-        return metrics, None, None
+    y_true = np.asarray(y_test)
+    y_pred = np.asarray(preds)
+    labels = np.unique(np.concatenate([y_true, y_pred]))
+    acc = float(accuracy_score(y_true, y_pred))
+    prec_macro = float(precision_score(y_true, y_pred, labels=labels, average="macro", zero_division=cast(Any, 0)))
+    rec_macro = float(recall_score(y_true, y_pred, labels=labels, average="macro", zero_division=cast(Any, 0)))
+    f1_macro = float(f1_score(y_true, y_pred, labels=labels, average="macro", zero_division=cast(Any, 0)))
+    prec = float(precision_score(y_true, y_pred, average="weighted", zero_division=cast(Any, 0)))
+    rec = float(recall_score(y_true, y_pred, average="weighted", zero_division=cast(Any, 0)))
+    f1 = float(f1_score(y_true, y_pred, average="weighted", zero_division=cast(Any, 0)))
 
+    precision_per_class = {
+        str(label): round(float(value), 4)
+        for label, value in zip(
+            labels,
+            precision_score(y_true, y_pred, labels=labels, average=None, zero_division=cast(Any, 0)),
+        )
+    }
+    recall_per_class = {
+        str(label): round(float(value), 4)
+        for label, value in zip(
+            labels,
+            recall_score(y_true, y_pred, labels=labels, average=None, zero_division=cast(Any, 0)),
+        )
+    }
+    f1_per_class = {
+        str(label): round(float(value), 4)
+        for label, value in zip(
+            labels,
+            f1_score(y_true, y_pred, labels=labels, average=None, zero_division=cast(Any, 0)),
+        )
+    }
 
-def compute_unsupervised_metrics(model: Any, X_scaled: np.ndarray, preds: np.ndarray, norm_prob: str, algorithm: str) -> Dict[str, Any]:
-    metrics: Dict[str, Any] = {"samples": int(len(X_scaled)), "n_features": int(X_scaled.shape[1])}
-    if norm_prob in ("anomaly_detection", "anomaly") or "isolation" in algorithm.lower():
-        n_anomalies = int(np.sum(preds == -1))
-        metrics["n_anomalies"] = n_anomalies
-        metrics["anomaly_ratio"] = round(n_anomalies / len(preds), 4)
-        if hasattr(model, "score_samples"):
+    cm = confusion_matrix(y_true, y_pred).tolist()
+
+    pr_auc: Any = None
+    roc_auc = None
+    proba = None
+    try:
+        if hasattr(pipeline, "predict_proba"):
+            proba = pipeline.predict_proba(X_test)
+    except Exception:
+        proba = None
+
+    if proba is not None:
+        model_classes = list(getattr(pipeline, "classes_", labels))
+        if len(model_classes) == 2:
             try:
-                metrics["anomaly_score_mean"] = round(float(np.mean(model.score_samples(X_scaled))), 4)
+                pos = model_classes[1]
+                pr_auc = round(float(average_precision_score((y_true == pos).astype(int), proba[:, 1])), 4)
+                roc_auc = round(float(roc_auc_score((y_true == pos).astype(int), proba[:, 1])), 4)
             except Exception:
-                pass
-    else:
-        unique_labels = np.unique(preds)
-        valid_labels = unique_labels[unique_labels != -1] if -1 in unique_labels else unique_labels
-        n_clusters = len(valid_labels)
-        metrics["n_clusters"] = int(n_clusters)
-        if hasattr(model, "inertia_"):
-            metrics["inertia"] = round(float(model.inertia_), 4)
-        if n_clusters > 1 and len(X_scaled) > n_clusters:
+                pr_auc = None
+        elif len(model_classes) > 2:
             try:
-                metrics["silhouette_score"] = round(float(silhouette_score(X_scaled, preds)), 4)
+                per_class_scores: Dict[str, float] = {}
+                raw_scores: List[float] = []
+                supports: List[float] = []
+                for idx, cls in enumerate(model_classes):
+                    indicator = (y_true == cls).astype(int)
+                    score = float(average_precision_score(indicator, proba[:, idx]))
+                    per_class_scores[str(cls)] = round(score, 4)
+                    raw_scores.append(score)
+                    supports.append(float(np.sum(indicator)))
+                per_class_scores["macro"] = round(float(np.mean(raw_scores)), 4)
+                per_class_scores["weighted"] = round(float(np.average(raw_scores, weights=supports)), 4)
+                pr_auc = per_class_scores
             except Exception:
-                metrics["silhouette_score"] = None
-            try:
-                metrics["davies_bouldin"] = round(float(davies_bouldin_score(X_scaled, preds)), 4)
-            except Exception:
-                metrics["davies_bouldin"] = None
-    return metrics
+                pr_auc = None
+
+    if roc_auc is None and len(np.unique(y_true)) == 2:
+        try:
+            if hasattr(pipeline, "decision_function"):
+                roc_auc = round(float(roc_auc_score(y_true, pipeline.decision_function(X_test))), 4)
+        except Exception:
+            roc_auc = None
+
+    metrics = {
+        # Kunci utama (`TICK-966`): macro F1 + metrik per kelas + PR-AUC.
+        "f1_macro": round(f1_macro, 4),
+        "precision_macro": round(prec_macro, 4),
+        "recall_macro": round(rec_macro, 4),
+        "precision_per_class": precision_per_class,
+        "recall_per_class": recall_per_class,
+        "f1_per_class": f1_per_class,
+        "pr_auc": pr_auc,
+        # Kunci lama dipertahankan secara aditif untuk UI/kompatibilitas.
+        "accuracy": round(acc, 4), "precision": round(prec, 4), "recall": round(rec, 4),
+        "f1": round(f1, 4), "f1_weighted": round(f1, 4),
+        "confusion_matrix": cm,
+        "cv_best_score": round(cv_score, 4) if cv_score is not None else None,
+        "cv_metric": cv_metric if cv_score is not None else None,
+    }
+    return metrics, cm, roc_auc

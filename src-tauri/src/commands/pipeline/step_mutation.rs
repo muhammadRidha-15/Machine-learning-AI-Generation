@@ -11,7 +11,7 @@ use crate::models::{
     StepParameter,
 };
 use crate::state::AppState;
-use crate::workspace::resolve_optimal_step_position_with_context;
+use crate::workspace::resolve_optimal_step_position_with_catalog;
 use tauri::{Emitter, State};
 
 use uuid::Uuid;
@@ -57,6 +57,8 @@ fn build_regenerate_user_prompt(
     technique: &str,
     existing_script: &str,
     parameters: &str,
+    error_context: &str,
+    label_transform_instruction: &str,
 ) -> Result<String, String> {
     render_prompt(
         "pipeline/regenerate-step.user.md",
@@ -66,6 +68,8 @@ fn build_regenerate_user_prompt(
             ("technique", technique.to_string()),
             ("existing_script", existing_script.to_string()),
             ("parameters", parameters.to_string()),
+            ("error_context", error_context.to_string()),
+            ("label_transform_instruction", label_transform_instruction.to_string()),
         ],
     )
 }
@@ -102,41 +106,35 @@ pub async fn cmd_insert_step(
     if step_name.trim().is_empty() {
         return Err("Nama step tidak boleh kosong".to_string());
     }
+    if !super::planning::is_supported_pipeline_step(&step_type) {
+        return Err(format!("Jenis langkah tidak didukung: {step_type}"));
+    }
+    let step_type = crate::workspace::step_catalog::canonicalize_step_type(&step_type);
 
     let session = get_or_create_active_session(&state)?;
 
     let db = state.db()?;
     let existing_steps = db.get_session_steps(&session.id).unwrap_or_default();
+    let catalog_entries = db
+        .list_visible_step_catalog(Some(&session.id), state.catalog_mode)
+        .unwrap_or_default();
 
-    let is_load_or_merge = step_type == "load_data" || step_type == "merge_data";
-    let safe_target_position = if !is_load_or_merge {
-        let optimal = resolve_optimal_step_position_with_context(
+    let min_pos = i32::from(existing_steps.iter().any(|s| s.step_type == "load_data"));
+    let safe_target_position = if step_type == "load_data" {
+        0
+    } else if target_position < min_pos {
+        resolve_optimal_step_position_with_catalog(
             &existing_steps,
             &step_type,
             Some(&step_name),
             reason.as_deref(),
-        ) as i32;
-        let min_pos = if existing_steps.iter().any(|s| s.step_type == "merge_data") {
-            2
-        } else if existing_steps.iter().any(|s| s.step_type == "load_data") {
-            1
-        } else {
-            0
-        };
-
-        if target_position < min_pos {
-            optimal
-        } else {
-            target_position
-        }
-    } else if step_type == "load_data" {
-        0
+            &catalog_entries,
+        ) as i32
     } else {
         target_position
     };
 
     let step_reason = reason.filter(|r| !r.trim().is_empty()).unwrap_or_else(|| match step_type.as_str() {
-        "merge_data" => "Menggabungkan dataset utama (df) dan dataset sekunder menjadi satu dataset utuh.".to_string(),
         "load_data" => "Memuat file dataset ke dalam memory untuk diproses.".to_string(),
         _ => "Langkah tambahan untuk penyesuaian data.".to_string(),
     });
@@ -174,7 +172,7 @@ pub async fn cmd_generate_custom_step_script(
         return Err("Instruksi AI tidak boleh kosong".to_string());
     }
 
-    let profile = state.session.ensure_secondary_profiles(&state.python_client).await?;
+    let profile = state.session.require_dataset_profile()?;
     let dataset_access_mode = state.session.require_dataset_access_mode()?;
     let system_prompt = render_prompt("pipeline/custom-step.system.md", &[])?;
     let user_prompt = build_custom_step_user_prompt(
@@ -223,19 +221,38 @@ pub async fn cmd_generate_custom_step_script(
     })
 }
 
+const MANDATORY_DELETE_ANCHORS: &[&str] = &[
+    "load_data",
+    "split_data",
+    "train_test_data",
+    "training",
+    "model_comparison",
+    "evaluation",
+];
+
+pub(crate) fn validate_step_deletable(status: &str, step_type: &str) -> Result<(), String> {
+    let canonical = crate::workspace::step_catalog::canonicalize_step_type(step_type);
+    if MANDATORY_DELETE_ANCHORS.contains(&canonical.as_str()) {
+        return Err(format!(
+            "Step jangkar wajib '{canonical}' tidak bisa dihapus dari pipeline"
+        ));
+    }
+    if status != "pending" && status != "failed" {
+        return Err("Step yang sudah dijalankan tidak bisa dihapus".to_string());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn cmd_delete_step(step_id: String, state: State<'_, AppState>) -> Result<(), String> {
     let _operation = state.workspace_operation()?;
     let session = get_or_create_active_session(&state)?;
 
     let db = state.db()?;
-    let status = db
-        .get_step_status(&step_id)
+    let (status, step_type) = db
+        .get_step_status_and_type(&step_id)
         .map_err(|e| format!("Step tidak ditemukan: {}", e))?;
-
-    if status != "pending" {
-        return Err("Step yang sudah dijalankan tidak bisa dihapus".to_string());
-    }
+    validate_step_deletable(&status, &step_type)?;
 
     db.delete_step_and_reorder(&session.id, &step_id)
         .map_err(|e| format!("Gagal menghapus step: {}", e))?;
@@ -251,7 +268,7 @@ pub async fn cmd_analyze_custom_step(
     instruction: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<CustomStepAnalysisResult, String> {
-    let profile = state.session.ensure_secondary_profiles(&state.python_client).await?;
+    let profile = state.session.require_dataset_profile()?;
     let dataset_access_mode = state.session.require_dataset_access_mode()?;
     let safe_guide = read_preprocessing_guide("safe_execution");
     let general_guide = read_preprocessing_guide("preprocessing");
@@ -337,57 +354,14 @@ pub async fn cmd_save_step_script(
 ) -> Result<Option<Vec<StepParameter>>, String> {
     let _operation = state.workspace_operation()?;
     let db = state.db()?;
-    db.save_pending_step_script(&step_id, &script)
+    db.save_user_step_script(&step_id, &script)
         .map_err(|e| format!("Gagal menyimpan script step: {}", e))?;
 
-    let mut parameters = db.get_step_parameters(&step_id).unwrap_or_default();
-    if !parameters.is_empty() {
-        for p in parameters.iter_mut() {
-            let pattern = format!(
-                r#"\b{}\s*=\s*(['"]?[^,\n\)\s]+['"]?)"#,
-                regex::escape(&p.key)
-            );
-            if let Ok(re) = regex::Regex::new(&pattern) {
-                if let Some(caps) = re.captures(&script) {
-                    if let Some(m) = caps.get(1) {
-                        let raw_val = m.as_str().trim();
-                        match p.param_type.as_str() {
-                            "number" => {
-                                if let Ok(num) = raw_val.parse::<f64>() {
-                                    p.value = serde_json::json!(num);
-                                }
-                            }
-                            "boolean" => {
-                                if raw_val.eq_ignore_ascii_case("true") {
-                                    p.value = serde_json::json!(true);
-                                } else if raw_val.eq_ignore_ascii_case("false") {
-                                    p.value = serde_json::json!(false);
-                                }
-                            }
-                            "select" | "string" => {
-                                let unquoted = raw_val.trim_matches('\'').trim_matches('"');
-                                p.value = serde_json::json!(unquoted);
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-            }
-        }
-        let _ = db.save_step_parameters(&step_id, &parameters);
-        app.emit("step:script_ready", serde_json::json!({
-            "step_id": step_id,
-            "script": script,
-            "parameters": parameters,
-        })).ok();
-        Ok(Some(parameters))
-    } else {
-        app.emit("step:script_ready", serde_json::json!({
-            "step_id": step_id,
-            "script": script,
-        })).ok();
-        Ok(None)
-    }
+    app.emit("step:script_ready", serde_json::json!({
+        "step_id": step_id,
+        "script": script,
+    })).ok();
+    Ok(None)
 }
 
 pub(crate) fn validate_regenerate_step_input(
@@ -415,6 +389,7 @@ fn create_default_step_parameter(key: &str, val: &serde_json::Value) -> StepPara
         param_type: match val {
             serde_json::Value::Number(_) => "number".to_string(),
             serde_json::Value::Bool(_) => "boolean".to_string(),
+            serde_json::Value::Array(_) => "list".to_string(),
             _ => "string".to_string(),
         },
         value: val.clone(),
@@ -424,6 +399,8 @@ fn create_default_step_parameter(key: &str, val: &serde_json::Value) -> StepPara
         max: None,
         step: None,
         unit: None,
+        source: Default::default(),
+        ignored: false,
     }
 }
 
@@ -444,53 +421,149 @@ pub(crate) fn merge_regenerate_parameters(
         return (preserved, false);
     }
 
-    if let Some(parsed) = parsed_params {
-        let mut result = parsed.to_vec();
-        if let Some(inputs) = input_params {
-            let mut input_keys: Vec<&String> = inputs.keys().collect();
-            input_keys.sort();
-
-            for key in input_keys {
-                let val = &inputs[key];
-                if !parsed.iter().any(|p| p.key == *key) {
-                    if let Some(stored_param) = stored.iter().find(|p| p.key == *key) {
-                        let mut retained = stored_param.clone();
-                        retained.value = val.clone();
-                        result.push(retained);
-                    } else {
-                        result.push(create_default_step_parameter(key, val));
-                    }
-                }
-            }
-        }
-        let out = if result.is_empty() { None } else { Some(result) };
-        return (out, true);
-    }
-
+    let mut result = parsed_params.unwrap_or(stored).to_vec();
     if let Some(inputs) = input_params {
-        let mut result = Vec::new();
-        for stored_param in stored {
-            if let Some(val) = inputs.get(&stored_param.key) {
-                let mut updated = stored_param.clone();
-                updated.value = val.clone();
-                result.push(updated);
-            } else {
-                result.push(stored_param.clone());
+        for existing in stored {
+            if !result.iter().any(|p| p.key == existing.key) {
+                result.push(existing.clone());
             }
         }
-
-        let mut input_keys: Vec<&String> = inputs.keys().collect();
+        let mut input_keys: Vec<_> = inputs.keys().collect();
         input_keys.sort();
         for key in input_keys {
-            if !stored.iter().any(|p| p.key == *key) {
-                result.push(create_default_step_parameter(key, &inputs[key]));
+            let value = &inputs[key];
+            let index = result.iter().position(|p| p.key == *key);
+            let mut updated = stored.iter().find(|p| p.key == *key)
+                .or_else(|| index.map(|i| &result[i]))
+                .cloned()
+                .unwrap_or_else(|| create_default_step_parameter(key, value));
+            updated.value = value.clone();
+            updated.source = crate::models::step_parameters::ParameterSource::User;
+            if let Some(i) = index {
+                result[i] = updated;
+            } else {
+                result.push(updated);
             }
         }
-        let out = if result.is_empty() { None } else { Some(result) };
-        return (out, true);
+    }
+    (Some(result), true)
+}
+
+async fn regenerate_step_core(
+    state: &AppState,
+    step_id: &str,
+    step_type: &str,
+    technique: &str,
+    parameters: Option<HashMap<String, serde_json::Value>>,
+    track_usage: impl Fn(u64, u64),
+) -> Result<RegenerateResult, String> {
+    let _operation = state.workspace_operation()?;
+    validate_regenerate_step_input(step_id, step_type, technique)?;
+
+    let profile = state.session.require_dataset_profile()?;
+    let dataset_access_mode = state.session.require_dataset_access_mode()?;
+
+    use crate::models::step_parameters::ParameterPolicy;
+    let (existing_script, stored_parameters, policy, last_error) = {
+        let db = state.db()?;
+        let policy = db.get_parameter_policy(step_id)
+            .map_err(|e| format!("Step tidak ditemukan: {e}"))?;
+        let script = db.get_step_script(step_id).map_err(|e| e.to_string())?.unwrap_or_default();
+        let params = db.get_step_parameters(step_id).map_err(|e| e.to_string())?;
+        let last_error = db.get_step_last_error(step_id).ok().flatten();
+        (script, params, policy, last_error)
+    };
+
+    let system_prompt = render_step_prompt("pipeline/regenerate-step.system.md", step_type, &[])?;
+
+    let params_str = parameters
+        .as_ref()
+        .map(|p| serde_json::to_string_pretty(p).unwrap_or_default())
+        .unwrap_or_default();
+
+    let error_context = last_error
+        .as_deref()
+        .map(|error| format!("Kegagalan eksekusi terakhir (stderr ringkas):\n{error}"))
+        .unwrap_or_default();
+
+    let is_data_labeling = crate::workspace::step_catalog::canonicalize_step_type(step_type)
+        == "data_labeling";
+    let label_transform_instruction = if is_data_labeling {
+        let target_column = state
+            .session
+            .get_target_column()
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let transform = state
+            .session
+            .get_objective_spec()
+            .ok()
+            .flatten()
+            .and_then(|spec| spec.target_label_transform);
+        transform.map_or_else(String::new, |transform| {
+            super::planning_prompts::build_label_transform_instruction(
+                &profile,
+                std::slice::from_ref(&target_column),
+                Some(&transform),
+            )
+        })
+    } else {
+        String::new()
+    };
+
+    let user_prompt = build_regenerate_user_prompt(
+        dataset_access_mode,
+        &profile,
+        step_type,
+        technique,
+        &existing_script,
+        &params_str,
+        &error_context,
+        &label_transform_instruction,
+    )?;
+
+    let router = {
+        let r = state.ai_router()?;
+        r.clone()
+    };
+    let mut cancel_guard = state.register_step_cancel(step_id);
+    let ai_response = match cancel_guard
+        .run_cancellable(router.route(TaskType::CodeGeneration, &user_prompt, &system_prompt))
+        .await
+    {
+        None => return Err("EXECUTION_CANCELLED: Regenerasi dibatalkan oleh pengguna.".to_string()),
+        Some(Ok(response)) => response,
+        Some(Err(error)) => return Err(format!("AI error: {}", error)),
+    };
+
+    track_usage(ai_response.prompt_tokens, ai_response.completion_tokens);
+
+    let parsed = parse_code_response(&ai_response.content);
+    let script = parsed.code.trim().to_string();
+    if script.is_empty() {
+        return Err("AI gagal generate script yang valid".to_string());
     }
 
-    (None, false)
+    let (merged_params, should_persist_params) = if policy == ParameterPolicy::None {
+        (None, false)
+    } else {
+        if let Some(error) = parsed.parameter_error {
+            return Err(error);
+        }
+        merge_regenerate_parameters(&stored_parameters, parameters.as_ref(), parsed.parameters.as_deref())
+    };
+    let candidate = should_persist_params.then_some(merged_params.as_deref()).flatten();
+    let saved = state.db()?.save_regenerated_step(step_id, &script, candidate)
+        .map_err(|e| format!("Gagal simpan hasil regenerasi: {e}"))?;
+    let merged_params = saved.or(merged_params);
+
+    Ok(RegenerateResult {
+        step_id: step_id.to_string(),
+        script,
+        provider_used: ai_response.provider,
+        parameters: merged_params,
+    })
 }
 
 #[tauri::command]
@@ -502,97 +575,119 @@ pub async fn cmd_regenerate_step(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<RegenerateResult, String> {
-    let _operation = state.workspace_operation()?;
-    validate_regenerate_step_input(&step_id, &step_type, &technique)?;
-
-    let profile = state.session.require_dataset_profile()?;
-    let dataset_access_mode = state.session.require_dataset_access_mode()?;
-
-    let (existing_script, stored_parameters) = {
-        let db = state.db()?;
-        db.get_step_status(&step_id)
-            .map_err(|e| format!("Step tidak ditemukan: {}", e))?;
-        let script = db.get_step_script(&step_id).unwrap_or(None).unwrap_or_default();
-        let params = db.get_step_parameters(&step_id).unwrap_or_default();
-        (script, params)
-    };
-
-    let system_prompt = render_step_prompt("pipeline/regenerate-step.system.md", &step_type, &[])?;
-
-    let params_str = parameters
-        .as_ref()
-        .map(|p| serde_json::to_string_pretty(p).unwrap_or_default())
-        .unwrap_or_default();
-
-    let user_prompt = build_regenerate_user_prompt(
-        dataset_access_mode,
-        &profile,
+    let result = regenerate_step_core(
+        &state,
+        &step_id,
         &step_type,
         &technique,
-        &existing_script,
-        &params_str,
-    )?;
-
-    let router = {
-        let r = state.ai_router()?;
-        r.clone()
-    };
-
-    let ai_response = router
-        .route(TaskType::CodeGeneration, &user_prompt, &system_prompt)
-        .await
-        .map_err(|e| format!("AI error: {}", e))?;
-
-    state
-        .session
-        .track_usage_and_emit(&app, ai_response.prompt_tokens, ai_response.completion_tokens);
-
-    let parsed = parse_code_response(&ai_response.content);
-    let script = parsed.code.trim().to_string();
-    if script.is_empty() {
-        return Err("AI gagal generate script yang valid".to_string());
-    }
-
-    let (merged_params, should_persist_params) = merge_regenerate_parameters(
-        &stored_parameters,
-        parameters.as_ref(),
-        parsed.parameters.as_deref(),
-    );
-
-    {
-        let db = state.db()?;
-        db.save_pending_step_script(&step_id, &script)
-            .map_err(|e| format!("Gagal simpan step script: {}", e))?;
-        db.update_step_status(&step_id, "pending")
-            .map_err(|e| format!("Gagal update step status pending: {}", e))?;
-
-        if should_persist_params {
-            let params_to_save = merged_params.as_deref().unwrap_or(&[]);
-            db.save_step_parameters(&step_id, params_to_save)
-                .map_err(|e| format!("Gagal simpan step parameters: {}", e))?;
-        }
-    }
-
-    let result = RegenerateResult {
-        step_id: step_id.clone(),
-        script: script.clone(),
-        provider_used: ai_response.provider.clone(),
-        parameters: merged_params,
-    };
-
+        parameters,
+        |input, output| { state.session.track_usage_and_emit(&app, input, output); },
+    )
+    .await?;
     app.emit("step:regenerated", &result)
         .map_err(|e| e.to_string())?;
-
     Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
     use std::path::Path;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
     use crate::db::Database;
+    use crate::ai::router9_client::NineRouterClient;
+    use crate::models::SessionInfo;
     use crate::workspace::session::WorkspaceSession;
     use crate::ai::dataset_access::test_support::{profile_with_sample_sentinel, SAMPLE_SENTINEL};
+
+    fn hanging_provider() -> (String, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_for_thread = hits.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                hits_for_thread.fetch_add(1, Ordering::SeqCst);
+                let mut buffer = [0u8; 4096];
+                let _ = stream.read(&mut buffer);
+                std::thread::sleep(Duration::from_secs(5));
+                let body = "{}";
+                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
+            }
+        });
+        (url, hits)
+    }
+
+    #[tokio::test]
+    async fn regenerate_cancel_drops_ai_future_releases_lock_and_keeps_old_state() {
+        let (provider, hits) = hanging_provider();
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        db.conn.execute(
+            "INSERT INTO pipeline_steps (id, step_type, status, generated_script) VALUES ('step-1', 'scaling', 'completed', 'ORIGINAL_SCRIPT')",
+            [],
+        ).unwrap();
+        let original_params = vec![StepParameter {
+            key: "with_mean".to_string(),
+            label: "With Mean".to_string(),
+            description: String::new(),
+            param_type: "boolean".to_string(),
+            value: serde_json::json!(true),
+            default: serde_json::json!(false),
+            options: None,
+            min: None,
+            max: None,
+            step: None,
+            unit: None,
+            source: Default::default(),
+            ignored: false,
+        }];
+        db.save_executed_step_parameters("step-1", &original_params).unwrap();
+
+        let state = AppState::test_state(db).unwrap();
+        state.session.store_upload(
+            "source.csv".into(),
+            None,
+            profile_with_sample_sentinel(),
+            SessionInfo { id: "s".into(), dataset_name: "source.csv".into() },
+        ).unwrap();
+        state.session.set_dataset_access_mode(Some(DatasetAccessMode::StructureOnly)).unwrap();
+        let mut client = NineRouterClient::new("local-test".into());
+        client.base_url = provider;
+        state.ai_router().unwrap().nine_router = Some(client);
+        let state = Arc::new(state);
+
+        let handle = tokio::spawn({
+            let state = Arc::clone(&state);
+            async move {
+                regenerate_step_core(&state, "step-1", "scaling", "StandardScaler", None, |_, _| {}).await
+            }
+        });
+        for _ in 0..200 {
+            if hits.load(Ordering::SeqCst) > 0 { break; }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(hits.load(Ordering::SeqCst) > 0, "AI request never reached provider");
+        assert_eq!(state.cancel_step("step-1"), (true, false, None));
+        let result = handle.await.unwrap();
+        assert!(
+            result.as_ref().err().is_some_and(|error| error.contains("EXECUTION_CANCELLED")),
+            "unexpected result: {result:?}"
+        );
+        assert!(!state.has_step_cancel("step-1"));
+        assert!(state.workspace_operation().is_ok(), "workspace_operation lock leaked");
+
+        let db = state.db().unwrap();
+        assert_eq!(db.get_step_status("step-1").unwrap(), "completed");
+        assert_eq!(db.get_step_script("step-1").unwrap().as_deref(), Some("ORIGINAL_SCRIPT"));
+        let params = db.get_step_parameters("step-1").unwrap();
+        assert_eq!(params.len(), 1);
+        assert_eq!(params[0].value, serde_json::json!(true));
+    }
 
     #[test]
     fn structure_only_step_mutation_prompts_omit_sample_rows() {
@@ -620,6 +715,8 @@ mod tests {
                 "StandardScaler",
                 "df['umur'] = 0",
                 "{}",
+                "",
+                "",
             )
             .expect("regenerate"),
         ];
@@ -635,6 +732,41 @@ mod tests {
             .iter()
             .all(|prompt| !prompt.contains(SAMPLE_SENTINEL)));
         assert!(sample_prompt.contains(SAMPLE_SENTINEL));
+    }
+
+    #[test]
+    fn regenerate_prompt_includes_error_context_only_when_present() {
+        let profile = profile_with_sample_sentinel();
+        let error = "Kegagalan eksekusi terakhir (stderr ringkas):\nline2\nValueError: boom";
+        let with_error = build_regenerate_user_prompt(
+            DatasetAccessMode::SampleData,
+            &profile,
+            "scaling",
+            "StandardScaler",
+            "df['x'] = 1",
+            "{}",
+            error,
+            "",
+        )
+        .expect("prompt with error");
+        assert!(with_error.contains("ValueError: boom"), "{with_error}");
+        assert!(!with_error.contains("{{error_context}}"));
+        assert!(!with_error.contains("Transformasi label target AKTIF"), "{with_error}");
+
+        let without_error = build_regenerate_user_prompt(
+            DatasetAccessMode::SampleData,
+            &profile,
+            "scaling",
+            "StandardScaler",
+            "df['x'] = 1",
+            "{}",
+            "",
+            "",
+        )
+        .expect("prompt without error");
+        assert!(!without_error.contains("{{error_context}}"));
+        assert!(!without_error.contains("Kegagalan eksekusi terakhir"));
+        assert!(without_error.contains("Dataset profile:"));
     }
 
     #[test]
@@ -687,6 +819,8 @@ mod tests {
                 max: Some(100.0),
                 step: Some(1.0),
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
         ];
 
@@ -705,7 +839,7 @@ mod tests {
     }
 
     #[test]
-    fn test_merge_parameters_parsed_over_input_and_retains_input_only() {
+    fn test_merge_parameters_user_edits_win_and_keep_provenance() {
         let stored = vec![
             StepParameter {
                 key: "k1".to_string(),
@@ -719,6 +853,8 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
             StepParameter {
                 key: "k2".to_string(),
@@ -732,6 +868,8 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
         ];
 
@@ -753,6 +891,8 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
             StepParameter {
                 key: "k4".to_string(),
@@ -766,6 +906,8 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
         ];
 
@@ -774,7 +916,8 @@ mod tests {
         let merged = result.expect("Should have merged parameters");
 
         let k1 = merged.iter().find(|p| p.key == "k1").expect("k1 must exist");
-        assert_eq!(k1.value, serde_json::json!(99));
+        assert_eq!(k1.value, serde_json::json!(15));
+        assert_eq!(k1.source, crate::models::step_parameters::ParameterSource::User);
 
         let k4 = merged.iter().find(|p| p.key == "k4").expect("k4 must exist");
         assert_eq!(k4.value, serde_json::json!(40));
@@ -803,6 +946,8 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
         ];
 
@@ -839,6 +984,8 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
         ];
 
@@ -915,6 +1062,33 @@ mod tests {
     }
 
     #[test]
+    fn delete_allows_pending_and_failed_non_anchor_steps_only() {
+        assert!(validate_step_deletable("pending", "drop_columns").is_ok());
+        assert!(validate_step_deletable("failed", "drop_columns").is_ok());
+        assert!(validate_step_deletable("failed", "custom").is_ok());
+
+        for status in ["success", "running", "skipped"] {
+            let error = validate_step_deletable(status, "drop_columns").unwrap_err();
+            assert!(error.contains("tidak bisa dihapus"), "{status}: {error}");
+        }
+
+        for anchor in [
+            "load_data",
+            "split_data",
+            "train_test_data",
+            "training",
+            "model_comparison",
+            "evaluation",
+        ] {
+            for status in ["pending", "failed"] {
+                let error = validate_step_deletable(status, anchor).unwrap_err();
+                assert!(error.contains("jangkar wajib"), "{anchor}: {error}");
+                assert!(error.contains(anchor), "{anchor}: {error}");
+            }
+        }
+    }
+
+    #[test]
     fn test_persistence_and_pending_status() {
         let db = Database::open(Path::new(":memory:")).expect("Failed to open test DB");
         db.conn.execute_batch("PRAGMA foreign_keys = OFF;").unwrap();
@@ -957,9 +1131,11 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
         ];
-        db.save_step_parameters(step_id, &params).unwrap();
+        db.save_executed_step_parameters(step_id, &params).unwrap();
 
         let status = db.get_step_status(step_id).unwrap();
         assert_eq!(status, "pending");
@@ -1013,9 +1189,11 @@ mod tests {
                 max: None,
                 step: None,
                 unit: None,
+                source: Default::default(),
+                ignored: false,
             },
         ];
-        db.save_step_parameters(step_id, &orig_params).unwrap();
+        db.save_executed_step_parameters(step_id, &orig_params).unwrap();
 
         assert!(validate_regenerate_step_input("", "encoding", "OneHotEncoder").is_err());
         assert_eq!(db.get_step_status(step_id).unwrap(), "completed");
@@ -1059,6 +1237,8 @@ mod tests {
                     max: None,
                     step: None,
                     unit: None,
+                    source: Default::default(),
+                    ignored: false,
                 },
             ]),
         };

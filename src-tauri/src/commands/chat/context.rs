@@ -8,6 +8,36 @@ use crate::ai::prompt_engine::render_prompt;
 pub const MAX_TOKENS: usize = 12_000;
 pub const MAX_CHARS: usize = 48_000;
 pub const MAX_TURNS: usize = 5;
+/// Batas maksimum konteks `last_error` step untuk auto-repair chat (UTF-8 bytes).
+pub const MAX_STEP_ERROR_BYTES: usize = 2048;
+const STEP_ERROR_TRUNCATED_MARKER: &str = "… [truncated]";
+
+/// Batasi `last_error` step ke <= 2048 byte tanpa memotong karakter UTF-8.
+pub fn cap_step_error_context(error: &str) -> Option<String> {
+    let trimmed = error.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.len() <= MAX_STEP_ERROR_BYTES {
+        return Some(trimmed.to_string());
+    }
+    let budget = MAX_STEP_ERROR_BYTES.saturating_sub(STEP_ERROR_TRUNCATED_MARKER.len());
+    let mut end = budget.min(trimmed.len());
+    while end > 0 && !trimmed.is_char_boundary(end) {
+        end -= 1;
+    }
+    Some(format!("{}{}", &trimmed[..end], STEP_ERROR_TRUNCATED_MARKER))
+}
+
+pub fn format_step_error_context(error: Option<&str>) -> String {
+    match error {
+        Some(text) if !text.trim().is_empty() => format!(
+            "\nSTEP ERROR CONTEXT (auto-repair, last_error ≤ 2 KB):\n```\n{}\n```\n",
+            text.trim()
+        ),
+        _ => String::new(),
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ChatHistoryTurn {
@@ -39,6 +69,7 @@ pub struct ContextAssemblyInput<'a> {
     pub dataset_profile: Option<&'a DatasetProfile>,
     pub model_eval_info: Option<&'a str>,
     pub memory_items: &'a [(String, String)],
+    pub step_error_info: Option<&'a str>,
 }
 
 /// Token estimation formula: total_chars / 4
@@ -164,6 +195,7 @@ fn render_prompts(
     model_eval_info: &str,
     memory_str: &str,
     history_str: &str,
+    step_error_str: &str,
     user_message: &str,
 ) -> Result<(String, String), String> {
     let system_prompt = render_prompt(
@@ -176,6 +208,7 @@ fn render_prompts(
             ("model_evaluation_info", model_eval_info.to_string()),
             ("chat_memory_context", memory_str.to_string()),
             ("chat_history", history_str.to_string()),
+            ("step_error_context", step_error_str.to_string()),
         ],
     )?;
     let user_prompt = render_prompt(
@@ -221,6 +254,8 @@ pub fn assemble_chat_context(input: &ContextAssemblyInput<'_>) -> Result<Assembl
     let steps_str = format_steps_context(input.steps_context, include_scripts);
     let dataset_info = format_dataset_info(input.dataset_profile, include_columns);
     let memory_str = format_chat_memory_context(input.memory_items, include_memory);
+    let capped_step_error = input.step_error_info.and_then(cap_step_error_context);
+    let step_error_str = format_step_error_context(capped_step_error.as_deref());
 
     let (sys_prompt, user_prompt) = render_prompts(
         &dataset_info,
@@ -230,6 +265,7 @@ pub fn assemble_chat_context(input: &ContextAssemblyInput<'_>) -> Result<Assembl
         model_eval_info,
         &memory_str,
         &history_str,
+        &step_error_str,
         input.message,
     )?;
 
@@ -254,6 +290,7 @@ pub fn assemble_chat_context(input: &ContextAssemblyInput<'_>) -> Result<Assembl
         model_eval_info,
         &memory_str,
         &history_str,
+        &step_error_str,
         input.message,
     )?;
     let (p1_chars, p1_tokens) = prompt_stats(&p1_sys, &user_prompt);
@@ -277,6 +314,7 @@ pub fn assemble_chat_context(input: &ContextAssemblyInput<'_>) -> Result<Assembl
         model_eval_info,
         &memory_str,
         &history_str,
+        &step_error_str,
         input.message,
     )?;
     let (p2_chars, p2_tokens) = prompt_stats(&p2_sys, &user_prompt);
@@ -300,6 +338,7 @@ pub fn assemble_chat_context(input: &ContextAssemblyInput<'_>) -> Result<Assembl
         model_eval_info,
         &memory_str,
         &history_str,
+        &step_error_str,
         input.message,
     )?;
     let (p3_chars, p3_tokens) = prompt_stats(&p3_sys, &user_prompt);
@@ -327,6 +366,7 @@ pub fn assemble_chat_context(input: &ContextAssemblyInput<'_>) -> Result<Assembl
         model_eval_info,
         empty_memory_str,
         &empty_history_str,
+        &step_error_str,
         input.message,
     )?;
     let (base_chars, _) = prompt_stats(&base_sys, &user_prompt);
@@ -350,6 +390,7 @@ pub fn assemble_chat_context(input: &ContextAssemblyInput<'_>) -> Result<Assembl
             model_eval_info,
             empty_memory_str,
             &candidate_history_str,
+            &step_error_str,
             input.message,
         )?;
         let (cand_chars, _) = prompt_stats(&cand_sys, &user_prompt);
@@ -378,6 +419,7 @@ pub fn assemble_chat_context(input: &ContextAssemblyInput<'_>) -> Result<Assembl
             model_eval_info,
             empty_memory_str,
             &current_history_str,
+            &step_error_str,
             input.message,
         )?;
         let (cand_chars, _) = prompt_stats(&cand_sys, &user_prompt);
@@ -401,6 +443,7 @@ pub fn assemble_chat_context(input: &ContextAssemblyInput<'_>) -> Result<Assembl
             model_eval_info,
             empty_memory_str,
             &current_history_str,
+            &step_error_str,
             input.message,
         )?;
         let (cand_chars, _) = prompt_stats(&cand_sys, &user_prompt);
@@ -423,6 +466,7 @@ pub fn assemble_chat_context(input: &ContextAssemblyInput<'_>) -> Result<Assembl
             model_eval_info,
             &candidate_memory_str,
             &current_history_str,
+            &step_error_str,
             input.message,
         )?;
         let (cand_chars, _) = prompt_stats(&cand_sys, &user_prompt);
@@ -442,6 +486,7 @@ pub fn assemble_chat_context(input: &ContextAssemblyInput<'_>) -> Result<Assembl
         model_eval_info,
         &current_memory_str,
         &current_history_str,
+        &step_error_str,
         input.message,
     )?;
     let (final_chars, final_tokens) = prompt_stats(&final_sys, &user_prompt);
@@ -487,6 +532,7 @@ mod tests {
             dataset_profile: None,
             model_eval_info: None,
             memory_items: &[],
+            step_error_info: None,
         };
         let res = assemble_chat_context(&input).expect("Should assemble small context");
         assert!(res.estimated_tokens <= 12_000);
@@ -545,11 +591,11 @@ mod tests {
             missing_ratio: serde_json::json!({}),
             numeric_cols: vec!["col_a".to_string()],
             categorical_cols: vec!["col_b".to_string()],
+            text_cols: vec![],
             unique_counts: serde_json::json!({}),
             sample: serde_json::json!({}),
             problem_type: Some("classification".to_string()),
             target_candidates: vec!["col_b".to_string()],
-            secondary_profiles: None,
         };
 
         let input_pass1 = ContextAssemblyInput {
@@ -561,6 +607,7 @@ mod tests {
             dataset_profile: Some(&profile),
             model_eval_info: None,
             memory_items: &memory,
+            step_error_info: None,
         };
 
         let res1 = assemble_chat_context(&input_pass1).expect("Pass 1 script truncation succeeds");
@@ -580,11 +627,11 @@ mod tests {
             missing_ratio: serde_json::json!({}),
             numeric_cols: vec![],
             categorical_cols: vec![],
+            text_cols: vec![],
             unique_counts: serde_json::json!({}),
             sample: serde_json::json!({}),
-            problem_type: Some("regression".to_string()),
+            problem_type: Some("classification".to_string()),
             target_candidates: vec![],
-            secondary_profiles: None,
         };
         let input_pass2 = ContextAssemblyInput {
             message: "Explain features",
@@ -595,6 +642,7 @@ mod tests {
             dataset_profile: Some(&profile_huge_cols),
             model_eval_info: None,
             memory_items: &memory,
+            step_error_info: None,
         };
         let res2 = assemble_chat_context(&input_pass2).expect("Pass 2 column truncation succeeds");
         assert!(res2.estimated_tokens <= 12_000);
@@ -614,6 +662,7 @@ mod tests {
             dataset_profile: Some(&profile_huge_cols),
             model_eval_info: None,
             memory_items: &huge_memory,
+            step_error_info: None,
         };
         let res3 = assemble_chat_context(&input_pass3).expect("Pass 3 memory truncation succeeds");
         assert!(res3.estimated_tokens <= 12_000);
@@ -659,11 +708,11 @@ mod tests {
             missing_ratio: serde_json::json!({}),
             numeric_cols: vec![],
             categorical_cols: vec![],
+            text_cols: vec![],
             unique_counts: serde_json::json!({}),
             sample: serde_json::json!({}),
             problem_type: Some("classification".to_string()),
             target_candidates: vec![],
-            secondary_profiles: None,
         };
 
         let memory = vec![("mem_key".to_string(), "mem_val".to_string())];
@@ -677,6 +726,7 @@ mod tests {
             dataset_profile: Some(&profile),
             model_eval_info: None,
             memory_items: &memory,
+            step_error_info: None,
         };
 
         let res = assemble_chat_context(&input).expect("Fallback allocation succeeds within 48,000 chars");
@@ -696,6 +746,7 @@ mod tests {
             dataset_profile: None,
             model_eval_info: None,
             memory_items: &[],
+            step_error_info: None,
         };
         let err_res = assemble_chat_context(&error_input);
         assert!(err_res.is_err());
@@ -712,5 +763,126 @@ mod tests {
             crate::ai::dataset_access::test_support::SAMPLE_SENTINEL
         ));
         assert!(info.contains("umur"));
+    }
+
+    #[test]
+    fn step_error_context_included_when_present_and_empty_when_absent() {
+        let with_error = ContextAssemblyInput {
+            message: "Perbaiki error step ini",
+            steps_context: &[],
+            target_columns: &[],
+            goal_mode: "specific",
+            recent_history: None,
+            dataset_profile: None,
+            model_eval_info: None,
+            memory_items: &[],
+            step_error_info: Some("KeyError: 'umur'"),
+        };
+        let res = assemble_chat_context(&with_error).expect("assemble with error");
+        assert!(res.system_prompt.contains("KeyError: 'umur'"));
+        assert!(res.system_prompt.contains("STEP ERROR CONTEXT"));
+
+        let without_error = ContextAssemblyInput {
+            step_error_info: None,
+            ..with_error
+        };
+        let res_none = assemble_chat_context(&without_error).expect("assemble without error");
+        assert!(!res_none.system_prompt.contains("KeyError: 'umur'"));
+        assert!(!res_none.system_prompt.contains("```\n\n```"));
+    }
+
+    #[test]
+    fn step_error_context_cap_is_utf8_safe_and_at_most_2048_bytes() {
+        assert_eq!(cap_step_error_context("  \n\t "), None);
+        assert_eq!(
+            cap_step_error_context("KeyError: x"),
+            Some("KeyError: x".to_string())
+        );
+
+        // Multi-byte characters straddling the 2048-byte boundary must not split.
+        let long = "é".repeat(2000); // 4000 bytes
+        let capped = cap_step_error_context(&long).expect("capped error");
+        assert!(capped.len() <= MAX_STEP_ERROR_BYTES);
+        assert!(capped.ends_with(STEP_ERROR_TRUNCATED_MARKER));
+        assert!(std::str::from_utf8(capped.as_bytes()).is_ok());
+
+        let exact = "a".repeat(MAX_STEP_ERROR_BYTES);
+        assert_eq!(cap_step_error_context(&exact), Some(exact));
+
+        let over = format!("{}b", "a".repeat(MAX_STEP_ERROR_BYTES));
+        let capped_over = cap_step_error_context(&over).expect("capped over");
+        assert!(capped_over.len() <= MAX_STEP_ERROR_BYTES);
+    }
+
+    #[test]
+    fn step_error_context_does_not_break_prompt_budget() {
+        // Huge history + error context: fallback must still succeed within budget
+        // by dropping/limiting lower priority fields, never over-budget error.
+        let mut history = Vec::new();
+        for i in 1..=5 {
+            history.push(ChatHistoryTurn {
+                role: "user".to_string(),
+                content: format!("Q{}: {}", i, "x".repeat(6000)),
+            });
+            history.push(ChatHistoryTurn {
+                role: "assistant".to_string(),
+                content: format!("A{}: {}", i, "y".repeat(6000)),
+            });
+        }
+        let error = cap_step_error_context(&format!("ValueError: {}", "z".repeat(5000)))
+            .expect("capped error");
+        assert!(error.len() <= MAX_STEP_ERROR_BYTES);
+        let input = ContextAssemblyInput {
+            message: "Tolong perbaiki error ini",
+            steps_context: &[],
+            target_columns: &[],
+            goal_mode: "specific",
+            recent_history: Some(&history),
+            dataset_profile: None,
+            model_eval_info: None,
+            memory_items: &[],
+            step_error_info: Some(&error),
+        };
+        let res = assemble_chat_context(&input).expect("budget respected with error context");
+        assert!(res.total_chars <= MAX_CHARS);
+        assert!(res.estimated_tokens <= MAX_TOKENS);
+        assert!(
+            res.system_prompt.contains("ValueError:"),
+            "fallback must retain step error context while trimming history"
+        );
+    }
+
+    #[test]
+    fn step_error_context_is_capped_inside_assembly() {
+        let oversized = format!("ValueError: {}", "z".repeat(5000));
+        assert!(oversized.len() > MAX_STEP_ERROR_BYTES);
+        let input = ContextAssemblyInput {
+            message: "Perbaiki error",
+            steps_context: &[],
+            target_columns: &[],
+            goal_mode: "specific",
+            recent_history: None,
+            dataset_profile: None,
+            model_eval_info: None,
+            memory_items: &[],
+            step_error_info: Some(&oversized),
+        };
+        let res = assemble_chat_context(&input).expect("oversized error capped");
+        let header = res
+            .system_prompt
+            .find("STEP ERROR CONTEXT")
+            .expect("error section present");
+        let block_start = res.system_prompt[header..]
+            .find("```\n")
+            .map(|offset| header + offset + 4)
+            .expect("fenced error block");
+        let block_end = res.system_prompt[block_start..]
+            .find("\n```")
+            .map(|offset| block_start + offset)
+            .expect("closing fence");
+        let block = &res.system_prompt[block_start..block_end];
+        assert!(block.len() <= MAX_STEP_ERROR_BYTES);
+        assert!(block.starts_with("ValueError:"));
+        assert!(block.ends_with(STEP_ERROR_TRUNCATED_MARKER));
     }
 }

@@ -7,7 +7,7 @@ const operations = new Set(['startup', 'shutdown', 'sidecar', 'upload', 'profili
 const outcomes = new Set(['success', 'failed', 'cancelled', 'blocked'])
 const errors = new Set(['unknown', 'timeout', 'ast_rejected', 'authentication', 'forbidden', 'rate_limited', 'provider_server_error', 'provider_http_error', 'io_error', 'quota_exceeded', 'invalid_record'])
 const causes = new Set(['unknown', 'timeout', 'validation', 'authentication', 'network', 'provider', 'io', 'quota', 'internal'])
-const providers = new Set(['openai', 'claude', 'gemini', '9router'])
+const providers = new Set(['openai', 'deepseek', '9router'])
 const subscribers = new Set<(event: DiagnosticsUiEvent) => void>()
 const relations = new Map<string, string>()
 const seen = new Map<string, true>()

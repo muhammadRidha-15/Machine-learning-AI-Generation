@@ -116,7 +116,7 @@ AI berperan sebagai asisten pembuat rekomendasi dan generator draft kode—bukan
 - FastAPI dan Uvicorn
 - Pandas, NumPy, SciPy, Matplotlib, Seaborn
 - scikit-learn
-- XGBoost, LightGBM, dan CatBoost
+- XGBoost
 - Jupyter Client, IPyKernel, dan PyZMQ
 - PyInstaller untuk distribusi Python Engine
 

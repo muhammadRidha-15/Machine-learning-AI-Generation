@@ -1,35 +1,15 @@
 // filepath: src/types/algorithms.ts
 
-export type AlgorithmCategory =
-  | 'classification'
-  | 'regression'
-  | 'clustering'
-  | 'anomaly_detection'
+import catalog from '../../ai-reference/algorithms/catalog.json'
+
+export type AlgorithmCategory = 'classification'
 
 export type AlgorithmType =
-  // Classification
-  | 'knn'
-  | 'naive_bayes'
-  | 'decision_tree'
+  | 'xgboost'
   | 'random_forest'
   | 'logistic_regression'
   | 'svm'
-  | 'xgboost'
   | 'mlp_classifier'
-  // Regression
-  | 'linear_regression'
-  | 'decision_tree_regressor'
-  | 'random_forest_regressor'
-  | 'svr'
-  | 'xgboost_regressor'
-  | 'mlp_regressor'
-  // Clustering
-  | 'kmeans'
-  | 'hierarchical'
-  | 'dbscan'
-  | 'gmm'
-  // Anomaly Detection
-  | 'isolation_forest'
 
 export interface AlgorithmMetadata {
   id: AlgorithmType
@@ -43,231 +23,72 @@ export interface AlgorithmMetadata {
   availability: 'stable' | 'beta' | 'experimental'
 }
 
-export const ALGORITHMS: Record<AlgorithmType, AlgorithmMetadata> = {
-  // ─── Classification ──────────────────────────────────────────────────────────
-  knn: {
-    id: 'knn',
-    name: 'K-Nearest Neighbor (KNN)',
-    category: 'classification',
-    description: 'Klasifikasi sederhana berbasis jarak tetangga terdekat. Cocok untuk dataset kecil dengan fitur numerik yang di-scale.',
-    icon: 'Network',
-    sklearnClass: 'sklearn.neighbors.KNeighborsClassifier',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  naive_bayes: {
-    id: 'naive_bayes',
-    name: 'Naive Bayes',
-    category: 'classification',
-    description: 'Algoritma probabilistik independen yang cepat. Sangat efektif untuk spam detection, analisis teks, dan data kategorikal.',
-    icon: 'Binary',
-    sklearnClass: 'sklearn.naive_bayes.GaussianNB',
-    requiresScaling: false,
-    handlesCategoricalNatively: true,
-    availability: 'stable',
-  },
-  decision_tree: {
-    id: 'decision_tree',
-    name: 'Decision Tree',
-    category: 'classification',
-    description: 'Pohon keputusan yang mudah diinterpretasikan. Mampu menangani pola non-linier tanpa memerlukan scaling.',
-    icon: 'GitFork',
-    sklearnClass: 'sklearn.tree.DecisionTreeClassifier',
-    requiresScaling: false,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  random_forest: {
-    id: 'random_forest',
-    name: 'Random Forest',
-    category: 'classification',
-    description: 'Ensemble bagging dari ratusan decision trees. Sangat robust, akurat, dan tidak mudah overfitting.',
-    icon: 'TreeDeciduous',
-    sklearnClass: 'sklearn.ensemble.RandomForestClassifier',
-    requiresScaling: false,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  logistic_regression: {
-    id: 'logistic_regression',
-    name: 'Logistic Regression',
-    category: 'classification',
-    description: 'Model linier statistik klasik untuk klasifikasi biner dan multikelas dengan nilai probabilitas.',
-    icon: 'TrendingUp',
-    sklearnClass: 'sklearn.linear_model.LogisticRegression',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  svm: {
-    id: 'svm',
-    name: 'Support Vector Machine (SVM)',
-    category: 'classification',
-    description: 'Klasifikasi berbasis margin pemisah maksimal dengan kernel trick untuk data berdimensi tinggi.',
-    icon: 'Shield',
-    sklearnClass: 'sklearn.svm.SVC',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  xgboost: {
-    id: 'xgboost',
-    name: 'XGBoost / LightGBM',
-    category: 'classification',
-    description: 'Gradient boosting modern berkinerja dan berakurasi tinggi untuk data tabular skala sedang hingga besar.',
-    icon: 'Zap',
-    sklearnClass: 'xgboost.XGBClassifier',
-    requiresScaling: false,
-    handlesCategoricalNatively: true,
-    availability: 'stable',
-  },
-  mlp_classifier: {
-    id: 'mlp_classifier',
-    name: 'Neural Network (MLP Classifier)',
-    category: 'classification',
-    description: 'Jaringan saraf tiruan Multi-Layer Perceptron untuk memodelkan hubungan non-linier kompleks pada klasifikasi.',
-    icon: 'BrainCircuit',
-    sklearnClass: 'sklearn.neural_network.MLPClassifier',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
+export interface AlgorithmCatalogEntry {
+  id: string
+  name: string
+  category: string
+  description: string
+  short_explanation: string
+  icon: string
+  base_score: number
+  default_candidate: boolean
+  requires_scaling: boolean
+  handles_categorical_natively: boolean
+  availability: 'stable' | 'beta' | 'experimental'
+  python_module: string
+  python_class: string
+  required_package: string | null
+  init_snippet: string
+  guide_file: string
+  aliases: string[]
+}
 
-  // ─── Regression ─────────────────────────────────────────────────────────────
-  linear_regression: {
-    id: 'linear_regression',
-    name: 'Linear Regression',
-    category: 'regression',
-    description: 'Regresi linier klasik dengan regularisasi (Ridge/Lasso). Interpratabel untuk estimasi tren linier.',
-    icon: 'LineChart',
-    sklearnClass: 'sklearn.linear_model.LinearRegression',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  decision_tree_regressor: {
-    id: 'decision_tree_regressor',
-    name: 'Decision Tree Regressor',
-    category: 'regression',
-    description: 'Pohon keputusan untuk target kontinuitas numerik.',
-    icon: 'GitFork',
-    sklearnClass: 'sklearn.tree.DecisionTreeRegressor',
-    requiresScaling: false,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  random_forest_regressor: {
-    id: 'random_forest_regressor',
-    name: 'Random Forest Regressor',
-    category: 'regression',
-    description: 'Ensemble pohon regresi dengan estimasi nilai kontinu yang stabil dan tahan terhadap outlier.',
-    icon: 'TreeDeciduous',
-    sklearnClass: 'sklearn.ensemble.RandomForestRegressor',
-    requiresScaling: false,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  svr: {
-    id: 'svr',
-    name: 'Support Vector Regressor (SVR)',
-    category: 'regression',
-    description: 'Regresi berbasis margin epsilon-insensitive untuk fungsi kontinu non-linier.',
-    icon: 'Activity',
-    sklearnClass: 'sklearn.svm.SVR',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  xgboost_regressor: {
-    id: 'xgboost_regressor',
-    name: 'XGBoost Regressor',
-    category: 'regression',
-    description: 'Gradient boosting regressor presisi tinggi untuk data tabular.',
-    icon: 'Zap',
-    sklearnClass: 'xgboost.XGBRegressor',
-    requiresScaling: false,
-    handlesCategoricalNatively: true,
-    availability: 'stable',
-  },
-  mlp_regressor: {
-    id: 'mlp_regressor',
-    name: 'Neural Network (MLP Regressor)',
-    category: 'regression',
-    description: 'Multi-Layer Perceptron regressor untuk pemodelan non-linier kompleks pada target kuantitatif kontinu.',
-    icon: 'BrainCircuit',
-    sklearnClass: 'sklearn.neural_network.MLPRegressor',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
+export const ALGORITHM_CATALOG = catalog as unknown as AlgorithmCatalogEntry[]
 
-  // ─── Clustering ─────────────────────────────────────────────────────────────
-  kmeans: {
-    id: 'kmeans',
-    name: 'K-Means Clustering',
-    category: 'clustering',
-    description: 'Pengelompokan data berbasis jarak Euclidean ke k-centroid terdekat.',
-    icon: 'Circles',
-    sklearnClass: 'sklearn.cluster.KMeans',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  hierarchical: {
-    id: 'hierarchical',
-    name: 'Hierarchical Clustering',
-    category: 'clustering',
-    description: 'Clustering hirarkis agglomerative berbentuk pohon dendrogram.',
-    icon: 'GitMerge',
-    sklearnClass: 'sklearn.cluster.AgglomerativeClustering',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  dbscan: {
-    id: 'dbscan',
-    name: 'DBSCAN',
-    category: 'clustering',
-    description: 'Clustering berbasis kepadatan (density-based) untuk menemukan klaster acak dan mendeteksi noise.',
-    icon: 'ScatterPlot',
-    sklearnClass: 'sklearn.cluster.DBSCAN',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
-  gmm: {
-    id: 'gmm',
-    name: 'Gaussian Mixture Models (GMM)',
-    category: 'clustering',
-    description: 'Probabilistic soft clustering dengan campuran distribusi Gaussian.',
-    icon: 'Layers',
-    sklearnClass: 'sklearn.mixture.GaussianMixture',
-    requiresScaling: true,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
+const normalizeAlgorithmKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '')
 
-  // ─── Anomaly Detection ───────────────────────────────────────────────────────
-  isolation_forest: {
-    id: 'isolation_forest',
-    name: 'Isolation Forest',
-    category: 'anomaly_detection',
-    description: 'Deteksi anomali/pencilan unsupervised berbasis isolasi acak.',
-    icon: 'AlertTriangle',
-    sklearnClass: 'sklearn.ensemble.IsolationForest',
-    requiresScaling: false,
-    handlesCategoricalNatively: false,
-    availability: 'stable',
-  },
+const toMetadata = (entry: AlgorithmCatalogEntry): AlgorithmMetadata => ({
+  id: entry.id as AlgorithmType,
+  name: entry.name,
+  category: entry.category as AlgorithmCategory,
+  description: entry.description,
+  icon: entry.icon,
+  sklearnClass: `${entry.python_module}.${entry.python_class}`,
+  requiresScaling: entry.requires_scaling,
+  handlesCategoricalNatively: entry.handles_categorical_natively,
+  availability: entry.availability,
+})
 
+export const ALGORITHMS = Object.fromEntries(
+  ALGORITHM_CATALOG.map((entry) => [entry.id, toMetadata(entry)]),
+) as Record<AlgorithmType, AlgorithmMetadata>
+
+export const SUPPORTED_ALIASES = new Set(
+  ALGORITHM_CATALOG.flatMap((entry) =>
+    [entry.id, entry.name, ...entry.aliases]
+      .map(normalizeAlgorithmKey)
+      .filter(Boolean),
+  ),
+)
+
+/** True bila nama/algoritma dikenal di katalog (id, nama resmi, atau alias). */
+export function isSupportedAlgorithm(name: string | null | undefined): boolean {
+  if (!name?.trim()) return false
+  return SUPPORTED_ALIASES.has(normalizeAlgorithmKey(name))
+}
+
+export function getAlgorithmCatalogEntry(idOrName: string | null | undefined): AlgorithmCatalogEntry | undefined {
+  if (!idOrName?.trim()) return undefined
+  const normalized = normalizeAlgorithmKey(idOrName)
+  if (!normalized) return undefined
+  return ALGORITHM_CATALOG.find((entry) =>
+    [entry.id, entry.name, ...entry.aliases].some((value) => normalizeAlgorithmKey(value) === normalized),
+  )
 }
 
 export function getAlgorithmMetadata(idOrName: string): AlgorithmMetadata | undefined {
-  const normalized = idOrName.toLowerCase().trim()
-  return Object.values(ALGORITHMS).find(
-    algo => algo.id === normalized || algo.name.toLowerCase() === normalized
-  )
+  const entry = getAlgorithmCatalogEntry(idOrName)
+  return entry ? toMetadata(entry) : undefined
 }
 
 export function getAlgorithmsByCategory(category: AlgorithmCategory): AlgorithmMetadata[] {

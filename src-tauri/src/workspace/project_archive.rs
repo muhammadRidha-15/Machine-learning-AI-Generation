@@ -12,8 +12,8 @@ use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
 use crate::models::{
-    EngineCompatibility, ProjectDataset, ProjectManifest, ProjectSession, ProjectStep,
-    EXECUTION_MANIFEST_VERSION, PROJECT_SCHEMA_VERSION,
+    EngineCompatibility, ProjectDataset, ProjectManifest, ProjectSession,
+    ProjectSessionCatalogStep, ProjectStep, EXECUTION_MANIFEST_VERSION, PROJECT_SCHEMA_VERSION,
 };
 use crate::workspace::project_artifact_store::{
     ArtifactSnapshotLease, ImportArtifactTransaction, ProjectArtifactStore,
@@ -36,6 +36,7 @@ pub(crate) struct ProjectArchiveInput<'a> {
     pub source_path_hint: &'a str,
     pub algorithm: Option<String>,
     pub dataset_access_mode: Option<crate::ai::DatasetAccessMode>,
+    pub session_step_catalog: Vec<ProjectSessionCatalogStep>,
     pub objective: Option<crate::models::ObjectiveSpec>,
     pub steps: Vec<ProjectStep>,
     pub execution_manifest: serde_json::Value,
@@ -83,6 +84,7 @@ pub(crate) fn write_project_archive(
             dataset_name: input.dataset_name.to_string(),
             algorithm: input.algorithm,
             dataset_access_mode: input.dataset_access_mode,
+            session_step_catalog: input.session_step_catalog,
         },
         steps: input.steps,
         execution_manifest,
@@ -475,6 +477,7 @@ mod tests {
             technique_reason: Some("Preserve rows".to_string()),
             recommended_technique: Some("fillna".to_string()),
             parameters: None,
+            render_mode: None,
         }
     }
 
@@ -486,7 +489,7 @@ mod tests {
         write_project_archive(&archive_path, ProjectArchiveInput {
             training_started: Some(true),
             dataset_path: &dataset_path, dataset_name: "dataset.csv", source_path_hint: "C:\\private\\dataset.csv",
-            algorithm: None, dataset_access_mode: Some(crate::ai::DatasetAccessMode::SampleData), objective: None, steps: vec![approved_step()],
+            algorithm: None, dataset_access_mode: Some(crate::ai::DatasetAccessMode::SampleData), session_step_catalog: Vec::new(), objective: None, steps: vec![approved_step()],
             execution_manifest: serde_json::json!({ "execution_manifest_version": 1, "dataset": {}, "steps": [{ "code": "df = df.fillna(0)" }], "artifacts": [] }),
             artifact_lease: None,
         }).expect("write archive");
@@ -546,7 +549,7 @@ mod tests {
         write_project_archive(&archive_path, ProjectArchiveInput {
             training_started: None,
             dataset_path: &dataset_path, dataset_name: "dataset.csv", source_path_hint: "dataset.csv",
-            algorithm: None, dataset_access_mode: None, objective: None, steps: vec![third, second, first],
+            algorithm: None, dataset_access_mode: None, session_step_catalog: Vec::new(), objective: None, steps: vec![third, second, first],
             execution_manifest: serde_json::json!({
                 "execution_manifest_version": 1, "dataset": {}, "artifacts": [],
                 "steps": [
@@ -610,6 +613,7 @@ mod tests {
                 dataset_name: "dataset.csv".to_string(),
                 algorithm: None,
                 dataset_access_mode: None,
+                session_step_catalog: Vec::new(),
             },
             steps: Vec::new(),
             execution_manifest: serde_json::json!({ "execution_manifest_version": EXECUTION_MANIFEST_VERSION, "steps": [] }),
@@ -648,7 +652,7 @@ mod tests {
         write_project_archive(&archive_path, ProjectArchiveInput {
             training_started: None,
             dataset_path: &dataset_path, dataset_name: "dataset.csv", source_path_hint: "dataset.csv",
-            algorithm: None, dataset_access_mode: None, objective: None, steps: vec![approved_step()],
+            algorithm: None, dataset_access_mode: None, session_step_catalog: Vec::new(), objective: None, steps: vec![approved_step()],
             execution_manifest: serde_json::json!({ "execution_manifest_version": 1, "dataset": {}, "steps": [{ "code": "df = df.fillna(0)" }], "artifacts": [] }),
             artifact_lease: None,
         }).expect("write archive");

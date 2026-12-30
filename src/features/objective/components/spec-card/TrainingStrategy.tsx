@@ -1,20 +1,24 @@
 import { LuLayers, LuX, LuZap } from 'react-icons/lu'
 import { Badge, Button, Card, Select } from '../../../../shared/components/ui'
 import { getAlgorithmsByCategory } from '../../../../types/algorithms'
+import type { TaskTypeDescriptor } from '../../../../shared/types/taskTypes'
 
 interface Props {
-  mode: 'single' | 'multi'; algorithm: string; candidates: string[]; clustering: boolean; regression: boolean; disabled: boolean
+  mode: 'single' | 'multi'; algorithm: string; candidates: string[]; taskType: TaskTypeDescriptor; disabled: boolean
   onMode: (mode: 'single' | 'multi') => void; onCandidates: (names: string[]) => void
 }
 
-export function TrainingStrategy({ mode, algorithm, candidates, clustering, regression, disabled, onMode, onCandidates }: Props) {
-  const available = getAlgorithmsByCategory(regression ? 'regression' : 'classification').map(a => a.name).filter(name => !candidates.includes(name))
+export function TrainingStrategy({ mode, algorithm, candidates, taskType, disabled, onMode, onCandidates }: Props) {
+  const allowMulti = taskType.defaultCandidates.length > 0
+  const available = taskType.algorithmCategories
+    .flatMap(category => getAlgorithmsByCategory(category))
+    .map(a => a.name).filter(name => !candidates.includes(name))
   return (
     <Card className="flex flex-col gap-3 p-4">
       <h4 className="text-xs font-semibold text-text-primary">Strategi pelatihan (draft)</h4>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <Button variant={mode === 'single' ? 'primary' : 'secondary'} disabled={disabled} onClick={() => onMode('single')} leftIcon={<LuZap />}>Satu Model</Button>
-        {!clustering && <Button variant={mode === 'multi' ? 'primary' : 'secondary'} disabled={disabled} onClick={() => onMode('multi')} leftIcon={<LuLayers />}>Multi-Model</Button>}
+        {allowMulti && <Button variant={mode === 'multi' ? 'primary' : 'secondary'} disabled={disabled} onClick={() => onMode('multi')} leftIcon={<LuLayers />}>Multi-Model</Button>}
       </div>
       <p className="text-xs text-text-secondary">{mode === 'single' ? `Model terpilih: ${algorithm || 'Belum dipilih'}.` : 'Evaluasi empiris kandidat melalui 5-Fold Cross Validation. Minimal 2 model.'}</p>
       {mode === 'multi' && <>

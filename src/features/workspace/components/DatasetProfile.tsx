@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { RiExpandDiagonalLine } from 'react-icons/ri'
-import type { DatasetProfile as DatasetProfileType } from '../../../types'
 import { usePipelineStore } from '../../../stores/pipeline'
 import { SidebarPlotPreview } from '../../training/components/SidebarPlotPreview'
 import { ExpandTableModal } from '../../../shared/components/ExpandTableModal'
@@ -32,15 +31,9 @@ function MissingBar({ ratio }: { ratio: number }) {
   )
 }
 
-interface DatasetProfileProps {
-  profile?: DatasetProfileType | null
-  varName?: string
-  filePath?: string
-}
-
-export function DatasetProfile({ profile: customProfile, varName, filePath }: DatasetProfileProps) {
-  const defaultProfile = usePipelineStore(s => s.datasetProfile)
-  const profile = customProfile !== undefined ? customProfile : defaultProfile
+export function DatasetProfile() {
+  const profile = usePipelineStore(s => s.datasetProfile)
+  const filePath = usePipelineStore(s => s.csvPath)
   const [isExpandOpen, setIsExpandOpen] = useState(false)
 
   if (!profile) return null
@@ -48,6 +41,15 @@ export function DatasetProfile({ profile: customProfile, varName, filePath }: Da
   const missingCols = Object.entries(profile.missing_values as Record<string, number>)
     .filter(([, v]) => v > 0)
     .sort((a, b) => b[1] - a[1])
+
+  const stats: { label: string; value: string | number }[] = [
+    { label: 'Baris', value: profile.shape[0].toLocaleString() },
+    { label: 'Kolom', value: profile.shape[1] },
+    { label: 'Numerik', value: profile.numeric_cols.length },
+    { label: 'Kategorikal', value: profile.categorical_cols.length },
+  ]
+  const textColsCount = profile.text_cols?.length ?? 0
+  if (textColsCount > 0) stats.push({ label: 'Teks', value: textColsCount })
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -57,12 +59,7 @@ export function DatasetProfile({ profile: customProfile, varName, filePath }: Da
         gridTemplateColumns: 'repeat(2, 1fr)',
         gap: '8px',
       }}>
-        {[
-          { label: 'Baris', value: profile.shape[0].toLocaleString() },
-          { label: 'Kolom', value: profile.shape[1] },
-          { label: 'Numerik', value: profile.numeric_cols.length },
-          { label: 'Kategorikal', value: profile.categorical_cols.length },
-        ].map(stat => (
+        {stats.map(stat => (
           <div key={stat.label} style={{
             backgroundColor: 'var(--color-surface)',
             border: '1px solid var(--color-border)',
@@ -189,8 +186,7 @@ export function DatasetProfile({ profile: customProfile, varName, filePath }: Da
         isOpen={isExpandOpen}
         onClose={() => setIsExpandOpen(false)}
         profile={profile}
-        varName={varName}
-        filePath={filePath}
+        filePath={filePath ?? undefined}
       />
     </div>
   )

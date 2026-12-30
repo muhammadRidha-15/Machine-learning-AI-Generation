@@ -12,8 +12,6 @@ vi.mock('../../shared/utils/tauri', () => ({
 
 import { usePipelineStore } from '../../stores/pipeline'
 import { DatasetAccessConsentModal } from './DatasetAccessConsentModal'
-import { DatasetAccessSettingsSection } from './DatasetAccessSettingsSection'
-import type { SettingsPanelHandle } from '../settings/settings.types'
 
 const profile: DatasetProfile = {
   shape: [3, 2],
@@ -23,6 +21,7 @@ const profile: DatasetProfile = {
   missing_ratio: { umur: 0, label: 0 },
   numeric_cols: ['umur'],
   categorical_cols: ['label'],
+  text_cols: [],
   unique_counts: { umur: 3, label: 2 },
   sample: [{ umur: 20, label: 'ya' }],
   problem_type: 'classification',
@@ -37,9 +36,8 @@ function resetStore() {
 beforeEach(() => {
   invokeMock.mockReset()
   invokeMock.mockImplementation((command: string) => {
-    if (command === 'cmd_get_active_provider') return Promise.resolve('gemini')
+    if (command === 'cmd_get_active_provider') return Promise.resolve('deepseek')
     if (command === 'cmd_set_dataset_access_mode') return Promise.resolve(undefined)
-    if (command === 'cmd_upload_csv') return Promise.resolve(profile)
     if (command === 'cmd_load_session') return Promise.resolve(null)
     if (command === 'cmd_get_dataset_algorithms') return Promise.resolve([])
     return Promise.resolve(undefined)
@@ -53,17 +51,34 @@ afterEach(() => {
 })
 
 describe('DatasetAccessConsentModal', () => {
-  it('requires an explicit choice, cannot be dismissed, and saves the selected mode', async () => {
+  it('saves the default structure-only mode without changing the selection', async () => {
     const onConfirmed = vi.fn()
     usePipelineStore.setState({ datasetProfile: profile, isDatasetAccessModalOpen: true })
 
     render(<DatasetAccessConsentModal onConfirmed={onConfirmed} />)
 
-    const confirm = screen.getByRole('button', { name: /Simpan Pilihan/i })
+    expect(await screen.findByText(/DeepSeek/)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Struktur dataset saja/i })).toBeChecked()
+    expect(invokeMock).not.toHaveBeenCalledWith('cmd_set_dataset_access_mode', expect.anything())
+    const confirm = screen.getByRole('button', { name: /^Pilih$/i })
+    expect(confirm).toBeEnabled()
+    fireEvent.click(confirm)
+
+    await waitFor(() => expect(onConfirmed).toHaveBeenCalledOnce())
+    expect(invokeMock).toHaveBeenCalledWith('cmd_set_dataset_access_mode', { mode: 'structure_only' })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('cannot be dismissed and saves explicitly selected sample access', async () => {
+    const onConfirmed = vi.fn()
+    usePipelineStore.setState({ datasetProfile: profile, isDatasetAccessModalOpen: true })
+
+    render(<DatasetAccessConsentModal onConfirmed={onConfirmed} />)
+
+    const confirm = screen.getByRole('button', { name: /^Pilih$/i })
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
-    expect(await screen.findByText(/Gemini/)).toBeInTheDocument()
+    expect(await screen.findByText(/DeepSeek/)).toBeInTheDocument()
     expect(screen.getAllByText(/fallback/i).length).toBeGreaterThan(0)
-    expect(confirm).toBeDisabled()
 
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
@@ -72,11 +87,7 @@ describe('DatasetAccessConsentModal', () => {
     if (backdrop) fireEvent.click(backdrop)
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('radio', { name: /Struktur dataset saja/i }))
-    expect(confirm).toBeEnabled()
-
     fireEvent.click(screen.getByRole('radio', { name: /Izinkan contoh data/i }))
-    expect(confirm).toBeEnabled()
 
     await act(async () => {
       fireEvent.click(confirm)
@@ -90,18 +101,6 @@ describe('DatasetAccessConsentModal', () => {
 })
 
 describe('dataset access store', () => {
-  it('resets the mode and opens the consent modal on primary upload', async () => {
-    usePipelineStore.setState({ datasetAccessMode: 'sample_data' })
-
-    await act(async () => {
-      await usePipelineStore.getState().uploadCSV('C:/data/baru.csv')
-    })
-
-    expect(usePipelineStore.getState().datasetAccessMode).toBeNull()
-    expect(usePipelineStore.getState().isDatasetAccessModalOpen).toBe(true)
-    expect(usePipelineStore.getState().datasetProfile).toEqual(profile)
-  })
-
   it('restores a stored mode without prompting and prompts legacy projects without one', async () => {
     invokeMock.mockImplementation((command: string) => {
       if (command === 'cmd_load_session') {
@@ -144,26 +143,5 @@ describe('dataset access store', () => {
     })
     expect(usePipelineStore.getState().datasetAccessMode).toBeNull()
     expect(usePipelineStore.getState().isDatasetAccessModalOpen).toBe(true)
-  })
-})
-
-describe('DatasetAccessSettingsSection', () => {
-  it('marks a changed mode dirty and saves it through the shared action', async () => {
-    const onDirtyChange = vi.fn()
-    const ref = { current: null as SettingsPanelHandle | null }
-    usePipelineStore.setState({ datasetProfile: profile, datasetAccessMode: 'structure_only' })
-
-    render(<DatasetAccessSettingsSection ref={ref} onDirtyChange={onDirtyChange} />)
-
-    fireEvent.click(screen.getByRole('radio', { name: /Izinkan contoh data/i }))
-    await waitFor(() => expect(onDirtyChange).toHaveBeenCalledWith(true))
-
-    await act(async () => {
-      const result = await ref.current?.save()
-      expect(result).toEqual({ success: true })
-    })
-
-    expect(invokeMock).toHaveBeenCalledWith('cmd_set_dataset_access_mode', { mode: 'sample_data' })
-    expect(usePipelineStore.getState().datasetAccessMode).toBe('sample_data')
   })
 })

@@ -3,6 +3,7 @@ import { usePipelineStore } from '../../../stores/pipeline'
 import { getAlgorithmChangeContext, type AlgorithmChangeContext } from '../algorithmChange.service'
 import type { ObjectiveSpec } from '../interview.types'
 import { getAlgorithmStrategyError } from '../algorithmStrategy'
+import { taskTypeFor } from '../../../shared/types/taskTypes'
 
 interface Draft { algorithm: string; mode: 'single' | 'multi'; candidates: string[] }
 const sameDraft = (a: Draft, b: Draft) => a.algorithm === b.algorithm && a.mode === b.mode &&
@@ -11,14 +12,12 @@ const sameDraft = (a: Draft, b: Draft) => a.algorithm === b.algorithm && a.mode 
 export function useAlgorithmDraft(spec: ObjectiveSpec, externallyBusy: boolean) {
   const store = usePipelineStore()
   const activeSpec = store.objectiveSpec ?? spec
-  const isClustering = ['clustering', 'unsupervised'].includes(activeSpec.problem_type.toLowerCase()) || store.goalMode === 'whole_data'
-  const isRegression = !isClustering && activeSpec.problem_type.toLowerCase() === 'regression'
+  const taskType = taskTypeFor(activeSpec.problem_type)
   const activeAlgorithm = store.algorithm ?? activeSpec.algorithm ?? ''
-  const defaults = isRegression ? ['Ridge', 'Random Forest Regressor', 'Gradient Boosting Regressor']
-    : ['Logistic Regression', 'Random Forest Classifier', 'Gradient Boosting Classifier']
+  const defaults = taskType.defaultCandidates
   const active: Draft = {
     algorithm: activeAlgorithm,
-    mode: isClustering ? 'single' : activeSpec.training_mode ?? 'single',
+    mode: taskType.defaultCandidates.length === 0 ? 'single' : activeSpec.training_mode ?? 'single',
     candidates: activeSpec.multi_model_candidates ?? store.multiModelCandidates,
   }
   const activeKey = JSON.stringify([store.projectGeneration, activeSpec, active])
@@ -61,7 +60,7 @@ export function useAlgorithmDraft(spec: ObjectiveSpec, externallyBusy: boolean) 
     }
   }
 
-  return { activeSpec, activeAlgorithm, draft, dirty, busy, error, info, validationError, isClustering, isRegression,
+  return { activeSpec, activeAlgorithm, draft, dirty, busy, error, info, validationError, taskType,
     modalOpen: context !== null, applying: store.isApplyingAlgorithmChange || checking,
     edit: (next: Partial<Draft>) => { if (!busy) {
       setDraft(previous => ({ ...previous, ...next,

@@ -1,26 +1,11 @@
-export interface LabelTransform {
-  transform_type: 'binary_threshold' | 'mapping' | 'none';
-  column: string;
-  threshold?: number | null;
-  operator?: string | null;
-  label_true?: string | null;
-  label_false?: string | null;
-}
+import type { LabelTransform, ObjectiveSpec } from '../../types'
 
-export interface ObjectiveSpec {
-  objective_text: string;
-  problem_type: string;
-  target_column: string;
-  target_label_transform?: LabelTransform | null;
-  algorithm?: string | null;
-  training_mode?: 'single' | 'multi' | null;
-  multi_model_candidates?: string[] | null;
-  notes?: string | null;
-}
+export type { LabelTransform, ObjectiveSpec }
 
 export interface InterviewChatMessage {
   role: 'user' | 'assistant';
   content: string;
+  cancelled?: boolean;
 }
 
 export interface InterviewResponse {

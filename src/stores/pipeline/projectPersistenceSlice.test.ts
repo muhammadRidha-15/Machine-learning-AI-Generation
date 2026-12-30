@@ -150,7 +150,7 @@ describe('ProjectPersistenceSlice', () => {
   })
 
   it('does not mark project dirty for temporary UI state changes', () => {
-    usePipelineStore.getState().setSelectedPreviewVar('secondary')
+    usePipelineStore.getState().setDatasetAccessModalOpen(true)
     usePipelineStore.getState().clearError()
 
     expect(usePipelineStore.getState()).toMatchObject({ revision: 0, dirty: false })

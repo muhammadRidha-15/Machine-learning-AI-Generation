@@ -29,6 +29,8 @@ interface QueuedOperation {
   resolve: (result: ProjectOperationResult) => void
 }
 
+type TargetReadiness = { status: 'ready'; targetPath: string; approvedTargetToken?: string } | ProjectOperationResult
+
 /** Serializes project file work and owns all dialogs that select project paths. */
 export class ProjectOperationQueue {
   private readonly queued: QueuedOperation[] = []
@@ -156,12 +158,16 @@ export class ProjectOperationQueue {
   }
 
   private async importProject(operation: QueuedOperation): Promise<ProjectOperationResult> {
+    let started = false
     try {
       const sourcePath = operation.request.sourcePath ?? await this.dependencies.dialogs.chooseOpenPath()
       if (!sourcePath) return { status: 'cancelled' }
-      this.dependencies.persistence.setLoading?.(true, 'Membuka & memulihkan proyek...')
 
       const state = this.dependencies.persistence.getState()
+      if (operation.projectGeneration !== state.projectGeneration) return { status: 'stale-project' }
+      if (state.isLoading) return { status: 'cancelled' }
+      this.dependencies.persistence.setLoading?.(true, 'Membuka & memulihkan proyek...')
+      started = true
       if (sourcePath === state.activePath) {
         if (!state.dirty) return { status: 'superseded' }
         if (state.dirty && !operation.request.discardConfirmed) {
@@ -183,31 +189,37 @@ export class ProjectOperationQueue {
     } catch (error) {
       return { status: 'failed', error: toErrorMessage(error) }
     } finally {
-      this.dependencies.persistence.setLoading?.(false)
+      if (started) this.dependencies.persistence.setLoading?.(false)
     }
   }
 
   private async exportProject(operation: QueuedOperation): Promise<ProjectOperationResult> {
-    const state = this.dependencies.persistence.getState()
-    const targetPath = await this.resolveTargetPath(operation.request, state)
-    if (!targetPath) return { status: 'cancelled' }
-
-    const readiness = await this.prepareTarget(operation.request.kind, targetPath, state.activePath)
-    if (readiness.status !== 'ready') return readiness
-
-    const latestState = this.dependencies.persistence.getState()
-    if (operation.projectGeneration !== latestState.projectGeneration) return { status: 'stale-project' }
-    if (latestState.exportedRevision !== null && latestState.revision <= latestState.exportedRevision) {
-      return { status: 'superseded' }
-    }
-
-    const snapshot = this.dependencies.persistence.createExportSnapshot()
     try {
-      const result = await this.dependencies.bridge.exportProject(targetPath, readiness.approvedTargetToken)
+      const state = this.dependencies.persistence.getState()
+      const targetPath = await this.resolveTargetPath(operation.request, state)
+      if (!targetPath) return { status: 'cancelled' }
+      if (operation.projectGeneration !== this.dependencies.persistence.getState().projectGeneration) {
+        return { status: 'stale-project' }
+      }
+
+      const readiness = await this.prepareTarget(operation.request.kind, targetPath, state.activePath)
+      if (readiness.status !== 'ready') return readiness
+
+      const latestState = this.dependencies.persistence.getState()
+      if (operation.projectGeneration !== latestState.projectGeneration) return { status: 'stale-project' }
+      if (latestState.exportedRevision !== null && latestState.revision <= latestState.exportedRevision) {
+        return { status: 'superseded' }
+      }
+
+      const snapshot = this.dependencies.persistence.createExportSnapshot()
+      const result = await this.dependencies.bridge.exportProject(readiness.targetPath, readiness.approvedTargetToken)
       if (snapshot.projectGeneration !== this.dependencies.persistence.getState().projectGeneration) {
         return { status: 'stale-project' }
       }
       this.dependencies.persistence.reconcileExportResult(snapshot, result)
+      if (result.status === 'published-unverified') {
+        return { status: 'failed', error: 'File proyek ditulis tetapi penyimpanannya tidak dapat diverifikasi.' }
+      }
       return { status: 'exported' }
     } catch (error) {
       return { status: 'failed', error: toErrorMessage(error) }
@@ -230,7 +242,7 @@ export class ProjectOperationQueue {
     kind: ProjectOperationKind,
     targetPath: string,
     activePath: string | null,
-  ): Promise<{ status: 'ready'; approvedTargetToken?: string } | ProjectOperationResult> {
+  ): Promise<TargetReadiness> {
     const state = this.dependencies.persistence.getState()
     const usesActivePath = activePath === targetPath
     if (kind === 'autosave' && (!usesActivePath || state.activePathTrust !== 'trusted')) {
@@ -245,20 +257,23 @@ export class ProjectOperationQueue {
 
     try {
       const inspection = await this.dependencies.bridge.inspectTarget(targetPath)
+      if (state.projectGeneration !== this.dependencies.persistence.getState().projectGeneration) {
+        return { status: 'stale-project' }
+      }
       if (inspection.status === 'missing') {
         if (usesActivePath && kind !== 'recreate-active-file') {
           this.dependencies.persistence.applyActivePathRevalidation({ trust: 'missing', fingerprint: null })
           return { status: 'blocked-target' }
         }
-        return { status: 'ready' }
+        return { status: 'ready', targetPath }
       }
       if (inspection.status === 'unsafe') {
         if (usesActivePath) this.dependencies.persistence.applyActivePathRevalidation({ trust: 'untrusted', fingerprint: null })
-        return this.blockOrResolveTarget(kind, inspection)
+        return this.blockOrResolveTarget(kind, targetPath, inspection)
       }
       // Legacy backends still answer with this instead of `conflict`.
       if (inspection.status === 'overwrite-unsupported') {
-        return this.blockOrResolveTarget(kind, inspection)
+        return this.blockOrResolveTarget(kind, targetPath, inspection)
       }
       if (usesActivePath && matchesActiveFingerprint(state.activeFingerprint, inspection.fingerprint)) {
         // The on-disk file is exactly the one this project last wrote, so the
@@ -267,17 +282,20 @@ export class ProjectOperationQueue {
           trust: 'trusted',
           fingerprint: inspection.fingerprint,
         })
-        return { status: 'ready', approvedTargetToken: inspection.approvalToken }
+        return { status: 'ready', targetPath, approvedTargetToken: inspection.approvalToken }
       }
       if (!usesActivePath) {
-        return this.blockOrResolveTarget(kind, inspection)
+        return this.blockOrResolveTarget(kind, targetPath, inspection)
       }
       this.dependencies.persistence.applyActivePathRevalidation({ trust: 'untrusted', fingerprint: null })
       if (kind === 'autosave' || !this.dependencies.dialogs.resolveTargetInspection) {
         return { status: 'blocked-target', error: 'active-target-changed' }
       }
-      return this.resolveBlockedTarget(inspection)
+      return this.resolveBlockedTarget(targetPath, inspection)
     } catch (error) {
+      if (state.projectGeneration !== this.dependencies.persistence.getState().projectGeneration) {
+        return { status: 'stale-project' }
+      }
       if (usesActivePath) this.dependencies.persistence.applyActivePathRevalidation({ trust: 'untrusted', fingerprint: null })
       return { status: 'blocked-target', error: toErrorMessage(error) }
     }
@@ -286,17 +304,19 @@ export class ProjectOperationQueue {
   /** Autosave never interrupts the user; every other operation may resolve through the dialog. */
   private blockOrResolveTarget(
     kind: ProjectOperationKind,
+    targetPath: string,
     inspection: Exclude<Awaited<ReturnType<ProjectOperationQueueDependencies['bridge']['inspectTarget']>>, { status: 'missing' }>,
-  ): Promise<{ status: 'ready'; approvedTargetToken?: string } | ProjectOperationResult> {
+  ): Promise<TargetReadiness> {
     if (kind === 'autosave') {
       return Promise.resolve({ status: 'blocked-target', error: 'target-requires-approval' })
     }
-    return this.resolveBlockedTarget(inspection)
+    return this.resolveBlockedTarget(targetPath, inspection)
   }
 
   private async resolveBlockedTarget(
+    targetPath: string,
     inspection: Exclude<Awaited<ReturnType<ProjectOperationQueueDependencies['bridge']['inspectTarget']>>, { status: 'missing' }>,
-  ): Promise<{ status: 'ready'; approvedTargetToken?: string } | ProjectOperationResult> {
+  ): Promise<TargetReadiness> {
     const resolution = this.dependencies.dialogs.resolveTargetInspection
       ? await this.dependencies.dialogs.resolveTargetInspection(inspection)
       : inspection.status === 'conflict' && await this.dependencies.dialogs.approveOverwrite?.(inspection)
@@ -309,7 +329,7 @@ export class ProjectOperationQueue {
       return this.prepareTarget('save-as', saveAsPath, null)
     }
     if (resolution === 'overwrite' && inspection.status === 'conflict') {
-      return { status: 'ready', approvedTargetToken: inspection.approvalToken }
+      return { status: 'ready', targetPath, approvedTargetToken: inspection.approvalToken }
     }
     return { status: 'cancelled' }
   }

@@ -6,12 +6,13 @@
  */
 
 import { tauriInvoke } from '../../shared/utils/tauri'
+import { useNotificationStore } from '../notifications/stores/notificationStore'
 import { generateLoadDataScript } from '../../stores/pipeline/datasetSlice'
+import { getAlgorithmStrategyError } from '../objective/algorithmStrategy'
 import type {
   CustomStepAnalysisResult,
   DatasetProfile,
   PlannedStep,
-  SecondaryFile,
   StepParameter,
   StepResult,
   StepStatus,
@@ -25,13 +26,46 @@ type StoreSetter = (
 ) => void
 type StoreGetter = () => PipelineStore
 
+export const EXECUTION_CANCELLED_CODE = 'EXECUTION_CANCELLED'
+
+export function isExecutionCancelled(error: unknown): boolean {
+  if (error == null) return false
+  return String(error).includes(EXECUTION_CANCELLED_CODE)
+}
+
+export function notifyExecutionCancelled(): void {
+  useNotificationStore.getState().addToast({
+    level: 'info',
+    title: 'Proses dibatalkan',
+    message: 'Step dibatalkan oleh pengguna.',
+  })
+}
+
+function restoreStepAfterCancel(
+  set: StoreSetter,
+  stepId: string,
+  previousStatus: StepStatus | undefined,
+  previousResult: StepResult | undefined,
+) {
+  set((state) => ({
+    plannedSteps: state.plannedSteps.map((s) =>
+      s.id === stepId
+        ? {
+            ...s,
+            status: previousStatus && previousStatus !== 'running' ? previousStatus : 'pending',
+            execution_result: previousResult,
+          }
+        : s,
+    ),
+  }))
+}
+
 export function createInitialLoadStep(
   datasetProfile: DatasetProfile,
   csvPath: string | null,
-  secondaryFiles: SecondaryFile[] = [],
 ): PlannedStep {
   const [rows, cols] = datasetProfile.shape
-  const script = generateLoadDataScript(csvPath, secondaryFiles)
+  const script = generateLoadDataScript(csvPath)
   return {
     id: 'step-load-data-initial',
     step_type: 'load_data',
@@ -71,9 +105,15 @@ export const PipelineOrchestrator = {
     set: StoreSetter,
   ): Promise<void> {
     if (get().isApplyingAlgorithmChange) return
+    const { algorithm, trainingMode, multiModelCandidates } = get()
+    const strategyError = getAlgorithmStrategyError(algorithm, trainingMode, multiModelCandidates)
+    if (strategyError) {
+      set({ error: strategyError })
+      return
+    }
     set({ isLoading: true, error: null })
     try {
-      const { algorithm, trainingMode, multiModelCandidates, userOverrodeWarning, secondaryFiles, csvPath, plannedSteps: currentPlanned } = get()
+      const { userOverrodeWarning, plannedSteps: currentPlanned } = get()
       const customStepsToPreserve = currentPlanned.filter((s) => s.step_type === 'custom')
 
       const steps = await tauriInvoke<PlannedStep[]>('cmd_plan_pipeline', {
@@ -83,10 +123,9 @@ export const PipelineOrchestrator = {
         trainingMode,
         multiModelCandidates,
         userOverrodeWarning,
-        secondaryFiles: secondaryFiles.map((f) => f.filePath),
       })
 
-      let finalSteps = steps.map((s) => ({ ...s, status: 'pending' as StepStatus }))
+      const finalSteps = steps.map((s) => ({ ...s, status: 'pending' as StepStatus }))
 
       if (customStepsToPreserve.length > 0) {
         for (const custStep of customStepsToPreserve) {
@@ -98,23 +137,6 @@ export const PipelineOrchestrator = {
         finalSteps.forEach((s, idx) => {
           s.step_order = idx
         })
-      }
-
-      if (secondaryFiles.length > 0) {
-        const loadStep = finalSteps.find((s) => s.step_type === 'load_data')
-        if (loadStep) {
-          const script = generateLoadDataScript(csvPath, secondaryFiles)
-          loadStep.generated_script = script
-
-          try {
-            await tauriInvoke('cmd_save_step_script', {
-              stepId: loadStep.id,
-              script,
-            })
-          } catch (e) {
-            console.error('Gagal update script load_data ke DB:', e)
-          }
-        }
       }
 
       set({ plannedSteps: finalSteps, targetColumns, targetColumn: targetColumns[0] ?? null })
@@ -133,6 +155,18 @@ export const PipelineOrchestrator = {
     set: StoreSetter,
   ): Promise<StepResult | null> {
     if (get().isApplyingAlgorithmChange) return null
+    if (stepType === 'training' || stepType === 'model_comparison') {
+      const strategyError = getAlgorithmStrategyError(
+        get().algorithm,
+        get().trainingMode,
+        get().multiModelCandidates,
+      )
+      if (strategyError) {
+        set({ error: strategyError })
+        return null
+      }
+    }
+    const previousStep = get().plannedSteps.find((s) => s.id === stepId)
     set({ isLoading: true, error: null })
     set((state) => ({
       plannedSteps: state.plannedSteps.map((s) =>
@@ -141,31 +175,47 @@ export const PipelineOrchestrator = {
     }))
     try {
       const result = await tauriInvoke<StepResult>('cmd_run_step', { stepId, stepType })
+      if (result.error_code === EXECUTION_CANCELLED_CODE) {
+        restoreStepAfterCancel(set, stepId, previousStep?.status, previousStep?.execution_result)
+        notifyExecutionCancelled()
+        return null
+      }
       if (result.new_profile) {
         set({ datasetProfile: result.new_profile })
       }
-      set((state) => ({
-        plannedSteps: state.plannedSteps.map((s) =>
-          s.id === stepId
-            ? {
-                ...s,
-                status: result.success ? 'success' : 'failed',
-                generated_script: result.generated_script || s.generated_script,
-                execution_result: result,
-              }
-            : s,
-        ),
-      }))
+      set((state) => {
+        const stepOrder = state.plannedSteps.find((step) => step.id === stepId)?.step_order
+        return { plannedSteps: state.plannedSteps.map((s) => {
+          if (s.id === stepId) {
+            return {
+              ...s,
+              status: result.success ? 'success' : 'failed',
+              generated_script: result.generated_script || s.generated_script,
+              parameters: result.parameters ?? s.parameters,
+              execution_result: result,
+            }
+          }
+          if (result.downstream_invalidated && stepOrder !== undefined && s.step_order > stepOrder
+              && s.status !== 'skipped' && s.user_decision !== 'skipped') {
+            return { ...s, status: 'pending', execution_result: undefined, user_decision: undefined }
+          }
+          return s
+        }) }
+      })
       get().recordPersistedMutation()
 
-      if (!result.success) {
+      if (!result.success && result.allow_automatic_repair === true) {
         const stepName = get().plannedSteps.find((s) => s.id === stepId)?.step_name || 'Step'
-        const errMsg = result.stderr || 'Execution failed.'
-        void get().sendChat(`Terjadi error pada step '${stepName}': ${errMsg}. Mohon berikan perbaikan kode atau langkah tambahan yang diperlukan.`)
+        void get().sendChat(`Terjadi error pada step '${stepName}'. Mohon berikan perbaikan kode atau langkah tambahan yang diperlukan.`, stepId)
       }
 
       return result
     } catch (e) {
+      if (isExecutionCancelled(e)) {
+        restoreStepAfterCancel(set, stepId, previousStep?.status, previousStep?.execution_result)
+        notifyExecutionCancelled()
+        return null
+      }
       const errStr = String(e)
       set((state) => ({
         plannedSteps: state.plannedSteps.map((s) =>
@@ -189,8 +239,6 @@ export const PipelineOrchestrator = {
       }))
       set({ error: errStr })
 
-      const stepName = get().plannedSteps.find((s) => s.id === stepId)?.step_name || 'Step'
-      void get().sendChat(`Terjadi error pada step '${stepName}': ${errStr}. Mohon berikan perbaikan kode atau langkah tambahan yang diperlukan.`)
       return null
     } finally {
       set({ isLoading: false })
@@ -377,9 +425,9 @@ export const PipelineOrchestrator = {
         })
       }
 
-      let { plannedSteps, steps, csvPath, secondaryFiles, datasetProfile } = get()
+      let { plannedSteps, steps, csvPath, datasetProfile } = get()
       if (plannedSteps.length === 0 && csvPath) {
-        const loadScript = generateLoadDataScript(csvPath, secondaryFiles)
+        const loadScript = generateLoadDataScript(csvPath)
         const initialLoad: PlannedStep = {
           id: 'step-load-data-initial',
           step_type: 'load_data',
@@ -405,16 +453,12 @@ export const PipelineOrchestrator = {
       const targetPos = typeof newStep.step_order === 'number' ? newStep.step_order : stepData.target_position
       const pos = Math.max(1, Math.min(targetPos, plannedSteps.length))
 
-      const defaultReason = stepData.step_type === 'merge_data'
-        ? 'Menggabungkan dataset utama (df) dan dataset sekunder menjadi satu dataset utuh.'
-        : 'Langkah tambahan penyesuaian data.'
-
       const newPlannedStep: PlannedStep = {
         id: newStep.id,
         step_type: newStep.step_type,
         step_name: newStep.step_name,
         step_order: pos,
-        reason: stepData.reason || newStep.reason || defaultReason,
+        reason: stepData.reason || newStep.reason || 'Langkah tambahan penyesuaian data.',
         generated_script: stepData.generated_script ?? newStep.generated_script,
         status: 'pending',
       }
@@ -465,7 +509,7 @@ export const PipelineOrchestrator = {
 
       const { plannedSteps, steps } = get()
       const delIndex = plannedSteps.findIndex((s) => s.id === stepId)
-      const hasExecutedSubsequent = delIndex !== -1 && plannedSteps.slice(delIndex).some((s) => s.execution_result || s.status === 'success' || s.status === 'failed')
+      const hasExecutedSubsequent = delIndex !== -1 && plannedSteps.slice(delIndex + 1).some((s) => s.execution_result || s.status === 'success' || s.status === 'failed')
 
       const updatedPlanned = plannedSteps
         .filter((s) => s.id !== stepId)

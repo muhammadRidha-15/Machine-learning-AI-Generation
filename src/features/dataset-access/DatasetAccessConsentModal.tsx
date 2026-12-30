@@ -1,7 +1,7 @@
 // filepath: src/features/dataset-access/DatasetAccessConsentModal.tsx
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { LuCheck, LuDatabase, LuShieldCheck, LuTriangleAlert } from 'react-icons/lu'
+import { LuDatabase, LuShieldCheck, LuTriangleAlert } from 'react-icons/lu'
 import { Badge, Button } from '../../shared/components/ui'
 import { Modal } from '../../shared/components/ui/Modal'
 import { usePipelineStore } from '../../stores/pipeline'
@@ -10,7 +10,8 @@ import { DATASET_ACCESS_MODE_LABELS, type DatasetAccessMode } from './datasetAcc
 
 const PROVIDER_LABELS: Record<string, string> = {
   '9router': '9Router',
-  gemini: 'Gemini',
+  deepseek: 'DeepSeek',
+  openai: 'OpenAI Compatible',
   antigravity: 'Antigravity',
 }
 
@@ -22,7 +23,6 @@ export function DatasetAccessConsentModal({ onConfirmed }: DatasetAccessConsentM
   const isOpen = usePipelineStore((s) => s.isDatasetAccessModalOpen)
   const saveDatasetAccessMode = usePipelineStore((s) => s.saveDatasetAccessMode)
   const [selected, setSelected] = useState<DatasetAccessMode>('structure_only')
-  const [hasChosen, setHasChosen] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [activeProvider, setActiveProvider] = useState<string | null>(null)
@@ -31,7 +31,6 @@ export function DatasetAccessConsentModal({ onConfirmed }: DatasetAccessConsentM
   useEffect(() => {
     if (!isOpen) return
     setSelected('structure_only')
-    setHasChosen(false)
     setIsSaving(false)
     setError(null)
     let cancelled = false
@@ -47,7 +46,7 @@ export function DatasetAccessConsentModal({ onConfirmed }: DatasetAccessConsentM
   const providerLabel = activeProvider ? (PROVIDER_LABELS[activeProvider] ?? activeProvider) : 'provider aktif'
 
   const handleConfirm = async () => {
-    if (!hasChosen || isSaving) return
+    if (isSaving) return
     setIsSaving(true)
     setError(null)
     try {
@@ -101,14 +100,14 @@ export function DatasetAccessConsentModal({ onConfirmed }: DatasetAccessConsentM
           <AccessOption
             inputRef={structureRef}
             checked={selected === 'structure_only'}
-            onSelect={() => { setSelected('structure_only'); setHasChosen(true) }}
+            onSelect={() => setSelected('structure_only')}
             title={DATASET_ACCESS_MODE_LABELS.structure_only}
             badge="Disarankan"
             description="Hanya metadata: nama kolom, tipe data, jumlah baris/kolom, missing value, cardinality, tipe masalah, dan kandidat target. Contoh baris dan nilai kategori teratas tidak dikirim."
           />
           <AccessOption
             checked={selected === 'sample_data'}
-            onSelect={() => { setSelected('sample_data'); setHasChosen(true) }}
+            onSelect={() => setSelected('sample_data')}
             title={DATASET_ACCESS_MODE_LABELS.sample_data}
             description="Profil dataset saat ini boleh dikirim, termasuk contoh baris terbatas dan nilai kategori teratas yang sudah dibatasi oleh profiling."
           />
@@ -131,15 +130,14 @@ export function DatasetAccessConsentModal({ onConfirmed }: DatasetAccessConsentM
 
       <Modal.Footer className="justify-between bg-surface-subtle">
         <p className="text-xs text-text-tertiary">
-          Wajib dipilih sebelum panggilan AI berbasis dataset.
+          Wajib dikonfirmasi sebelum panggilan AI berbasis dataset.
         </p>
         <Button
           onClick={handleConfirm}
-          disabled={!hasChosen || isSaving}
+          disabled={isSaving}
           isLoading={isSaving}
-          leftIcon={<LuCheck size={14} />}
         >
-          Simpan Pilihan
+          Pilih
         </Button>
       </Modal.Footer>
     </Modal.Root>
@@ -169,7 +167,6 @@ function AccessOption({ checked, onSelect, title, description, badge, inputRef }
         className="mt-1 h-4 w-4 accent-[var(--color-primary)]"
         checked={checked}
         onChange={onSelect}
-        onClick={onSelect}
       />
       <span className="flex-1">
         <span className="flex items-center gap-2">

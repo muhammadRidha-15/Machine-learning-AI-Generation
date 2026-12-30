@@ -1,16 +1,13 @@
 ---
 id: chat.interview.user
-version: 2
+version: 3
 owner: system
 ---
 
 PROFIL DATASET:
 {{profile_json}}
 
-RIWAYAT PERCAKAPAN INTERVIEW:
-{{history_json}}
-
 PESAN PENGGUNA TERBARU:
 {{message}}
 
-Instruksi: Analisis riwayat percakapan dan pesan terbaru pengguna, kemudian berikan balasan edukatif sesuai alur interview. Tulis analisis dalam Markdown dan akhiri dengan blok metadata `json:spec` sesuai interview.system.md.
+Instruksi: Jawab pesan pengguna terbaru secara langsung dan on-point sesuai aturan interview.system.md. Gunakan hanya bukti dari profil dataset di atas dan akhiri balasan dengan tepat satu blok metadata `json:spec`.

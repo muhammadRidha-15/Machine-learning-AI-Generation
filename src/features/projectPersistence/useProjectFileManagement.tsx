@@ -15,6 +15,8 @@ const hasProjectContent = (state: PipelineStore) =>
       state.plannedSteps.length > 0,
   )
 
+const requiresInitialSave = (state: PipelineStore) => state.isNewReviewedImport && state.exportedRevision === null
+
 /** Coordinates file-menu intent, app-close protection, and React-hosted queue dialogs. */
 export function useProjectFileManagement() {
   const controllerRef = useRef<ProjectFileDialogController | null>(null)
@@ -27,6 +29,11 @@ export function useProjectFileManagement() {
   const runtime = runtimeRef.current
   const dirty = usePipelineStore((state) => state.dirty)
   usePipelineStore((state) => state.revision)
+  const projectGeneration = usePipelineStore((state) => state.projectGeneration)
+  const needsInitialSave = usePipelineStore(requiresInitialSave)
+  const initialSaveAttempted = useRef<number | null>(null)
+  const savingInitial = useRef<number | null>(null)
+  const [savingGeneration, setSavingGeneration] = useState<number | null>(null)
   const [, refreshAutoSave] = useState(0)
   const closeGuardRef = useRef<ProjectCloseGuardController | null>(null)
   if (!closeGuardRef.current) {
@@ -111,34 +118,49 @@ export function useProjectFileManagement() {
     }
   }, [closeGuard, runtime])
 
-  const requestSave = useCallback(async () => {
+  const saveProject = useCallback(async (kind: 'manual-save' | 'save-as') => {
     const state = usePipelineStore.getState()
-    if (!state.datasetProfile && !state.csvPath && !state.currentSession && state.plannedSteps.length === 0) {
+    if (state.pendingDatasetReview) return { status: 'cancelled' as const }
+    if (kind === 'manual-save' && !hasProjectContent(state)) {
       controller.setSaveInfo('Belum ada proyek aktif untuk disimpan. Upload dataset terlebih dahulu.')
       return { status: 'superseded' as const }
     }
-    const result = await runtime.request({ kind: 'manual-save' })
-    if (result.status === 'failed') {
-      controller.setSaveError(result.error ?? 'Terjadi kesalahan saat menyimpan proyek.')
-    } else if (result.status === 'blocked-target') {
-      controller.setSaveError(result.error ?? 'File tujuan tidak dapat ditulis. Gunakan "Simpan Proyek Sebagai..." untuk memilih lokasi lain.')
-    } else if (result.status === 'superseded') {
-      controller.setSaveInfo('Proyek sudah dalam kondisi tersimpan terbaru, tidak ada perubahan untuk disimpan.')
+    const generation = state.projectGeneration
+    const isInitialSave = requiresInitialSave(state)
+    if (isInitialSave) {
+      if (savingInitial.current === generation) return { status: 'cancelled' as const }
+      initialSaveAttempted.current = generation
+      savingInitial.current = generation
+      setSavingGeneration(generation)
     }
-    refreshAutoSave((value) => value + 1)
-    return result
+    try {
+      const result = await runtime.request({ kind })
+      if (usePipelineStore.getState().projectGeneration !== generation) return result
+      if (result.status === 'failed') {
+        controller.setSaveError(result.error ?? 'Terjadi kesalahan saat menyimpan proyek.')
+      } else if (result.status === 'blocked-target') {
+        controller.setSaveError(result.error ?? (kind === 'manual-save'
+          ? 'File tujuan tidak dapat ditulis. Gunakan "Simpan Proyek Sebagai..." untuk memilih lokasi lain.'
+          : 'File tujuan tidak dapat ditulis.'))
+      } else if (result.status === 'superseded' && kind === 'manual-save') {
+        controller.setSaveInfo('Proyek sudah dalam kondisi tersimpan terbaru, tidak ada perubahan untuk disimpan.')
+      }
+      refreshAutoSave((value) => value + 1)
+      return result
+    } finally {
+      if (isInitialSave && savingInitial.current === generation) {
+        savingInitial.current = null
+        setSavingGeneration(null)
+      }
+    }
   }, [controller, runtime])
 
-  const requestSaveAs = useCallback(async () => {
-    const result = await runtime.request({ kind: 'save-as' })
-    if (result.status === 'failed') {
-      controller.setSaveError(result.error ?? 'Terjadi kesalahan saat menyimpan proyek.')
-    } else if (result.status === 'blocked-target') {
-      controller.setSaveError(result.error ?? 'File tujuan tidak dapat ditulis.')
-    }
-    refreshAutoSave((value) => value + 1)
-    return result
-  }, [controller, runtime])
+  const requestSave = useCallback(() => saveProject('manual-save'), [saveProject])
+  const requestSaveAs = useCallback(() => saveProject('save-as'), [saveProject])
+
+  useEffect(() => {
+    if (needsInitialSave && initialSaveAttempted.current !== projectGeneration) void requestSave()
+  }, [needsInitialSave, projectGeneration, requestSave])
 
   const setAutoSaveEnabled = useCallback(async (enabled: boolean) => {
     await runtime.autoSave.setEnabled(enabled)
@@ -152,6 +174,8 @@ export function useProjectFileManagement() {
 
   return {
     dirty,
+    needsInitialSave,
+    isSavingInitial: savingGeneration === projectGeneration,
     autoSave: { enabled: runtime.autoSave.enabled, runtime: runtime.autoSave.runtime },
     requestOpen,
     requestSave,
