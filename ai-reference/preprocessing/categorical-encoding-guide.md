@@ -18,13 +18,13 @@ Convert categorical columns into valid numerical representations for ML algorith
 | Condition | Technique | Scikit-Learn / Pandas Code |
 |---|---|---|
 | Nominal, low cardinality (`unique_counts <= 10`) | One-Hot Encoding | `pd.get_dummies(df, columns=low_card_cols, dtype=int)` |
-| High cardinality (`unique_counts > 10`), nominal (e.g. Airline, City, ID) | Target Encoding (mean target per category) / Frequency Encoding | `col_means = df.groupby(col)[target_col].mean(); df[col] = df[col].map(col_means)` OR `freq = df[col].value_counts(normalize=True); df[col] = df[col].map(freq)` |
+| High cardinality (`unique_counts > 10`), nominal (e.g. Airline, City, ID) | Frequency Encoding (fit on train only) / Target Encoding (train/OOF only) | `is_train = df['split_set'] == 'train'; freq_map = df.loc[is_train, col].value_counts(normalize=True); df[col] = df[col].map(freq_map).fillna(0)` OR `train_means = df.loc[is_train].groupby(col)[target_col].mean(); df[col] = df[col].map(train_means).fillna(df.loc[is_train, target_col].mean())` |
 | Ordinal with clear domain order | Ordinal Encoding with explicit mapping | `OrdinalEncoder(categories=...)` |
 | Very rare categories (frequency < 1–5%) | Group rare categories into `"Other"` first | `df[col] = df[col].replace(rare_categories, "Other")` |
 
 **CRITICAL CARDINALITY RULE**:
 - If `unique_counts > 10`, **NEVER use One-Hot Encoding**. One-Hot Encoding on high cardinality creates explosive column inflation (dimension explosion) which severely degrades model training.
-- Use **Target Encoding** (mean price/target per category) or **Frequency Encoding** for high-cardinality nominal columns.
+- Use **Frequency Encoding** (default) or **Target Encoding** for high-cardinality nominal columns. Both maps MUST be fit on training rows only (`split_set == 'train'`, `X_train`, or `is_train`); never compute them on full `df`/`X`.
 
 ## Techniques and Code Examples
 
@@ -72,40 +72,45 @@ encoder = OrdinalEncoder(categories=ordinal_mapping, handle_unknown="use_encoded
 df[["education_level"]] = encoder.fit_transform(df[["education_level"]])
 ```
 
-### Frequency Encoding (High-Cardinality)
-Replace category values with their occurrence frequency in the dataset. Does not add new columns.
+### Frequency Encoding (High-Cardinality, Train-Only)
+Replace category values with their occurrence frequency computed from training rows only, then transform all rows with the train map. Does not add new columns.
 
 ```python
-high_card_cols = [c for c in cat_cols if df[c].nunique() > 20]
+is_train = df["split_set"] == "train"
+high_card_cols = [c for c in cat_cols if df.loc[is_train, c].nunique() > 20]
 
 for col in high_card_cols:
-    freq_map = df[col].value_counts(normalize=True)
+    freq_map = df.loc[is_train, col].value_counts(normalize=True)
     df[col] = df[col].map(freq_map).fillna(0)
 ```
 
 ### Rare Category Grouping
-Group categories with frequency < threshold into `"Other"` label before encoding.
+Group categories with training frequency < threshold into `"Other"` label before encoding.
 
 ```python
-rare_threshold = 0.01  # categories with proportion < 1% considered rare
+is_train = df["split_set"] == "train"
+rare_threshold = 0.01  # categories with train proportion < 1% considered rare
 
 for col in cat_cols:
-    freq = df[col].value_counts(normalize=True)
+    freq = df.loc[is_train, col].value_counts(normalize=True)
     rare_categories = freq[freq < rare_threshold].index
     df[col] = df[col].replace(rare_categories, "Other")
 ```
 
-### Target Encoding (Supervised, High-Cardinality)
+### Target Encoding (Supervised, High-Cardinality, Train-Only)
 Replace categories with the target mean per category. **Fit on train set only** — high leakage risk.
 
 ```python
-# Run only after split. Do not fit on full dataset.
-target_means = X_train[col].map(y_train.groupby(X_train[col]).mean())
-X_train[col] = target_means
-X_test[col] = X_test[col].map(y_train.groupby(X_train[col]).mean()).fillna(y_train.mean())
+# Run only after split. Fit the map on train rows, then transform all rows.
+is_train = df["split_set"] == "train"
+target_col = "target"  # Replace with actual target column
+for col in high_card_cols:
+    train_means = df.loc[is_train].groupby(col)[target_col].mean()
+    train_mean = df.loc[is_train, target_col].mean()
+    df[col] = df[col].map(train_means).fillna(train_mean)
 ```
 
-For production, use `category_encoders.TargetEncoder` with cross-validation.
+For production or high-cardinality train features, use out-of-fold target encoding on train (`category_encoders.TargetEncoder` with cross-validation) and apply the train map to test.
 
 ## Execution Order
 After missing values are cleared. Before scaling (for newly generated numerical features) and model training.
@@ -113,8 +118,8 @@ After missing values are cleared. Before scaling (for newly generated numerical 
 ## Risks and Pitfalls
 - **Label encoding nominal**: imposes false order, bad for linear/SVM models.
 - **One-hot on high-cardinality**: can inflate dataset to hundreds/thousands of columns — use frequency encoding instead.
-- **Target encoding without split**: leakage — model observes target information during training.
-- **Unseen categories during predict**: encoder must have `handle_unknown="ignore"` for production.
+- **Target or frequency encoding on full data**: leakage — always fit the map on train rows only (`split_set == 'train'`, `X_train`, or `is_train`).
+- **Unseen categories during predict**: encoder must have `handle_unknown="ignore"` for production; train-only maps fall back to `fillna(0)` (frequency) or train target mean (target encoding).
 
 ## JSON Step Relevance
 ```json

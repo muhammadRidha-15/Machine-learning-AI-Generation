@@ -51,6 +51,7 @@ pub(crate) fn tracked_step_kind(step_type: &str) -> Option<&'static str> {
         "class_balancing" => "class_balancing",
         "text_cleaning" => "text_cleaning",
         "text_vectorization" => "text_vectorization",
+        "data_labeling" => "data_labeling",
         _ => return None,
     })
 }
@@ -61,7 +62,6 @@ pub(crate) fn parameter_policy(step_type: &str) -> ParameterPolicy {
         "load_data" => ParameterPolicy::None,
         kind if kind.starts_with("plot_") => ParameterPolicy::None,
         kind if tracked_step_kind(kind).is_some() => ParameterPolicy::Tracked,
-        // Langkah non-sklearn (mis. `data_labeling`) hanya menulis kolom biasa; parameter opsional.
         _ => ParameterPolicy::Optional,
     }
 }
@@ -196,6 +196,72 @@ pub(crate) fn validate_step_parameters(
             ));
         }
     }
+    if crate::workspace::step_catalog::canonicalize_step_type(step_type) == "data_labeling" {
+        for parameter in parameters {
+            match parameter.key.as_str() {
+                "operator" => {
+                    let valid = matches!(
+                        parameter.value.as_str().map(str::trim),
+                        Some(">=" | ">" | "<=" | "<")
+                    );
+                    if !valid {
+                        return Err(format!(
+                            "Parameter 'operator': operator `{}` tidak didukung. Gunakan salah satu dari: >=, >, <=, <.",
+                            parameter.value
+                        ));
+                    }
+                }
+                "threshold" => {
+                    let valid = parameter
+                        .value
+                        .as_f64()
+                        .is_some_and(f64::is_finite);
+                    if !valid {
+                        return Err(format!(
+                            "Parameter 'threshold': threshold `{}` harus berupa angka valid.",
+                            parameter.value
+                        ));
+                    }
+                }
+                "classes" => {
+                    let valid = parameter
+                        .value
+                        .as_array()
+                        .is_some_and(|values| values.len() >= 2);
+                    if !valid {
+                        return Err(
+                            "Parameter 'classes': minimal 2 kelas unik diperlukan.".into()
+                        );
+                    }
+                }
+                "source_kind" => {
+                    let valid = matches!(
+                        parameter.value.as_str().map(str::trim),
+                        Some("numeric" | "category" | "text")
+                    );
+                    if !valid {
+                        return Err(format!(
+                            "Parameter 'source_kind': nilai `{}` tidak valid. Gunakan numeric, category, atau text.",
+                            parameter.value
+                        ));
+                    }
+                }
+                "fallback_label" => {
+                    let valid = parameter
+                        .value
+                        .as_str()
+                        .is_some_and(|value| !value.trim().is_empty());
+                    if !valid {
+                        return Err(
+                            "Parameter 'fallback_label': label fallback harus string tidak kosong."
+                                .into(),
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
     if crate::workspace::step_catalog::canonicalize_step_type(step_type) == "text_vectorization" {
         let number = |key: &str| {
             parameters
@@ -258,6 +324,8 @@ mod tests {
             "dimensionality_reduction",
             "text_cleaning",
             "text_vectorization",
+            "data_labeling",
+            "auto_labeling",
         ] {
             assert_eq!(parameter_policy(kind), ParameterPolicy::Tracked, "{kind}");
         }
@@ -266,8 +334,6 @@ mod tests {
         }
         assert_eq!(parameter_policy("custom"), ParameterPolicy::Optional);
         assert_eq!(parameter_policy("currency_normalize"), ParameterPolicy::Optional);
-        assert_eq!(parameter_policy("data_labeling"), ParameterPolicy::Optional);
-        assert_eq!(parameter_policy("auto_labeling"), ParameterPolicy::Optional);
     }
 
     fn parameter(key: &str, param_type: &str, value: Value) -> StepParameter {
@@ -318,6 +384,47 @@ mod tests {
 
         let bad_select = vec![parameter("stop_words", "select", json!("indonesian_raw"))];
         assert!(validate_parameters(&bad_select).is_err());
+    }
+
+    #[test]
+    fn validates_data_labeling_parameter_contract() {
+        let mut operator = parameter("operator", "select", json!(">="));
+        operator.options = Some(vec![">=".into(), ">".into(), "<=".into(), "<".into()]);
+        let mut source_kind = parameter("source_kind", "select", json!("numeric"));
+        source_kind.options = Some(vec!["numeric".into(), "category".into(), "text".into()]);
+        let valid = vec![
+            parameter("source_column", "string", json!("Perceived_Stress_Score")),
+            parameter("threshold", "number", json!(27)),
+            operator.clone(),
+            parameter("label_true", "string", json!("high")),
+            parameter("label_false", "string", json!("normal")),
+            parameter("classes", "list", json!(["high", "normal"])),
+            source_kind.clone(),
+            parameter("fallback_label", "string", json!("normal")),
+            parameter("weak_label", "boolean", json!(false)),
+        ];
+        assert!(validate_step_parameters("data_labeling", &valid).is_ok());
+
+        let mut bad_operator = operator.clone();
+        bad_operator.value = json!("==");
+        let err = validate_step_parameters("data_labeling", &[bad_operator]).unwrap_err();
+        assert!(err.contains("operator"));
+
+        let bad_threshold = parameter("threshold", "string", json!("27"));
+        let err = validate_step_parameters("data_labeling", &[bad_threshold]).unwrap_err();
+        assert!(err.contains("threshold"));
+
+        let single_class = parameter("classes", "list", json!(["high"]));
+        let err = validate_step_parameters("data_labeling", &[single_class]).unwrap_err();
+        assert!(err.contains("classes"));
+
+        let mut bad_kind = source_kind;
+        bad_kind.value = json!("float");
+        let err = validate_step_parameters("data_labeling", &[bad_kind]).unwrap_err();
+        assert!(err.contains("source_kind"));
+
+        let empty_fallback = parameter("fallback_label", "string", json!("  "));
+        assert!(validate_step_parameters("data_labeling", &[empty_fallback]).is_err());
     }
 
     #[test]

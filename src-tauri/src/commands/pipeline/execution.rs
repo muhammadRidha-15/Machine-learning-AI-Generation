@@ -25,66 +25,232 @@ use ast_retry::{
     MAX_AST_RETRIES,
 };
 
-/// Helper to extract numeric evaluation metrics from stdout when scripts print evaluation metrics.
+/// Helper to extract evaluation metrics from stdout when scripts print evaluation metrics.
+///
+/// Kontrak utama klasifikasi (`TICK-966`): `f1_macro` + precision/recall/F1 per kelas +
+/// PR-AUC + confusion matrix. Kunci lama (`accuracy`, `precision`, `recall`, `f1`,
+/// `f1_weighted`) tetap diisi secara aditif; F1 macro tidak pernah mengisi `f1_weighted`.
 pub(crate) fn extract_metrics_from_stdout(stdout: &str) -> Option<serde_json::Value> {
     use regex::Regex;
+
+    fn round4(value: f64) -> f64 {
+        (value * 10000.0).round() / 10000.0
+    }
+
+    fn parse_number(value: &str) -> Option<f64> {
+        let token = value
+            .trim()
+            .split(|c: char| c.is_whitespace() || c == ',' || c == ';')
+            .next()?;
+        token.parse::<f64>().ok().filter(|v| v.is_finite()).map(round4)
+    }
+
+    fn normalize_numbers(value: &mut serde_json::Value) {
+        match value {
+            serde_json::Value::Number(number) => {
+                if let Some(raw) = number.as_f64() {
+                    if let Some(rounded) = serde_json::Number::from_f64(round4(raw)) {
+                        *number = rounded;
+                    }
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    normalize_numbers(item);
+                }
+            }
+            serde_json::Value::Object(entries) => {
+                for item in entries.values_mut() {
+                    normalize_numbers(item);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn parse_object(value: &str) -> Option<serde_json::Value> {
+        let mut parsed: serde_json::Value = serde_json::from_str(value.trim()).ok()?;
+        if !parsed.is_object() {
+            return None;
+        }
+        normalize_numbers(&mut parsed);
+        Some(parsed)
+    }
+
+    fn parse_confusion_matrix(raw: &str) -> Option<serde_json::Value> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(trimmed) {
+            if parsed.is_array() {
+                return Some(parsed);
+            }
+        }
+        // Fallback format numpy: `[[10  2]\n [ 1  5]]` tanpa koma.
+        let row_re = Regex::new(r"\[([^\[\]]+)\]").ok()?;
+        let mut rows = Vec::new();
+        for caps in row_re.captures_iter(trimmed) {
+            let mut row = Vec::new();
+            for token in caps[1]
+                .split(|c: char| c == ',' || c.is_whitespace())
+                .filter(|token| !token.is_empty())
+            {
+                let Ok(value) = token.parse::<f64>() else {
+                    row.clear();
+                    break;
+                };
+                if value.fract() == 0.0 {
+                    row.push(serde_json::json!(value as i64));
+                } else {
+                    row.push(serde_json::json!(value));
+                }
+            }
+            if !row.is_empty() {
+                rows.push(serde_json::Value::Array(row));
+            }
+        }
+        if rows.is_empty() {
+            None
+        } else {
+            Some(serde_json::Value::Array(rows))
+        }
+    }
+
     let mut map = serde_json::Map::new();
+    let lines: Vec<&str> = stdout.lines().collect();
+    let mut index = 0;
+    while index < lines.len() {
+        let trimmed = lines[index].trim();
+        if trimmed.is_empty() {
+            index += 1;
+            continue;
+        }
+        let Some((raw_label, raw_value)) = trimmed.split_once(':') else {
+            index += 1;
+            continue;
+        };
+        let label = raw_label.trim().to_ascii_lowercase();
+        let value = raw_value.trim();
 
-    // Accuracy
-    if let Ok(re) = Regex::new(r"(?i)\bAccuracy\s*:\s*([\d\.]+)") {
-        if let Some(caps) = re.captures(stdout) {
-            if let Ok(val) = caps[1].parse::<f64>() {
-                map.insert("accuracy".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
+        if label.contains("confusion matrix") {
+            let mut text = value.to_string();
+            let mut next = index + 1;
+            if text.is_empty() {
+                while next < lines.len() {
+                    let candidate = lines[next].trim();
+                    if !candidate.is_empty() {
+                        text.push_str(candidate);
+                        let opens = text.matches('[').count();
+                        let closes = text.matches(']').count();
+                        if opens > 0 && opens == closes {
+                            next += 1;
+                            break;
+                        }
+                    }
+                    next += 1;
+                }
+                index = next;
+            } else {
+                index += 1;
+            }
+            if let Some(matrix) = parse_confusion_matrix(&text) {
+                map.insert("confusion_matrix".to_string(), matrix);
+            }
+            continue;
+        }
+
+        let compact: String = label
+            .chars()
+            .filter(|c| !c.is_whitespace() && *c != '-' && *c != '_')
+            .collect();
+
+        if label.starts_with("baseline") || label.starts_with("dummy") || label.starts_with("majority") {
+            if compact.contains("f1") && compact.contains("macro") {
+                if let Some(value) = parse_number(value) {
+                    let rounded = serde_json::json!(value);
+                    map.insert("baseline_score".to_string(), rounded.clone());
+                    map.insert("dummy_f1_macro".to_string(), rounded);
+                    map.insert("baseline_metric".to_string(), serde_json::json!("f1_macro"));
+                    map.insert(
+                        "baseline_strategy".to_string(),
+                        serde_json::json!("dummy_most_frequent"),
+                    );
+                }
+            } else if !map.contains_key("baseline_score") {
+                // Legacy `Baseline Score:` tetap dibaca aditif tanpa menimpa baseline eksplisit.
+                if let Some(value) = parse_number(value) {
+                    map.insert("baseline_score".to_string(), serde_json::json!(value));
+                }
+            }
+        } else if compact == "uniquepredictions" {
+            if let Some(value) = parse_number(value) {
+                let stored = if value.fract() == 0.0 {
+                    serde_json::json!(value as i64)
+                } else {
+                    serde_json::json!(value)
+                };
+                map.insert("unique_predictions".to_string(), stored);
+            }
+        } else if label == "accuracy" {
+            if let Some(value) = parse_number(value) {
+                map.insert("accuracy".to_string(), serde_json::json!(value));
+            }
+        } else if label.starts_with("precision") {
+            if compact.contains("perclass") {
+                if let Some(object) = parse_object(value) {
+                    map.insert("precision_per_class".to_string(), object);
+                }
+            } else if compact.contains("macro") {
+                if let Some(value) = parse_number(value) {
+                    map.insert("precision_macro".to_string(), serde_json::json!(value));
+                }
+            } else if let Some(value) = parse_number(value) {
+                map.insert("precision".to_string(), serde_json::json!(value));
+            }
+        } else if label.starts_with("recall") {
+            if compact.contains("perclass") {
+                if let Some(object) = parse_object(value) {
+                    map.insert("recall_per_class".to_string(), object);
+                }
+            } else if compact.contains("macro") {
+                if let Some(value) = parse_number(value) {
+                    map.insert("recall_macro".to_string(), serde_json::json!(value));
+                }
+            } else if let Some(value) = parse_number(value) {
+                map.insert("recall".to_string(), serde_json::json!(value));
+            }
+        } else if label.starts_with("f1") {
+            if compact.contains("perclass") {
+                if let Some(object) = parse_object(value) {
+                    map.insert("f1_per_class".to_string(), object);
+                }
+            } else if let Some(value) = parse_number(value) {
+                let rounded = serde_json::json!(value);
+                map.insert("f1".to_string(), rounded.clone());
+                if compact.contains("macro") {
+                    map.insert("f1_macro".to_string(), rounded);
+                } else if !compact.contains("micro") {
+                    map.insert("f1_weighted".to_string(), rounded);
+                }
+            }
+        } else if compact.starts_with("prauc") {
+            if value.starts_with('{') {
+                if let Some(object) = parse_object(value) {
+                    map.insert("pr_auc".to_string(), object);
+                }
+            } else if let Some(value) = parse_number(value) {
+                map.insert("pr_auc".to_string(), serde_json::json!(value));
             }
         }
-    }
-
-    // Precision
-    if let Ok(re) = Regex::new(r"(?i)\bPrecision(?:\s*\([^\)]*\))?\s*:\s*([\d\.]+)") {
-        if let Some(caps) = re.captures(stdout) {
-            if let Ok(val) = caps[1].parse::<f64>() {
-                map.insert("precision".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
-            }
-        }
-    }
-
-    // Recall
-    if let Ok(re) = Regex::new(r"(?i)\bRecall(?:\s*\([^\)]*\))?\s*:\s*([\d\.]+)") {
-        if let Some(caps) = re.captures(stdout) {
-            if let Ok(val) = caps[1].parse::<f64>() {
-                map.insert("recall".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
-            }
-        }
-    }
-
-    // F1-Score / F1 / f1_weighted. Skrip evaluasi memakai `average="weighted"`,
-    // jadi F1 tanpa label dianggap weighted — kunci `f1_weighted` dibaca quality
-    // gate (`DEC-050`). Hanya label `macro`/`micro` yang tidak boleh mengisi
-    // `f1_weighted`. Semua grup opsional dan tidak ada `unwrap`/`expect`.
-    if let Ok(re) = Regex::new(r"(?i)\bF1(?:[-_]Score|_weighted)?(?:\s*\(([^\)]*)\))?\s*:\s*([\d\.]+)") {
-        for caps in re.captures_iter(stdout) {
-            let Some(val) = caps.get(2).and_then(|value| value.as_str().parse::<f64>().ok()) else {
-                continue;
-            };
-            let value = serde_json::json!((val * 10000.0).round() / 10000.0);
-            let label = caps.get(0).map_or("", |m| m.as_str()).to_ascii_lowercase();
-            let averaging = caps.get(1).map_or("", |m| m.as_str()).to_ascii_lowercase();
-            let averaged_otherwise = averaging.contains("macro")
-                || averaging.contains("micro")
-                || label.contains("macro")
-                || label.contains("micro");
-            map.insert("f1".to_string(), value.clone());
-            if !averaged_otherwise {
-                map.insert("f1_weighted".to_string(), value);
-            }
-        }
+        index += 1;
     }
 
     // ROC AUC
     if let Ok(re) = Regex::new(r"(?i)\bROC[_\s]*AUC[^\:\n]*:\s*([\d\.]+)") {
         if let Some(caps) = re.captures(stdout) {
             if let Ok(val) = caps[1].parse::<f64>() {
-                map.insert("roc_auc".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
+                map.insert("roc_auc".to_string(), serde_json::json!(round4(val)));
             }
         }
     }
@@ -102,16 +268,19 @@ pub(crate) fn extract_metrics_from_stdout(stdout: &str) -> Option<serde_json::Va
     if let Ok(re) = Regex::new(r"(?i)CV\s+score\s*[:=]?\s*([\d\.]+)") {
         if let Some(caps) = re.captures(stdout) {
             if let Ok(val) = caps[1].parse::<f64>() {
-                map.insert("cv_best_score".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
+                map.insert("cv_best_score".to_string(), serde_json::json!(round4(val)));
             }
         }
     }
 
-    // Majority-class baseline score (jika dicetak oleh skrip evaluasi)
-    if let Ok(re) = Regex::new(r"(?i)\b(?:Majority[\s_]*Class[\s_]*)?Baseline(?:[\s_]*Score)?\s*[:=]\s*([\d\.]+)") {
-        if let Some(caps) = re.captures(stdout) {
-            if let Ok(val) = caps[1].parse::<f64>() {
-                map.insert("baseline_score".to_string(), serde_json::json!((val * 10000.0).round() / 10000.0));
+    // Legacy majority-class baseline score (jika dicetak oleh skrip evaluasi);
+    // baseline dummy eksplisit dari baris `Baseline F1-Macro` tidak boleh ditimpa.
+    if !map.contains_key("baseline_score") {
+        if let Ok(re) = Regex::new(r"(?i)\b(?:Majority[\s_]*Class[\s_]*)?Baseline(?:[\s_]*Score)?\s*[:=]\s*([\d\.]+)") {
+            if let Some(caps) = re.captures(stdout) {
+                if let Ok(val) = caps[1].parse::<f64>() {
+                    map.insert("baseline_score".to_string(), serde_json::json!(round4(val)));
+                }
             }
         }
     }
@@ -902,6 +1071,23 @@ async fn reconcile_executed_parameters(
     })
 }
 
+/// Artifact output evaluasi aditif: metrik utama + baseline dummy top-level (`TICK-967`).
+fn evaluation_output_payload(metrics: &serde_json::Value) -> serde_json::Value {
+    let mut payload = serde_json::Map::new();
+    payload.insert("metrics".to_string(), metrics.clone());
+    for key in [
+        "baseline_score",
+        "dummy_f1_macro",
+        "baseline_metric",
+        "baseline_strategy",
+    ] {
+        if let Some(value) = metrics.get(key).filter(|value| !value.is_null()) {
+            payload.insert(key.to_string(), value.clone());
+        }
+    }
+    serde_json::Value::Object(payload)
+}
+
 fn process_execution_metrics(
     state: &AppState,
     exec_raw: &mut serde_json::Value,
@@ -938,7 +1124,7 @@ fn process_execution_metrics(
 
             if let Ok(db) = state.db() {
                 if canonical_step == "evaluation" {
-                    let eval_payload = serde_json::json!({ "metrics": metrics });
+                    let eval_payload = evaluation_output_payload(metrics);
                     if let Err(db_err) = db.save_step_execution_output(step_id, &eval_payload) {
                         eprintln!("[execution] Warning: Failed to persist evaluation output: {}", db_err);
                     }
@@ -1660,10 +1846,62 @@ mod tests {
         let metrics = extract_metrics_from_stdout("F1 (macro): 0.8100\n").unwrap();
 
         assert_eq!(metrics["f1"], 0.81);
+        assert_eq!(metrics["f1_macro"], 0.81);
         assert!(
             metrics.get("f1_weighted").is_none(),
             "F1 macro tidak boleh dipakai quality gate f1_weighted"
         );
+    }
+
+    #[test]
+    fn parses_uniform_evaluation_contract_without_metric_contamination() {
+        let stdout = r#"Accuracy: 0.9000
+Precision (macro): 0.8100
+Recall (macro): 0.8200
+F1-Macro: 0.8150
+Precision (weighted): 0.9100
+Recall (weighted): 0.9000
+F1-Score (weighted): 0.9050
+Precision (per class): {"0": 0.9, "1": 0.72}
+Recall (per class): {"0": 0.95, "1": 0.69}
+F1 (per class): {"0": 0.9243, "1": 0.7048}
+PR-AUC: {"0": 0.95, "1": 0.82, "macro": 0.885, "weighted": 0.93}
+Confusion Matrix: [[90, 5], [6, 14]]
+"#;
+        let metrics = extract_metrics_from_stdout(stdout).unwrap();
+
+        assert_eq!(metrics["accuracy"], 0.9);
+        assert_eq!(metrics["precision_macro"], 0.81);
+        assert_eq!(metrics["recall_macro"], 0.82);
+        assert_eq!(metrics["f1_macro"], 0.815);
+        assert_eq!(metrics["precision"], 0.91);
+        assert_eq!(metrics["recall"], 0.9);
+        assert_eq!(metrics["f1"], 0.905);
+        assert_eq!(metrics["f1_weighted"], 0.905);
+        assert_eq!(metrics["precision_per_class"]["1"], 0.72);
+        assert_eq!(metrics["recall_per_class"]["1"], 0.69);
+        assert_eq!(metrics["f1_per_class"]["0"], 0.9243);
+        assert_eq!(metrics["pr_auc"]["macro"], 0.885);
+        assert_eq!(metrics["pr_auc"]["1"], 0.82);
+        assert_eq!(metrics["confusion_matrix"], serde_json::json!([[90, 5], [6, 14]]));
+    }
+
+    #[test]
+    fn parses_scalar_pr_auc_and_numpy_confusion_matrix() {
+        let stdout = "PR-AUC: 0.8400\nConfusion Matrix:\n[[ 8  2]\n [ 1  5]]\n";
+        let metrics = extract_metrics_from_stdout(stdout).unwrap();
+
+        assert_eq!(metrics["pr_auc"], 0.84);
+        assert_eq!(metrics["confusion_matrix"], serde_json::json!([[8, 2], [1, 5]]));
+    }
+
+    #[test]
+    fn weighted_f1_does_not_overwrite_existing_macro_f1() {
+        let metrics =
+            extract_metrics_from_stdout("F1-Macro: 0.8100\nF1-Score (weighted): 0.9500\n").unwrap();
+
+        assert_eq!(metrics["f1_macro"], 0.81);
+        assert_eq!(metrics["f1_weighted"], 0.95);
     }
 
     #[test]
@@ -1687,6 +1925,38 @@ mod tests {
             extract_metrics_from_stdout("F1 (macro): 0.8100\nF1 (weighted): 0.8800\n").unwrap();
 
         assert_eq!(metrics["f1_weighted"], 0.88);
+    }
+
+    #[test]
+    fn parses_dummy_baseline_macro_f1_artifact() {
+        let metrics = extract_metrics_from_stdout(
+            "F1-Macro: 0.7000\nBaseline F1-Macro: 0.4869\nUnique Predictions: 2\n",
+        )
+        .unwrap();
+
+        assert_eq!(metrics["f1_macro"], 0.7);
+        assert_eq!(metrics["baseline_score"], 0.4869);
+        assert_eq!(metrics["dummy_f1_macro"], 0.4869);
+        assert_eq!(metrics["baseline_metric"], "f1_macro");
+        assert_eq!(metrics["baseline_strategy"], "dummy_most_frequent");
+        assert_eq!(metrics["unique_predictions"], 2);
+    }
+
+    #[test]
+    fn legacy_baseline_score_does_not_overwrite_explicit_dummy_baseline() {
+        let explicit_first = extract_metrics_from_stdout(
+            "Dummy F1-Macro: 0.4869\nBaseline Score: 0.1000\n",
+        )
+        .unwrap();
+        assert_eq!(explicit_first["baseline_score"], 0.4869);
+        assert_eq!(explicit_first["baseline_metric"], "f1_macro");
+
+        let legacy_first = extract_metrics_from_stdout(
+            "Baseline Score: 0.1000\nBaseline F1-Macro: 0.4869\n",
+        )
+        .unwrap();
+        assert_eq!(legacy_first["baseline_score"], 0.4869);
+        assert_eq!(legacy_first["dummy_f1_macro"], 0.4869);
     }
 
     #[test]
@@ -1914,6 +2184,9 @@ mod tests {
             label_false: Some("negatif".into()),
             classes: Some(vec!["positif".into(), "negatif".into()]),
             rule_summary: Some("rating >= 4 -> positif".into()),
+            source_kind: Some("numeric".into()),
+            fallback_label: None,
+            weak_label: Some(false),
         };
         let instruction = super::super::planning_prompts::build_label_transform_instruction(
             &profile,

@@ -16,11 +16,13 @@ use crate::db::memory::evaluations::{classify_status, EvaluationRecord, Evaluati
 use crate::db::pipeline_steps::provenance::{ParameterReviewUsage, TemplateUsage};
 use crate::models::{SaveCustomStepInput, SessionInfo};
 use crate::state::AppState;
-use crate::workspace::quality_gate::{resolve_baseline_score, resolve_test_metric, TestMetric};
+use crate::workspace::quality_gate::{
+    is_constant_prediction, resolve_baseline_score, resolve_test_metric, TestMetric,
+};
 use crate::workspace::step_catalog::CatalogMode;
 
-/// Metrik uji terukur: jenis, skor uji, dan baseline mayoritas (bila dapat diverifikasi).
-type Gate = Option<(TestMetric, f64, Option<f64>)>;
+/// Metrik uji terukur: jenis, skor uji, baseline dummy (bila ada), dan status prediksi konstan.
+type Gate = Option<(TestMetric, f64, Option<f64>, bool)>;
 
 /// Hasil finalisasi satu evaluasi sesi.
 pub(crate) struct Finalization {
@@ -139,16 +141,22 @@ async fn finalize_session(
         )
     };
 
-    // Satu pengukuran final memakai protokol `DEC-050`: `f1_weighted`, lalu `accuracy`.
+    // Satu pengukuran final memakai `f1_macro` (`TICK-966`) terhadap baseline dummy
+    // dari artifact evaluasi (`TICK-967`); metrik lain pelengkap.
     let gate: Gate = metrics.as_ref().and_then(|metrics| {
         let (metric, test_score) = resolve_test_metric(metrics)?;
-        let baseline_score = resolve_baseline_score(state, metrics, metric);
-        Some((metric, test_score, baseline_score))
+        let baseline_score = resolve_baseline_score(metrics, metric);
+        let constant_prediction = is_constant_prediction(metrics);
+        Some((metric, test_score, baseline_score, constant_prediction))
     });
-    let test_score = gate.map(|(_, test_score, _)| test_score);
-    let baseline_score = gate.and_then(|(_, _, baseline)| baseline);
-    let metric_name = gate.map(|(metric, _, _)| metric);
-    let status = classify_status(test_score, baseline_score);
+    let test_score = gate.map(|(_, test_score, _, _)| test_score);
+    let baseline_score = gate.and_then(|(_, _, baseline, _)| baseline);
+    let metric_name = gate.map(|(metric, _, _, _)| metric);
+    let status = if gate.is_some_and(|(_, _, _, constant)| constant) {
+        EvaluationStatus::LowQuality
+    } else {
+        classify_status(test_score, baseline_score)
+    };
 
     let fingerprint = evaluation_fingerprint(
         session,
@@ -172,7 +180,7 @@ async fn finalize_session(
 
     // `sessions.final_accuracy` sengaja tidak ditimpa di sini: nilainya sudah
     // ditulis accuracy-first oleh `process_execution_metrics` saat step selesai,
-    // sedangkan `test_score` di sini bisa berupa `f1_weighted`.
+    // sedangkan `test_score` di sini adalah `f1_macro`.
 
     // Append-only, ditulis sebelum memori lain agar status gerbang menjadi sumber kebenaran.
     // Token generasi hanya diatribusikan ke baris pertama; baris template lain memakai
@@ -187,6 +195,7 @@ async fn finalize_session(
             metric_name,
             test_score,
             baseline_score,
+            gate.is_some_and(|(_, _, _, constant)| constant),
             Some(generation),
             ast_retry_count,
             Some(review),
@@ -201,6 +210,7 @@ async fn finalize_session(
                 metric_name,
                 test_score,
                 baseline_score,
+                gate.is_some_and(|(_, _, _, constant)| constant),
                 None,
                 0,
                 None,
@@ -357,6 +367,7 @@ pub(crate) fn record_template_step_failure(
         cv_score: None,
         test_score: None,
         baseline_score: None,
+        constant_prediction: false,
         token_input: None,
         token_output: None,
         llm_calls: None,
@@ -394,6 +405,7 @@ fn evaluation_record<'a>(
     metric_name: Option<TestMetric>,
     test_score: Option<f64>,
     baseline_score: Option<f64>,
+    constant_prediction: bool,
     generation: Option<(i64, Option<i64>, Option<i64>)>,
     ast_retry_count: i64,
     review: Option<ParameterReviewUsage>,
@@ -424,6 +436,7 @@ fn evaluation_record<'a>(
         cv_score: None,
         test_score,
         baseline_score,
+        constant_prediction,
         token_input,
         token_output,
         llm_calls,
@@ -451,13 +464,14 @@ fn evaluation_fingerprint(
     session.id.hash(&mut hasher);
     problem_type.hash(&mut hasher);
     match gate {
-        Some((metric, test_score, baseline_score)) => (
+        Some((metric, test_score, baseline_score, constant_prediction)) => (
             Some(metric.as_str()),
             test_score.to_bits(),
             baseline_score.map(f64::to_bits),
+            constant_prediction,
         )
             .hash(&mut hasher),
-        None => (None::<&str>, 0u64, None::<u64>).hash(&mut hasher),
+        None => (None::<&str>, 0u64, None::<u64>, false).hash(&mut hasher),
     }
     generation.hash(&mut hasher);
     ast_retry_count.hash(&mut hasher);

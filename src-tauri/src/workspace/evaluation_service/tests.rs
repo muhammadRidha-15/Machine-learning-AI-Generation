@@ -100,11 +100,11 @@ fn state_of(metrics: serde_json::Value, steps: &[PlannedStep]) -> AppState {
 
 #[tokio::test]
 async fn verified_finalize_records_template_provenance_and_review_cost() {
-    // Rantai runtime nyata: `F1-Score (weighted)` di stdout -> `f1_weighted` -> verified.
+    // Rantai runtime nyata: `F1-Macro` di stdout -> `f1_macro` -> verified.
     let state = state_with(stdout_metrics(
         "Accuracy: 0.8800
-F1-Score (weighted): 0.8800
-Baseline Score: 0.6000
+F1-Macro: 0.8800
+Baseline F1-Macro: 0.5000
 ",
     ));
     {
@@ -131,7 +131,7 @@ Baseline Score: 0.6000
 
     assert!(finalized.recorded);
     let improvement = finalized.score_improvement.expect("verified improvement");
-    assert!((improvement - 0.28).abs() < 1e-9);
+    assert!((improvement - 0.38).abs() < 1e-9);
 
     let db = state.db().expect("db");
     let row: (i64, i64, String, Option<f64>, i64, Option<i64>, Option<i64>, i64, i64, String, Option<i64>, Option<i64>, i64, i64) = db
@@ -162,13 +162,56 @@ Baseline Score: 0.6000
     assert_eq!(row.7, 42);
     assert_eq!(row.8, 2);
     // Biaya review terpisah: token generasi asli tetap utuh walau review tidak melapor token.
-    assert_eq!(row.9, "f1_weighted");
+    assert_eq!(row.9, "f1_macro");
     assert_eq!((row.10, row.11, row.12, row.13), (Some(1000), Some(200), 2, 5));
+
+    let baseline_score: Option<f64> = db
+        .conn
+        .query_row(
+            "SELECT baseline_score FROM experience_evaluations",
+            [],
+            |row| row.get(0),
+        )
+        .expect("baseline score recorded");
+    assert_eq!(baseline_score, Some(0.5));
+}
+
+#[tokio::test]
+async fn constant_prediction_is_low_quality_even_when_score_exceeds_baseline() {
+    let state = state_of(
+        json!({
+            "f1_macro": 0.95,
+            "baseline_score": 0.4869,
+            "baseline_metric": "f1_macro",
+            "unique_predictions": 1,
+            "confusion_matrix": [[0, 228], [0, 4226]]
+        }),
+        &[prep_step(1), evaluation_step(2)],
+    );
+
+    let finalized = finalize_current_session(&state).await.expect("finalize");
+
+    assert_eq!(finalized.score_improvement, None);
+    let db = state.db().expect("db");
+    let row: (String, Option<f64>, Option<f64>) = db
+        .conn
+        .query_row(
+            "SELECT status, test_score, baseline_score FROM experience_evaluations",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .expect("evaluation row");
+    assert_eq!(row, ("low_quality".to_string(), Some(0.95), Some(0.4869)));
+    let procedurals: i64 = db
+        .conn
+        .query_row("SELECT COUNT(*) FROM procedural_memory", [], |row| row.get(0))
+        .expect("count procedural");
+    assert_eq!(procedurals, 0);
 }
 
 #[tokio::test]
 async fn repeated_finalize_with_identical_content_does_not_duplicate_rows() {
-    let state = state_with(json!({ "f1_weighted": 0.88, "baseline_score": 0.60 }));
+    let state = state_with(json!({ "f1_macro": 0.88, "baseline_score": 0.60 }));
 
     let first = finalize_current_session(&state).await.expect("first finalize");
     let second = finalize_current_session(&state).await.expect("second finalize");
@@ -191,7 +234,7 @@ async fn repeated_finalize_with_identical_content_does_not_duplicate_rows() {
 async fn low_quality_finalize_keeps_null_improvement_and_no_procedural_memory() {
     // `roc_auc` bukan metrik gerbang (`DEC-050`) sehingga tidak pernah dipromosikan.
     for metrics in [
-        json!({ "f1_weighted": 0.60, "baseline_score": 0.60 }),
+        json!({ "f1_macro": 0.60, "baseline_score": 0.60 }),
         json!({ "roc_auc": 0.95, "baseline_score": 0.60 }),
     ] {
         let state = state_of(metrics, &[prep_step(1), evaluation_step(2)]);
@@ -243,7 +286,7 @@ fn template_step_failure_is_recorded_as_low_quality_without_scores() {
 #[tokio::test]
 async fn finalize_wrapper_records_verified_evaluation_and_gates_procedural_memory() {
     let state = state_of(
-        json!({ "f1_weighted": 0.88, "baseline_score": 0.60 }),
+        json!({ "f1_macro": 0.88, "baseline_score": 0.60 }),
         &[prep_step(1), evaluation_step(2)],
     );
 
@@ -262,7 +305,7 @@ async fn finalize_wrapper_records_verified_evaluation_and_gates_procedural_memor
         .expect("evaluation record");
     assert_eq!(
         row,
-        ("interactive".to_string(), "f1_weighted".to_string(), Some(0.88), "verified".to_string())
+        ("interactive".to_string(), "f1_macro".to_string(), Some(0.88), "verified".to_string())
     );
 
     let improvement: f64 = db
@@ -279,14 +322,14 @@ async fn finalize_wrapper_records_verified_evaluation_and_gates_procedural_memor
         .conn
         .query_row("SELECT final_score_metric FROM episodic_memory", [], |row| row.get(0))
         .expect("episodic memory");
-    assert_eq!(metric.as_deref(), Some("f1_weighted"));
+    assert_eq!(metric.as_deref(), Some("f1_macro"));
 }
 
 /// Step yang jatuh ke AI fallback tidak dikreditkan ke template dan
 /// kegagalannya bukan bukti circuit breaker template.
 #[test]
 fn fallback_steps_are_not_credited_to_the_template() {
-    let state = state_with(json!({ "f1_weighted": 0.88, "baseline_score": 0.60 }));
+    let state = state_with(json!({ "f1_macro": 0.88, "baseline_score": 0.60 }));
     {
         let db = state.db().expect("db");
         db.conn
@@ -316,7 +359,7 @@ fn fallback_steps_are_not_credited_to_the_template() {
 /// `review_candidates` = 0 dan token `NULL` bila provider tidak melapor token.
 #[tokio::test]
 async fn review_without_selected_candidates_keeps_cost_and_zero_candidates() {
-    let state = state_with(json!({ "f1_weighted": 0.88, "baseline_score": 0.60 }));
+    let state = state_with(json!({ "f1_macro": 0.88, "baseline_score": 0.60 }));
     {
         let db = state.db().expect("db");
         db.conn

@@ -89,3 +89,73 @@ def test_local_proof_for_text_vectorization_and_conservative_text_cleaning():
         "stop_words": "english",
     }
     assert literals("text_cleaning", "df['review'] = df['review'].str.lower()", "lowercase").json() == {}
+
+
+def test_validate_route_guards_data_labeling_operator_and_threshold():
+    bad_operator = "\n".join([
+        "df = __mlflow_apply_threshold_labeling(df, target='label', source_column='score',",
+        "    threshold=27, operator='==', label_true='high', label_false='normal')",
+    ])
+    body = client.post("/validate", json={"template": "", "code": bad_operator, "step_type": "data_labeling"}).json()
+    assert body["valid"] is False
+    assert any("Operator" in reason["message"] for reason in body["reasons"])
+
+    bad_threshold = "\n".join([
+        "df = __mlflow_apply_threshold_labeling(df, target='label', source_column='score',",
+        "    threshold='27', operator='>=', label_true='high', label_false='normal')",
+    ])
+    body = client.post("/validate", json={"template": "", "code": bad_threshold, "step_type": "data_labeling"}).json()
+    assert body["valid"] is False
+    assert any("threshold" in reason["message"] for reason in body["reasons"])
+
+    empty_fallback = "\n".join([
+        "df = __mlflow_apply_keyword_labeling(df, target='label', source_column='review',",
+        "    rules=[('positif', r'bagus')], fallback_label=' ')",
+    ])
+    body = client.post("/validate", json={"template": "", "code": empty_fallback, "step_type": "data_labeling"}).json()
+    assert body["valid"] is False
+
+    good = "\n".join([
+        "threshold = 27",
+        "operator = '>='",
+        "df = __mlflow_apply_threshold_labeling(df, target='label', source_column='score',",
+        "    threshold=threshold, operator=operator, label_true='high', label_false='normal')",
+    ])
+    body = client.post("/validate", json={"template": "", "code": good, "step_type": "data_labeling"}).json()
+    assert body["valid"] is True, body
+
+
+def test_parameter_literals_route_extracts_data_labeling_contract():
+    code = "\n".join([
+        "target_column = 'Stress_Level'",
+        "threshold = 27",
+        "operator = '>='",
+        "source_kind = 'numeric'",
+        "classes = ['high', 'normal']",
+        "df = __mlflow_apply_threshold_labeling(df, target=target_column,",
+        "    source_column='Perceived_Stress_Score', threshold=threshold, operator=operator,",
+        "    label_true='high', label_false='normal', source_kind=source_kind,",
+        "    fallback_label='normal', weak_label=False)",
+    ])
+    response = client.post(
+        "/validate/parameter-literals",
+        json={
+            "code": code,
+            "step_type": "data_labeling",
+            "names": [
+                "source_column", "threshold", "operator", "label_true", "label_false",
+                "classes", "source_kind", "fallback_label", "weak_label",
+            ],
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source_column"] == "Perceived_Stress_Score"
+    assert body["threshold"] == 27
+    assert body["operator"] == ">="
+    assert body["label_true"] == "high"
+    assert body["label_false"] == "normal"
+    assert body["classes"] == ["high", "normal"]
+    assert body["source_kind"] == "numeric"
+    assert body["fallback_label"] == "normal"
+    assert body["weak_label"] is False

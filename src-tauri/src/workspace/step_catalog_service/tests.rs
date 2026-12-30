@@ -149,7 +149,7 @@ async fn promotion_enforces_confirmation_evaluation_baseline_ast_and_archiving()
 
     record_eval(
         &state,
-        serde_json::json!({ "f1_weighted": 0.60, "baseline_score": 0.60 }),
+        serde_json::json!({ "f1_macro": 0.60, "baseline_score": 0.60 }),
     );
     let (url, handle) = start_validate_sidecar(true);
     let mut state = state;
@@ -162,7 +162,7 @@ async fn promotion_enforces_confirmation_evaluation_baseline_ast_and_archiving()
 
     record_eval(
         &state,
-        serde_json::json!({ "f1_weighted": 0.88, "baseline_score": 0.60 }),
+        serde_json::json!({ "f1_macro": 0.88, "baseline_score": 0.60 }),
     );
     let (bad_url, bad_handle) = start_validate_sidecar(false);
     state.python_client = Arc::new(PythonSidecarClient::new(&bad_url));
@@ -198,52 +198,67 @@ async fn promotion_enforces_confirmation_evaluation_baseline_ast_and_archiving()
 }
 
 #[test]
-fn quality_gate_never_mixes_metrics_or_falls_back_to_roc_auc() {
-    let state = setup_state_with_candidate(None);
-
-    // f1 makro / roc_auc saja -> fail-closed, bukan dibandingkan dengan baseline lain.
+fn quality_gate_never_mixes_metrics_or_falls_back_to_supplementary_metrics() {
+    // f1_weighted / accuracy / roc_auc saja -> fail-closed, bukan pengganti f1_macro.
     for metrics in [
-        serde_json::json!({ "f1_macro": 0.9, "baseline_score": 0.5 }),
+        serde_json::json!({ "f1_weighted": 0.9, "baseline_score": 0.5 }),
+        serde_json::json!({ "accuracy": 0.8, "baseline_score": 0.5 }),
         serde_json::json!({ "roc_auc": 0.95, "baseline_score": 0.5 }),
     ] {
-        let err = resolve_quality_gate_score(&state, &metrics)
-            .expect_err("must fail closed without f1_weighted/accuracy");
+        let err = resolve_quality_gate_score(&metrics)
+            .expect_err("must fail closed without f1_macro");
         // Pesan bersifat netral (modul dipakai lintas domain); konteks promosi
         // ditambahkan pemanggil di `step_catalog_service`.
-        assert!(err.contains("f1_weighted"), "{err}");
+        assert!(err.contains("f1_macro"), "{err}");
     }
 
-    // accuracy hanya dibandingkan dengan baseline accuracy (p), bukan f1-weighted.
-    let gate = resolve_quality_gate_score(
-        &state,
-        &serde_json::json!({ "accuracy": 0.8, "class_counts": { "A": 6, "B": 4 } }),
+    // Distribusi/class_counts saja bukan baseline artifact: fail-closed.
+    let err = resolve_quality_gate_score(
+        &serde_json::json!({ "f1_macro": 0.8, "class_counts": { "A": 6, "B": 4 } }),
     )
-    .expect("accuracy gate");
-    assert_eq!(gate.metric, TestMetric::Accuracy);
-    assert!((gate.baseline_score - 0.6).abs() < 1e-9);
+    .expect_err("class counts are not a dummy artifact baseline");
+    assert!(err.contains("fail-closed"), "{err}");
 
-    let f1_gate = resolve_quality_gate_score(
-        &state,
-        &serde_json::json!({ "f1_weighted": 0.8, "class_counts": { "A": 6, "B": 4 } }),
+    let gate = resolve_quality_gate_score(&serde_json::json!({
+        "f1_macro": 0.8,
+        "baseline_score": 0.4869,
+        "baseline_metric": "f1_macro",
+        "baseline_strategy": "dummy_most_frequent",
+        "class_counts": { "A": 6, "B": 4 }
+    }))
+    .expect("f1_macro gate from artifact baseline");
+    assert_eq!(gate.metric, TestMetric::F1Macro);
+    assert!((gate.baseline_score - 0.4869).abs() < 1e-9);
+    assert!(gate.passes());
+
+    let alias = resolve_quality_gate_score(
+        &serde_json::json!({ "f1_macro": 0.8, "dummy_f1_macro": 0.4869 }),
     )
-    .expect("f1 gate");
-    assert_eq!(f1_gate.metric, TestMetric::F1Weighted);
-    assert!((f1_gate.baseline_score - 0.45).abs() < 1e-9);
+    .expect("dummy_f1_macro alias");
+    assert!((alias.baseline_score - 0.4869).abs() < 1e-9);
 
     // baseline_metric yang tidak cocok menolak baseline_score eksplisit.
     let err = resolve_quality_gate_score(
-        &state,
-        &serde_json::json!({ "accuracy": 0.8, "baseline_score": 0.4, "baseline_metric": "f1_weighted" }),
+        &serde_json::json!({ "f1_macro": 0.8, "baseline_score": 0.4, "baseline_metric": "f1_weighted" }),
     )
     .expect_err("mismatched baseline metric rejected");
     assert!(err.contains("fail-closed"));
+
+    let constant = resolve_quality_gate_score(&serde_json::json!({
+        "f1_macro": 0.9,
+        "baseline_score": 0.4869,
+        "confusion_matrix": [[0, 228], [0, 4226]]
+    }))
+    .expect("constant prediction gate");
+    assert!(constant.constant_prediction);
+    assert!(!constant.passes());
 }
 
 #[tokio::test]
-async fn promotion_computes_majority_baseline_from_csv_when_not_explicit_in_metrics() {
+async fn promotion_uses_artifact_baseline_and_ignores_csv_distribution() {
     let csv_path =
         std::env::temp_dir().join(format!("baseline-test-{}.csv", uuid::Uuid::new_v4()));
-    // 6 kelas 'A', 4 kelas 'B' -> p = 0.6 -> f1_weighted majority = 2*0.36/1.6 = 0.45
+    // Distribusi CSV 60/40 (baseline analitik lama 0.375), sengaja berbeda dari artifact dummy.
     std::fs::write(
         &csv_path,
         "x,target\n1,A\n2,A\n3,A\n4,A\n5,A\n6,A\n7,B\n8,B\n9,B\n10,B\n",
@@ -251,15 +266,63 @@ async fn promotion_computes_majority_baseline_from_csv_when_not_explicit_in_metr
     .expect("write csv");
 
     let mut state = setup_state_with_candidate(Some(&csv_path.to_string_lossy()));
-    record_eval(&state, serde_json::json!({ "f1_weighted": 0.72 }));
+    record_eval(
+        &state,
+        serde_json::json!({
+            "f1_macro": 0.45,
+            "baseline_score": 0.4869,
+            "baseline_metric": "f1_macro",
+            "baseline_strategy": "dummy_most_frequent"
+        }),
+    );
+    let (url, handle) = start_validate_sidecar(true);
+    state.python_client = Arc::new(PythonSidecarClient::new(&url));
+    let err = promote_session_catalog_step_inner(&state, "currency_normalize", true)
+        .await
+        .expect_err("artifact baseline 0.4869 wins over lower CSV estimate");
+    handle.join().expect("join");
+    assert!(err.contains("tidak melampaui baseline"), "{err}");
+
+    record_eval(
+        &state,
+        serde_json::json!({
+            "f1_macro": 0.55,
+            "baseline_score": 0.4869,
+            "baseline_metric": "f1_macro",
+            "baseline_strategy": "dummy_most_frequent"
+        }),
+    );
+    let (url, handle) = start_validate_sidecar(true);
+    state.python_client = Arc::new(PythonSidecarClient::new(&url));
+    let promoted = promote_session_catalog_step_inner(&state, "currency_normalize", true)
+        .await
+        .expect("promotion passes above artifact dummy baseline");
+    handle.join().expect("join");
+    assert_eq!(promoted.step_type, "currency_normalize");
+
+    let _ = std::fs::remove_file(csv_path);
+}
+
+#[tokio::test]
+async fn promotion_rejects_missing_baseline_even_when_csv_present() {
+    let csv_path =
+        std::env::temp_dir().join(format!("baseline-missing-{}.csv", uuid::Uuid::new_v4()));
+    std::fs::write(
+        &csv_path,
+        "x,target\n1,A\n2,A\n3,A\n4,A\n5,A\n6,A\n7,B\n8,B\n9,B\n10,B\n",
+    )
+    .expect("write csv");
+
+    let mut state = setup_state_with_candidate(Some(&csv_path.to_string_lossy()));
+    record_eval(&state, serde_json::json!({ "f1_macro": 0.72 }));
     let (url, handle) = start_validate_sidecar(true);
     state.python_client = Arc::new(PythonSidecarClient::new(&url));
 
-    let promoted = promote_session_catalog_step_inner(&state, "currency_normalize", true)
+    let err = promote_session_catalog_step_inner(&state, "currency_normalize", true)
         .await
-        .expect("promotion passes against csv majority baseline 0.45");
+        .expect_err("missing dummy artifact baseline must fail closed");
     handle.join().expect("join");
-    assert_eq!(promoted.step_type, "currency_normalize");
+    assert!(err.contains("fail-closed"), "{err}");
 
     let _ = std::fs::remove_file(csv_path);
 }
@@ -306,7 +369,7 @@ async fn finalize_promotes_approved_successful_candidate_above_baseline_only() {
         .expect("approve");
     record_eval(
         &state,
-        serde_json::json!({ "f1_weighted": 0.90, "baseline_score": 0.60 }),
+        serde_json::json!({ "f1_macro": 0.90, "baseline_score": 0.60 }),
     );
     let (url, handle) = start_validate_sidecar(true);
     state.python_client = Arc::new(PythonSidecarClient::new(&url));
@@ -329,7 +392,7 @@ async fn finalize_promotes_approved_successful_candidate_above_baseline_only() {
         .expect("approve");
     record_eval(
         &state_low,
-        serde_json::json!({ "f1_weighted": 0.60, "baseline_score": 0.60 }),
+        serde_json::json!({ "f1_macro": 0.60, "baseline_score": 0.60 }),
     );
     let (url_low, handle_low) = start_validate_sidecar(true);
     let mut state_low = state_low;
@@ -356,7 +419,7 @@ async fn finalize_promotes_approved_successful_candidate_above_baseline_only() {
         .expect("approve");
     record_eval(
         &state_frozen,
-        serde_json::json!({ "f1_weighted": 0.90, "baseline_score": 0.60 }),
+        serde_json::json!({ "f1_macro": 0.90, "baseline_score": 0.60 }),
     );
     assert_eq!(
         promote_eligible_session_candidates(&state_frozen, "sess-1").await,

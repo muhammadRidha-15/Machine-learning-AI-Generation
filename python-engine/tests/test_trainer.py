@@ -21,6 +21,7 @@ from core.trainer import (
     MAX_TEXT_MAX_FEATURES,
 )
 from core.trainer_utils import fill_nulls_with_empty
+from core.trainer_diagnostics import compute_evaluation_metrics
 from core.algorithm_registry import get_model_import_info
 
 
@@ -55,10 +56,17 @@ def test_train_classification(sample_classification_csv):
     assert "precision" in res["metrics"]
     assert "recall" in res["metrics"]
     assert "f1" in res["metrics"]
-    # Quality gate Rust membaca `f1_weighted`; nilainya sama dengan F1 weighted sklearn.
+    # Quality gate Rust membaca `f1_macro`; `f1_weighted` hanya pelengkap.
+    assert "f1_macro" in res["metrics"]
+    assert "precision_macro" in res["metrics"]
+    assert "recall_macro" in res["metrics"]
+    for key in ("precision_per_class", "recall_per_class", "f1_per_class"):
+        assert isinstance(res["metrics"][key], dict)
+    assert res["metrics"]["pr_auc"] is not None
     assert "f1_weighted" in res["metrics"]
     assert res["metrics"]["f1_weighted"] == res["metrics"]["f1"]
     assert res["confusion_matrix"] is not None
+    assert res["metrics"]["confusion_matrix"] == res["confusion_matrix"]
     assert os.path.exists(res["model_path"])
 
 
@@ -357,6 +365,57 @@ def test_quality_warnings_class_imbalance():
     types = [w["type"] for w in warnings]
     assert "class_imbalance" in types
 
+def test_quality_warnings_imbalance_when_majority_reaches_ninety_percent():
+    X = pd.DataFrame({"a": range(20)})
+    y = np.array([0]*18 + [1]*2)
+    metrics = {"f1_macro": 0.5}
+    at_threshold = generate_quality_warnings(X, y, y, metrics)
+    assert "class_imbalance" in [w["type"] for w in at_threshold]
+
+    below_threshold = generate_quality_warnings(
+        X, np.array([0]*17 + [1]*3), np.array([0]*17 + [1]*3), metrics,
+    )
+    assert "class_imbalance" not in [w["type"] for w in below_threshold]
+
+def test_compute_evaluation_metrics_binary_full_contract():
+    X_train = pd.DataFrame({"x": [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]})
+    y_train = np.array([0, 0, 0, 1, 1, 1])
+    X_test = pd.DataFrame({"x": [0.1, 0.3, 0.5, 0.7, 0.9, 1.1]})
+    y_test = np.array([0, 0, 1, 1, 1, 1])
+    pipeline = Pipeline([("model", LogisticRegression())])
+    pipeline.fit(X_train, y_train)
+    preds = pipeline.predict(X_test)
+
+    metrics, cm, roc_auc = compute_evaluation_metrics(pipeline, X_test, y_test, preds)
+
+    for key in ("f1_macro", "precision_macro", "recall_macro", "accuracy", "f1_weighted", "precision", "recall", "f1"):
+        assert 0.0 <= metrics[key] <= 1.0
+    for key in ("precision_per_class", "recall_per_class", "f1_per_class"):
+        assert set(metrics[key]) == {"0", "1"}
+    assert 0.0 <= metrics["pr_auc"] <= 1.0
+    assert metrics["confusion_matrix"] == cm
+    assert roc_auc is None or 0.0 <= roc_auc <= 1.0
+
+def test_compute_evaluation_metrics_multiclass_full_contract():
+    X = pd.DataFrame({"x": [0.0, 0.1, 1.0, 1.1, 2.0, 2.1, 3.0, 3.1, 4.0, 4.1, 5.0, 5.1]})
+    y = np.array([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2])
+    pipeline = Pipeline([("model", LogisticRegression(max_iter=1000))])
+    test_idx = [3, 7, 11]
+    train_idx = [i for i in range(len(X)) if i not in test_idx]
+    pipeline.fit(X.iloc[train_idx], y[train_idx])
+    X_test, y_test = X.iloc[test_idx], y[test_idx]
+    preds = pipeline.predict(X_test)
+
+    metrics, cm, _ = compute_evaluation_metrics(pipeline, X_test, y_test, preds)
+
+    for key in ("f1_macro", "precision_macro", "recall_macro"):
+        assert 0.0 <= metrics[key] <= 1.0
+    for key in ("precision_per_class", "recall_per_class", "f1_per_class"):
+        assert {"0", "1", "2"} <= set(metrics[key])
+    assert isinstance(metrics["pr_auc"], dict)
+    assert {"0", "1", "2", "macro", "weighted"} <= set(metrics["pr_auc"])
+    assert metrics["confusion_matrix"] == cm
+
 
 def test_quality_warnings_leakage_risk():
     rng = np.random.RandomState(42)
@@ -392,6 +451,7 @@ def test_quality_warnings_in_compare_response(sample_classification_csv):
     )
     assert "warnings" in res
     assert isinstance(res["warnings"], list)
+    assert all(item["cv_metric"] == "f1_macro" for item in res["model_comparison"])
 
 
 def test_get_model_import_info():

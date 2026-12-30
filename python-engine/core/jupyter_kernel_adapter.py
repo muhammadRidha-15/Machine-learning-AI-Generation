@@ -95,6 +95,14 @@ class JupyterKernelAdapter:
             self._run_trusted(
                 f"import sys as __mlflow_sys\n__mlflow_sys.path.insert(0, {str(Path(__file__).resolve().parents[1])!r})\n"
                 "from core.profiling import build_profile as __mlflow_build_profile, to_string_records as __mlflow_to_string_records\n"
+                "import core.data_labeling as __mlflow_data_labeling\n"
+                "__mlflow_apply_threshold_labeling = __mlflow_data_labeling.apply_threshold_labeling\n"
+                "__mlflow_apply_mapping_labeling = __mlflow_data_labeling.apply_mapping_labeling\n"
+                "__mlflow_apply_keyword_labeling = __mlflow_data_labeling.apply_keyword_labeling\n"
+                "__mlflow_apply_lexicon_labeling = __mlflow_data_labeling.apply_lexicon_labeling\n"
+                "__mlflow_apply_existing_labels = __mlflow_data_labeling.apply_existing_labels\n"
+                "__mlflow_evaluate_weak_labels = __mlflow_data_labeling.evaluate_weak_labels\n"
+                "__mlflow_leakage_candidates = __mlflow_data_labeling.leakage_candidates\n"
                 "import json\nimport pandas as pd\nimport numpy as np\n"
                 "def __mlflow_internal_json(value):\n"
                 "    payload = json.dumps(value, default=str, allow_nan=False)\n"
@@ -123,6 +131,13 @@ class JupyterKernelAdapter:
 
     _TRAINING_STEP_TYPES = frozenset({
         "training", "model_training", "model_comparison", "hyperparameter_tuning",
+    })
+    _FEATURE_STEP_TYPES = frozenset({
+        "encoding", "categorical_encoding", "scaling", "scaling_normalization",
+        "imputation", "missing_values", "feature_selection", "feature_engineering",
+        "dimensionality_reduction", "class_balancing", "training", "model_training",
+        "model_comparison", "hyperparameter_tuning", "evaluation", "model_evaluation",
+        "train_test_data", "text_vectorization",
     })
 
     def _timeout_seconds(self, step_type: Optional[str]) -> int:
@@ -406,6 +421,12 @@ class JupyterKernelAdapter:
                 restored = self._restore_checkpoint()
                 log_kernel_event("execution_failed", self.session_id, duration_ms=elapsed_ms, outcome="EXECUTION_CANCELLED")
                 return self._cancelled_result("interrupted", restored, elapsed_ms)
+            if (step_type or "").strip().lower() in self._FEATURE_STEP_TYPES:
+                code = (
+                    "df = __mlflow_data_labeling.enforce_feature_exclusions(df, globals().get('target_column'))\n"
+                    "if isinstance(globals().get('feature_cols'), list):\n"
+                    "    feature_cols = [c for c in feature_cols if c in df.columns]\n"
+                ) + code
             self._track_execution_lifecycle = True
             try:
                 stdout, stderr, plots, reply, execution_output = self._run_trusted(

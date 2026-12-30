@@ -33,6 +33,7 @@ fn record<'a>(test_score: Option<f64>, baseline_score: Option<f64>) -> Evaluatio
         cv_score: None,
         test_score,
         baseline_score,
+        constant_prediction: false,
         token_input: Some(1200),
         token_output: Some(300),
         llm_calls: Some(2),

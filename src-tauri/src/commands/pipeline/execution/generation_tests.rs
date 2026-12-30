@@ -1433,3 +1433,324 @@ async fn template_failure_blocks_repair_and_cached_rejection_skips_template_look
         .unwrap();
     assert_eq!(row, ("validation_failed".into(), 1));
 }
+
+#[tokio::test]
+async fn encoding_step_sends_step_type_to_validate_and_session_execute() {
+    const TRAIN_ONLY: &str = "import pandas as pd\nis_train = df['split_set'] == 'train'\nfreq_map = df.loc[is_train, 'city'].value_counts(normalize=True)\ndf['city_freq'] = df['city'].map(freq_map).fillna(0)\ndf = df.drop(columns=['city'])";
+    let (mut state, profile) = setup();
+    {
+        let db = state.db().unwrap();
+        db.create_session("s", "source.csv").unwrap();
+        db.conn
+            .execute(
+                "UPDATE pipeline_steps SET session_id = 's', step_order = 1,
+                    step_name = 'encoding', status = 'pending', generated_script = ?1,
+                    render_mode = 'template'
+                 WHERE id = 'rejected'",
+                [TRAIN_ONLY],
+            )
+            .unwrap();
+    }
+    state
+        .session
+        .store_upload(
+            "source.csv".into(),
+            None,
+            profile,
+            crate::models::SessionInfo {
+                id: "s".into(),
+                dataset_name: "source.csv".into(),
+            },
+        )
+        .unwrap();
+    state.session.set_python_session_id(Some("sid".into())).unwrap();
+    let (sidecar, requests) = fake_http(vec![
+        ("/validate", json!({"valid": true})),
+        ("/health", json!({})),
+        ("/session/sid/execute", json!({"success": true})),
+    ]);
+    state.python_client = Arc::new(PythonSidecarClient::new(&sidecar));
+
+    let (result, record) = run_step_core(
+        &state,
+        "rejected".into(),
+        "encoding".into(),
+        None,
+        |_, _| {},
+        |_| Ok(()),
+        |_| {},
+    )
+    .await
+    .expect("encoding step should run through kernel");
+    assert!(result.success, "{}", result.stderr);
+    assert_eq!(result.generated_script, TRAIN_ONLY);
+    assert_eq!(record, Some((true, true)));
+    let requests = requests.join().unwrap();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[0]["step_type"], "encoding");
+    assert_eq!(requests[0]["code"], TRAIN_ONLY);
+    assert_eq!(requests[2]["step_type"], "encoding");
+    assert_eq!(requests[2]["code"], TRAIN_ONLY);
+}
+
+#[tokio::test]
+async fn evaluation_step_parses_uniform_metrics_and_finalizes_with_macro_f1() {
+    const SCRIPT: &str = "print('evaluation')";
+    const STDOUT: &str = "Accuracy: 0.8800
+Precision (macro): 0.7900
+Recall (macro): 0.8000
+F1-Macro: 0.7950
+Precision (weighted): 0.8850
+Recall (weighted): 0.8800
+F1-Score (weighted): 0.8820
+Precision (per class): {\"normal\": 0.94, \"fraud\": 0.64}
+Recall (per class): {\"normal\": 0.93, \"fraud\": 0.67}
+F1 (per class): {\"normal\": 0.935, \"fraud\": 0.655}
+PR-AUC: {\"normal\": 0.98, \"fraud\": 0.81, \"macro\": 0.895, \"weighted\": 0.963}
+Confusion Matrix: [[186, 14], [10, 20]]
+Baseline F1-Macro: 0.5000
+Unique Predictions: 2
+";
+    let (mut state, profile) = setup();
+    {
+        let db = state.db().unwrap();
+        db.create_session("s", "source.csv").unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status, generated_script)
+                 VALUES ('eval', 's', 1, 'evaluation', 'evaluation', 'pending', ?1)",
+                [SCRIPT],
+            )
+            .unwrap();
+    }
+    state
+        .session
+        .store_upload(
+            "source.csv".into(),
+            None,
+            profile,
+            crate::models::SessionInfo {
+                id: "s".into(),
+                dataset_name: "source.csv".into(),
+            },
+        )
+        .unwrap();
+    state.session.set_target_column("target".into()).unwrap();
+    state.session.set_python_session_id(Some("sid".into())).unwrap();
+    let (sidecar, requests) = fake_http(vec![
+        ("/health", json!({})),
+        ("/session/sid/execute", json!({"success": true, "stdout": STDOUT})),
+    ]);
+    state.python_client = Arc::new(PythonSidecarClient::new(&sidecar));
+
+    let (result, record) = run_step_core(
+        &state,
+        "eval".into(),
+        "evaluation".into(),
+        None,
+        |_, _| {},
+        |_| Ok(()),
+        |_| {},
+    )
+    .await
+    .expect("evaluation step should run through kernel");
+    assert!(result.success, "{}", result.stderr);
+    assert_eq!(record.map(|(success, _)| success), Some(true));
+
+    // `cmd_run_step` menandai step sukses lalu memanggil finalize otomatis.
+    state.db().unwrap().update_step_status("eval", "success").unwrap();
+    let finalized = crate::workspace::evaluation_service::finalize_current_session(&state)
+        .await
+        .expect("finalize evaluation");
+    assert!(finalized.recorded);
+    let improvement = finalized.score_improvement.expect("verified improvement");
+    assert!((improvement - 0.295).abs() < 1e-9, "{improvement}");
+
+    let summary = state
+        .db()
+        .unwrap()
+        .get_step_execution_summary_by_type("s", "evaluation")
+        .unwrap()
+        .expect("evaluation summary");
+    let execution_output = summary.execution_output.expect("execution output");
+    let metrics = execution_output["metrics"].clone();
+    for key in [
+        "f1_macro",
+        "precision_macro",
+        "recall_macro",
+        "precision_per_class",
+        "recall_per_class",
+        "f1_per_class",
+        "pr_auc",
+        "accuracy",
+        "f1_weighted",
+        "confusion_matrix",
+    ] {
+        assert!(metrics.get(key).is_some(), "metric {key} hilang: {metrics}");
+    }
+    assert_eq!(metrics["f1_macro"], 0.795);
+    assert_eq!(metrics["f1_weighted"], 0.882);
+    assert_eq!(metrics["pr_auc"]["macro"], 0.895);
+    assert_eq!(metrics["confusion_matrix"], json!([[186, 14], [10, 20]]));
+    assert_eq!(execution_output["baseline_score"], 0.5);
+    assert_eq!(execution_output["dummy_f1_macro"], 0.5);
+    assert_eq!(execution_output["baseline_metric"], "f1_macro");
+    assert_eq!(execution_output["baseline_strategy"], "dummy_most_frequent");
+
+    let row: (String, Option<f64>, Option<f64>, String) = state
+        .db()
+        .unwrap()
+        .conn
+        .query_row(
+            "SELECT metric_name, test_score, baseline_score, status FROM experience_evaluations WHERE origin = 'interactive'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .expect("evaluation row");
+    assert_eq!(
+        row,
+        (
+            "f1_macro".to_string(),
+            Some(0.795),
+            Some(0.5),
+            "verified".to_string()
+        )
+    );
+
+    let requests = requests.join().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[1]["step_type"], "evaluation");
+}
+
+async fn run_evaluation_and_finalize(
+    stdout: &str,
+) -> (String, Option<f64>, Option<f64>, Option<f64>, Value) {
+    const SCRIPT: &str = "print('evaluation')";
+    let (mut state, profile) = setup();
+    {
+        let db = state.db().unwrap();
+        db.create_session("s", "source.csv").unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO pipeline_steps (id, session_id, step_order, step_type, step_name, status, generated_script)
+                 VALUES ('eval', 's', 1, 'evaluation', 'evaluation', 'pending', ?1)",
+                [SCRIPT],
+            )
+            .unwrap();
+    }
+    state
+        .session
+        .store_upload(
+            "source.csv".into(),
+            None,
+            profile,
+            crate::models::SessionInfo {
+                id: "s".into(),
+                dataset_name: "source.csv".into(),
+            },
+        )
+        .unwrap();
+    state.session.set_target_column("target".into()).unwrap();
+    state.session.set_python_session_id(Some("sid".into())).unwrap();
+    let (sidecar, requests) = fake_http(vec![
+        ("/health", json!({})),
+        ("/session/sid/execute", json!({"success": true, "stdout": stdout})),
+    ]);
+    state.python_client = Arc::new(PythonSidecarClient::new(&sidecar));
+
+    let (result, _) = run_step_core(
+        &state,
+        "eval".into(),
+        "evaluation".into(),
+        None,
+        |_, _| {},
+        |_| Ok(()),
+        |_| {},
+    )
+    .await
+    .expect("evaluation step should run through kernel");
+    assert!(result.success, "{}", result.stderr);
+    state.db().unwrap().update_step_status("eval", "success").unwrap();
+
+    let finalized = crate::workspace::evaluation_service::finalize_current_session(&state)
+        .await
+        .expect("finalize evaluation");
+    assert!(finalized.recorded);
+    let execution_output = state
+        .db()
+        .unwrap()
+        .get_step_execution_summary_by_type("s", "evaluation")
+        .unwrap()
+        .expect("evaluation summary")
+        .execution_output
+        .expect("execution output");
+    let row: (String, Option<f64>, Option<f64>) = state
+        .db()
+        .unwrap()
+        .conn
+        .query_row(
+            "SELECT status, test_score, baseline_score FROM experience_evaluations WHERE origin = 'interactive'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .expect("evaluation row");
+    let requests = requests.join().unwrap();
+    assert_eq!(requests.len(), 2);
+    (
+        row.0,
+        row.1,
+        row.2,
+        finalized.score_improvement,
+        execution_output,
+    )
+}
+
+#[tokio::test]
+async fn stress_threshold_constant_normal_not_verified_and_better_model_verified() {
+    // `Social_media_impact_on_life.csv`: >= 27 -> 228 high / 4226 normal / 46 dropped;
+    // > 27 -> 181 high / 4273 normal / 46 dropped.
+    let cases = [
+        (
+            ">= 27",
+            "Accuracy: 0.9488\nF1-Macro: 0.4869\nBaseline F1-Macro: 0.4869\nUnique Predictions: 1\nConfusion Matrix: [[0, 228], [0, 4226]]\n",
+            "Accuracy: 0.9000\nF1-Macro: 0.7000\nBaseline F1-Macro: 0.4869\nUnique Predictions: 2\nConfusion Matrix: [[150, 78], [200, 4026]]\n",
+            0.4869,
+            0.4869,
+            0.70,
+        ),
+        (
+            "> 27",
+            "Accuracy: 0.9594\nF1-Macro: 0.4896\nBaseline F1-Macro: 0.4896\nUnique Predictions: 1\nConfusion Matrix: [[0, 181], [0, 4273]]\n",
+            "Accuracy: 0.9100\nF1-Macro: 0.7100\nBaseline F1-Macro: 0.4896\nUnique Predictions: 2\nConfusion Matrix: [[120, 61], [180, 4093]]\n",
+            0.4896,
+            0.4896,
+            0.71,
+        ),
+    ];
+
+    for (label, constant_stdout, better_stdout, constant_score, baseline, better_score) in cases {
+        let (status, test_score, recorded_baseline, improvement, output) =
+            run_evaluation_and_finalize(constant_stdout).await;
+        assert_eq!(status, "low_quality", "threshold {label}: selalu normal bukan verified");
+        assert_eq!(test_score, Some(constant_score), "threshold {label}");
+        assert_eq!(recorded_baseline, Some(baseline), "threshold {label}");
+        assert_eq!(improvement, None, "threshold {label}");
+        assert_eq!(output["baseline_score"], baseline, "threshold {label}");
+        assert_eq!(output["dummy_f1_macro"], baseline, "threshold {label}");
+        assert_eq!(output["baseline_metric"], "f1_macro", "threshold {label}");
+        assert_eq!(
+            output["baseline_strategy"], "dummy_most_frequent",
+            "threshold {label}"
+        );
+
+        let (status, test_score, recorded_baseline, improvement, _) =
+            run_evaluation_and_finalize(better_stdout).await;
+        assert_eq!(status, "verified", "threshold {label}: model lebih baik verified");
+        assert_eq!(test_score, Some(better_score), "threshold {label}");
+        assert_eq!(recorded_baseline, Some(baseline), "threshold {label}");
+        assert!(
+            improvement.is_some_and(|value| value > 0.0),
+            "threshold {label}: improvement positif"
+        );
+    }
+}

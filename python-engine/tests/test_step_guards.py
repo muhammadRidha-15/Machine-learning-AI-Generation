@@ -117,3 +117,86 @@ def test_validate_route_applies_step_guard_only_when_step_type_is_sent():
     response = client.post("/validate", json={**body, "step_type": "text_vectorization"}).json()
     assert response["valid"] is False
     assert any(reason["code"] == "step_guard" for reason in response["reasons"])
+
+
+# --- TICK-964: encoding train-only guard ---
+
+def _encoding(encoding_lines: str) -> str:
+    return "\n".join([
+        "import pandas as pd",
+        "target_col = 'target'",
+        "cat_cols = ['city', 'airline']",
+        encoding_lines,
+    ])
+
+
+def test_encoding_rejects_full_df_target_encoding_without_train_gate():
+    for lines in [
+        "col_means = df.groupby('city')[target_col].mean()\ndf['city'] = df['city'].map(col_means)",
+        "mean_map = df.groupby('airline')[target_col].mean().to_dict()\ndf['airline'] = df['airline'].map(mean_map)",
+        "df['city'] = df['city'].map(df.groupby('city')[target_col].mean())",
+        "col_means = df.groupby('city')[target_col].agg('mean')",
+        "col_means = df.groupby('city')[target_col].transform('mean')",
+        "col_means = X.groupby('city')[target_col].mean()",
+    ]:
+        reasons = guard_reasons("encoding", _encoding(lines))
+        assert reasons, lines
+        assert any("train" in reason.lower() or "split_set" in reason for reason in reasons), lines
+
+
+def test_encoding_rejects_full_df_frequency_encoding_without_train_gate():
+    for lines in [
+        "freq_map = df['city'].value_counts(normalize=True)\ndf['city'] = df['city'].map(freq_map).fillna(0)",
+        "df['city'] = df['city'].map(df['city'].value_counts(normalize=True)).fillna(0)",
+        "freq_map = df['airline'].value_counts(normalize=True).to_dict()",
+        "freq_map = X['city'].value_counts(normalize=True)",
+        "is_train = df['split_set'] == 'train'\nfreq_map = df['city'].value_counts(normalize=True)",
+    ]:
+        reasons = guard_reasons("encoding", _encoding(lines))
+        assert reasons, lines
+        assert any("train" in reason.lower() or "split_set" in reason for reason in reasons), lines
+
+
+def test_encoding_accepts_train_gated_target_and_frequency_encoding():
+    accepted = [
+        "is_train = df['split_set'] == 'train'\n"
+        "mean_map = df.loc[is_train].groupby('city')[target_col].mean()\n"
+        "df['city'] = df['city'].map(mean_map)",
+        "mean_map = df[df['split_set'] == 'train'].groupby('city')[target_col].mean()\n"
+        "df['city'] = df['city'].map(mean_map)",
+        "mean_map = df.loc[df['split_set'] == 'train'].groupby('city')[target_col].mean()",
+        "mean_map = X_train.groupby('city')[target_col].mean()",
+        "mean_map = y_train.groupby(X_train['city']).mean()",
+        "mask = df['split_set'].eq('train')\n"
+        "mean_map = df.loc[mask].groupby('city')[target_col].mean()",
+        "mean_map = df.query(\"split_set == 'train'\").groupby('city')[target_col].mean()",
+        "is_train = df['split_set'] == 'train'\n"
+        "freq_map = df.loc[is_train, 'city'].value_counts(normalize=True)\n"
+        "df['city'] = df['city'].map(freq_map).fillna(0)",
+        "freq_map = df.loc[df['split_set'] == 'train', 'city'].value_counts(normalize=True)",
+        "freq_map = df[df['split_set'].isin(['train'])]['city'].value_counts(normalize=True)",
+        "freq_map = X_train['city'].value_counts(normalize=True)",
+        "is_train = df['split_set'] == 'train'\n"
+        "freq_map = df['city'].where(is_train).value_counts(normalize=True)",
+    ]
+    for lines in accepted:
+        assert guard_reasons("encoding", _encoding(lines)) == [], lines
+
+
+def test_encoding_alias_and_route_use_same_guard():
+    leaking = _encoding("freq_map = df['city'].value_counts(normalize=True)")
+    assert guard_reasons("categorical_encoding", leaking)
+    gated = _encoding(
+        "is_train = df['split_set'] == 'train'\n"
+        "freq_map = df.loc[is_train, 'city'].value_counts(normalize=True)"
+    )
+    assert client.post("/validate", json={"template": "", "code": leaking, "step_type": "encoding"}).json()["valid"] is False
+    assert client.post("/validate", json={"template": "", "code": gated, "step_type": "encoding"}).json()["valid"] is True
+
+
+def test_non_encoding_steps_do_not_get_encoding_guard():
+    leaking = _encoding("freq_map = df['city'].value_counts(normalize=True)")
+    assert guard_reasons("scaling", leaking) == []
+    assert guard_reasons("text_cleaning", leaking) == []
+    assert guard_reasons("training", leaking) == []
+    assert guard_reasons(None, leaking) == []

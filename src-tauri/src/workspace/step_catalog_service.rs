@@ -1,6 +1,6 @@
 // filepath: src/workspace/step_catalog_service.rs
 //! Business logic for the centralized dynamic step catalog (`DEC-051`):
-//! visible catalog listing, quality-gated promotion (AST + evaluation > majority baseline +
+//! visible catalog listing, quality-gated promotion (AST + evaluation > dummy macro-F1 baseline +
 //! slug/anti-duplicate), automatic promotion on session finalize, and archiving.
 
 use crate::state::AppState;
@@ -88,10 +88,16 @@ async fn run_quality_gates(
         .ok_or_else(|| {
             "Promosi ditolak oleh quality gate: metrik evaluasi tidak tersedia.".to_string()
         })?;
-    let gate = resolve_quality_gate_score(state, &metrics)
+    let gate = resolve_quality_gate_score(&metrics)
         .map_err(|error| format!("Promosi ditolak oleh quality gate: {error}"))?;
 
-    if !(gate.test_score > gate.baseline_score) {
+    if gate.constant_prediction {
+        return Err(
+            "Promosi ditolak oleh quality gate: prediksi model konstan/identik dummy."
+                .to_string(),
+        );
+    }
+    if !gate.passes() {
         return Err(format!(
             "Promosi ditolak oleh quality gate: {} uji ({:.4}) tidak melampaui baseline {} ({:.4}).",
             gate.metric.as_str(),

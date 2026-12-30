@@ -97,7 +97,7 @@ def compare_and_train_models(
     _, class_counts = np.unique(y_train, return_counts=True)
     min_class_count = int(np.min(class_counts)) if len(class_counts) > 0 else 0
     cv = StratifiedKFold(n_splits=effective_cv_folds, shuffle=True, random_state=42) if (min_class_count >= effective_cv_folds and len(class_counts) > 1) else KFold(n_splits=effective_cv_folds, shuffle=True, random_state=42)
-    scoring = "f1_weighted" if len(np.unique(y_train)) > 2 else "accuracy"
+    scoring = "f1_macro"
 
     candidates = candidate_algorithms if candidate_algorithms and len(candidate_algorithms) > 0 else task_types.default_candidates(problem_type)
 

@@ -975,6 +975,9 @@ mod tests {
             label_false: None,
             classes: Some(vec!["positif".into(), "negatif".into()]),
             rule_summary: Some("kata 'bagus' -> positif".into()),
+            source_kind: Some("text".into()),
+            fallback_label: None,
+            weak_label: Some(true),
         };
         let instruction =
             build_label_transform_instruction(&profile(), &["sentiment".into()], Some(&transform));
@@ -1013,6 +1016,9 @@ mod tests {
             label_false: None,
             classes: None,
             rule_summary: None,
+            source_kind: None,
+            fallback_label: None,
+            weak_label: None,
         };
         let threshold_instruction = build_label_transform_instruction(
             &profile(),

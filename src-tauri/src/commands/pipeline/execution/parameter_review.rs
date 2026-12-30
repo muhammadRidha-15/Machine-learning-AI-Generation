@@ -47,6 +47,17 @@ fn fields(canonical: &str) -> ContractFields {
             ("lowercase", "boolean"),
             ("stop_words", "select"),
         ],
+        "data_labeling" => &[
+            ("source_column", "string"),
+            ("threshold", "number"),
+            ("operator", "select"),
+            ("label_true", "string"),
+            ("label_false", "string"),
+            ("classes", "list"),
+            ("source_kind", "select"),
+            ("fallback_label", "string"),
+            ("weak_label", "boolean"),
+        ],
         // No reliable binding for script-defined outlier cutoffs.
         _ => &[],
     }
@@ -113,6 +124,12 @@ fn candidates(
                     "stopword_language" | "stop_words" => {
                         Some(["none", "english", "indonesian"].map(str::to_owned).into())
                     }
+                    "operator" => {
+                        Some([">=", ">", "<=", "<"].map(str::to_owned).into())
+                    }
+                    "source_kind" => {
+                        Some(["numeric", "category", "text"].map(str::to_owned).into())
+                    }
                     _ => None,
                 },
                 min: None,
@@ -123,6 +140,14 @@ fn candidates(
                 ignored: false,
             });
             if param.param_type != kind {
+                return None;
+            }
+            if name == "classes"
+                && !param
+                    .value
+                    .as_array()
+                    .is_some_and(|values| values.len() >= 2)
+            {
                 return None;
             }
             param.value = value.clone();
@@ -335,6 +360,69 @@ mod tests {
             .iter()
             .any(|(metadata, parameter)| metadata.name == "max_features"
                 && parameter.value == serde_json::json!(2000)));
+    }
+
+    #[test]
+    fn data_labeling_contract_fields_are_validated_for_review() {
+        assert_eq!(tracked_step_kind("data_labeling"), Some("data_labeling"));
+        assert_eq!(tracked_step_kind("auto_labeling"), Some("data_labeling"));
+        let contract = fields("data_labeling");
+        let names: Vec<&str> = contract.iter().map(|(name, _)| *name).collect();
+        assert_eq!(
+            names,
+            vec![
+                "source_column",
+                "threshold",
+                "operator",
+                "label_true",
+                "label_false",
+                "classes",
+                "source_kind",
+                "fallback_label",
+                "weak_label",
+            ]
+        );
+
+        let literals = BTreeMap::from([
+            ("source_column".into(), serde_json::json!("Perceived_Stress_Score")),
+            ("threshold".into(), serde_json::json!(27)),
+            ("operator".into(), serde_json::json!(">=")),
+            ("label_true".into(), serde_json::json!("high")),
+            ("label_false".into(), serde_json::json!("normal")),
+            ("classes".into(), serde_json::json!(["high", "normal"])),
+            ("source_kind".into(), serde_json::json!("numeric")),
+            ("fallback_label".into(), serde_json::json!("normal")),
+            ("weak_label".into(), serde_json::json!(false)),
+        ]);
+        let items = candidates(contract, &literals, &[]);
+        assert_eq!(items.len(), 9);
+        let operator = items
+            .iter()
+            .find(|(metadata, _)| metadata.name == "operator")
+            .expect("operator candidate");
+        assert!(operator
+            .1
+            .options
+            .as_ref()
+            .is_some_and(|options| options.contains(&">=".to_string())));
+        let source_kind = items
+            .iter()
+            .find(|(metadata, _)| metadata.name == "source_kind")
+            .expect("source_kind candidate");
+        assert!(source_kind
+            .1
+            .options
+            .as_ref()
+            .is_some_and(|options| options.contains(&"numeric".to_string())));
+
+        let invalid = BTreeMap::from([
+            ("operator".into(), serde_json::json!("==")),
+            ("threshold".into(), serde_json::json!("27")),
+            ("source_kind".into(), serde_json::json!("float")),
+            ("fallback_label".into(), serde_json::json!(" ")),
+            ("classes".into(), serde_json::json!(["high"])),
+        ]);
+        assert!(candidates(contract, &invalid, &[]).is_empty());
     }
 
     #[tokio::test]

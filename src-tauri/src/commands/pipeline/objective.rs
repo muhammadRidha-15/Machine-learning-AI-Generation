@@ -70,6 +70,37 @@ fn validate_label_transform(
         return Err(format!("Kolom sumber `{column}` tidak ada di dataset"));
     }
 
+    if let Some(threshold) = transform.threshold {
+        if !threshold.is_finite() {
+            return Err(format!(
+                "Transformasi label untuk target `{target}` membutuhkan `threshold` berupa angka valid"
+            ));
+        }
+    }
+    if let Some(raw_operator) = transform.operator.as_deref() {
+        let operator = raw_operator.trim();
+        if !matches!(operator, ">=" | ">" | "<=" | "<") {
+            return Err(format!(
+                "Operator `{raw_operator}` tidak didukung; operator yang valid: >=, >, <=, <"
+            ));
+        }
+    }
+    if let Some(raw_source_kind) = transform.source_kind.as_deref() {
+        let source_kind = raw_source_kind.trim().to_ascii_lowercase();
+        if !matches!(source_kind.as_str(), "numeric" | "category" | "text") {
+            return Err(format!(
+                "source_kind `{raw_source_kind}` tidak valid. Gunakan numeric, category, atau text"
+            ));
+        }
+    }
+    if let Some(fallback_label) = transform.fallback_label.as_deref() {
+        if fallback_label.trim().is_empty() {
+            return Err(format!(
+                "fallback_label untuk target `{target}` harus berupa string tidak kosong"
+            ));
+        }
+    }
+
     if is_new_target {
         let has_rule_summary = transform
             .rule_summary
@@ -102,19 +133,14 @@ fn validate_label_transform(
                     "Transformasi `binary_threshold` untuk target `{target}` membutuhkan `threshold` berupa angka valid"
                 ));
             }
-            let operator = transform
+            let has_operator = transform
                 .operator
                 .as_deref()
                 .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .ok_or_else(|| {
-                    format!(
-                        "Transformasi `binary_threshold` untuk target `{target}` membutuhkan `operator` (>=, >, <=, <)"
-                    )
-                })?;
-            if !matches!(operator, ">=" | ">" | "<=" | "<") {
+                .is_some_and(|value| !value.is_empty());
+            if !has_operator {
                 return Err(format!(
-                    "Operator `{operator}` tidak didukung. Gunakan salah satu dari: >=, >, <=, <"
+                    "Transformasi `binary_threshold` untuk target `{target}` membutuhkan `operator` (>=, >, <=, <)"
                 ));
             }
         }
@@ -538,6 +564,53 @@ mod tests {
         )
         .expect_err("operator kosong harus ditolak");
         assert!(err.contains("operator"));
+    }
+
+    #[test]
+    fn validate_label_transform_rejects_foreign_operator_and_bad_new_fields() {
+        let profile = profile_with_sample_sentinel();
+        let base = serde_json::json!({
+            "transform_type": "binary_threshold",
+            "column": "umur",
+            "threshold": 30.0,
+            "operator": ">=",
+            "label_true": "tinggi",
+            "label_false": "rendah",
+            "classes": ["tinggi", "rendah"],
+            "rule_summary": "Ambang umur",
+            "source_kind": "numeric",
+            "fallback_label": "rendah",
+            "weak_label": false
+        });
+        validate_objective_target(&objective_with_target("target", Some(base.clone())), &profile)
+            .expect("field baru valid untuk target lama");
+
+        let mut bad_operator = base.clone();
+        bad_operator["operator"] = serde_json::json!("=");
+        let err = validate_objective_target(
+            &objective_with_target("target", Some(bad_operator)),
+            &profile,
+        )
+        .expect_err("operator asing harus ditolak untuk target lama");
+        assert!(err.contains("operator"));
+
+        let mut bad_source_kind = base.clone();
+        bad_source_kind["source_kind"] = serde_json::json!("float");
+        let err = validate_objective_target(
+            &objective_with_target("target", Some(bad_source_kind)),
+            &profile,
+        )
+        .expect_err("source_kind asing harus ditolak");
+        assert!(err.contains("source_kind"));
+
+        let mut empty_fallback = base;
+        empty_fallback["fallback_label"] = serde_json::json!(" ");
+        let err = validate_objective_target(
+            &objective_with_target("target", Some(empty_fallback)),
+            &profile,
+        )
+        .expect_err("fallback_label kosong harus ditolak");
+        assert!(err.contains("fallback_label"));
     }
 
     #[test]

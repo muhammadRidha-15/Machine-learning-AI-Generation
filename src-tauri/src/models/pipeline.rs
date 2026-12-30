@@ -147,6 +147,15 @@ pub struct LabelTransform {
     /// Ringkasan aturan/kata kunci/sumber pelabelan yang disepakati user.
     #[serde(default)]
     pub rule_summary: Option<String>,
+    /// Jenis kolom sumber label: `numeric`, `category`, atau `text`.
+    #[serde(default)]
+    pub source_kind: Option<String>,
+    /// Label fallback eksplisit untuk baris kosong/tanpa kecocokan.
+    #[serde(default)]
+    pub fallback_label: Option<String>,
+    /// Tandai label hasil aturan sebagai label lemah.
+    #[serde(default)]
+    pub weak_label: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

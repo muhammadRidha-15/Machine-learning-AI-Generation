@@ -84,6 +84,18 @@ pub(crate) fn build_label_transform_instruction(
             }
         }
     }
+    if let Some(source_kind) = transform.source_kind.as_deref().filter(|value| !value.trim().is_empty()) {
+        lines.push(format!("- source_kind: {}", source_kind.trim()));
+    }
+    if let Some(fallback_label) = transform.fallback_label.as_deref().filter(|value| !value.trim().is_empty()) {
+        lines.push(format!("- fallback_label eksplisit: {}", fallback_label.trim()));
+    }
+    if let Some(weak_label) = transform.weak_label {
+        lines.push(format!(
+            "- weak_label: {}",
+            if weak_label { "true (wajib tandai label_weak)" } else { "false" }
+        ));
+    }
     if let Some(summary) = transform.rule_summary.as_deref().filter(|value| !value.trim().is_empty()) {
         lines.push(format!("- ringkasan aturan: {}", summary.trim()));
     }

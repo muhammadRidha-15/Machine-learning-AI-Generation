@@ -47,10 +47,72 @@ OWNERS = {
 }
 
 
+DATA_LABELING_HELPERS = {
+    "__mlflow_apply_threshold_labeling": {
+        "source_column", "threshold", "operator", "label_true", "label_false",
+        "fallback_label", "weak_label",
+    },
+    "__mlflow_apply_mapping_labeling": {
+        "source_column", "source_kind", "fallback_label", "weak_label",
+    },
+    "__mlflow_apply_keyword_labeling": {
+        "source_column", "fallback_label", "weak_label",
+    },
+    "__mlflow_apply_lexicon_labeling": {
+        "source_column", "fallback_label", "weak_label",
+    },
+    "__mlflow_apply_existing_labels": set(),
+}
+DATA_LABELING_ALIASES = {"label_weak": "weak_label"}
+
+
+def _data_labeling_literals(tree: ast.Module, names: list[str], bindings: Counter) -> dict:
+    requested = set(names)
+    values = {}
+    ambiguous = set()
+    for statement in tree.body:
+        if isinstance(statement, ast.Assign):
+            targets = statement.targets
+            value_node = statement.value
+        elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
+            targets = [statement.target]
+            value_node = statement.value
+        else:
+            continue
+        for target in targets:
+            if not isinstance(target, ast.Name) or target.id not in requested:
+                continue
+            if bindings[target.id] != 1:
+                ambiguous.add(target.id)
+                continue
+            literal = _plain_literal(value_node)
+            if literal is not None:
+                values[target.id] = literal
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+            continue
+        allowed = DATA_LABELING_HELPERS.get(node.func.id)
+        if allowed is None:
+            continue
+        if any(keyword.arg is None for keyword in node.keywords):
+            continue
+        for keyword in node.keywords:
+            key = DATA_LABELING_ALIASES.get(keyword.arg, keyword.arg)
+            if key not in requested or key not in allowed:
+                continue
+            literal = _plain_literal(keyword.value)
+            if literal is None:
+                continue
+            if key in values and values[key] != literal:
+                ambiguous.add(key)
+            values[key] = literal
+    for key in ambiguous:
+        values.pop(key, None)
+    return values
+
+
 def extract_parameter_literals(code: str, step_type: str, names: list[str]) -> dict:
-    owners = OWNERS.get(step_type, {})
-    if not owners:
-        return {}
     tree = ast.parse(code)
     bindings = Counter()
     for node in ast.walk(tree):
@@ -68,6 +130,11 @@ def extract_parameter_literals(code: str, step_type: str, names: list[str]) -> d
             bindings[node.asname or node.name.split(".")[0]] += 1
         elif isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):
             return {}
+    if step_type == "data_labeling":
+        return _data_labeling_literals(tree, names, bindings)
+    owners = OWNERS.get(step_type, {})
+    if not owners:
+        return {}
 
     imports = {}
     direct_calls = set()

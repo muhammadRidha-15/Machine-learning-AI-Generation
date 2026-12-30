@@ -83,6 +83,8 @@ pub(crate) struct EvaluationRecord<'a> {
     pub cv_score: Option<f64>,
     pub test_score: Option<f64>,
     pub baseline_score: Option<f64>,
+    /// Prediksi model konstan/identik dummy (`TICK-967`): paksa `low_quality`.
+    pub constant_prediction: bool,
     /// `None` = token tidak teratribusi ke baris ini (bukan nol).
     pub token_input: Option<i64>,
     pub token_output: Option<i64>,
@@ -128,7 +130,11 @@ impl Database {
         record.validate()?;
         let test_score = finite(record.test_score);
         let baseline_score = finite(record.baseline_score);
-        let status = classify_status(test_score, baseline_score);
+        let status = if record.constant_prediction {
+            EvaluationStatus::LowQuality
+        } else {
+            classify_status(test_score, baseline_score)
+        };
         let tx = self.conn.unchecked_transaction()?;
         tx.execute(
             "INSERT INTO experience_evaluations
