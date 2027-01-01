@@ -3,7 +3,7 @@
 Dokumen ini menjelaskan cara kerja MLFlow Studio dari unggah CSV sampai kode Machine Learning dibuat, dijalankan, dan hasilnya ditampilkan. Disusun untuk reviewer yang tidak membuka kode.
 
 - **Snapshot kode:** commit `179bf3c` (`feat(interview): cache prompts, native multi-turn, validate new targets`), 27 Desember 2026.
-- **Sumber kebenaran:** kode aktual di repo. Dokumen vault (`D:\Obsidian\Project1\SkripsiML\00-System-Overview.md`, `AI-CONTEXT.md`, `File_Structure.md`) hanya dipakai sebagai pembanding; bila berbeda, kode yang ditulis di sini.
+- **Sumber kebenaran:** kode aktual di repo. Dokumen vault (`/mnt/D/Obsidian/Project1/SkripsiML/00-System-Overview.md`, `AI-CONTEXT.md`, `File_Structure.md`) hanya dipakai sebagai pembanding; bila berbeda, kode yang ditulis di sini.
 - **Konvensi path:** semua path relatif terhadap root repo (`C:\Users\Administrator\orca\workspaces\Machine-learning-AI-Generation\Memory`) kecuali disebut lain.
 - **Tanda “belum terverifikasi”:** perilaku yang tidak bisa dipastikan dari kode atau belum diuji dalam task dokumentasi ini.
 - **Rahasia:** tidak ada API key, token, password, atau data pribadi yang disalin ke dokumen ini.

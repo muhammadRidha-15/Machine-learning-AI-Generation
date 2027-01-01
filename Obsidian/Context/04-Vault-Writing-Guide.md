@@ -8,7 +8,7 @@
 - **Progressive disclosure:** file index tetap ringkas dan menunjuk ke dokumen domain. Simpan detail hanya di dokumen pemilik topik; tautkan, jangan salin.
 - **Context pointers:** setiap pointer menyatakan isi target dan kondisi kapan agen perlu membukanya.
 - **Demand-driven completion:** selesaikan hanya pembaruan yang diminta atau diwajibkan oleh perubahan; jangan menambah ringkasan sesi tanpa fakta yang diverifikasi.
-- **Pruning:** hapus angka, status, path, instruksi, dan bagian usang saat menemukannya. Contoh path vault yang benar: `D:\Obsidian\Project1\SkripsiML\`; `C:\Obsidian\...` usang.
+- **Pruning:** hapus angka, status, path, instruksi, dan bagian usang saat menemukannya. Contoh path vault yang benar: `/mnt/D/Obsidian/Project1/SkripsiML/`; `C:/Obsidian/...` usang.
 
 ## Code-First Recency Check (SOP Wajib)
 

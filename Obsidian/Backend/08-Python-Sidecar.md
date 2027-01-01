@@ -1,6 +1,6 @@
 # 🐍 Python Sidecar — FastAPI
 
-> **Lokasi File:** `D:\Obsidian\Project1\SkripsiML\Backend\08-Python-Sidecar.md`  
+> **Lokasi File:** `/mnt/D/Obsidian/Project1/SkripsiML/Backend/08-Python-Sidecar.md`  
 > **Source of Truth:** `python-engine/main.py`, `python-engine/routers/`, `python-engine/models/`, `python-engine/core/`
 
 ## Konsep Sidecar

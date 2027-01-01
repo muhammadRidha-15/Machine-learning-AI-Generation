@@ -9,9 +9,9 @@
 
 The accompanying Obsidian vault records the completed cutover and its verification:
 
-- `D:/Obsidian/Project1/SkripsiML/09-Roadmap.md` — completed Phase 2 item `TASK-154`, with Phase 8 `.mlflow` replay-manifest support.
-- `D:/Obsidian/Project1/SkripsiML/11-Bug-Feature-Tracker.md` — ad-hoc item `ADHOC-019`.
-- `D:/Obsidian/Project1/SkripsiML/Decisions/00-Decision-Log.md` — `DEC-039`, the kernel-per-session and fresh-kernel replay decision.
+- `/mnt/D/Obsidian/Project1/SkripsiML/09-Roadmap.md` — completed Phase 2 item `TASK-154`, with Phase 8 `.mlflow` replay-manifest support.
+- `/mnt/D/Obsidian/Project1/SkripsiML/11-Bug-Feature-Tracker.md` — ad-hoc item `ADHOC-019`.
+- `/mnt/D/Obsidian/Project1/SkripsiML/Decisions/00-Decision-Log.md` — `DEC-039`, the kernel-per-session and fresh-kernel replay decision.
 
 ## 1. Decisions
 

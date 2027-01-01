@@ -1,6 +1,6 @@
 # Dokumentasi Basis Data & Sistem Memori AI (SQLite Memory Layer)
 
-> **Lokasi File:** `D:\Obsidian\Project1\SkripsiML\Memory\04-SQLite-Memory-Schema.md`  
+> **Lokasi File:** `/mnt/D/Obsidian/Project1/SkripsiML/Memory/04-SQLite-Memory-Schema.md`  
 > **Status:** Referensi Resmi Sistem Memori AI Phase 5  
 > **Target Sub-Sistem:** AI Long-Term Memory (Episodic, Procedural, Failure, Prompt Patches, Chat Context)
 

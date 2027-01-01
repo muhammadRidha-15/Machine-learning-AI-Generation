@@ -1,7 +1,7 @@
 # Delimited Markdown & Typography Pattern — Panduan Arsitektur & Referensi Masa Depan
 
 > **Tipe Dokumen:** Panduan Desain Arsitektur & Pola Rekayasa (Design Pattern Reference)  
-> **Lokasi:** `D:\Obsidian\Project1\SkripsiML\Context\05-Delimited-Markdown-Typography-Pattern.md`  
+> **Lokasi:** `/mnt/D/Obsidian/Project1/SkripsiML/Context/05-Delimited-Markdown-Typography-Pattern.md`  
 > **Status:** 📚 Dokumen Referensi Teknis  
 > **Target Penggunaan:** AI Chat (Right Panel), Objective Interview, dan Masa Depan StepCard Explanation (`StepExplanation.tsx`)  
 > **Last Updated:** 2026-11-05  
@@ -284,7 +284,7 @@ Gunakan checklist ini setiap kali menerapkan pola ini pada fitur baru di MLFlow 
 
 ## 7. Rujukan Terkait di Codebase & Vault
 
-- **Master Ticket:** `D:\Obsidian\Project1\SkripsiML\Tickets\TICK-930-Master-Chat-Markdown-Typography.md`
-- **Tiket Backend:** `D:\Obsidian\Project1\SkripsiML\Tickets\TICK-930-4-ML-Expert-Prompt-And-Backend-Parser.md`
-- **Coding Patterns:** `D:\Obsidian\Project1\SkripsiML\Context\02-Coding-Patterns.md`
-- **Visual Tokens:** `D:\Obsidian\Project1\SkripsiML\DESIGN.md`
+- **Master Ticket:** `/mnt/D/Obsidian/Project1/SkripsiML/Tickets/TICK-930-Master-Chat-Markdown-Typography.md`
+- **Tiket Backend:** `/mnt/D/Obsidian/Project1/SkripsiML/Tickets/TICK-930-4-ML-Expert-Prompt-And-Backend-Parser.md`
+- **Coding Patterns:** `/mnt/D/Obsidian/Project1/SkripsiML/Context/02-Coding-Patterns.md`
+- **Visual Tokens:** `/mnt/D/Obsidian/Project1/SkripsiML/DESIGN.md`

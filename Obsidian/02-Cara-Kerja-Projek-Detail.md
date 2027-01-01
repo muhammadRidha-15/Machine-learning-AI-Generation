@@ -1,7 +1,7 @@
 # Cara Kerja Lengkap Sistem MLFlow Studio: Arsitektur & Eksekusi End-to-End
 
 > **Dokumen Teknis Rinci & Panduan Arsitektur Sistem**  
-> **Lokasi File:** `D:\Obsidian\Project1\SkripsiML\02-Cara-Kerja-Projek-Detail.md`  
+> **Lokasi File:** `/mnt/D/Obsidian/Project1/SkripsiML/02-Cara-Kerja-Projek-Detail.md`  
 > **Status:** Referensi Kanonikal Arsitektur & Alur Eksekusi (Audited 2026-10)  
 > **Stack Utama:** Tauri v2 (Rust) + React 19 / TypeScript / Zustand + Python 3.11 FastAPI Sidecar + SQLite (WAL Mode)
 
@@ -304,7 +304,7 @@ Data leakage adalah cacat fatal dalam riset Machine Learning di mana informasi d
 | `python-engine/routers/` | Python (FastAPI) | HTTP API endpoints: `/profiler/`, `/executor/`, `/trainer/`, `/plots/`, `/packages/`. |
 | `python-engine/utils/` | Python | AST Code Validator & security sanitization (`validator.py`). |
 | `ai-reference/prompts/` | Markdown | Kontrak prompt AI sistem: `run-step.system.md`, `plan-pipeline.system.md`, `interview.system.md`. |
-| `D:\Obsidian\Project1\SkripsiML\` | Markdown | Vault dokumentasi, arsitektur, tiket kerja, roadmap, dan catatan log progres riset. |
+| `/mnt/D/Obsidian/Project1/SkripsiML/` | Markdown | Vault dokumentasi, arsitektur, tiket kerja, roadmap, dan catatan log progres riset. |
 
 ---
 

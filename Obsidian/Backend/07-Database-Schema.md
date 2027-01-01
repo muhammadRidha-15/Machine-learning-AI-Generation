@@ -1,6 +1,6 @@
 # 🗄️ Database Schema — SQLite
 
-> **Lokasi File:** `D:\Obsidian\Project1\SkripsiML\Backend\07-Database-Schema.md`  
+> **Lokasi File:** `/mnt/D/Obsidian/Project1/SkripsiML/Backend/07-Database-Schema.md`  
 > **Source of Truth:** `src-tauri/src/db/schema.rs`, `src-tauri/src/db/connection.rs`, `src-tauri/src/security/encryption.rs`
 
 ## Init Script (`src-tauri/src/db/schema.rs`)

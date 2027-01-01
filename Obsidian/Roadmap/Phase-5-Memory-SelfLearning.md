@@ -413,7 +413,7 @@ pub async fn cmd_upsert_chat_context(
 
 ## 7. Tiket Implementasi & Urutan Pengerjaan
 
-Lihat folder `C:\Obsidian\Project1\SkripsiML\Tickets\` untuk rincian tiket tracer-bullet vertikal:
+Lihat folder `/mnt/D/Obsidian/Project1/SkripsiML/Tickets/` untuk rincian tiket tracer-bullet vertikal:
 
 - **TICK-501:** Skema SQLite (5 tabel: episodic, procedural, failure, prompt_patches, chat_context) & Rust Domain Model
 - **TICK-502:** Memory Retrieval Engine: RAG-like retrieval, custom step priority, injeksi prompt dinamis

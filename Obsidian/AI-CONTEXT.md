@@ -106,7 +106,7 @@
 - **Temuan QA / Reviewer TICK-930 (Follow-up Selesai - Menunggu Merge):**
   - [x] TASK-229: Konfigurasi Tauri CSP & test XSS edge cases (`tauri.conf.json`, `markdown.test.ts`, commit `8552ae3`).
   - [x] TASK-228: Refactor inline styles `ObjectiveInterview.tsx` ke utility Tailwind & atomic components (commit `3581f55`).
-- **Sprint Vault:** Standardisasi & Sinkronisasi Vault Obsidian (`D:\Obsidian\Project1\SkripsiML\`)
+- **Sprint Vault:** Standardisasi & Sinkronisasi Vault Obsidian (`/mnt/D/Obsidian/Project1/SkripsiML/`)
   - [x] TASK-095: Standardisasi aturan penulisan vault berbasis `writing-for-agents` (`Context/04-Vault-Writing-Guide.md`).
   - [x] TASK-096: Audit dan sinkronisasi Bug Tracker & Progress Log dengan fakta Git/kode.
   - [x] TASK-097: Audit dan sinkronisasi Core Context, File Structure & Roadmap.

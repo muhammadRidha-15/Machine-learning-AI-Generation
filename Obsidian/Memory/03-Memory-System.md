@@ -1,6 +1,6 @@
 # 🧠 Memory System — Persistent AI Memory Layer
 
-> **Lokasi File:** `D:\Obsidian\Project1\SkripsiML\Memory\03-Memory-System.md`  
+> **Lokasi File:** `/mnt/D/Obsidian/Project1/SkripsiML/Memory/03-Memory-System.md`  
 > **Source of Truth:** `src-tauri/src/db/memory/`, `src-tauri/src/ai/memory/`, `src-tauri/src/db/schema.rs`
 
 ## Konsep Dasar
